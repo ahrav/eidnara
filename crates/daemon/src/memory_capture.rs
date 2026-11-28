@@ -4532,8 +4532,8 @@ pub(crate) struct ReviewedSentence<'a> {
     /// Whether the sentence states work in progress, as the statement it
     /// replaces does.
     pub(crate) current_work: bool,
-    /// Whose words the sentence is, as the pass read them; `None` when the
-    /// pass's answer named no speaker.
+    /// Whose words the sentence is, as the pass settled them; `None` when
+    /// the answer named no speaker or overlapping readings disagreed.
     pub(crate) speaker: Option<Speaker>,
 }
 
@@ -4577,9 +4577,19 @@ pub(crate) fn record_reviewed_sentence(
     );
     let hex = &digest[..32];
     let id = format!("mem_{hex}");
-    // The row a replay finds is named only while it is live; a retired one is not recorded again.
+    // The row a replay finds is named only while the Kernel serves it as the caller's action needs: delivered when it approves, on explicit search at normal sensitivity otherwise.
     if let Some(state) = envelope.object_state(&id)? {
-        if state.object.invalidated_commit_seq.is_some() {
+        let served = envelope.served_rows_for(&[id.as_str()], None)?;
+        let usable = served.get(&id).is_some_and(|row| {
+            if approve {
+                row.visibility(kernel::Surface::AutoInject) == kernel::SurfaceVisibility::Visible
+            } else {
+                row.object.sensitivity == kernel::Sensitivity::Normal
+                    && row.visibility(kernel::Surface::ExplicitSearch)
+                        != kernel::SurfaceVisibility::Hidden
+            }
+        });
+        if state.object.invalidated_commit_seq.is_some() || !usable {
             return Err(kernel::KernelError::Conflict);
         }
         return Ok(id);

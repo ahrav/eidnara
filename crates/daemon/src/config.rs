@@ -148,7 +148,7 @@ impl ReviewScope {
 pub struct MemoryReviewerConfig {
     /// User-only consent to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
     pub enabled: bool,
-    /// The `provider/model` every proposal request names; absent, the first model of the History Summarizer's chain.
+    /// The `provider/model` every review request names: each session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`; absent, the first model of the History Summarizer's chain.
     pub model: Option<String>,
     /// The `provider/model` of the small chat model that decides stage 1 of each review: whether later evidence may change the memory. Absent, [`default_stage1_model`] derives it from the review model.
     pub stage1_model: Option<String>,

@@ -99,7 +99,7 @@ pub struct ProjectRoute {
 /// One project's `memory_reviewer` settings as the user tier reads at the worker's pass, with the route facts a host-routed request connects under, which the newest listed root's binding froze.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSwitch {
-    /// The `provider/model` every proposal request of the project's reviews names.
+    /// The `provider/model` every review request of the project names: session review requests under `review: session`, proposal requests otherwise.
     pub model_ref: String,
     /// The chat model that decides stage 1 of each review.
     pub stage1_model: Stage1Model,
@@ -603,7 +603,7 @@ impl Worker {
         })
     }
 
-    /// The pass over switched projects: claim descriptors are brought up to the Kernel's tip, each project's most suspicious unreviewed memories are enqueued, its Ready jobs run through the host's model execution, and each published proposal is treated as the project's apply mode says.
+    /// The pass over switched projects: claim descriptors are brought up to the Kernel's tip; a project under `review: session` (and an apply mode other than `propose`) runs one session review (`change_detection::pass`); any other project has its most suspicious unreviewed memories enqueued, its Ready jobs run through the host's model execution, and each published proposal treated as its apply mode says.
     async fn switched_pass(
         self: &Arc<Self>,
         routes: Vec<ProjectRoute>,

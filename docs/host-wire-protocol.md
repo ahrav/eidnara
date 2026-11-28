@@ -1418,7 +1418,7 @@ stored in the same way and changes nothing: such a fact is never the user's
 statement. Capture and the session review (below) are the writers of the `user-statements` domain: a
 `kernel.commit` operation that names it is refused as `invalid_input`. The statement record capture writes has the user message it
 quotes as its source: source kind `user`, source id `memory_capture_statement:` followed by
-the first 32 hexadecimal digits of the capture source's identity, revision 1; the session review's statement records carry their own source id (below).
+the first 32 hexadecimal digits of the capture source's identity, revision 1; the session review's statement records carry their own source id, stated with the session review later in this section.
 The Kernel bounds the authority-bearing accepted decisions of one source
 lineage at 64 and one batch proposes at most 64 memories, so the statements of
 one message fit its lineage and the number of live statements in a project has
@@ -1961,10 +1961,14 @@ a fact of the same text and category, admitted labeled, whose rationale holds
 the change), and `memory` (the id of the fact holding the user's later
 sentence); its statement record is retired. A fact of work in progress the
 review finds replaced, made moot, or ended is ended instead, with `ended_by`
-as above. A sentence the review approves carries a statement record whose
-`source_id` is `memory_capture_statement:` followed by 32 hexadecimal digits
-of the digest of the project, the session, the message, the sentence, and its
-approval, so each approved sentence holds an authority lineage of its own. `eidnara_search` renders such a labeled fact with a line
+as above. A sentence the review records carries a statement record with source kind
+`user`, revision 1, and `source_id` `memory_capture_statement:` followed by the
+first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
+`change-detection`, the project digest, the session, the native message id, the
+sentence, and its approval (`true` or `false`), joined by U+001F; the fact's id
+is `mem_` followed by the same digits. Each recorded sentence holds an authority
+lineage of its own. A finding that names an existing capture row writes no
+statement record. `eidnara_search` renders such a labeled fact with a line
 `Changed (<effect>) by <fact id>` after its text, the fact id shown by the
 block's rule for a fact id, or `Changed (<effect>)` for a record without a
 string `memory`; a `changed_by` without one of the two effects and a string

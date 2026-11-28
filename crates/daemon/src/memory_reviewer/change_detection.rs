@@ -11,7 +11,7 @@
 //! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences; otherwise it is contested.
 //! - an answer the model gives with low confidence marks the statement contested at most.
 //!
-//! Each pass records a receipt for the newest user message it covered, so a session is read again only when it holds a newer user message; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] failed attempts that reached the model at one session's newest message, counted within the running daemon, the session is recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it covered, so a session is read again only when it holds a newer user message; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one session's newest message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the session is recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -112,17 +112,17 @@ pub const QUIET: Duration = Duration::from_secs(10 * 60);
 
 /// One session's newest user block, the frontier a pass covers: its receipt names it, and its attempts are counted against it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Frontier {
-    pub project: String,
-    pub harness: String,
-    pub session: String,
-    pub newest: String,
+struct Frontier {
+    project: String,
+    harness: String,
+    session: String,
+    newest: String,
 }
 
 /// The failed attempts at one frontier and when the next may run.
 #[derive(Default)]
 struct Retry {
-    /// Attempts that reached the model.
+    /// Failures that count toward [`MAX_ATTEMPTS`]: a request reached the model, or a verdict or the delivered block could not be read.
     counted: u32,
     /// Failures of any kind, which set the wait.
     failures: u32,
@@ -209,14 +209,14 @@ impl DetectionMemory {
             .is_some_and(|retry| now_ms < retry.next_ms)
     }
 
-    /// The attempts at `frontier` that reached the model so far.
+    /// The failures at `frontier` counted toward [`MAX_ATTEMPTS`] so far.
     fn attempts(&self, frontier: &Frontier) -> u32 {
         locked(&self.retries)
             .get(frontier)
             .map_or(0, |retry| retry.counted)
     }
 
-    /// Records a failed attempt at `frontier` observed at `now_ms`, counted toward the bound when it reached the model, and returns the attempts counted.
+    /// Records a failed attempt at `frontier` observed at `now_ms`, counted toward the bound when `counted`, and returns the attempts counted.
     fn note_failure(&self, frontier: &Frontier, counted: bool, now_ms: i64) -> u32 {
         self.update_retry(frontier, now_ms, |retry| {
             retry.counted += u32::from(counted)
@@ -325,9 +325,7 @@ impl DetectionMemory {
 pub struct SessionMessage {
     /// The native message id.
     pub message_id: String,
-    /// The descriptor of the message's first text block, whose evidence a change names.
-    pub object_id: String,
-    /// Every text block of the message: its descriptor, its source revision, and its artifact digest. Each later request judges them again, and a write first checks each is still live.
+    /// Every text block of the message in block order: its descriptor, its source revision, and its artifact digest. Every request judges them again before it is sent, the change key digests them, and a write first checks each is still live.
     pub blocks: Vec<EligibilityCandidate>,
     /// The harness's timestamp, in milliseconds.
     pub written_ms: i64,
@@ -411,7 +409,7 @@ pub enum Speaker {
     User,
     /// Words the user passes on from another source.
     Other,
-    /// The answer named no speaker.
+    /// The answer named no speaker, or the pass settled a `user` reading away because an overlapping finding of the same message did not read the words as the user's.
     Unknown,
 }
 
@@ -437,7 +435,7 @@ impl Finding {
 }
 
 impl Speaker {
-    /// The speaker a recorded row's rationale carries: none when the answer named none.
+    /// The speaker a recorded row's rationale carries: none for [`Speaker::Unknown`].
     fn recorded(self) -> Option<memory_capture::Speaker> {
         match self {
             Self::User => Some(memory_capture::Speaker::User),
@@ -449,7 +447,7 @@ impl Speaker {
 
 #[derive(Deserialize)]
 struct RawAnswer {
-    changes: Vec<serde_json::Value>,
+    changes: Vec<Box<serde_json::value::RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -567,7 +565,12 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
                 omitted += 1;
                 continue;
             }
-            if bytes + size > MAX_STATEMENT_BYTES && !out.last().is_some_and(Vec::is_empty) {
+            let full = out
+                .last()
+                .is_some_and(|request| request.len() >= MAX_CHANGES_PER_ANSWER);
+            if (full || bytes + size > MAX_STATEMENT_BYTES)
+                && !out.last().is_some_and(Vec::is_empty)
+            {
                 if out.len() == MAX_REQUESTS_PER_PASS {
                     omitted += 1;
                     continue;
@@ -583,7 +586,7 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     (out, omitted)
 }
 
-/// The changes `text` names, read in the closed form of [`SYSTEM_TEXT`]: an alias outside the request, an effect or speaker outside its words, or an empty sentence drops that change. `None` for an answer that is not the object. A fenced object reads as the object.
+/// The changes `text` names, read in the closed form of [`SYSTEM_TEXT`]: an alias outside the request, an effect or speaker outside its words, an entry that is not an object, or an empty sentence drops that change. `None` for an answer that is not the object or that lists more than [`MAX_CHANGES_PER_ANSWER`] changes. A fenced object reads as the object.
 pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<Finding>> {
     let body = unfenced(text);
     if !body.starts_with('{') {
@@ -605,9 +608,11 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
         answer
             .changes
             .into_iter()
-            .take(MAX_CHANGES_PER_ANSWER)
             .filter_map(|value| {
-                let raw: RawChange = serde_json::from_value(value).ok()?;
+                if !value.get().trim_start().starts_with('{') {
+                    return None;
+                }
+                let raw: RawChange = serde_json::from_str(value.get()).ok()?;
                 let speaker = match raw.speaker.as_deref() {
                     Some("user") => Speaker::User,
                     Some("other") => Speaker::Other,
@@ -960,7 +965,7 @@ fn read_session(
 
 /// What a pass found to read.
 #[derive(Debug)]
-pub enum Reading {
+enum Reading {
     Read(SessionRead),
     /// No session holds a user message the pass has not covered.
     Nothing,
@@ -1029,7 +1034,14 @@ fn messages_of(
             picked.left_out += 1;
             continue;
         }
-        let owned: Vec<Block> = group.iter().map(|block| (*block).clone()).collect();
+        let mut owned: Vec<Block> = group.iter().map(|block| (*block).clone()).collect();
+        // A message's blocks are joined in their native order, whatever order their revisions fall in.
+        owned.sort_by_key(|block| block.block_index);
+        let written_ms = owned
+            .iter()
+            .map(|block| block.written_ms)
+            .min()
+            .unwrap_or_default();
         let mut indices: Vec<Option<u64>> = owned.iter().map(|block| block.block_index).collect();
         let malformed = indices.iter().any(Option::is_none) || {
             indices.sort_unstable();
@@ -1095,9 +1107,9 @@ fn messages_of(
             let at = text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES);
             text.truncate(at);
         }
-        let size = encoded_size(kept.len(), &text, owned[0].written_ms);
+        let size = encoded_size(kept.len(), &text, written_ms);
         if bytes + size > MAX_MESSAGE_BYTES {
-            // The window is full: this message and every one after it are left out unread.
+            // The window is full: this message, judged and read to learn its size, is left out, and every one after it is left out without being judged or read.
             bytes = MAX_MESSAGE_BYTES;
             picked.left_out += 1;
             continue;
@@ -1116,9 +1128,8 @@ fn messages_of(
             position,
             SessionMessage {
                 message_id: owned[0].message_id.clone(),
-                object_id: owned[0].object_id.clone(),
                 blocks: owned.iter().map(Block::candidate).collect(),
-                written_ms: owned[0].written_ms,
+                written_ms,
                 published_seq,
                 text,
                 cut,
@@ -1162,7 +1173,18 @@ fn egress_allowed(
     Some(permitted)
 }
 
-/// Whether every block of `messages` is still permitted to the configured model, each at its own revision, and every statement of `chunk` is still delivered with the line the request carries, a contest's excerpt included: judged again before each request, so a request carries nothing the Kernel refused since the read.
+/// What the check before a request found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Recheck {
+    /// Every block is permitted and every statement of the chunk is delivered with the line the request carries.
+    Allowed,
+    /// The Kernel now refuses a block, or a statement's line changed or left the block: the request stays local and the pass tries again later.
+    Refused(&'static str),
+    /// A verdict or the delivered block could not be read: the pass counts as unjudged.
+    Unread(&'static str),
+}
+
+/// Whether every block of `messages` is still permitted to the configured model, each at its own revision, and every statement of `chunk` is still delivered with the line the request carries, a contest's excerpt included: judged again before each request and once more just before the host receives it, so a request carries nothing the Kernel refused since the read.
 fn still_allowed(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -1170,15 +1192,20 @@ fn still_allowed(
     statements: &[DeliveredStatement],
     chunk: &[usize],
     memory_budget_tokens: f64,
-) -> bool {
+) -> Recheck {
     let candidates: Vec<EligibilityCandidate> = messages
         .iter()
         .flat_map(|message| message.blocks.iter().cloned())
         .collect();
-    let blocks_ok = egress_allowed(store, project, &candidates)
-        .is_some_and(|verdicts| verdicts.into_iter().all(|ok| ok));
+    match egress_allowed(store, project, &candidates) {
+        None => return Recheck::Unread("a block verdict"),
+        Some(verdicts) if !verdicts.iter().all(|&ok| ok) => {
+            return Recheck::Refused("a message block");
+        }
+        Some(_) => {}
+    }
     let Ok(delivered) = read_statements(store, project, memory_budget_tokens) else {
-        return false;
+        return Recheck::Unread("the delivered block");
     };
     let lines: HashMap<&str, &str> = delivered
         .iter()
@@ -1189,11 +1216,14 @@ fn still_allowed(
             )
         })
         .collect();
-    blocks_ok
-        && chunk.iter().all(|&index| {
-            let statement = &statements[index];
-            lines.get(statement.row.object_id.as_str()) == Some(&statement.row.content.as_str())
-        })
+    if chunk.iter().all(|&index| {
+        let statement = &statements[index];
+        lines.get(statement.row.object_id.as_str()) == Some(&statement.row.content.as_str())
+    }) {
+        Recheck::Allowed
+    } else {
+        Recheck::Refused("a statement line")
+    }
 }
 
 /// The statements the block delivers now under `memory_budget_tokens` that pass the render check, each with the commit that first recorded it.
@@ -1217,7 +1247,7 @@ pub fn read_statements(
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Writes {
-    /// `memory_enabled`, `auto_promote`, and `memory_auto_capture` all hold.
+    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): the pass records a user's sentence as a row of its own only then.
     pub record_sentences: bool,
 }
 
@@ -1359,8 +1389,9 @@ fn apply(
         &evidence[..32],
     );
     let request = format!(
-        "{key}\u{1f}{}\u{1f}{action:?}\u{1f}{}",
+        "{key}\u{1f}{}\u{1f}{action:?}\u{1f}{:?}\u{1f}{}",
         finding.effect.as_str(),
+        finding.speaker,
         finding.sentence
     );
     let mut left_unchanged = false;
@@ -1391,18 +1422,17 @@ fn apply(
                 left_unchanged = true;
                 return Err(KernelError::Conflict);
             };
-            let change = |effect: &str| Change {
-                effect: effect.to_string(),
-                memory: later.clone(),
-                session: read.session.clone(),
-                message: message.message_id.clone(),
-            };
             let written = match action {
                 Action::Replace | Action::Retire => memory_capture::retire_reviewed_statement(
                     envelope,
                     project,
                     &target.decision,
-                    change(finding.effect.as_str()),
+                    Change {
+                        effect: finding.effect.as_str().to_string(),
+                        memory: later.clone(),
+                        session: read.session.clone(),
+                        message: message.message_id.clone(),
+                    },
                     now,
                 )?,
                 Action::End => memory_capture::end_reviewed_work(
@@ -1432,7 +1462,7 @@ fn apply(
         },
     );
     match receipt {
-        Ok(receipt) => Ok((!receipt.result.is_empty()).then_some(action)),
+        Ok(_) => Ok(Some(action)),
         Err(KernelError::Conflict) if left_unchanged => Ok(None),
         Err(error) => Err(error),
     }
@@ -1552,8 +1582,8 @@ pub async fn pass(
             if cancel.is_cancelled() {
                 break;
             }
-            // Every request's messages and statements are judged again just before it goes, so a block or a statement the Kernel refused since the read is not sent.
-            if !tokio::task::block_in_place(|| {
+            // Every request's messages and statements are judged again here and once more after the host route connects, just before the request is handed over, so a block or a statement the Kernel refused since the read stays local.
+            let recheck = tokio::task::block_in_place(|| {
                 still_allowed(
                     store,
                     project,
@@ -1562,10 +1592,17 @@ pub async fn pass(
                     &chunk,
                     settings.memory_budget_tokens,
                 )
-            }) {
-                complete = false;
-                unjudged = true;
-                break;
+            });
+            match recheck {
+                Recheck::Allowed => {}
+                Recheck::Refused(what) | Recheck::Unread(what) => {
+                    eprintln!(
+                        "daemon: memory_reviewer change detection held a request back: {what} changed or could not be read since the read"
+                    );
+                    complete = false;
+                    unjudged |= matches!(recheck, Recheck::Unread(_));
+                    break;
+                }
             }
             let prompt = request_json(&statements, &chunk, &read, &recorded);
             if check_render(prompt.as_bytes(), None).is_err() {
@@ -1589,19 +1626,32 @@ pub async fn pass(
                 format!("{CHILD_SESSION_PREFIX}{}", &digest[..16])
             };
             let mut accounting = ResponseAccounting::default();
+            let gate = || {
+                tokio::task::block_in_place(|| {
+                    still_allowed(
+                        store,
+                        project,
+                        &read.messages,
+                        &statements,
+                        &chunk,
+                        settings.memory_budget_tokens,
+                    )
+                }) == Recheck::Allowed
+            };
             outcome.requests += 1;
             let answered = tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
                     break;
                 }
-                answered = host.complete(
+                answered = host.complete_gated(
                     &session,
                     (SYSTEM_TEXT, &prompt),
                     MAX_TOKENS,
                     tokio::time::Instant::now() + REQUEST_WAIT,
                     ResponseAllowance::FULL,
                     &mut accounting,
+                    &gate,
                 ) => answered,
             };
             let text = match answered {
@@ -1630,7 +1680,7 @@ pub async fn pass(
                         "daemon: memory_reviewer change detection answer ended before its end"
                     );
                     complete = false;
-                    continue;
+                    break;
                 }
                 Err(failure) => {
                     let rejection = match &failure.error {
@@ -1647,13 +1697,13 @@ pub async fn pass(
                         failure.error
                     );
                     complete = false;
-                    continue;
+                    break;
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
                 eprintln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
-                continue;
+                break;
             };
             outcome.findings += answered.len();
             findings.extend(answered);
@@ -1709,7 +1759,7 @@ pub async fn pass(
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
     if settled && !complete && !exhausted && !answered_before {
-        // An attempt that reached the model counts toward the bound, and so does one a read the pass could not judge held back; a request that never left waits without counting.
+        // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
     }
@@ -1773,7 +1823,10 @@ fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
         let words = finding.sentence.as_str();
         let mut found = Vec::new();
         let mut from = 0;
-        while let Some(at) = text.get(from..).and_then(|rest| rest.find(words)) {
+        // At most 64 places per finding keep the settlement's work bounded on a message of repeated words.
+        while found.len() < 64
+            && let Some(at) = text.get(from..).and_then(|rest| rest.find(words))
+        {
             let start = from + at;
             found.push((start, start + words.len()));
             from = start + text[start..].chars().next().map_or(1, char::len_utf8);
@@ -1851,7 +1904,6 @@ mod tests {
     fn message(id: &str, text: &str, seq: i64) -> SessionMessage {
         SessionMessage {
             message_id: id.to_string(),
-            object_id: format!("srcdesc:{id}"),
             blocks: vec![EligibilityCandidate {
                 object_id: format!("srcdesc:{id}"),
                 source_revision: 1_700_000_000_000 + seq,
@@ -1963,6 +2015,43 @@ mod tests {
             parse_answer("no changes here", &[0], 1),
             None,
             "an answer that is not the object is told apart from an empty one"
+        );
+        let entry = r#"{"statement":"s1","effect":"moot","message":"m1","sentence":"Drop it.","speaker":"user","confidence":"high"}"#;
+        let full = format!(
+            "{{\"changes\":[{}]}}",
+            vec![entry; MAX_CHANGES_PER_ANSWER].join(",")
+        );
+        assert_eq!(
+            parse_answer(&full, &[0], 1).map(|found| found.len()),
+            Some(MAX_CHANGES_PER_ANSWER),
+            "an answer at the bound is read whole"
+        );
+        let over = format!(
+            "{{\"changes\":[{}]}}",
+            vec![entry; MAX_CHANGES_PER_ANSWER + 1].join(",")
+        );
+        assert_eq!(
+            parse_answer(&over, &[0], 1),
+            None,
+            "an answer past the bound reads as cut short"
+        );
+        let repeated = r#"{"changes":[{"statement":"s1","effect":"moot","message":"m1","sentence":"Drop it.","speaker":"user","confidence":"low","confidence":"high"}]}"#;
+        assert_eq!(
+            parse_answer(repeated, &[0], 1),
+            Some(Vec::new()),
+            "an entry that repeats a member drops that change"
+        );
+        let mixed = format!("{{\"changes\":[[{entry}],{entry}]}}");
+        assert_eq!(
+            parse_answer(&mixed, &[0], 1),
+            Some(vec![finding(0, Effect::Moot, 0, "Drop it.")]),
+            "an entry that is not an object drops that change"
+        );
+        let unknown = r#"{"changes":[{"statement":"s1","effect":"moot","message":"m1","sentence":"Drop it.","speaker":"assistant","confidence":"high"}]}"#;
+        assert_eq!(
+            parse_answer(unknown, &[0], 1),
+            Some(Vec::new()),
+            "a speaker outside the closed words drops that change"
         );
     }
 
@@ -2284,6 +2373,15 @@ mod tests {
             statement("mem_2", "b", "NAMING", 1),
         ];
         assert_eq!(chunks(&small), (vec![vec![0, 1]], 0));
+        let numerous: Vec<DeliveredStatement> = (0..MAX_CHANGES_PER_ANSWER + 1)
+            .map(|index| statement(&format!("mem_n{index}"), "n", "NAMING", 1))
+            .collect();
+        let (split, _) = chunks(&numerous);
+        assert_eq!(
+            split.iter().map(Vec::len).collect::<Vec<_>>(),
+            vec![MAX_CHANGES_PER_ANSWER, 1],
+            "a request lists at most as many statements as an answer may change"
+        );
         let oversized = "y".repeat(MAX_STATEMENT_BYTES + 1);
         let mut many: Vec<DeliveredStatement> = (0..MAX_REQUESTS_PER_PASS + 1)
             .map(|index| statement(&format!("mem_{index}"), &big, "PROJECT_RULES", 1))

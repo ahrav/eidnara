@@ -173,6 +173,30 @@ impl HostExecution {
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
     ) -> Result<AssistantText, HostFailure> {
+        self.complete_gated(
+            session,
+            (system, prompt),
+            max_tokens,
+            deadline,
+            allowance,
+            accounting,
+            &|| true,
+        )
+        .await
+    }
+
+    /// [`Self::complete`], with `gate` asked once the host route is connected and just before the request is handed to it: a gate that refuses sends nothing and returns an unsent [`SendError::EgressCheck`].
+    #[allow(clippy::too_many_arguments)]
+    pub async fn complete_gated(
+        &self,
+        session: &str,
+        (system, prompt): (&str, &str),
+        max_tokens: u32,
+        deadline: Instant,
+        allowance: ResponseAllowance,
+        accounting: &mut ResponseAccounting,
+        gate: &(dyn Fn() -> bool + Sync),
+    ) -> Result<AssistantText, HostFailure> {
         let unsent = |error| HostFailure { error, sent: false };
         let remaining = || deadline.saturating_duration_since(Instant::now());
         if remaining().is_zero() {
@@ -197,6 +221,9 @@ impl HostExecution {
         } else {
             format!("{PLAIN_SYSTEM_DIRECTIVE}{system}")
         };
+        if !gate() {
+            return Err(unsent(SendError::EgressCheck));
+        }
         let started = tokio::time::timeout(
             remaining(),
             child.producer().start_with_generation(
