@@ -9,7 +9,7 @@
 //! - narrowed: the statement stays delivered and its line is marked contested by the sentence, with both dates.
 //! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences; otherwise it is contested.
 //! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences; otherwise it is contested.
-//! - an answer the model gives with low confidence marks the statement contested at most.
+//! - an answer the model gives with low confidence, or words that end where the message was cut, mark the statement contested at most.
 //!
 //! Each pass records a receipt for the newest user message it covered, so a session is read again only when it holds a newer user message; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one session's newest message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the session is recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
@@ -1828,7 +1828,12 @@ fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
             && let Some(at) = text.get(from..).and_then(|rest| rest.find(words))
         {
             let start = from + at;
-            found.push((start, start + words.len()));
+            let mut end = start + words.len();
+            // A place takes in one directly following '.' or '!', as capture's stretches do.
+            if matches!(text.as_bytes().get(end), Some(b'.' | b'!')) {
+                end += 1;
+            }
+            found.push((start, end));
             from = start + text[start..].chars().next().map_or(1, char::len_utf8);
         }
         found
@@ -2356,6 +2361,23 @@ mod tests {
                 Speaker::User
             ],
             "a partly overlapping reading settles, chains settle, another message is left alone"
+        );
+        let closing = vec![message("n3", "Use tabs.Spaces are fine too.", 3)];
+        let mut touching = vec![
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 0, "Use tabs")
+            },
+            Finding {
+                speaker: Speaker::Other,
+                ..finding(0, Effect::Replaced, 0, ".Spaces")
+            },
+        ];
+        settle_speakers(&mut touching, &closing);
+        assert_eq!(
+            touching[0].speaker,
+            Speaker::Unknown,
+            "a place takes in its closing period, so words that start at that period overlap it"
         );
     }
 
