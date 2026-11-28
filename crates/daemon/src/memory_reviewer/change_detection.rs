@@ -1879,15 +1879,19 @@ fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
     }
     let spans: Vec<Vec<(usize, usize)>> =
         spans.into_iter().map(Option::unwrap_or_default).collect();
+    // A `User` `right` stays unmarked so a later sweep can compare the pair if its speaker changes. An overlap settles `left`, so every `compared` pair reached again has disjoint `spans`. Speaker changes preserve that result.
+    let count = findings.len();
+    let mut compared = vec![false; count * count];
     loop {
         let mut changed = false;
-        for left in 0..findings.len() {
+        for left in 0..count {
             if findings[left].speaker != Speaker::User {
                 continue;
             }
-            let disputed = (0..findings.len()).any(|right| {
+            let disputed = (0..count).any(|right| {
                 findings[right].message == findings[left].message
                     && findings[right].speaker != Speaker::User
+                    && !std::mem::replace(&mut compared[left * count + right], true)
                     && spans[left].iter().any(|&(start, end)| {
                         spans[right]
                             .iter()
@@ -2454,6 +2458,20 @@ mod tests {
                 Speaker::User
             ],
             "a partly overlapping reading settles, chains settle, another message is left alone"
+        );
+        let mut against = vec![
+            reading(0, "Ship on Fridays.", Speaker::User),
+            reading(0, "Ship on Fridays. The team", Speaker::User),
+            reading(0, "The team said ship on Mondays.", Speaker::Other),
+        ];
+        settle_speakers(&mut against, &messages);
+        assert_eq!(
+            against
+                .iter()
+                .map(|finding| finding.speaker)
+                .collect::<Vec<_>>(),
+            vec![Speaker::Unknown, Speaker::Unknown, Speaker::Other],
+            "a chain settles when each reading is listed before the one that disputes it"
         );
         let closing = vec![message("n3", "Use tabs.Spaces are fine too.", 3)];
         let mut touching = vec![
