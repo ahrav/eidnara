@@ -47,9 +47,9 @@ pub const PRODUCER: &str = "eidnara-daemon/memory-reviewer-change-detection";
 pub const MAX_MESSAGE_BYTES: usize = 24 * 1024;
 /// One message's share of [`MAX_MESSAGE_BYTES`]: a pasted log or file stays a part of the session's messages and leaves room for the others. The head is kept, where a user's own words come first.
 pub const MAX_ONE_MESSAGE_BYTES: usize = 6 * 1024;
-/// The statements one request carries. The block a session receives is bounded by the memory budget, 4,000 tokens by default, so its statements fit one request; a larger budget splits them by section into requests of at most this many bytes, each with the same messages.
+/// The statement text one request carries. Statements split by section into requests of at most this many bytes and at most 64 statements, each with the same messages.
 pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
-/// Requests one pass sends at most: a block four times the default budget. Statements past them are not read by the pass, which says how many in its log line.
+/// Requests one pass sends at most, so at most 256 statements a pass. Statements past them are loaded and left out of the prompts, and the pass counts them in its log line.
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
@@ -63,10 +63,12 @@ pub const CAPTURE_WAIT: Duration = Duration::from_secs(30 * 60);
 pub const MAX_SESSIONS_CONSIDERED: usize = 4;
 /// The longest a request waits for its answer.
 const REQUEST_WAIT: Duration = Duration::from_secs(90);
-/// Changes one answer may carry; an answer with more is read as cut short. A request lists at most one request's statements, so the bound is above what an answer names.
+/// Changes one answer may carry; an answer with more is read as cut short. [`chunks`] closes a request at this many statements, so an answer that names each listed statement once fits the count.
 const MAX_CHANGES_PER_ANSWER: usize = 64;
 /// The longest sentence a change may cite; a user's statement is a few sentences.
 const MAX_SENTENCE_BYTES: usize = 2048;
+/// Places one finding's words may stand in their message for the speaker settlement.
+const MAX_PLACES: usize = 64;
 /// Message descriptors a pass examines to find the project's sessions: 32 pages of 1,024. A project with more makes the pass stop without a reading, and it logs that once.
 const MAX_SCANNED_DESCRIPTORS: usize = 32 * 1024;
 const DESCRIPTOR_PAGE: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
@@ -544,7 +546,7 @@ pub fn request_json(
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
 }
 
-/// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
+/// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
 pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     let mut sections: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut order: Vec<&str> = Vec::new();
@@ -568,9 +570,7 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
             let full = out
                 .last()
                 .is_some_and(|request| request.len() >= MAX_CHANGES_PER_ANSWER);
-            if (full || bytes + size > MAX_STATEMENT_BYTES)
-                && !out.last().is_some_and(Vec::is_empty)
-            {
+            if full || bytes + size > MAX_STATEMENT_BYTES {
                 if out.len() == MAX_REQUESTS_PER_PASS {
                     omitted += 1;
                     continue;
@@ -586,7 +586,7 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     (out, omitted)
 }
 
-/// The changes `text` names, read in the closed form of [`SYSTEM_TEXT`]: an alias outside the request, an effect or speaker outside its words, an entry that is not an object, or an empty sentence drops that change. `None` for an answer that is not the object or that lists more than [`MAX_CHANGES_PER_ANSWER`] changes. A fenced object reads as the object.
+/// The changes `text` names, read in the closed form of [`SYSTEM_TEXT`]: an alias outside the request, an effect or speaker outside its words, an entry that is not an object, or an empty sentence drops that change. `None` for an answer that is not the object or whose `changes` holds more than 64 entries, counted before any entry drops. A fenced object reads as the object.
 pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<Finding>> {
     let body = unfenced(text);
     if !body.starts_with('{') {
@@ -682,7 +682,7 @@ pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
         return Action::Contest;
     }
     let whole = memory_capture::states_whole_sentences(&message.text, &finding.sentence)
-        && !(message.cut && message.text.trim_end().ends_with(finding.sentence.as_str()));
+        && !(message.cut && ends_at_cut(&message.text, &finding.sentence));
     match finding.effect {
         Effect::Narrowed => Action::Contest,
         _ if !whole => Action::Contest,
@@ -690,6 +690,16 @@ pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
         Effect::Ended => Action::End,
         Effect::Replaced => Action::Replace,
     }
+}
+
+/// Whether `words` end where `text` was cut: the trimmed text ends with them, or with them and one closing '.' or '!' when they end in neither, the span capture compares.
+fn ends_at_cut(text: &str, words: &str) -> bool {
+    let trimmed = text.trim_end();
+    trimmed.ends_with(words)
+        || (!words.ends_with(['.', '!'])
+            && trimmed
+                .strip_suffix(['.', '!'])
+                .is_some_and(|rest| rest.ends_with(words)))
 }
 
 /// Counts of one pass's outcome, for its log line, and what the worker does next.
@@ -1184,7 +1194,7 @@ enum Recheck {
     Unread(&'static str),
 }
 
-/// Whether every block of `messages` is still permitted to the configured model, each at its own revision, and every statement of `chunk` is still delivered with the line the request carries, a contest's excerpt included: judged again before each request and once more just before the host receives it, so a request carries nothing the Kernel refused since the read.
+/// Whether every block of `messages` is still permitted to the configured model, each at its own revision, and every statement of `chunk` is still delivered with the line the request carries, a contest's excerpt included: judged again before each request and once more just before the producer receives it, so a request carries nothing the Kernel refused before that last local check.
 fn still_allowed(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -1340,7 +1350,7 @@ fn message_live(
     Ok(true)
 }
 
-/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written, or `None` when the stores left the statement as it was.
+/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written, or `None` when the stores left the statement as it was or an earlier attempt already wrote this change.
 fn apply(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -1462,7 +1472,8 @@ fn apply(
         },
     );
     match receipt {
-        Ok(_) => Ok(Some(action)),
+        // A replayed receipt is a change an earlier attempt wrote; this pass counts only what it writes.
+        Ok(receipt) => Ok((!receipt.replayed).then_some(action)),
         Err(KernelError::Conflict) if left_unchanged => Ok(None),
         Err(error) => Err(error),
     }
@@ -1575,14 +1586,15 @@ pub async fn pass(
     let mut sent_any = false;
     let readable = read.messages.iter().any(|message| !message.covered);
     let mut findings: Vec<Finding> = Vec::new();
-    if readable && !statements.is_empty() && !exhausted && !answered_before {
+    // A read that holds an unjudged message sends nothing: it is counted through `unjudged` and tried again.
+    if complete && readable && !statements.is_empty() && !exhausted && !answered_before {
         let (requests, omitted) = chunks(&statements);
         outcome.omitted = omitted;
         for (index, chunk) in requests.into_iter().enumerate() {
             if cancel.is_cancelled() {
                 break;
             }
-            // Every request's messages and statements are judged again here and once more after the host route connects, just before the request is handed over, so a block or a statement the Kernel refused since the read stays local.
+            // Every request's messages and statements are judged again here and once more after the host connection is up, just before the producer receives the request, so a block or a statement the Kernel refused before that last local check stays local.
             let recheck = tokio::task::block_in_place(|| {
                 still_allowed(
                     store,
@@ -1626,8 +1638,9 @@ pub async fn pass(
                 format!("{CHILD_SESSION_PREFIX}{}", &digest[..16])
             };
             let mut accounting = ResponseAccounting::default();
+            let gated = Mutex::new(Recheck::Allowed);
             let gate = || {
-                tokio::task::block_in_place(|| {
+                let recheck = tokio::task::block_in_place(|| {
                     still_allowed(
                         store,
                         project,
@@ -1636,7 +1649,9 @@ pub async fn pass(
                         &chunk,
                         settings.memory_budget_tokens,
                     )
-                }) == Recheck::Allowed
+                });
+                *locked(&gated) = recheck;
+                recheck == Recheck::Allowed
             };
             outcome.requests += 1;
             let answered = tokio::select! {
@@ -1692,10 +1707,19 @@ pub async fn pass(
                         break;
                     }
                     sent_any |= failure.sent;
-                    eprintln!(
-                        "daemon: memory_reviewer change detection request ended without an answer: {:?}",
-                        failure.error
-                    );
+                    let recheck = *locked(&gated);
+                    match recheck {
+                        Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
+                            eprintln!(
+                                "daemon: memory_reviewer change detection held a request back at the handoff: {what} changed or could not be read since the read"
+                            );
+                            unjudged |= matches!(recheck, Recheck::Unread(_));
+                        }
+                        _ => eprintln!(
+                            "daemon: memory_reviewer change detection request ended without an answer: {:?}",
+                            failure.error
+                        ),
+                    }
                     complete = false;
                     break;
                 }
@@ -1817,28 +1841,44 @@ pub async fn pass(
 
 /// Settles whose words each finding cites, as capture settles its extractor's readings: a finding reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
 fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
-    // Every place the words stand in the message, overlapping places included.
-    let places = |finding: &Finding| -> Vec<(usize, usize)> {
+    // Every place the words stand in the message, overlapping places included, each taking in one directly following '.' or '!' when the words end in neither, as capture's stretches do. `None` past 64 places, which bounds the settlement's work.
+    let places = |finding: &Finding| -> Option<Vec<(usize, usize)>> {
         let text = messages[finding.message].text.as_str();
         let words = finding.sentence.as_str();
+        let closes = !words.ends_with(['.', '!']);
         let mut found = Vec::new();
         let mut from = 0;
-        // At most 64 places per finding keep the settlement's work bounded on a message of repeated words.
-        while found.len() < 64
-            && let Some(at) = text.get(from..).and_then(|rest| rest.find(words))
-        {
+        while let Some(at) = text.get(from..).and_then(|rest| rest.find(words)) {
+            if found.len() == MAX_PLACES {
+                return None;
+            }
             let start = from + at;
             let mut end = start + words.len();
-            // A place takes in one directly following '.' or '!', as capture's stretches do.
-            if matches!(text.as_bytes().get(end), Some(b'.' | b'!')) {
+            if closes && matches!(text.as_bytes().get(end), Some(b'.' | b'!')) {
                 end += 1;
             }
             found.push((start, end));
             from = start + text[start..].chars().next().map_or(1, char::len_utf8);
         }
-        found
+        Some(found)
     };
-    let spans: Vec<Vec<(usize, usize)>> = findings.iter().map(places).collect();
+    let spans: Vec<Option<Vec<(usize, usize)>>> = findings.iter().map(places).collect();
+    // Past the bound a reading's places are unknown: a user reading settles as unknown, and so does every user reading of a message where another reading passes the bound.
+    let crowded: HashSet<usize> = findings
+        .iter()
+        .zip(&spans)
+        .filter(|(finding, places)| places.is_none() && finding.speaker != Speaker::User)
+        .map(|(finding, _)| finding.message)
+        .collect();
+    for (finding, places) in findings.iter_mut().zip(&spans) {
+        if finding.speaker == Speaker::User
+            && (places.is_none() || crowded.contains(&finding.message))
+        {
+            finding.speaker = Speaker::Unknown;
+        }
+    }
+    let spans: Vec<Vec<(usize, usize)>> =
+        spans.into_iter().map(Option::unwrap_or_default).collect();
     loop {
         let mut changed = false;
         for left in 0..findings.len() {
@@ -2046,11 +2086,51 @@ mod tests {
             Some(Vec::new()),
             "an entry that repeats a member drops that change"
         );
-        let mixed = format!("{{\"changes\":[[{entry}],{entry}]}}");
+        let mixed = format!(
+            "{{\"changes\":[[\"s1\",\"replaced\",\"m1\",\"Keep it.\",\"user\",\"high\"],{entry}]}}"
+        );
         assert_eq!(
             parse_answer(&mixed, &[0], 1),
             Some(vec![finding(0, Effect::Moot, 0, "Drop it.")]),
             "an entry that is not an object drops that change"
+        );
+        let invalid_among = format!(
+            "{{\"changes\":[{},{{\"statement\":\"s9\"}}]}}",
+            vec![entry; MAX_CHANGES_PER_ANSWER].join(",")
+        );
+        assert_eq!(
+            parse_answer(&invalid_among, &[0], 1),
+            None,
+            "the bound counts entries before any drops"
+        );
+        for twice in [
+            format!("{{\"changes\":[{entry}],\"changes\":[]}}"),
+            format!("{{\"changes\":[],\"changes\":[{entry}]}}"),
+        ] {
+            assert_eq!(
+                parse_answer(&twice, &[0], 1),
+                None,
+                "a repeated changes member is not the closed form"
+            );
+        }
+        let sized = |bytes: usize| {
+            let sentence = "é".repeat(bytes / 2);
+            parse_answer(
+                &format!("{{\"changes\":[{{\"statement\":\"s1\",\"effect\":\"moot\",\"message\":\"m1\",\"sentence\":\"{sentence}\",\"speaker\":\"user\",\"confidence\":\"high\"}}]}}"),
+                &[0],
+                1,
+            )
+            .map(|found| found.len())
+        };
+        assert_eq!(
+            sized(MAX_SENTENCE_BYTES),
+            Some(1),
+            "a sentence at the byte bound is kept"
+        );
+        assert_eq!(
+            sized(MAX_SENTENCE_BYTES + 2),
+            Some(0),
+            "a sentence past the byte bound drops"
         );
         let unknown = r#"{"changes":[{"statement":"s1","effect":"moot","message":"m1","sentence":"Drop it.","speaker":"assistant","confidence":"high"}]}"#;
         assert_eq!(
@@ -2298,6 +2378,19 @@ mod tests {
             Action::Contest,
             "words that end at the cut"
         );
+        for effect in [Effect::Replaced, Effect::Moot] {
+            assert_eq!(
+                action(&with("Deploy from tags", Speaker::User, true, effect), &cut),
+                Action::Contest,
+                "{effect:?} on words that end at the cut with their closing period left off"
+            );
+        }
+        assert!(ends_at_cut("Use tabs. Deploy.", "Deploy"));
+        assert!(!ends_at_cut("Use tabs. Deploy.", "Use tabs"));
+        assert!(
+            !ends_at_cut("Deploy now!.", "Deploy now"),
+            "one closing mark, as capture's span takes in"
+        );
         assert_eq!(
             action(
                 &with(
@@ -2378,6 +2471,43 @@ mod tests {
             touching[0].speaker,
             Speaker::Unknown,
             "a place takes in its closing period, so words that start at that period overlap it"
+        );
+        let doubled = vec![message("n4", "Use tabs.. Spaces too.", 4)];
+        let mut marked = vec![
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 0, "Use tabs.")
+            },
+            Finding {
+                speaker: Speaker::Other,
+                ..finding(0, Effect::Replaced, 0, ". Spaces")
+            },
+        ];
+        settle_speakers(&mut marked, &doubled);
+        assert_eq!(
+            marked[0].speaker,
+            Speaker::User,
+            "words that end in a mark take in no second mark"
+        );
+        let repeated = format!("{}Keep it short. Ship it.", "Ship it. ".repeat(MAX_PLACES));
+        let crowded = vec![message("n5", &repeated, 5)];
+        let mut many = vec![
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 0, "Ship it.")
+            },
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 0, "Keep it short.")
+            },
+        ];
+        settle_speakers(&mut many, &crowded);
+        assert_eq!(
+            many.iter()
+                .map(|finding| finding.speaker)
+                .collect::<Vec<_>>(),
+            vec![Speaker::Unknown, Speaker::User],
+            "a user reading past the place bound settles as unknown; one within it stays"
         );
     }
 

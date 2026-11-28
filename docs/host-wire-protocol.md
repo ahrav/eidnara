@@ -1961,14 +1961,16 @@ a fact of the same text and category, admitted labeled, whose rationale holds
 the change), and `memory` (the id of the fact holding the user's later
 sentence); its statement record is retired. A fact of work in progress the
 review finds replaced, made moot, or ended is ended instead, with `ended_by`
-as above. A sentence the review records carries a statement record with source kind
-`user`, revision 1, and `source_id` `memory_capture_statement:` followed by the
+as above. A sentence the review records is a fact whose id is `mem_` followed by the
 first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
 `change-detection`, the project digest, the session, the native message id, the
-sentence, and its approval (`true` or `false`), joined by U+001F; the fact's id
-is `mem_` followed by the same digits. Each recorded sentence holds an authority
-lineage of its own. A finding that names an existing capture row writes no
-statement record. `eidnara_search` renders such a labeled fact with a line
+sentence, and its approval (`true` or `false`), joined by U+001F. Only an
+approved sentence also carries a statement record, with source kind `user`,
+revision 1, and `source_id` `memory_capture_statement:` followed by the same
+digits of the `true` digest, so each approved sentence holds an authority
+lineage of its own; an unapproved sentence is a labeled fact with no statement
+record. A finding that names an existing capture row, or reuses the review's
+own row, writes no statement record. `eidnara_search` renders such a labeled fact with a line
 `Changed (<effect>) by <fact id>` after its text, the fact id shown by the
 block's rule for a fact id, or `Changed (<effect>)` for a record without a
 string `memory`; a `changed_by` without one of the two effects and a string

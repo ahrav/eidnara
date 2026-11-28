@@ -185,7 +185,7 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked once the host route is connected and just before the request is handed to it: a gate that refuses sends nothing and returns an unsent [`SendError::EgressCheck`].
+    /// [`Self::complete`], with `gate` asked once the host connection is up and just before the request is handed to the producer, which then opens its command route and sends: a gate that refuses sends nothing and returns an unsent [`SendError::EgressCheck`]. The gate's verdict holds as of that last local check; a replay the producer makes resends the same bytes without asking it again.
     #[allow(clippy::too_many_arguments)]
     pub async fn complete_gated(
         &self,
@@ -223,6 +223,10 @@ impl HostExecution {
         };
         if !gate() {
             return Err(unsent(SendError::EgressCheck));
+        }
+        // A gate that finished past the deadline leaves no time to send in; nothing was handed over.
+        if remaining().is_zero() {
+            return Err(unsent(SendError::Deadline));
         }
         let started = tokio::time::timeout(
             remaining(),
