@@ -1398,14 +1398,7 @@ fn apply(
                 message: message.message_id.clone(),
             };
             let written = match action {
-                Action::Replace => memory_capture::retire_reviewed_statement(
-                    envelope,
-                    project,
-                    &target.decision,
-                    change("replaced"),
-                    now,
-                )?,
-                Action::Retire => memory_capture::retire_reviewed_statement(
+                Action::Replace | Action::Retire => memory_capture::retire_reviewed_statement(
                     envelope,
                     project,
                     &target.decision,
@@ -1549,16 +1542,14 @@ pub async fn pass(
     let exhausted = attempt >= MAX_ATTEMPTS;
     let mut unjudged = read.unjudged > 0;
     let mut complete = !unjudged;
-    let mut stopped = false;
     let mut sent_any = false;
     let readable = read.messages.iter().any(|message| !message.covered);
-    let mut chunk_findings: Vec<(Vec<usize>, Vec<Finding>)> = Vec::new();
+    let mut findings: Vec<Finding> = Vec::new();
     if readable && !statements.is_empty() && !exhausted && !answered_before {
         let (requests, omitted) = chunks(&statements);
         outcome.omitted = omitted;
         for (index, chunk) in requests.into_iter().enumerate() {
             if cancel.is_cancelled() {
-                stopped = true;
                 break;
             }
             // Every request's messages and statements are judged again just before it goes, so a block or a statement the Kernel refused since the read is not sent.
@@ -1602,7 +1593,6 @@ pub async fn pass(
             let answered = tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
-                    stopped = true;
                     break;
                 }
                 answered = host.complete(
@@ -1660,26 +1650,22 @@ pub async fn pass(
                     continue;
                 }
             };
-            let Some(findings) = parse_answer(&text, &chunk, read.messages.len()) else {
+            let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
                 eprintln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 continue;
             };
-            outcome.findings += findings.len();
-            chunk_findings.push((chunk, findings));
+            outcome.findings += answered.len();
+            findings.extend(answered);
         }
     }
     // Every answer is in before any is written, so the readings of one sentence across answers settle together.
-    let mut findings: Vec<Finding> = chunk_findings
-        .into_iter()
-        .flat_map(|(_, findings)| findings)
-        .collect();
     settle_speakers(&mut findings, &read.messages);
     // The latest message's change of a statement is the one written.
     findings.sort_by_key(|finding| std::cmp::Reverse(finding.message));
     let mut changed: HashSet<usize> = HashSet::new();
     // Findings are written only from a complete set of answers, so a reading a missing answer would have given cannot be skipped.
-    if complete && outcome.rejection.is_none() && !stopped && !cancel.is_cancelled() {
+    if complete && outcome.rejection.is_none() && !cancel.is_cancelled() {
         let now = crate::now_ms();
         for finding in findings {
             if !grounded(&finding, &statements, &read) {
@@ -1690,7 +1676,6 @@ pub async fn pass(
                 continue;
             }
             if cancel.is_cancelled() {
-                stopped = true;
                 break;
             }
             match tokio::task::block_in_place(|| {
@@ -1721,7 +1706,7 @@ pub async fn pass(
             }
         }
     }
-    let settled = outcome.rejection.is_none() && !stopped && !cancel.is_cancelled();
+    let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
     if settled && !complete && !exhausted && !answered_before {
         // An attempt that reached the model counts toward the bound, and so does one a read the pass could not judge held back; a request that never left waits without counting.
