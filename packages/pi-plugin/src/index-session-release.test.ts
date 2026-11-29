@@ -205,10 +205,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Stage 1, which the classifier decides, runs under the per-memory review: `review: memory`, or
+    // `apply: propose` under either `review`. A session review asks no classifier.
     it.each([
-        ["a registry that can call the named classifier", true],
-        ["a Pi from before the classifier surface", false],
-    ] as const)("asks for classifier work from session_start only with %s", async (_name, classifies) => {
+        ["a registry that can call the named classifier", { review: "memory" }, true, true],
+        ["a Pi from before the classifier surface", { review: "memory" }, false, false],
+        ["a session review whose proposals wait for a reader", { apply: "propose" }, true, true],
+        ["a session review that writes its changes", {}, true, false],
+    ] as const)("asks for classifier work from session_start only with %s", async (_name, mode, classifies, asks) => {
         const methods: string[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
@@ -218,7 +222,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         );
         try {
             const { registrations, shutdown } = await registeredHandlers({
-                memory_reviewer: { enabled: true, classifier: "typesafe/jev-latest" },
+                memory_reviewer: { enabled: true, classifier: "typesafe/jev-latest", ...mode },
             });
             const sessionStart = registrations.handlers.get("session_start");
             if (typeof sessionStart !== "function") throw new Error("session_start not registered");
@@ -234,7 +238,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             };
             await sessionStart({ reason: "startup" }, ctx);
             await shutdown({ reason: "quit" }, ctx);
-            expect(methods.includes("memory.review.classify.next")).toBe(classifies);
+            expect(methods.includes("memory.review.classify.next")).toBe(asks);
         } finally {
             call.mockRestore();
         }
@@ -250,7 +254,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         );
         try {
             const { registrations, shutdown } = await registeredHandlers({
-                memory_reviewer: { enabled: true, classifier: "typesafe/jev-latest" },
+                memory_reviewer: {
+                    enabled: true,
+                    classifier: "typesafe/jev-latest",
+                    review: "memory",
+                },
             });
             const sessionStart = registrations.handlers.get("session_start");
             if (typeof sessionStart !== "function") throw new Error("session_start not registered");
@@ -291,7 +299,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         );
         try {
             const { registrations, shutdown } = await registeredHandlers({
-                memory_reviewer: { enabled: true, classifier: "typesafe/jev-latest" },
+                memory_reviewer: {
+                    enabled: true,
+                    classifier: "typesafe/jev-latest",
+                    review: "memory",
+                },
             });
             const sessionStart = registrations.handlers.get("session_start");
             if (typeof sessionStart !== "function") throw new Error("session_start not registered");

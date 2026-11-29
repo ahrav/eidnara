@@ -26,22 +26,22 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 | `non_append_mutation_invalidates_until_a_bust` | `crates/daemon/src/tail_hygiene.rs:2210` | FA-E07, FA-N11 | #906 | unaudited |
 | `first_divergence_classifies_each_boundary_kind_and_ignores_appends` | `crates/daemon/src/divergence.rs:124` | FA-E08 | #906 | unaudited |
 | `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict` | `crates/memory-store/src/lib.rs:30156` | FA-E09 | #905 | unaudited |
-| `selected_range_identity_drift_during_await_rejects_without_cooldown` | `crates/daemon/src/history_summarizer.rs:4077` | FA-E09 | #905 | unaudited |
-| `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:4131` | FA-E09 | #905 | unaudited |
-| `tier_policy_ignores_project_models_and_rejects_project_lowering` | `crates/daemon/src/config.rs:1537` | FA-E10 | #859 PR A | unaudited |
-| `compaction_enabled_defaults_true_and_is_user_tier_only` | `crates/daemon/src/config.rs:1644` | FA-E10 | #859 PR A | unaudited |
-| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2265` | FA-E10 | #859 PR A | unaudited |
-| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2379` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
-| `an_oversized_tier_file_is_ignored_with_a_warning` | `crates/daemon/src/config.rs:1448` | FA-E10 | #859 PR A | unaudited |
-| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2419` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2569` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2576` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2603` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2618` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2629` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2694` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:3763` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:3793` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `selected_range_identity_drift_during_await_rejects_without_cooldown` | `crates/daemon/src/history_summarizer.rs:4125` | FA-E09 | #905 | unaudited |
+| `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:4179` | FA-E09 | #905 | unaudited |
+| `tier_policy_ignores_project_models_and_rejects_project_lowering` | `crates/daemon/src/config.rs:1579` | FA-E10 | #859 PR A | unaudited |
+| `compaction_enabled_defaults_true_and_is_user_tier_only` | `crates/daemon/src/config.rs:1686` | FA-E10 | #859 PR A | unaudited |
+| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2307` | FA-E10 | #859 PR A | unaudited |
+| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2421` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
+| `an_oversized_tier_file_is_ignored_with_a_warning` | `crates/daemon/src/config.rs:1480` | FA-E10 | #859 PR A | unaudited |
+| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2461` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2612` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2619` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2646` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2661` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2672` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2737` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:3820` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:3850` | FA-N01 | #898 (#852); #859 PR A | unaudited |
 | `an_unresolved_configuration_adopts_nothing` | `crates/daemon/src/fold_authority_handler_tests.rs:203` | FA-N01, FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `the_first_committing_pass_adopts_over_a_state_sync_row` | `crates/daemon/src/fold_authority_handler_tests.rs:135` | FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `a_losing_first_adopter_converges_on_the_winner` | `crates/daemon/src/fold_authority_handler_tests.rs:163` | FA-N02 | #903 (#855); #859 PR A | unaudited |
@@ -129,7 +129,7 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 | `a_redacted_detail_cut_keeps_its_length_through_another_redaction` | `crates/memory-store/src/lib.rs:24819` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `an_abandon_keeps_a_secret_bearing_detail_within_its_bound_after_redaction` | `crates/memory-store/src/lib.rs:25007` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `set_todo_state_refuses_a_state_whose_redacted_form_passes_its_bound` | `crates/memory-store/src/lib.rs:25047` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_secret_bearing_start_failure_stays_within_its_bound_once_stored` | `crates/daemon/src/history_summarizer.rs:4297` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `a_secret_bearing_start_failure_stays_within_its_bound_once_stored` | `crates/daemon/src/history_summarizer.rs:4345` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `a_captured_state_whose_redacted_form_passes_its_bound_reads_as_an_empty_list` | `crates/daemon/src/injection.rs:807` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `a_synthetic_pair_over_its_bound_after_redaction_is_refused` | `crates/daemon/src/injection.rs:842` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `composition_witness_a_meta_with_every_field_near_its_bound_commits_and_reloads_within_the_total` | `crates/daemon/src/transform_meta_bound.rs:978` | FA-N14 (composite commit; synthetic stress state) | #859 PR C (run at `0ff62b29a`) | unaudited |
@@ -141,14 +141,14 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 | `a_replacement_pair_over_its_bound_after_redaction_clears_the_persisted_pair` | `crates/daemon/src/transform.rs:21651` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `a_replacement_pair_near_its_bound_persists_and_reloads_within_it` | `crates/daemon/src/transform.rs:21687` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
 | `a_reservation_identity_over_its_serialized_bound_is_refused_before_any_write` | `crates/memory-store/src/lib.rs:26840` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_producer_start_failure_records_a_bounded_detail` | `crates/daemon/src/history_summarizer.rs:4265` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_run_id_over_the_producer_identity_bound_is_a_start_failure` | `crates/daemon/src/history_summarizer.rs:4419` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_harness_over_the_producer_identity_bound_writes_nothing` | `crates/daemon/src/history_summarizer.rs:4455` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_producer_session_id_keeps_a_bounded_slug` | `crates/daemon/src/history_summarizer.rs:6395` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `chunk_fingerprint_uses_id_kind_and_byte_length` (now a SHA-256 digest of the join) | `crates/daemon/src/history_summarizer.rs:6356` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `chunk_failures_count_per_chunk_and_ignore_provider_errors` (model-chain digest, older chain form, 1,000-model chain) | `crates/daemon/src/history_summarizer.rs:2730` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
-| `a_recorded_failure_detail_is_cut_at_a_character_boundary_within_its_raw_bound` | `crates/daemon/src/history_summarizer.rs:3191` | FA-N14 | #859 PR A; #859 PR C | unaudited |
-| `a_credential_that_crosses_the_detail_bound_is_redacted_whole` | `crates/daemon/src/history_summarizer.rs:4380` | FA-N14 | #859 PR C | unaudited |
+| `a_producer_start_failure_records_a_bounded_detail` | `crates/daemon/src/history_summarizer.rs:4313` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `a_run_id_over_the_producer_identity_bound_is_a_start_failure` | `crates/daemon/src/history_summarizer.rs:4467` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `a_harness_over_the_producer_identity_bound_writes_nothing` | `crates/daemon/src/history_summarizer.rs:4503` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `a_producer_session_id_keeps_a_bounded_slug` | `crates/daemon/src/history_summarizer.rs:6443` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `chunk_fingerprint_uses_id_kind_and_byte_length` (now a SHA-256 digest of the join) | `crates/daemon/src/history_summarizer.rs:6404` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `chunk_failures_count_per_chunk_and_ignore_provider_errors` (model-chain digest, older chain form, 1,000-model chain) | `crates/daemon/src/history_summarizer.rs:2778` | FA-N14 | #859 PR C (run at `0ff62b29a`) | unaudited |
+| `a_recorded_failure_detail_is_cut_at_a_character_boundary_within_its_raw_bound` | `crates/daemon/src/history_summarizer.rs:3239` | FA-N14 | #859 PR A; #859 PR C | unaudited |
+| `a_credential_that_crosses_the_detail_bound_is_redacted_whole` | `crates/daemon/src/history_summarizer.rs:4428` | FA-N14 | #859 PR C | unaudited |
 | `a_cut_that_exposes_a_finding_backs_off_in_a_bounded_number_of_scans` | `crates/memory-store/src/lib.rs:24786` | FA-N14 | #859 PR C | unaudited |
 | `todo_state_bounds_hold_for_the_raw_and_the_redacted_form` | `crates/memory-store/src/lib.rs:24807` | FA-N14 | #859 PR C | unaudited |
 | `a_captured_state_over_its_raw_bound_reads_as_an_empty_list_whatever_its_redacted_form` | `crates/daemon/src/injection.rs:827` | FA-N14 | #859 PR C | unaudited |
