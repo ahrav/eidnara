@@ -59,7 +59,7 @@ pub const MAX_ATTEMPTS: u32 = 3;
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// The longest a pass waits for capture's queue of the project to settle; after it the pass reads the session beside the statements capture has written so far, and logs that it did.
 pub const CAPTURE_WAIT: Duration = Duration::from_secs(30 * 60);
-/// Recent sessions of a project a pass considers for one whose user messages no pass covered: the newest four, by their newest message.
+/// Recent sessions of a project a pass considers for one whose user messages no pass covered: the newest four that hold a user message, by their newest message.
 pub const MAX_SESSIONS_CONSIDERED: usize = 4;
 /// The longest a request waits for its answer.
 const REQUEST_WAIT: Duration = Duration::from_secs(90);
@@ -868,7 +868,7 @@ type SessionSpan = (i64, i64);
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
 
-/// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
+/// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that hold a user message, by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
 fn read_session(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -963,26 +963,20 @@ fn read_session(
             .collect();
         sessions.sort_by(|left, right| right.cmp(left));
         let starts: Vec<i64> = sessions.iter().map(|(_, first, _)| *first).collect();
-        sessions.truncate(MAX_SESSIONS_CONSIDERED);
-        // On the worker's loop a session is read once it is quiet or a session that started after its newest message has begun; the earliest time a waiting one becomes quiet is when to look again.
-        let mut waiting: Option<i64> = None;
-        // Oldest candidate first, so a session that ended before a newer one is read before it.
-        for ((newest_ms, _), _, (harness, session)) in sessions.iter().rev() {
-            if moment == Moment::Idle && *newest_ms < history_before {
-                continue;
+        // The candidates, newest first, each with its user blocks: the writer is the source class the Kernel admitted each block under. A session that holds no user block takes no place among them.
+        let mut candidates: Vec<(i64, &(String, String), Vec<Block>)> = Vec::new();
+        for ((newest_ms, _), _, key) in &sessions {
+            if candidates.len() == MAX_SESSIONS_CONSIDERED {
+                break;
             }
-            let ended = now_ms.saturating_sub(*newest_ms) >= quiet_ms
-                || starts.iter().any(|first| first > newest_ms);
-            if moment == Moment::Idle && !ended {
-                let quiet_at = newest_ms.saturating_add(quiet_ms);
-                waiting = Some(waiting.map_or(quiet_at, |at| at.min(quiet_at)));
-                continue;
+            // Each session's admissions are read under the scan's reader, so they start only inside its budget.
+            if look.budget.is_exhausted() {
+                return Ok(None);
             }
-            // The session's user blocks: the writer is the source class the Kernel admitted each block under.
             let mut mine = Vec::new();
             for block in blocks
                 .iter()
-                .filter(|block| block.harness == *harness && block.session == *session)
+                .filter(|block| block.harness == key.0 && block.session == key.1)
             {
                 let user = preview
                     .subject_admission(&block.object_id)?
@@ -990,6 +984,24 @@ fn read_session(
                 if user {
                     mine.push(block.clone());
                 }
+            }
+            if !mine.is_empty() {
+                candidates.push((*newest_ms, key, mine));
+            }
+        }
+        // On the worker's loop a session is read once it is quiet or a session that started after its newest message has begun; the earliest time a waiting one becomes quiet is when to look again.
+        let mut waiting: Option<i64> = None;
+        // Oldest candidate first, so a session that ended before a newer one is read before it.
+        for (newest_ms, (harness, session), mut mine) in candidates.into_iter().rev() {
+            if moment == Moment::Idle && newest_ms < history_before {
+                continue;
+            }
+            let ended = now_ms.saturating_sub(newest_ms) >= quiet_ms
+                || starts.iter().any(|first| *first > newest_ms);
+            if moment == Moment::Idle && !ended {
+                let quiet_at = newest_ms.saturating_add(quiet_ms);
+                waiting = Some(waiting.map_or(quiet_at, |at| at.min(quiet_at)));
+                continue;
             }
             let Some(newest) = mine
                 .iter()
@@ -2936,11 +2948,22 @@ mod tests {
 
     /// A store that holds `count` user message blocks of one project, published as source capture publishes them.
     fn store_of_another_project(count: usize) -> (tempfile::TempDir, KernelStore) {
+        let messages: Vec<_> = (0..count)
+            .map(|index| ("another", format!("n{index}"), "user", index as u64))
+            .collect();
+        store_holding(|_| "a".repeat(64), &messages)
+    }
+
+    /// A store that holds one text block for each of `messages` (session, native id, role, and milliseconds after a fixed time), published as source capture publishes a Pi session's messages under the project `project_of` names for the store's directory.
+    fn store_holding(
+        project_of: impl FnOnce(&std::path::Path) -> String,
+        messages: &[(&str, String, &str, u64)],
+    ) -> (tempfile::TempDir, KernelStore) {
         use crate::harness_sources::{
             Harness, SessionIdentity, SourcePublisher, pi_units, publish_batch,
         };
         let (dir, store) = empty_store();
-        let other = "a".repeat(64);
+        let other = project_of(dir.path());
         store
             .commit(
                 intent("seed".to_string(), "seed", "a test's domain"),
@@ -2973,16 +2996,17 @@ mod tests {
                 },
             )
             .unwrap();
-        let session = SessionIdentity {
-            harness: Harness::Pi,
-            project_id: other,
-            session_id: "another".to_owned(),
-        };
-        let units: Vec<_> = (0..count)
-            .flat_map(|index| {
+        let units: Vec<_> = messages
+            .iter()
+            .flat_map(|(session, id, role, after_ms)| {
+                let session = SessionIdentity {
+                    harness: Harness::Pi,
+                    project_id: other.clone(),
+                    session_id: (*session).to_owned(),
+                };
                 let entry = serde_json::json!({
-                    "type": "message", "id": format!("n{index}"), "parentId": null,
-                    "message": { "role": "user", "content": format!("message {index}"), "timestamp": 1_700_000_000_000_u64 + index as u64 },
+                    "type": "message", "id": id, "parentId": null,
+                    "message": { "role": role, "content": format!("message {id}"), "timestamp": 1_700_000_000_000_u64 + after_ms },
                 });
                 pi_units(&session, &entry).unwrap()
             })
@@ -3025,6 +3049,43 @@ mod tests {
         assert!(
             matches!(scan(2 * page), Reading::Nothing),
             "the whole store examined, and none of it the project's"
+        );
+    }
+
+    /// The sessions a pass considers are the newest that hold a user message: newer sessions of assistant text alone take none of the [`MAX_SESSIONS_CONSIDERED`] places, so an older session's uncovered user message is read.
+    #[test]
+    fn a_session_without_a_user_message_takes_no_place_among_the_sessions_considered() {
+        let mut messages = vec![("older", "u1".to_string(), "user", 0)];
+        let newer: Vec<String> = (0..MAX_SESSIONS_CONSIDERED)
+            .map(|index| format!("newer{index}"))
+            .collect();
+        for (index, session) in newer.iter().enumerate() {
+            messages.push((session, format!("a{index}"), "assistant", 1 + index as u64));
+        }
+        let (dir, store) = store_holding(
+            |root| ProjectBinding::new(root).digest().to_string(),
+            &messages,
+        );
+        let project = ProjectBinding::new(dir.path());
+        let budget = EvalBudget::unbounded();
+        let look = Look {
+            moment: Moment::SessionEnd,
+            now_ms: crate::now_ms(),
+            began_ms: crate::now_ms(),
+            budget: &budget,
+            examine: MAX_EXAMINED_DESCRIPTORS,
+        };
+        let reading = read_session(&store, &project, &look, &|candidates| {
+            Some(vec![true; candidates.len()])
+        })
+        .unwrap();
+        let Reading::Read(read) = reading else {
+            panic!("the older session's user message is left unread: {reading:?}");
+        };
+        assert_eq!(
+            (read.session.as_str(), read.messages.len()),
+            ("older", 1),
+            "{read:?}"
         );
     }
 
