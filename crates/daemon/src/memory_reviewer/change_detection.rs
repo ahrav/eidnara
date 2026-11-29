@@ -74,7 +74,7 @@ const MAX_SCANNED_DESCRIPTORS: usize = 32 * 1024;
 /// Message descriptors of the store a pass examines to find the project's own: 256 pages of 1,024. The Kernel pages the store's live message descriptors by object id and examines a page's worth whichever project each names, so every page read is charged in full, whether or not it held a row of the project. A store with more makes the pass stop without a reading, and it logs that once.
 const MAX_EXAMINED_DESCRIPTORS: usize = 256 * 1024;
 const DESCRIPTOR_PAGE: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
-/// The longest the pass's store reads and its eligibility judgement take.
+/// The longest the pass's store reads and its eligibility judgement take: one read's scan and its selection of messages share one such budget, and each check before a request has its own.
 const READ_DEADLINE: Duration = Duration::from_secs(10);
 
 /// The fixed instructions of every request. They quote no project, so a provider can cache them.
@@ -1069,7 +1069,7 @@ fn read_session(
         Some(Err(None)) => return Ok(Reading::Nothing),
         Some(Ok(found)) => found,
     };
-    let picked = messages_of(store, &found, allowed);
+    let picked = messages_of(store, &found, look.budget, allowed);
     Ok(Reading::Read(SessionRead {
         harness: found.harness,
         session: found.session,
@@ -1116,10 +1116,11 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
 ///
 /// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
 ///
-/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
+/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
 fn messages_of(
     store: &KernelStore,
     found: &Found,
+    budget: &EvalBudget,
     allowed: &dyn Fn(&[EligibilityCandidate]) -> Option<Vec<bool>>,
 ) -> Picked {
     // The message's blocks in block order, by message id in the order of each message's first block.
@@ -1202,6 +1203,11 @@ fn messages_of(
             continue;
         }
         let candidates: Vec<EligibilityCandidate> = owned.iter().map(Block::candidate).collect();
+        // Each verdict starts inside the read's budget, so the selection's judgements and reads end with it however many messages the window holds.
+        if budget.is_exhausted() {
+            picked.unjudged += 1;
+            break;
+        }
         match allowed(&candidates) {
             None => {
                 picked.unjudged += 1;
@@ -1291,17 +1297,14 @@ fn messages_of(
     picked
 }
 
-/// The Kernel's egress verdict for the configured model on each of `candidates`: a block is sent only when the verdict permits it. `None` when the judgement failed or its snapshot is not one a grant may rest on, which sends none of them.
+/// The Kernel's egress verdict for the configured model on each of `candidates`, judged inside `budget`: a block is sent only when the verdict permits it. `None` when the judgement failed or its snapshot is not one a grant may rest on, which sends none of them.
 fn egress_allowed(
     store: &KernelStore,
     project: &ProjectBinding,
     candidates: &[EligibilityCandidate],
+    budget: &EvalBudget,
 ) -> Option<Vec<bool>> {
     let scope = ProjectScope::new(project.digest()).ok()?;
-    let budget = EvalBudget::new(
-        Some(std::time::Instant::now() + READ_DEADLINE),
-        Arc::default(),
-    );
     let mut permitted = Vec::with_capacity(candidates.len());
     for chunk in candidates.chunks(MAX_ELIGIBILITY_CANDIDATES) {
         let batch = store
@@ -1310,7 +1313,7 @@ fn egress_allowed(
                 ArtifactDestination::ConfiguredModel,
                 Surface::ExplicitSearch,
                 chunk,
-                &budget,
+                budget,
             )
             .ok()?;
         if batch.verdicts.len() != chunk.len() || batch.snapshot.classification_generation.is_none()
@@ -1346,7 +1349,11 @@ fn still_allowed(
         .iter()
         .flat_map(|message| message.blocks.iter().cloned())
         .collect();
-    match egress_allowed(store, project, &candidates) {
+    let budget = EvalBudget::new(
+        Some(std::time::Instant::now() + READ_DEADLINE),
+        Arc::default(),
+    );
+    match egress_allowed(store, project, &candidates, &budget) {
         None => return Recheck::Unread("a block verdict"),
         Some(verdicts) if !verdicts.iter().all(|&ok| ok) => {
             return Recheck::Refused("a message block");
@@ -1684,12 +1691,14 @@ pub async fn pass(
         }
     }
     let read = tokio::task::block_in_place(|| {
-        let allowed =
-            |candidates: &[EligibilityCandidate]| egress_allowed(store, project, candidates);
+        // The scan and the selection's verdicts share this budget.
         let budget = EvalBudget::new(
             Some(std::time::Instant::now() + READ_DEADLINE),
             Arc::default(),
         );
+        let allowed = |candidates: &[EligibilityCandidate]| {
+            egress_allowed(store, project, candidates, &budget)
+        };
         let look = Look {
             moment: settings.moment,
             now_ms,
@@ -3014,7 +3023,7 @@ mod tests {
         let (_dir, store) = empty_store();
         let found = found(vec![block("n1", 1), block("n2", 2), block("n3", 3)]);
         let asked = std::cell::Cell::new(0);
-        let picked = messages_of(&store, &found, &|_| {
+        let picked = messages_of(&store, &found, &EvalBudget::unbounded(), &|_| {
             asked.set(asked.get() + 1);
             None
         });
@@ -3045,7 +3054,7 @@ mod tests {
         };
         let mut blocks = message("over", MAX_MESSAGE_BLOCKS + 1, 1);
         blocks.extend(message("at", MAX_MESSAGE_BLOCKS, 2));
-        let picked = messages_of(&store, &found(blocks), &allow);
+        let picked = messages_of(&store, &found(blocks), &EvalBudget::unbounded(), &allow);
         assert_eq!(
             *judged.borrow(),
             vec![MAX_MESSAGE_BLOCKS],
@@ -3279,6 +3288,44 @@ mod tests {
             [listed[0].0, listed[1].0],
             ["b-first", "a-second"],
             "the message published first is listed first"
+        );
+    }
+
+    /// The selection judges and reads messages inside the read's one budget: once it is spent, no further message is judged, and the read holds an unjudged message, so the pass sends nothing and tries again.
+    #[test]
+    fn a_selection_out_of_budget_judges_no_further_message() {
+        let messages = [
+            ("s", "m1".to_string(), "user", 0),
+            ("s", "m2".to_string(), "user", 1),
+        ];
+        let (dir, store) = store_holding(
+            |root| ProjectBinding::new(root).digest().to_string(),
+            &messages,
+        );
+        let project = ProjectBinding::new(dir.path());
+        let budget = EvalBudget::unbounded();
+        let look = Look {
+            moment: Moment::SessionEnd,
+            now_ms: crate::now_ms(),
+            began_ms: crate::now_ms(),
+            budget: &budget,
+            examine: MAX_EXAMINED_DESCRIPTORS,
+        };
+        let asked = std::cell::Cell::new(0);
+        // The budget ends while the first message is judged.
+        let reading = read_session(&store, &project, &look, &|candidates| {
+            asked.set(asked.get() + 1);
+            budget.cancel();
+            Some(vec![true; candidates.len()])
+        })
+        .unwrap();
+        let Reading::Read(read) = reading else {
+            panic!("the session is left unread: {reading:?}");
+        };
+        assert_eq!(
+            (asked.get(), read.unjudged, read.messages.len()),
+            (1, 1, 1),
+            "the message judged inside the budget is kept and the next one is left unjudged: {read:?}"
         );
     }
 
