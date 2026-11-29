@@ -61,7 +61,7 @@ Enumerated every production construction and every call:
 rg -n "ValidatedChunk\s*\{" crates/daemon/src/*.rs
   history_summarizer_validate.rs:227   (the definition)
   history_summarizer_validate.rs:628   (the gate's own Ok return)
-  history_summarizer.rs:4476           (test code)
+  history_summarizer.rs:4524           (test code)
 ```
 
 ```
@@ -73,12 +73,12 @@ rg -n "publish_validated_chunk" crates/daemon/src/history_summarizer.rs
 
 The single production call at `:1714` is inside `publish_output_from_awaiting`,
 which validates at `:1673-1678` and returns early on `Err` at `:1702`. Its two
-callers are `history_summarizer.rs:1419` (reattach) and `:1592` (drive). So both production
+callers are `history_summarizer.rs:1444` (reattach) and `:1640` (drive). So both production
 routes are gated, and the invariant HOLDS at HEAD.
 
 The four test call sites are the point: they demonstrate the bypass is not
-hypothetical or awkward. `history_summarizer.rs:4476-4489` builds a literal `ValidatedChunk`
-with a hand-written `ValidatedHistorySegment`, and `:4337` and `:4423` pass
+hypothetical or awkward. `history_summarizer.rs:4524-4537` builds a literal `ValidatedChunk`
+with a hand-written `ValidatedHistorySegment`, and `:4385` and `:4471` pass
 `&ValidatedChunk::default()`. Constructing an unvalidated publish takes three
 lines.
 
@@ -95,7 +95,7 @@ That single defence covers `legacy` and nothing else: a bypassed publish would
 still write arbitrary `title`, `content`, `p1`..`p4`, `importance`,
 `episode_type`, `start_message`, `end_message`, `start_message_id`, and
 `end_message_id`, and would still advance
-`publication_floor_ordinal: validated.unprocessed_from` (`history_summarizer.rs:1725`).
+`publication_floor_ordinal: validated.unprocessed_from` (`history_summarizer.rs:1773`).
 
 ### What a bypass would skip
 
@@ -173,12 +173,12 @@ mandatory-gate invariant is currently held by convention.
 ### Q: Should ValidatedChunk carry a private field so only the gate can construct it?
 
 - Sources examined: `history_summarizer_validate.rs:226-238` (the derives and field
-  visibility), `:202-223` (`ValidatedHistorySegment`, same shape), `history_summarizer.rs:4337`,
-  `:4423`, `:4476-4489` (the three test construction sites),
+  visibility), `:202-223` (`ValidatedHistorySegment`, same shape), `history_summarizer.rs:4385`,
+  `:4471`, `:4524-4537` (the three test construction sites),
   `history_summarizer_chunk.rs:1419-1428` (a test that builds one via the gate).
 - Findings: A private zero-sized witness field would break all three test
   construction sites and would remove `Default`, which two tests rely on
-  (`history_summarizer.rs:4337`, `:4423`). It would also break `Deserialize`, and whether
+  (`history_summarizer.rs:4385`, `:4471`). It would also break `Deserialize`, and whether
   that derive is load-bearing is unclear: nothing in `daemon` deserialises a
   `ValidatedChunk` today, but the derive is on nearly every type in the file, so it
   may exist for uniformity or for an external consumer.
@@ -191,8 +191,8 @@ mandatory-gate invariant is currently held by convention.
 
 ### Q: Is rejection fail-closed in every current path, independent of the type question?
 
-- Sources examined: `history_summarizer.rs:1641-1745` (`publish_output_from_awaiting` in
-  full), `:1419-1436` (the reattach caller), `:1560-1618` (the drive caller and its
+- Sources examined: `history_summarizer.rs:1689-1793` (`publish_output_from_awaiting` in
+  full), `:1444-1461` (the reattach caller), `:1608-1666` (the drive caller and its
   `publish_result?` at `:1612`), `:1440-1450` (the validation-rejection fallback
   arm), `:1663-1664` (the pre-validation phase persist), `:1666-1671` (the
   length-cap short-circuit).

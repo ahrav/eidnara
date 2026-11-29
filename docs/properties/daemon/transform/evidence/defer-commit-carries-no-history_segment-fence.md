@@ -67,7 +67,7 @@ The production publication chain reaches `publish_history_summarizer_chunk` thro
 
 - `publish_output_from_awaiting` persists the `Publishing` state, captures its
   returned row version, and calls `publish_validated_chunk` at
-  `crates/daemon/src/history_summarizer.rs:1624-1647`;
+  `crates/daemon/src/history_summarizer.rs:1672-1695`;
 - `publish_validated_chunk` builds `HistorySummarizerPublishRequest` and dispatches
   through an optional `HistorySummarizerPublicationFence`, otherwise directly to
   `MemoryStore::publish_history_summarizer_chunk`, at `history_summarizer.rs:431-434` and `:500-517`;
@@ -96,7 +96,7 @@ history_summarizer interleaving.
 `:8612-8635` does not update `cache_state`; this is the verified mechanism
 behind the original concern. However, every workspace caller of that standalone
 wrapper is test-only: store tests begin at `memory-store/src/lib.rs:13301-13302`,
-history_summarizer tests at `daemon/src/history_summarizer.rs:1731-1732`, transform tests at
+history_summarizer tests at `daemon/src/history_summarizer.rs:1779-1780`, transform tests at
 `daemon/src/transform.rs:11924-11925`, and module tests at
 `daemon/src/lib.rs:15529-15530`.
 
@@ -156,7 +156,7 @@ standalone `append_history_segments` wrapper would model a different path.
 
 ### Q: Does production history_summarizer publication evade the row-version CAS?
 
-- Sources examined: `history_summarizer.rs:431-517`, `:1624-1647`;
+- Sources examined: `history_summarizer.rs:431-517`, `:1672-1695`;
   `daemon/src/lib.rs:3248-3308`; `memory-store/src/lib.rs:8783-8940`.
 - Finding: no. HistorySegment append and row-version increment share one fenced
   transaction, so a stale transform CAS rejects.

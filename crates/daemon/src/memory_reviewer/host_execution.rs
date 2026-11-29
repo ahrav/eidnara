@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use host_runtime::model_execution::backend::PLAIN_SYSTEM_DIRECTIVE;
 use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance};
@@ -185,7 +186,7 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked once the host connection is up and just before the request is handed to the producer, which then opens its command route and sends: a gate that refuses sends nothing and returns an unsent [`SendError::EgressCheck`]. The gate's verdict holds as of that last local check; a replay the producer makes resends the same bytes without asking it again.
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host.
     #[allow(clippy::too_many_arguments)]
     pub async fn complete_gated(
         &self,
@@ -221,22 +222,29 @@ impl HostExecution {
         } else {
             format!("{PLAIN_SYSTEM_DIRECTIVE}{system}")
         };
-        if !gate() {
-            return Err(unsent(SendError::EgressCheck));
-        }
-        // A gate that finished past the deadline leaves no time to send in; nothing was handed over.
-        if remaining().is_zero() {
-            return Err(unsent(SendError::Deadline));
-        }
+        // Why a send was held back: the caller's gate refused it, or the gate answered past the deadline, which leaves no time to send in.
+        let (refused, late) = (AtomicBool::new(false), AtomicBool::new(false));
+        let send_gate = || {
+            if !gate() {
+                refused.store(true, Ordering::Relaxed);
+                return false;
+            }
+            if remaining().is_zero() {
+                late.store(true, Ordering::Relaxed);
+                return false;
+            }
+            true
+        };
         let started = tokio::time::timeout(
             remaining(),
-            child.producer().start_with_generation(
+            child.producer().start_with_generation_gated(
                 session,
                 &system,
                 prompt,
                 &self.model_ref,
                 max_tokens,
                 TEMPERATURE,
+                &send_gate,
             ),
         )
         .await;
@@ -248,6 +256,10 @@ impl HostExecution {
                 return Err(HostFailure {
                     error: if sent {
                         SendError::Transport
+                    } else if refused.load(Ordering::Relaxed) {
+                        SendError::EgressCheck
+                    } else if late.load(Ordering::Relaxed) {
+                        SendError::Deadline
                     } else {
                         SendError::NotReady
                     },

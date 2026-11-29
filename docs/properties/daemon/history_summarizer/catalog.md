@@ -118,7 +118,7 @@ revert, not an undo.
 **The validation gate is the sole content gate, and three of its omissions are
 consequential.** `validate_history_summarizer_output` (`history_summarizer_validate.rs:450-641`)
 has exactly one production caller, `publish_output_from_awaiting`
-(`history_summarizer.rs:1673-1678`), confirmed by search: every other call is inside
+(`history_summarizer.rs:1721-1726`), confirmed by search: every other call is inside
 `#[cfg(test)]`. It is fail-closed on the history_segment path, with 22 rejecting
 checks and no best-effort, partial-accept, or force branch. Its omissions were
 established by reading the whole production body `:1-1304`, not by absence from
@@ -326,7 +326,7 @@ transaction may commit at all: a content-freshness fence that catches an edit
 made while the model ran, and a phase gate that is wider than the documented
 state machine. The first two share a cause worth naming up front, that
 `Publishing` is persisted in a separate earlier transaction
-(`history_summarizer.rs:1707`) from the publish itself (`memory-store:9360`), which is exactly
+(`history_summarizer.rs:1755`) from the publish itself (`memory-store:9360`), which is exactly
 what makes a surviving `Publishing` row a proof of non-commit.
 
 ### publish-transaction-is-the-single-commit-point
@@ -380,8 +380,8 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: partial - `history_summarizer.rs:4596`
-`restart_mid_awaiting_exposes_reattach_ids` and `:4647`
+Exercised: partial - `history_summarizer.rs:4644`
+`restart_mid_awaiting_exposes_reattach_ids` and `:4695`
 `restart_mid_publishing_with_committed_tx_detects_idle` cover the two load
 outcomes with a simulated restart; neither uses a real process kill. Not run in
 CI.
@@ -404,10 +404,10 @@ process kill in each of the four windows, then a restart that runs
 `maybe_spawn_reattach` (`lib.rs:4614-4806`).
 Confidence: high - [evidence](evidence/crash-before-publish-commit-refires-without-partial-state.md).
 Verified that `Publishing` is a separate transaction from the publish
-(`history_summarizer.rs:1707` versus `memory-store:9360`), that the publish CAS uses the
-version that transition wrote (`history_summarizer.rs:1719`), and that
+(`history_summarizer.rs:1755` versus `memory-store:9360`), that the publish CAS uses the
+version that transition wrote (`history_summarizer.rs:1767`), and that
 `handle_restart_load` abandons all three pre-commit phases (`:648-653`).
-Existing check: `history_summarizer.rs:4596`, `:4647`, `:3776`. Status `unaudited`.
+Existing check: `history_summarizer.rs:4644`, `:4695`, `:3824`. Status `unaudited`.
 Impact: A stuck `Publishing` row would block every future fire for the session,
 because `fire` refuses any non-idle phase. The abandon-on-load is the only thing
 that unwedges it.
@@ -424,8 +424,8 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: partial - `history_summarizer.rs:2323`
-`selected_range_identity_drift_during_await_rejects_without_cooldown` and `:2942`
+Exercised: partial - `history_summarizer.rs:2371`
+`selected_range_identity_drift_during_await_rejects_without_cooldown` and `:2990`
 `reattach_equal_length_identity_drift_rejects_before_publish` cover the reject;
 `:2369` `tail_identity_extension_during_await_still_publishes` covers the
 permitted extension. Not run in CI.
@@ -456,7 +456,7 @@ the fingerprint "a readable structural diagnostic", was removed by
 of the `id:kind:byte-length` join
 (`crates/daemon/src/history_summarizer.rs:166-173`); the digest stays blind
 to same-length edits, so the fence keeps its role.
-Existing check: `history_summarizer.rs:2323`, `:2369`, `:2942`, `:3776`
+Existing check: `history_summarizer.rs:2371`, `:2417`, `:2990`, `:3824`
 `reattach_fingerprint_mismatch_recovers_to_idle_and_releases_routes`. Status
 `unaudited`.
 Impact: Without it, a summary of text the user has since changed or retracted
@@ -515,7 +515,7 @@ enforced where it matters.
 Required faults and enabling state: A configured model chain plus a caller that
 reaches `publish_history_summarizer_chunk` from `AwaitingProducer`.
 `publish_output_from_awaiting` always transitions first
-(`history_summarizer.rs:1706-1707`), so today the coverage check is on the preconditions:
+(`history_summarizer.rs:1754-1755`), so today the coverage check is on the preconditions:
 the store's phase guard admits two phases, and the module has more than one
 publish route (`history_summarizer.rs:527-530`, plus two fence implementations at
 `lib.rs:3296` and `:3332`).
@@ -568,7 +568,7 @@ whose condensed transcript exceeds 256 KiB so the transcript is dropped
 (`memory-store:12682-12686`) while raw must survive.
 Confidence: high - [evidence](evidence/publish-preserves-raw-chunk-messages-atomically.md). Traced
 `raw_chunk_messages` from `history_summarizer_chunk.rs:717-727` through
-`history_summarizer.rs:525` and `memory-store:9472-9481` into `:12687-12713`; confirmed no
+`history_summarizer.rs:525` and `memory-store:9472-9481` into `memory-store:12687-12713`; confirmed no
 size filter on the raw payload and that a compression error aborts the publish.
 Existing check: `memory-store/src/lib.rs:16984`, `:17039`-region transcript-cap
 tests. Status `unaudited`.
@@ -636,7 +636,7 @@ without escalating a backoff or moving a health counter.
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: partial - `history_summarizer.rs:6421`
+Exercised: partial - `history_summarizer.rs:6469`
 `pure_state_machine_happy_path_and_single_flight` covers the pure `fire`/`Busy`
 transition and `:3011`
 `concurrent_lineages_reattach_and_publish_in_isolated_sessions` covers two
@@ -651,7 +651,7 @@ distinct `firing_seq` values, and every rejected publish leaves
 state of the store, and the forbidden state (two commits at one `firing_seq`) has
 no dedicated detection point, so `unreachable` would be wrong.
 Fault/timing angle: Two publishers interleaving between the `Publishing` persist
-(`history_summarizer.rs:1707`) and the transaction at `memory-store:9360`. The first to commit
+(`history_summarizer.rs:1755`) and the transaction at `memory-store:9360`. The first to commit
 bumps `row_version` and resets the phase to idle, so the second fails gate 1
 (`:9373-9382`) and gate 2 (`:9389-9396`).
 Required faults and enabling state: A configured model chain, plus either two
@@ -664,10 +664,10 @@ Confidence: high - [evidence](evidence/history_summarizer-single-flight-admits-o
 Verified three independent layers: `fire` refuses non-idle
 (`history_summarizer.rs:251-253`), the store predicate binds five fields
 (`memory-store:9398-9407`), and the row-version CAS uses the version written by the
-`Publishing` transition rather than a fresh read (`history_summarizer.rs:1707-1719` with
-the reasoning at `:1709-1713`).
-Existing check: `history_summarizer.rs:6421`, `:6492`
-`fingerprint_mismatch_at_publish_abandons_and_releases_single_flight`, `:6670`
+`Publishing` transition rather than a fresh read (`history_summarizer.rs:1755-1767` with
+the reasoning at `:1757-1761`).
+Existing check: `history_summarizer.rs:6469`, `:6540`
+`fingerprint_mismatch_at_publish_abandons_and_releases_single_flight`, `:6718`
 `history_segment_generation_fence_releases_overlapped_publish_to_idle`. Status
 `unaudited`.
 Impact: Two commits at one `firing_seq` would append the same summarized range
@@ -681,8 +681,8 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: not yet - `history_summarizer.rs:3389`
-`unconfirmed_cancellation_stops_the_fallback_chain` and `:3444`
+Exercised: not yet - `history_summarizer.rs:3437`
+`unconfirmed_cancellation_stops_the_fallback_chain` and `:3492`
 `uncertain_cancel_send_outcomes_stop_the_fallback_chain` cover the symmetric
 protection on the output path. No test covers a start failure carrying
 `OutcomeUnknown`.
@@ -724,7 +724,7 @@ inspection, and no `cancellation_confirmed_stopped` call on that branch, while
 `:1401` requires exactly that proof on the output branch. Confirmed
 `decide_producer_failure` (`:1052-1143`) never reads the send outcome, and neither
 does `heuristic_decision` (`history_summarizer_producer.rs:412-433`).
-Existing check: `history_summarizer.rs:3389`, `:3444`, `:3498`
+Existing check: `history_summarizer.rs:3437`, `:3492`, `:3546`
 `a_terminal_cancel_error_never_authorizes_fallback`. All cover the output branch
 only. Status `unaudited`.
 Impact: Duplicate spend and a duplicate provider run, not a duplicate publish. The
@@ -781,12 +781,12 @@ exactly this by committing `Some(now_ms() - 1)`, and
 `assert_seeded_phase_recovers_then_refires_after_backoff` (`:42270`) drives a
 refire through it. So each additional attempt costs no wall clock.
 Confidence: high - [evidence](evidence/hv-validation-rejection-retry-has-no-attempt-bound.md).
-Traced the whole rejection path: `history_summarizer.rs:1680-1703` abandons with a backoff;
+Traced the whole rejection path: `history_summarizer.rs:1728-1751` abandons with a backoff;
 `abandon_with_detail` (`:352-361`) copies `consecutive_publish_failures`
 unchanged; the only increments are in `memory-store/src/lib.rs:9264-9268` and
 `:9323-9326`, which this path does not reach; `completion_failure_backoff_at_ms`
 (`history_summarizer.rs:1145-1154`) preserves rather than escalates the cooldown; the
-intra-firing fallback at `history_summarizer.rs:1440-1450` bounds attempts per firing only.
+intra-firing fallback at `history_summarizer.rs:1465-1475` bounds attempts per firing only.
 Existing check: `lib.rs:5042-5047` enforces the 60-second cooldown, and
 `lib.rs:6258-6261` reports degradation from a counter this path never increments.
 Since the chunk retry ladder landed, the backoff still does not escalate, but the
@@ -796,7 +796,7 @@ failure the model provider reported increments the durable `chunk_retry` count
 for the chunk start (`lib.rs:6325`, `history_summarizer.rs:361-418`); a reattached
 run that ends the same way counts too (`lib.rs:5628`). Only the
 firing's final error counts: a rejection or provider failure that falls back to
-the next model in the chain (`history_summarizer.rs:1970-1975`, `:2007-2012`)
+the next model in the chain (`history_summarizer.rs:2018-2023`, `:2055-2060`)
 and then publishes clears the count instead. The host classes harness setup
 and supervision failures permanent too, such as a missing credential or a
 harness that cannot start; `is_provider_reported_failure`
@@ -816,7 +816,7 @@ serialized chain, in place of the chain itself
 compares digests (`crates/daemon/src/history_summarizer_chunk.rs:709-723`);
 a retry stored with the chain itself deserializes with an empty digest and
 restarts its count (`chunk_failures_count_per_chunk_and_ignore_provider_errors`,
-`history_summarizer.rs:2730`, checked at `0ff62b29a`). A re-adopted tail
+`history_summarizer.rs:2778`, checked at `0ff62b29a`). A re-adopted tail
 message inside the counted chunk's range clears the count
 (`transform.rs:5596-5607`), since the
 retried bytes changed, and a failure is recorded only while the firing's
@@ -828,7 +828,7 @@ model call (`history_summarizer_chunk.rs:572-670`); the placeholder stops before
 a tool arc the shrunken chunk end splits, and reaches the result of one that opens
 the chunk when the configured budget holds it. A reattachment presents the
 frozen range under the budget the firing recorded at fire time
-(`history_summarizer.rs:1833`, read at `lib.rs:5505-5516`), not the current
+(`history_summarizer.rs:1881`, read at `lib.rs:5505-5516`), not the current
 configuration, so it withdraws the aliases the live prompt withdrew. A publish clears the count. Transient,
 auth, and host setup failures do not count, so a chunk failing only with them
 still retries every 60 seconds without bound.
@@ -862,8 +862,8 @@ progress each round or stop.
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: partial - `history_summarizer.rs:2309` and `:4199` assert the floor equals a
-specific value after a publish, and `:2360` and `:3006` assert it stays `None`
+Exercised: partial - `history_summarizer.rs:2357` and `:4247` assert the floor equals a
+specific value after a publish, and `:2408` and `:3054` assert it stays `None`
 after a rejection. No test relates the floor to the appended history_segment ends
 generally. Not run in CI.
 Guarantee: After any publish, the publication floor is at most one past the
@@ -882,11 +882,11 @@ publish whose last history_segment was discarded by boundary healing, which need
 least two history_segments and a lookahead distance within `BOUNDARY_HEALING_SLACK`
 (`history_summarizer_validate.rs:19`, applied at `:554`).
 Confidence: high - [evidence](evidence/publication-floor-never-outruns-appended-coverage.md). Traced
-the floor from `history_summarizer_validate.rs:638` through `history_summarizer.rs:1725` and `:523`
+the floor from `history_summarizer_validate.rs:638` through `history_summarizer.rs:1773` and `:523`
 to `memory-store:9484-9488`, and confirmed the empty-history_segment rejection at
 `history_summarizer_validate.rs:487-491` and the forward-progress check at `:625-635`
 together prevent a floor advance with no appended coverage.
-Existing check: `history_summarizer.rs:2309`, `:2360`, `:3006`, `:4199`. Status
+Existing check: `history_summarizer.rs:2357`, `:2408`, `:3054`, `:4247`. Status
 `unaudited`.
 Impact: A floor past the covered range would make messages in the gap ineligible
 as boundary candidates (`boundary.rs:1417-1426`) and ineligible for tool-arc
@@ -900,7 +900,7 @@ Type: safety
 Reachability: explicit-config-only
 Status: active
 Exercised: partial - the emergency re-run at `lib.rs:8490-8501` depends on this
-claim and `history_summarizer.rs:2360` and `:3006` show a rejected run leaves the floor
+claim and `history_summarizer.rs:2408` and `:3054` show a rejected run leaves the floor
 untouched. No test enumerates the write sites. Not run in CI.
 Guarantee: `meta.publication_floor_ordinal` changes only as part of a committed
 publish transaction; no abandon, sync, import, or recovery path moves it.
@@ -923,7 +923,7 @@ production assignment is `:9484-9488`, and the abandon path rebuilds only
 `meta.history_summarizer` and cannot touch the sibling field. The comment at
 `lib.rs:8484-8486` states the intent and the reason row-version advancement is not
 used instead.
-Existing check: `history_summarizer.rs:2360`, `:3006`. Status `unaudited`.
+Existing check: `history_summarizer.rs:2408`, `:3054`. Status `unaudited`.
 Impact: If another write site appeared, the emergency arm would either loop on
 spurious re-runs or silently return pre-fold bytes at 95 percent context fill,
 which is where raw forwarding risks provider overflow.
@@ -1027,7 +1027,7 @@ Confidence: high - [evidence](evidence/hv-output-not-bound-to-chunk-identity.md)
 `start_index`, `end_index`, `lines[].ordinal`, `lines[].message_id`,
 `lines[].anchorable`, `present_ordinals`, `tool_only_ranges`,
 `completed_tool_arcs`. Grepped for a nonce or echo requirement and found none.
-Existing check: none. The chunk fingerprint at `history_summarizer.rs:1449-1461` and
+Existing check: none. The chunk fingerprint at `history_summarizer.rs:1474-1509` and
 `:444-455` binds chunk to firing, not text to chunk.
 Impact: The served conversation prefix is replaced by a summary of something else.
 The raw record survives in `raw_chunk_messages`, so this is a wrong-context
@@ -1043,8 +1043,8 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only
 Status: active
-Exercised: partial - `history_summarizer.rs:2881`
-`reattach_terminal_redrains_from_start_without_second_send`, `:3138`
+Exercised: partial - `history_summarizer.rs:2929`
+`reattach_terminal_redrains_from_start_without_second_send`, `:3186`
 `reattach_redrains_full_run_from_start`, and `:4533`
 `reattach_carries_durable_revert_epoch_to_publish` cover the reattach publish.
 None compares the published `raw_chunk_messages` against what the producer
@@ -1067,7 +1067,7 @@ from the later projection (`lib.rs:4710-4721`).
 The tail-superset premise is withdrawn. This record previously argued that the
 recomputed range "can be a superset" of the pinned range, citing the deliberately
 permitted tail extension at `tail_identity_extension_during_await_still_publishes`
-(`history_summarizer.rs:2369`). **It cannot.** The reattach passes
+(`history_summarizer.rs:2417`). **It cannot.** The reattach passes
 `range.to_ordinal.saturating_add(1)` to `build_history_summarizer_chunk` as its exclusive
 `eligible_end_ordinal` (`lib.rs:4696-4702`), and the builder admits no message at
 or beyond that bound: the start scan filters
@@ -1093,12 +1093,12 @@ makes the recomputed range narrower than the original.
 Confidence: high - [evidence](evidence/reattach-publishes-a-chunk-recomputed-after-the-model-ran.md),
 which still carries the superseded superset framing and was not rewritten in this
 disposition. The rebuild is verified at `lib.rs:4692-4725`, and the pinned range at
-`history_summarizer.rs:645` and `:1529-1530`. Confidence is raised from medium because the
+`history_summarizer.rs:645` and `:1577-1578`. Confidence is raised from medium because the
 question the old line said "needs a test, not more reading" was answerable by
 reading: `build_history_summarizer_chunk` cannot return a `chunk.chunk.end_index` beyond the
 exclusive bound it is given, per the two filters at `history_summarizer_chunk.rs:373-375`
 and `:383-386`.
-Existing check: `history_summarizer.rs:2881`, `:2942`, `:3138`, `:4533`. Status
+Existing check: `history_summarizer.rs:2929`, `:2990`, `:3186`, `:4581`. Status
 `unaudited`.
 Impact: A stored original that is narrower than the summary, or whose content was
 re-read after the model spoke, makes the durable full-message recovery misleading
@@ -1193,7 +1193,7 @@ constantly.
 Two corrections are folded in. The semantics were `reachable`, which this record's
 own rationale defended as "this code location is attainable", but the location is
 attained by every publish, so the old check could not fail. And the cited location
-was wrong: `history_summarizer.rs:1738` is inside `abandon_current_state`'s signature, and
+was wrong: `history_summarizer.rs:1786` is inside `abandon_current_state`'s signature, and
 the secondary citation `:471-475` is the events projection. The only production
 `to_stored_history_segment` call is `:466`.
 Fault/timing angle: None. No interleaving needed.
@@ -1396,7 +1396,7 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial - four tests call `publish_validated_chunk` directly with
-hand-built input (`history_summarizer.rs:4173`, `:4328`, `:4414`, `:4495`), demonstrating
+hand-built input (`history_summarizer.rs:4221`, `:4376`, `:4462`, `:4543`), demonstrating
 the bypass is trivially constructible, but no test asserts the production
 invariant.
 Guarantee: Every set of history_segments that reaches the durable publish transaction
@@ -1417,9 +1417,9 @@ Confidence: high - [evidence](evidence/hv-publish-accepts-unvalidated-validated-
 `history_summarizer.rs:444` is `pub fn` inside `pub mod history_summarizer` (`lib.rs:19`), and
 `history_summarizer_validate` is also `pub` (`lib.rs:23`). Confirmed by `rg` that the only
 production constructions of a `ValidatedChunk` are `history_summarizer_validate.rs:628`
-(the gate's own return) and test code at `history_summarizer.rs:4476`.
-Existing check: convention only. Both production paths (`history_summarizer.rs:1419`,
-`:1592`) funnel through `publish_output_from_awaiting`, which validates at `:1673`.
+(the gate's own return) and test code at `history_summarizer.rs:4524`.
+Existing check: convention only. Both production paths (`history_summarizer.rs:1444`,
+`:1640`) funnel through `publish_output_from_awaiting`, which validates at `:1721`.
 Impact: A future publish route, or an external crate depending on `daemon`, can
 write model text into durable history_segments with zero validation. This is the
 mechanism that would make hv-tierless-stored-row-arm-must-stay-unreachable fire.
@@ -1452,7 +1452,7 @@ unreachable, but derive legacy from P1 so a future bypass cannot falsely mark a
 flat row as v2." Verified the gate's side: `:1000-1008` rejects an absent or blank
 `p1`, and `ValidatedHistorySegment.p1` is a clone of the parsed value (`:972`), so the
 projection sees the validated field.
-Existing check: `history_summarizer.rs:63-67` is itself the defensive derivation; `:1463`
+Existing check: `history_summarizer.rs:63-67` is itself the defensive derivation; `:1511`
 covers the gate side.
 Impact: If the arm ever fires, a flat row is written and `decay_render.rs:154-156`
 renders it through the legacy tier path with `truncate_with_ellipsis` bounds

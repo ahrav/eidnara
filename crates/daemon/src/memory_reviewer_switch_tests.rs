@@ -3950,12 +3950,13 @@ async fn the_loop_reads_a_session_once_it_is_quiet_and_a_drain_at_once() {
 async fn a_newer_session_lets_the_loop_read_the_session_before_it() {
     let rig = Rig::open_with(detection_config()).await;
     rig.state_rules(&[THURSDAY]).await;
-    rig.publish_later(
-        "later-1",
-        u64::try_from(crate::now_ms()).unwrap(),
-        "Let us look at the release notes.",
-    )
-    .await;
+    let now = u64::try_from(crate::now_ms()).unwrap();
+    let earlier = "Let us look at the release notes.";
+    // Younger than `change_detection::QUIET`, so only the newer session ends it.
+    rig.publish_later("later-1", now - 5 * 60 * 1000, earlier)
+        .await;
+    rig.publish("s3", "newest-1", "user", now, "Now the changelog.")
+        .await;
     rig.settle_capture().await;
     rig.answers(&[NO_CHANGES]);
     rig.worker.pass(&CancellationToken::new()).await;
@@ -3963,7 +3964,7 @@ async fn a_newer_session_lets_the_loop_read_the_session_before_it() {
     assert_eq!(attempts.len(), 1, "the session before the newest is read");
     let request: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
     assert_eq!(
-        request["messages"][0]["text"], THURSDAY,
+        request["messages"][0]["text"], earlier,
         "the earlier session's messages"
     );
     rig.worker.pass(&CancellationToken::new()).await;
@@ -4222,4 +4223,100 @@ async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_
     assert!(!block.contains(&stated(THURSDAY)), "{block}");
     assert!(block.contains(&stated(LINTER)), "{block}");
     assert!(block.contains(&stated(later)), "{block}");
+}
+
+/// The user messages each session review request after the first carried, in the order sent.
+fn detection_messages(rig: &Rig) -> Vec<Vec<String>> {
+    detection_attempts(rig)[1..]
+        .iter()
+        .map(|attempt| {
+            let request: Value = serde_json::from_str(&attempt.prompt).unwrap();
+            request["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|message| message["text"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+/// A session whose uncovered user messages pass one request's window is read over successive passes, oldest first by publication: each pass's receipt covers the messages it considered and no more, so a typed correction behind four pasted logs reaches the review model and changes its statement, and the paste the first window had no room for is read by the next pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn messages_past_one_requests_window_are_read_by_the_next_pass() {
+    let rig = thursday_stated().await;
+    let correction = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-0", 1_700_000_000_000, correction)
+        .await;
+    for index in 1..=4u64 {
+        let paste = format!("paste {index}: {}", "a line of the log. ".repeat(400));
+        rig.publish_later(&format!("later-{index}"), 1_700_000_000_000 + index, &paste)
+            .await;
+    }
+    rig.settle_capture().await;
+    rig.answers(&[
+        &change("s1", "replaced", "m1", correction, "user", "high"),
+        NO_CHANGES,
+    ]);
+    rig.drain().await;
+    let sent = detection_messages(&rig);
+    assert_eq!(
+        sent.first()
+            .and_then(|first| first.first())
+            .map(String::as_str),
+        Some(correction),
+        "the oldest uncovered message leads the first request: {sent:?}"
+    );
+    for index in 1..=4 {
+        assert!(
+            sent.iter()
+                .flatten()
+                .any(|text| text.starts_with(&format!("paste {index}:"))),
+            "paste {index} reaches the review model"
+        );
+    }
+    assert_eq!(sent.len(), 2, "the window's overflow takes one more pass");
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(correction)) && !block.contains(&stated(THURSDAY)),
+        "the correction replaces its statement: {block}"
+    );
+    rig.drain().await;
+    assert_eq!(
+        detection_messages(&rig).len(),
+        2,
+        "a session covered to its newest message is read no further"
+    );
+}
+
+/// On the worker's own loop a session whose newest message was written more than `change_detection::HISTORY` before the project's first session review is history from before the review began: the loop leaves it unread and reads the sessions of the review's own time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_loop_leaves_sessions_from_before_the_review_began_unread() {
+    let rig = Rig::open_with(detection_config()).await;
+    rig.state_rules(&[THURSDAY]).await;
+    rig.answers(&[NO_CHANGES, NO_CHANGES]);
+    rig.worker.pass(&CancellationToken::new()).await;
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        0,
+        "a session that ended years before the review began is not read by the loop"
+    );
+    let later = "Branches are cut on Tuesdays from now on.";
+    let quiet = u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000;
+    rig.publish_later("later-1", quiet, later).await;
+    rig.settle_capture().await;
+    rig.worker.pass(&CancellationToken::new()).await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(
+        attempts.len(),
+        1,
+        "a session of the review's own time is read"
+    );
+    let request: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(request["messages"][0]["text"], later);
+    assert_eq!(
+        request["messages"].as_array().unwrap().len(),
+        1,
+        "the earlier session's messages are not sent"
+    );
 }

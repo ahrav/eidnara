@@ -129,7 +129,7 @@ recorded under another incarnation; a source failure with another source
 available.
 Confidence: high - [evidence](evidence/typed-source-failure-preserves-model-certainty.md).
 The four tests and their fault construction were read at the #872 branch.
-Existing check: `crates/daemon/src/history_summarizer.rs:4621`
+Existing check: `crates/daemon/src/history_summarizer.rs:4669`
 `cross_incarnation_unknown_records_completion_backoff_without_fallback`;
 `:4690` `a_start_failure_with_an_unproven_effect_starts_no_second_model`;
 `:4926` `a_source_failure_skips_same_provider_models_and_falls_back_to_another_source`;

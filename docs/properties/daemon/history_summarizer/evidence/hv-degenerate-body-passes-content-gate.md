@@ -37,7 +37,7 @@ What does not exist, confirmed by reading all of `:450-641` and `:983-1084`:
 - No comparison of any body's length to `end_message - start_message`.
 - No absolute minimum length on `title`, `content`, or any tier.
 - No maximum either. The only size defence is the producer-side truncation flag
-  `output.length_capped`, refused at `history_summarizer.rs:1666-1671`, which detects a
+  `output.length_capped`, refused at `history_summarizer.rs:1714-1719`, which detects a
   document cut off mid-stream, not a short one.
 - No check that `p1`, `p2`, and `p3` differ, which matters because `:313-316`
   actively makes them identical when the model omits the denser tiers.
@@ -74,7 +74,7 @@ Coverage advances to 500, so every subsequent transform pass folds those 500
 ordinals behind the watermark and serves the `.` in their place.
 
 The raw text is still durable. `publish_validated_chunk` stores
-`chunk_transcript` and `raw_chunk_messages` (`history_summarizer.rs:1726-1727`), the
+`chunk_transcript` and `raw_chunk_messages` (`history_summarizer.rs:1774-1775`), the
 latter documented at `:435-436` as "Original wire messages for exact durable
 full-message and verbose recovery". So this is a served-context failure, not
 irreversible destruction. The agent's working memory of 500 messages is `.`
@@ -138,7 +138,7 @@ would reject and the marker then never sees the pair.
 ### Q: Is the raw conversation genuinely recoverable after a degenerate publish?
 
 - Sources examined: `history_summarizer.rs:428-437` (the `ValidatedPublishRequest` fields
-  and their doc comments), `history_summarizer.rs:1726-1727` (the call site),
+  and their doc comments), `history_summarizer.rs:1774-1775` (the call site),
   `history_summarizer.rs:1-6` (the module header's claim that publish writes surface only
   through the m1 watermark).
 - Findings: `raw_chunk_messages` is documented as "Original wire messages for exact

@@ -373,8 +373,8 @@ Confidence: high -
 All four witnesses were located at `f2442b2f`. The set fence changed in #873
 from a session-wide `COUNT(*)` to `MAX(sequence)`; the regrown-set test is the
 discriminating witness for that change.
-Existing check: `crates/daemon/src/history_summarizer.rs:3799`
-`selected_range_identity_drift_during_await_rejects_without_cooldown`; `:3850`
+Existing check: `crates/daemon/src/history_summarizer.rs:3847`
+`selected_range_identity_drift_during_await_rejects_without_cooldown`; `:3898`
 `tail_identity_extension_during_await_still_publishes`;
 `crates/memory-store/src/lib.rs:26308`
 `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict`;
@@ -1102,7 +1102,7 @@ identity rows equal the serial run's, and the publication's third segment
 stays). Pass-through: `:20328`
 `reconcile_recut_nothing_survives_arms_pending_raw_without_truncate` asserts the
 arming commit leaves the identity rows unchanged. WP-E04's witnesses cover
-drift and epoch mismatch. `crates/daemon/src/history_summarizer.rs:3660`
+drift and epoch mismatch. `crates/daemon/src/history_summarizer.rs:3708`
 `an_in_flight_persist_keeps_a_withdrawal_another_writer_recorded` (a pass
 records the mid while the firing awaits its producer; the awaiting transition
 keeps it, and the next fire starts without it).

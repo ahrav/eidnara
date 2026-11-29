@@ -99,7 +99,7 @@ situation.
 Consequence: if ordinal 241 does continue the topic, the durable history_segment
 boundary now bisects one narrative unit, and coverage monotonicity means it cannot
 be moved back. The next run starts at 241 mid-topic. The raw text survives
-(`history_summarizer.rs:1727`), so this is a boundary-quality failure, not data loss.
+(`history_summarizer.rs:1775`), so this is a boundary-quality failure, not data loss.
 
 ## Timing windows and dependencies
 
@@ -169,7 +169,7 @@ asymmetry explicit rather than incidental.
 - Sources examined: `history_summarizer_validate.rs:81-84`, `:103-114`
   (`ValidateOptions::default`), `:94-96` (`force_keep_last_history_segment`'s doc),
   `history_summarizer_chunk.rs:777` and `:506` (where `validate_options` is populated),
-  `history_summarizer.rs:912`, `:930`, `:1633` (the option's carriage through the request
+  `history_summarizer.rs:912`, `:930`, `:1681` (the option's carriage through the request
   structs).
 - Findings: `Default` sets `in_emergency: false` and
   `force_keep_last_history_segment: false`. The option is threaded through request

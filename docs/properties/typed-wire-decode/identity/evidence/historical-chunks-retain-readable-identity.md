@@ -84,7 +84,7 @@ assembly. A cross-binary in-flight recovery run remains missing evidence.
 ### Q: Does `bdf564e3a`'s digest fingerprint change this record?
 
 - Sources examined: `git show bdf564e3a -- crates/daemon/src/history_summarizer.rs`;
-  `crates/daemon/src/history_summarizer.rs:155-173` and `:6232-6268` at
+  `crates/daemon/src/history_summarizer.rs:155-173` and `:6280-6316` at
   `0ff62b29a`.
 - Findings: The fingerprint is the SHA-256 hex digest of the joined
   `id:kind:byte_len` string. The joined string stays the comparable artifact
