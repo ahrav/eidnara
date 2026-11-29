@@ -40,7 +40,7 @@ At HEAD `0ff62b29a`:
 - Defense guards: the assembler returns `NoModels` for an empty chain
   (`crates/daemon/src/history_summarizer_chunk.rs:908-912`) and the driver
   returns `HistorySummarizerDriveError::NoModels`
-  (`crates/daemon/src/history_summarizer.rs:1840-1842`).
+  (`crates/daemon/src/history_summarizer.rs:1888-1890`).
 - Wrapup keeps its own late check under Eidnara authority
   (`lib.rs:5819-5824`).
 - `session.status` reports this state as
@@ -62,7 +62,7 @@ Checks at HEAD:
 Citation corrections from `265df096` to HEAD: callers `lib.rs:9014`, `:9150`
 are now `:9011`, `:9077`; `:9538-9555` (the preparation entry) is
 `:9510-9521` and now holds the gate; `history_summarizer_chunk.rs:619-623` is
-`:908-912`; `history_summarizer.rs:1655-1657` is `:1840-1842`; the checks at
+`:908-912`; `history_summarizer.rs:1703-1705` is `:1888-1890`; the checks at
 `lib.rs:42058` and `:39354` are at `:41167` and `:37569`.
 
 ## Failure scenario

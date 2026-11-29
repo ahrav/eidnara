@@ -124,17 +124,17 @@ Dependencies:
    validated output with at least two history_segments where the last one's end is
    within `BOUNDARY_HEALING_SLACK` of `chunk.end_index`, so the pop fires. Assert
    the floor equals the **surviving** last history_segment's end plus one, not the
-   popped one's. `history_summarizer.rs:2309` and `:4199` already assert specific floor
+   popped one's. `history_summarizer.rs:2357` and `:4247` already assert specific floor
    values; the addition is asserting the relation rather than a constant.
 3. The emergency and force-keep cases, where the pop is suppressed
    (`history_summarizer_validate.rs:538`), so the floor equals the emitted last end.
-4. The rejection cases: `history_summarizer.rs:2360` and `:3006` already assert the floor
+4. The rejection cases: `history_summarizer.rs:2408` and `:3054` already assert the floor
    stays `None` after a rejected publish.
 
 ## Investigation log
 
 No open questions. The derivation was traced end to end at `HEAD` across
-`history_summarizer_validate.rs:638`, `history_summarizer.rs:1725` and `:523`, and
+`history_summarizer_validate.rs:638`, `history_summarizer.rs:1773` and `:523`, and
 `memory-store:9484-9488`, and the three empty-coverage refusals were each read. The
 one thing this record deliberately does not settle is whether the floor's *value*
 is the right one for boundary quality; that is a boundary-lens question. This

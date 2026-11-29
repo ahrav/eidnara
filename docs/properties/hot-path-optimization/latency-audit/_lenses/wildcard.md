@@ -682,7 +682,7 @@ call site.
 [fp-field]: ../../../../../crates/memory-store/src/lib.rs#L673
 [fp-verify]: ../../../../../crates/daemon/src/history_summarizer.rs#L326-L334
 [fp-predicate]: ../../../../../crates/daemon/src/history_summarizer.rs#L407-L417
-[t-fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L3925
+[t-fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L3973
 [diff-header]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L1-L11
 [diff-ref]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L13-L58
 [diff-prod]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L102-L112

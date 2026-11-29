@@ -136,7 +136,7 @@ guard after that fix, not before it. No fix is applied here.
 - Sources examined: `crates/memory-store/src/lib.rs:9389-9396` and its surrounding
   comments at `:9345-9350` and `:9409-9412`; every in-repo caller of
   `publish_history_summarizer_chunk`; `crates/daemon/src/history_summarizer.rs:299-325`
-  (the transitions), `:1663-1707` (the persist order), `:1714-1733` (the single
+  (the transitions), `:1711-1755` (the persist order), `:1762-1781` (the single
   publish call site); `crates/memory-store/src/lib.rs:18221-18280`
   (`publish_history_summarizer_chunk_fails_loud_from_non_publish_state`) to see which phase
   that test uses.
@@ -146,7 +146,7 @@ guard after that fix, not before it. No fix is applied here.
   alternative. The reattach path is the most plausible motive, since
   `handle_restart_load` returns `ReattachProducer` from `AwaitingProducer`
   (`history_summarizer.rs:629-647`), but that path still transitions through `Validating`
-  before publishing (`:1592-1610` builds a `PublishOutputRequest`, which calls
+  before publishing (`:1640-1658` builds a `PublishOutputRequest`, which calls
   `output_received` at `:1663`).
 - Missing evidence: git history for the phase gate, and whether `memory-store` has an
   external dependent. I did not run `git log -L` on that region, and the answer

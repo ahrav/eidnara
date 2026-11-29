@@ -1,17 +1,17 @@
 //! Change detection at the end of a session: one request to the review model that reads a session's user messages beside every statement the project's memory delivers, and names each statement a message changes.
 //!
-//! A later message that changes a standing statement rarely names it or repeats its words: the user restates the value, replaces one part, adds an exception, or moves on to other work. So the pass does not pick the statements a message may bear on; it lists them. The statements are the rows a new session of the project receives now (the block, bounded by the user's memory budget), and the messages are the user messages of one session that ended, newest first within [`MAX_MESSAGE_BYTES`]. The model answers with the statements a message changes and how: replaced, narrowed, moot, or, for work in progress, ended, each with the message and its words.
+//! A later message that changes a standing statement rarely names it or repeats its words: the user restates the value, replaces one part, adds an exception, or moves on to other work. So the pass does not pick the statements a message may bear on; it lists them. The statements are the rows a new session of the project receives now (the block, bounded by the user's memory budget), and the messages are the user messages of one session that ended, within [`MAX_MESSAGE_BYTES`] a request; a session that holds more is read over successive passes, in the order its messages were published. The model answers with the statements a message changes and how: replaced, narrowed, moot, or, for work in progress, ended, each with the message and its words.
 //!
-//! A session is read once it has ended: when a caller drains the worker at a session's end (a host that knows the session ended), when its newest message is [`QUIET`] old, or when a newer session of the project has started. Each pass reads at most one session, the oldest of the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that holds user messages no pass covered.
+//! A session is read once it has ended: when a caller drains the worker at a session's end (a host that knows the session ended), when its newest message is [`QUIET`] old, or when a newer session of the project has started. Each pass reads at most one session, the oldest of the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that holds user messages no pass covered. The worker's loop leaves unread a session that ended more than [`HISTORY`] before the project's review began.
 //!
-//! The daemon checks each answer against the stores before it writes: the statement is one the request listed, the message is one the request listed and no earlier pass covered, the message is later than the statement and is not the message the statement was taken from, and the words are copied from that message exactly. Each change is written in a commit that first checks the message's blocks are still live and served below `Secret`, so a session deleted or reclassified while the request waited writes nothing. A change is written so it can be undone, and the changed row stays on explicit search with what changed it:
+//! The daemon checks each answer against the stores before it writes: the statement is one the request listed, the message is one the request listed and no earlier pass covered, the message was written after the statement and is not the message the statement was taken from, and the words are copied from that message exactly. Each change is written in a commit that first checks the message's blocks are still live and served below `Secret`, so a session deleted or reclassified while the request waited writes nothing. A change is written so it can be undone, and the changed row stays on explicit search with what changed it:
 //! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of the message, and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
 //! - narrowed: the statement stays delivered and its line is marked contested by the sentence, with both dates.
 //! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences; otherwise it is contested.
 //! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences; otherwise it is contested.
 //! - an answer the model gives with low confidence, or words that end where the message was cut, mark the statement contested at most.
 //!
-//! Each pass records a receipt for the newest user message it covered, so a session is read again only when it holds a newer user message; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one session's newest message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the session is recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -43,9 +43,9 @@ use crate::memory_render::CURRENT_WORK_SECTION;
 
 /// The producer of every commit a pass makes.
 pub const PRODUCER: &str = "eidnara-daemon/memory-reviewer-change-detection";
-/// The user messages one request carries, newest first: about 6,000 tokens of prose, which holds a long session's typed messages and keeps the request inside a model's reliable reading length beside the statements.
+/// The user messages one request carries: about 6,000 tokens of prose, which holds a long session's typed messages and keeps the request inside a model's reliable reading length beside the statements. Uncovered messages past it are read by the next pass.
 pub const MAX_MESSAGE_BYTES: usize = 24 * 1024;
-/// One message's share of [`MAX_MESSAGE_BYTES`]: a pasted log or file stays a part of the session's messages and leaves room for the others. The head is kept, where a user's own words come first.
+/// One message's share of [`MAX_MESSAGE_BYTES`]: a pasted log or file stays a part of one request's messages. The head is kept, where a user's own words come first.
 pub const MAX_ONE_MESSAGE_BYTES: usize = 6 * 1024;
 /// The statement text one request carries. Statements split by section into requests of at most this many bytes and at most 64 statements, each with the same messages.
 pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
@@ -53,7 +53,7 @@ pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
-/// Attempts at one session's newest message: after the last failed one the session is recorded covered with no answer, and its log line says so.
+/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered with no answer, and its log line says so.
 pub const MAX_ATTEMPTS: u32 = 3;
 /// The wait after a failed attempt before the next, doubled at each further failure.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -69,8 +69,10 @@ const MAX_CHANGES_PER_ANSWER: usize = 64;
 const MAX_SENTENCE_BYTES: usize = 2048;
 /// Places one finding's words may stand in their message for the speaker settlement.
 const MAX_PLACES: usize = 64;
-/// Message descriptors a pass examines to find the project's sessions: 32 pages of 1,024. A project with more makes the pass stop without a reading, and it logs that once.
+/// Message descriptors of one project a pass holds to find the project's sessions. A project with more makes the pass stop without a reading, and it logs that once.
 const MAX_SCANNED_DESCRIPTORS: usize = 32 * 1024;
+/// Message descriptors of the store a pass examines to find the project's own: 256 pages of 1,024. The Kernel pages the store's live message descriptors by object id and examines a page's worth whichever project each names, so every page read is charged in full, whether or not it held a row of the project. A store with more makes the pass stop without a reading, and it logs that once.
+const MAX_EXAMINED_DESCRIPTORS: usize = 256 * 1024;
 const DESCRIPTOR_PAGE: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
 /// The longest the pass's store reads and its eligibility judgement take.
 const READ_DEADLINE: Duration = Duration::from_secs(10);
@@ -111,8 +113,10 @@ pub enum Moment {
 
 /// How long the newest session of a project is left alone after its newest message before the worker's loop reads it: a session that has gone this long without a message has ended in practice, so its messages are read once rather than once per turn.
 pub const QUIET: Duration = Duration::from_secs(10 * 60);
+/// How long before a project's session review began a session may have ended and still be read by the worker's loop. A session whose newest message is older is history from before the review: the loop leaves it unread, so the first passes of a project send the model the sessions of the review's own time. The review began at the project's first pass, which records that in the Kernel, so the time holds across restarts and a session that ended while the daemon was down is still read.
+pub const HISTORY: Duration = Duration::from_secs(2 * 24 * 60 * 60);
 
-/// One session's newest user block, the frontier a pass covers: its receipt names it, and its attempts are counted against it.
+/// The user block through which a pass covers a session ([`SessionRead::newest`]), the frontier a pass covers: its receipt names it, and its attempts are counted against it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Frontier {
     project: String,
@@ -133,7 +137,7 @@ struct Retry {
     answered: bool,
 }
 
-/// What a pass remembers between passes, in this process: the Kernel tip at which a project had nothing left to read; when a project's sessions still going become quiet; the failed attempts at each frontier; a project whose frontier is waiting or whose scan stopped at its bound, at the tip it was found; since when capture's queue has held a project back; and whether its scan stopped at its bound. Each map holds at most 4,096 entries; at that bound the failure map keeps the frontiers whose counted attempts still gate a request. The attempt bound holds within one daemon process: a restarted daemon counts afresh.
+/// What a pass remembers between passes, in this process: the Kernel tip at which a project had nothing left to read; when a project's sessions still going become quiet; the failed attempts at each frontier; a project whose frontier is waiting or whose scan stopped at its bound, at the tip it was found; since when capture's queue has held a project back; whether its scan stopped at its bound; and when its session review began. Each map holds at most 4,096 entries; at that bound the failure map keeps the frontiers whose counted attempts still gate a request. The attempt bound holds within one daemon process: a restarted daemon counts afresh.
 #[derive(Default)]
 pub struct DetectionMemory {
     quiet_at: Mutex<HashMap<String, i64>>,
@@ -142,6 +146,8 @@ pub struct DetectionMemory {
     held: Mutex<HashMap<String, (i64, i64)>>,
     capture_wait: Mutex<HashMap<String, CaptureWait>>,
     cut_scans: Mutex<HashSet<String>>,
+    /// When each project's session review began, as the Kernel records it, read once per process.
+    began: Mutex<HashMap<String, i64>>,
 }
 
 /// Capture's unsettled queue holding a project back: since when, and whether the wait ran out, which lets the pass read until the queue settles.
@@ -303,7 +309,15 @@ impl DetectionMemory {
         locked(&self.capture_wait).remove(project);
     }
 
-    /// Logs once per project that its descriptor scan stopped at its bound, and holds the project back until the tip moves.
+    fn began(&self, project: &str) -> Option<i64> {
+        locked(&self.began).get(project).copied()
+    }
+
+    fn note_began(&self, project: &str, began_ms: i64) {
+        bounded_insert(&mut locked(&self.began), project.to_string(), began_ms);
+    }
+
+    /// Logs once per project that its descriptor scan stopped at a bound, and holds the project back until the tip moves.
     fn note_cut_scan(&self, project: &str, tip: i64) {
         bounded_insert(
             &mut locked(&self.held),
@@ -316,7 +330,8 @@ impl DetectionMemory {
         }
         if cut.insert(project.to_string()) {
             eprintln!(
-                "daemon: memory_reviewer change detection examines at most {MAX_SCANNED_DESCRIPTORS} message descriptors of a project and the store holds more; its sessions are not read"
+                "daemon: memory_reviewer change detection stopped a project's session scan at a bound ({MAX_EXAMINED_DESCRIPTORS} message descriptors of the store examined, {MAX_SCANNED_DESCRIPTORS} of the project held, or {} seconds); its sessions are not read until the store changes",
+                READ_DEADLINE.as_secs()
             );
         }
     }
@@ -358,13 +373,13 @@ pub struct SessionRead {
     pub session: String,
     /// The user's messages, oldest first.
     pub messages: Vec<SessionMessage>,
-    /// The newest user block of the session by publication: the pass's receipt names it.
+    /// The newest block, by publication, of the messages no earlier pass covered that this pass considered: the pass's receipt names it, so the receipt covers the session through that block. It is the session's newest user block when one request's window held every such message; a longer session is covered over successive passes.
     pub newest: String,
     /// Messages left out for their sensitivity, their egress verdict, a malformed block, or the render check.
     pub withheld: usize,
     /// Messages whose egress verdict or read failed; a pass with any is tried again.
     pub unjudged: usize,
-    /// Messages past the request's byte or message bound.
+    /// Messages past the request's byte or message bound: covered ones are context the request goes without, and the others stay uncovered for a later pass.
     pub left_out: usize,
     /// When each message of the project's scanned sessions was written, by session and native message id.
     pub written: HashMap<(String, String), i64>,
@@ -641,8 +656,13 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
     )
 }
 
-/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later when it was written after the message the statement was taken from, when the scan found when that message was written, and otherwise when it was published after the statement was first recorded.
-pub fn grounded(finding: &Finding, statements: &[DeliveredStatement], read: &SessionRead) -> bool {
+/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
+pub fn grounded(
+    finding: &Finding,
+    statements: &[DeliveredStatement],
+    read: &SessionRead,
+    recorded_ms: &HashMap<i64, i64>,
+) -> bool {
     let statement = &statements[finding.statement];
     let message = &read.messages[finding.message];
     let source = memory_capture::capture_source(&statement.decision);
@@ -652,8 +672,9 @@ pub fn grounded(finding: &Finding, statements: &[DeliveredStatement], read: &Ses
         .session
         .zip(source.message)
         .and_then(|key| read.written.get(&key).copied());
-    let later = match source_written {
-        Some(written_ms) => message.written_ms > written_ms,
+    let stated_ms = source_written.or_else(|| recorded_ms.get(&statement.stated_seq).copied());
+    let later = match stated_ms {
+        Some(stated_ms) => message.written_ms > stated_ms,
         None => message.published_seq > statement.stated_seq,
     };
     message.text.contains(&finding.sentence)
@@ -692,14 +713,15 @@ pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     }
 }
 
-/// Whether `words` end where `text` was cut: the trimmed text ends with them, or with them and one closing '.' or '!' when they end in neither, the span capture compares.
+/// Whether `words` end where `text` was cut: a stretch of them, as capture compares it ([`memory_capture::each_stretch`]), ends at the end of the trimmed text.
 fn ends_at_cut(text: &str, words: &str) -> bool {
-    let trimmed = text.trim_end();
-    trimmed.ends_with(words)
-        || (!words.ends_with(['.', '!'])
-            && trimmed
-                .strip_suffix(['.', '!'])
-                .is_some_and(|rest| rest.ends_with(words)))
+    let cut_at = text.trim_end().len();
+    let mut at_cut = false;
+    memory_capture::each_stretch(text, words, |_, end| {
+        at_cut = end == cut_at;
+        !at_cut
+    });
+    at_cut
 }
 
 /// Counts of one pass's outcome, for its log line, and what the worker does next.
@@ -725,6 +747,17 @@ pub struct PassOutcome {
     pub exhausted: bool,
 }
 
+/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written with no complete answer from one written on every answer.
+fn receipt_payload(outcome: &PassOutcome) -> String {
+    format!(
+        "{:?}",
+        PassOutcome {
+            covered: true,
+            ..outcome.clone()
+        }
+    )
+}
+
 fn intent(key: String, request: &str, cause: &str) -> CommitIntent {
     CommitIntent {
         producer: PRODUCER.to_string(),
@@ -735,18 +768,33 @@ fn intent(key: String, request: &str, cause: &str) -> CommitIntent {
     }
 }
 
+/// The identity of the receipt that covers `session` through the user block `covers`.
 fn pass_intent(
     project: &ProjectBinding,
     harness: &str,
     session: &str,
-    newest: &str,
+    covers: &str,
 ) -> CommitIntent {
-    let key = format!("{}#pass#{harness}#{session}#{newest}", project.digest());
+    let key = format!("{}#pass#{harness}#{session}#{covers}", project.digest());
     intent(
         key.clone(),
         &key,
         "change detection covered a session's messages",
     )
+}
+
+/// When `project`'s session review began, in milliseconds: the time the Kernel recorded the commit of the project's first pass, which this call makes when no pass has. Every later call replays that commit's receipt, so the time is the same in every process.
+fn review_began(store: &KernelStore, project: &ProjectBinding) -> Result<i64, KernelError> {
+    let key = format!("{}#began", project.digest());
+    let receipt = store.commit(
+        intent(key.clone(), &key, "change detection began for a project"),
+        |_| Ok(String::new()),
+    )?;
+    store
+        .commits_recorded_at(&[receipt.commit_seq])?
+        .get(&receipt.commit_seq)
+        .copied()
+        .ok_or(KernelError::NotFound)
 }
 
 fn identity_value<'a>(detail: &'a kernel::SourceDescriptorDetail, field: &str) -> Option<&'a str> {
@@ -784,14 +832,34 @@ impl Block {
     }
 }
 
-/// A session the pass found to read: its user blocks, the newest of them by publication, the commit up to which earlier passes covered it, and when each message of the project's scanned sessions was written.
+/// A session the pass found to read: its user blocks, the newest of them by publication, the block through which earlier passes covered it, and when each message of the project's scanned sessions was written.
 struct Found {
     harness: String,
     session: String,
     newest: String,
     blocks: Vec<Block>,
-    covered_through: i64,
+    /// The latest block an earlier pass's receipt names, as its place in publication order; `None` for a session no pass covered any part of.
+    covered_through: Option<(i64, String)>,
     written: HashMap<(String, String), i64>,
+}
+
+impl Block {
+    /// The block's place in publication order: the commit that published it, then its object id, which orders the blocks of one commit.
+    fn published(&self) -> (i64, &str) {
+        (self.published_seq, self.object_id.as_str())
+    }
+}
+
+/// When a pass looks for a session and the limits of the look.
+struct Look<'a> {
+    moment: Moment,
+    now_ms: i64,
+    /// When the project's session review began; the loop reads no session that ended more than [`HISTORY`] before it.
+    began_ms: i64,
+    /// Bounds the descriptor scan: a page starts only inside it.
+    budget: &'a EvalBudget,
+    /// Message descriptors of the store the scan examines at most: [`MAX_EXAMINED_DESCRIPTORS`] on a pass.
+    examine: usize,
 }
 
 /// A session's newest message: when it was written and the commit that published it.
@@ -800,20 +868,31 @@ type SessionSpan = (i64, i64);
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
 
-/// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at its bound.
+/// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
 fn read_session(
     store: &KernelStore,
     project: &ProjectBinding,
-    moment: Moment,
-    now_ms: i64,
+    look: &Look<'_>,
     allowed: &dyn Fn(&[EligibilityCandidate]) -> Option<Vec<bool>>,
 ) -> Result<Reading, KernelError> {
+    let (moment, now_ms) = (look.moment, look.now_ms);
     let quiet_ms = i64::try_from(QUIET.as_millis()).unwrap_or(i64::MAX);
-    let (_, found) = store.preview(std::time::Instant::now() + READ_DEADLINE, |preview| {
+    let history_before = look
+        .began_ms
+        .saturating_sub(i64::try_from(HISTORY.as_millis()).unwrap_or(i64::MAX));
+    let acquire_by = look
+        .budget
+        .deadline()
+        .unwrap_or_else(|| std::time::Instant::now() + READ_DEADLINE);
+    let (_, found) = store.preview(acquire_by, |preview| {
         let mut blocks: Vec<Block> = Vec::new();
         let mut after: Option<String> = None;
-        let mut scanned = 0;
+        let mut examined = 0;
         loop {
+            // The reader is held for the whole scan, so each page starts only inside the budget.
+            if look.budget.is_exhausted() {
+                return Ok(None);
+            }
             let page = preview.live_source_descriptors_with(
                 OccurrenceClass::Messages,
                 "project_id",
@@ -821,7 +900,7 @@ fn read_session(
                 after.as_deref(),
                 DESCRIPTOR_PAGE,
             )?;
-            scanned += page.rows.len();
+            examined += DESCRIPTOR_PAGE.get();
             for row in page.rows {
                 let detail = &row.detail;
                 let (Some(session), Some(message_id), Some(block)) = (
@@ -854,7 +933,9 @@ fn read_session(
             }
             match page.next {
                 None => break,
-                Some(_) if scanned >= MAX_SCANNED_DESCRIPTORS => return Ok(None),
+                Some(_) if examined >= look.examine || blocks.len() >= MAX_SCANNED_DESCRIPTORS => {
+                    return Ok(None);
+                }
                 Some(next) => after = Some(next),
             }
         }
@@ -887,6 +968,9 @@ fn read_session(
         let mut waiting: Option<i64> = None;
         // Oldest candidate first, so a session that ended before a newer one is read before it.
         for ((newest_ms, _), _, (harness, session)) in sessions.iter().rev() {
+            if moment == Moment::Idle && *newest_ms < history_before {
+                continue;
+            }
             let ended = now_ms.saturating_sub(*newest_ms) >= quiet_ms
                 || starts.iter().any(|first| first > newest_ms);
             if moment == Moment::Idle && !ended {
@@ -909,10 +993,7 @@ fn read_session(
             }
             let Some(newest) = mine
                 .iter()
-                .max_by(|left, right| {
-                    (left.published_seq, &left.object_id)
-                        .cmp(&(right.published_seq, &right.object_id))
-                })
+                .max_by_key(|block| block.published())
                 .map(|block| block.object_id.clone())
             else {
                 continue;
@@ -923,16 +1004,16 @@ fn read_session(
             {
                 continue;
             }
-            // The latest block an earlier pass named as its newest: what was published up to it was read then.
+            // The latest block an earlier pass's receipt names: what was published up to it was considered then.
             let mut by_publication: Vec<&Block> = mine.iter().collect();
-            by_publication.sort_by_key(|block| std::cmp::Reverse(block.published_seq));
-            let mut covered_through = i64::MIN;
+            by_publication.sort_by_key(|block| std::cmp::Reverse(block.published()));
+            let mut covered_through = None;
             for block in by_publication {
                 if preview
                     .stored_receipt(pass_intent(project, harness, session, &block.object_id))?
                     .is_some()
                 {
-                    covered_through = block.published_seq;
+                    covered_through = Some((block.published_seq, block.object_id.clone()));
                     break;
                 }
             }
@@ -965,7 +1046,7 @@ fn read_session(
         harness: found.harness,
         session: found.session,
         messages: picked.messages,
-        newest: found.newest,
+        newest: picked.covers.unwrap_or(found.newest),
         withheld: picked.withheld,
         unjudged: picked.unjudged,
         left_out: picked.left_out,
@@ -981,7 +1062,7 @@ enum Reading {
     Nothing,
     /// The sessions left to read have not ended yet; the first becomes quiet at the time given, in milliseconds.
     Waiting(i64),
-    /// The project holds more message descriptors than a pass examines.
+    /// The scan stopped at a bound before it had read every message descriptor: the store holds more than a pass examines, the project more than a pass holds, or the scan's budget ended.
     Cut,
 }
 
@@ -991,6 +1072,8 @@ struct Picked {
     withheld: usize,
     unjudged: usize,
     left_out: usize,
+    /// The newest block, by publication, of the uncovered messages the selection considered; `None` when it considered none.
+    covers: Option<String>,
 }
 
 /// The request entry of a message as [`request_json`] writes it, which the byte bound charges.
@@ -1001,7 +1084,11 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
         + 1
 }
 
-/// The messages of `found`, oldest first. Messages no earlier pass covered are picked first, newest first, then covered ones as context, newest first, while their encoded request entries fit [`MAX_MESSAGE_BYTES`] and at most [`MAX_MESSAGES`]; each text is cut at [`MAX_ONE_MESSAGE_BYTES`]. The blocks of one message are joined in block order, and a message's blocks are read only when it is picked. A message is withheld when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, or when it fails the render check; it is unjudged when the verdict or a read failed, which leaves the pass to try again.
+/// The messages of `found`, oldest first. Messages no earlier pass covered are considered first, in the order they were published, then covered ones as context, newest first, while their encoded request entries fit [`MAX_MESSAGE_BYTES`] and at most [`MAX_MESSAGES`]; each text is cut at [`MAX_ONE_MESSAGE_BYTES`]. The blocks of one message are joined in block order, and a message's blocks are read only when it is considered.
+///
+/// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
+///
+/// A message is withheld when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
 fn messages_of(
     store: &KernelStore,
     found: &Found,
@@ -1019,30 +1106,46 @@ fn messages_of(
             })
             .push(block);
     }
-    let covered = |group: &[&Block]| {
-        group
-            .iter()
-            .map(|block| block.published_seq)
-            .max()
-            .unwrap_or_default()
-            <= found.covered_through
-    };
-    // Uncovered messages first, newest first; then covered context, newest first.
-    let mut picking: Vec<&str> = order.iter().rev().copied().collect();
-    picking.sort_by_key(|id| covered(&grouped[id]));
+    // Each message's place in publication order: that of its last-published block.
+    let published: HashMap<&str, (i64, &str)> = grouped
+        .iter()
+        .map(|(id, group)| {
+            let last = group.iter().map(|block| block.published()).max();
+            (*id, last.unwrap_or_default())
+        })
+        .collect();
+    let through = found
+        .covered_through
+        .as_ref()
+        .map(|(seq, object)| (*seq, object.as_str()));
+    let covered = |id: &str| through.is_some_and(|through| published[id] <= through);
+    // Covered context newest first; the uncovered messages before it, in publication order.
+    let (context, mut picking): (Vec<&str>, Vec<&str>) =
+        order.iter().rev().copied().partition(|id| covered(id));
+    picking.sort_by_key(|id| published[id]);
+    let uncovered = picking.len();
+    picking.extend(context);
     let mut kept: Vec<(usize, SessionMessage)> = Vec::new();
     let mut picked = Picked {
         messages: Vec::new(),
         withheld: 0,
         unjudged: 0,
         left_out: 0,
+        covers: None,
     };
     let mut bytes = 0;
-    for id in picking {
+    // The newest block of the uncovered messages considered so far. They are considered in publication order, so the last one considered is the newest.
+    let mut covers: Option<&str> = None;
+    for (index, id) in picking.into_iter().enumerate() {
         let group = &grouped[id];
+        let pending = index < uncovered;
         if bytes >= MAX_MESSAGE_BYTES || kept.len() >= MAX_MESSAGES {
             picked.left_out += 1;
             continue;
+        }
+        let covered_before = covers;
+        if pending {
+            covers = Some(published[id].1);
         }
         let mut owned: Vec<Block> = group.iter().map(|block| (*block).clone()).collect();
         // A message's blocks are joined in their native order, whatever order their revisions fall in.
@@ -1069,7 +1172,7 @@ fn messages_of(
         match allowed(&candidates) {
             None => {
                 picked.unjudged += 1;
-                continue;
+                break;
             }
             Some(verdicts) if !verdicts.iter().all(|permitted| *permitted) => {
                 picked.withheld += 1;
@@ -1103,7 +1206,7 @@ fn messages_of(
         }
         if failed {
             picked.unjudged += 1;
-            continue;
+            break;
         }
         if !readable
             || text.trim().is_empty()
@@ -1118,18 +1221,20 @@ fn messages_of(
             text.truncate(at);
         }
         let size = encoded_size(kept.len(), &text, written_ms);
+        if size > MAX_MESSAGE_BYTES {
+            // An entry no window holds, as a cut text whose escapes pass the window: no later pass could send it either.
+            picked.withheld += 1;
+            continue;
+        }
         if bytes + size > MAX_MESSAGE_BYTES {
-            // The window is full: this message, judged and read to learn its size, is left out, and every one after it is left out without being judged or read.
+            // The window is full: this message, judged and read to learn its size, is left out, and every one after it is left out without being judged or read. An uncovered one is not considered, so it stays uncovered.
             bytes = MAX_MESSAGE_BYTES;
             picked.left_out += 1;
+            covers = covered_before;
             continue;
         }
         bytes += size;
-        let published_seq = owned
-            .iter()
-            .map(|block| block.published_seq)
-            .max()
-            .unwrap_or_default();
+        let published_seq = published[id].0;
         let position = order
             .iter()
             .position(|other| *other == id)
@@ -1143,12 +1248,13 @@ fn messages_of(
                 published_seq,
                 text,
                 cut,
-                covered: published_seq <= found.covered_through,
+                covered: !pending,
             },
         ));
     }
     kept.sort_by_key(|(position, _)| *position);
     picked.messages = kept.into_iter().map(|(_, message)| message).collect();
+    picked.covers = covers.map(str::to_string);
     picked
 }
 
@@ -1498,6 +1604,21 @@ pub async fn pass(
     cancel: &CancellationToken,
 ) -> PassOutcome {
     let mut outcome = PassOutcome::default();
+    let began_ms = match memory.began(project.digest()) {
+        Some(began_ms) => began_ms,
+        None => match tokio::task::block_in_place(|| review_began(store, project)) {
+            Ok(began_ms) => {
+                memory.note_began(project.digest(), began_ms);
+                began_ms
+            }
+            Err(error) => {
+                eprintln!(
+                    "daemon: memory_reviewer change detection could not record when a project's review began: {error}"
+                );
+                return outcome;
+            }
+        },
+    };
     let Ok(tip) = tokio::task::block_in_place(|| store.tip()) else {
         return outcome;
     };
@@ -1531,7 +1652,18 @@ pub async fn pass(
     let read = tokio::task::block_in_place(|| {
         let allowed =
             |candidates: &[EligibilityCandidate]| egress_allowed(store, project, candidates);
-        let read = match read_session(store, project, settings.moment, now_ms, &allowed)? {
+        let budget = EvalBudget::new(
+            Some(std::time::Instant::now() + READ_DEADLINE),
+            Arc::default(),
+        );
+        let look = Look {
+            moment: settings.moment,
+            now_ms,
+            began_ms,
+            budget: &budget,
+            examine: MAX_EXAMINED_DESCRIPTORS,
+        };
+        let read = match read_session(store, project, &look, &allowed)? {
             Reading::Read(read) => read,
             Reading::Nothing => return Ok(Err(true)),
             Reading::Waiting(until) => {
@@ -1742,7 +1874,7 @@ pub async fn pass(
     if complete && outcome.rejection.is_none() && !cancel.is_cancelled() {
         let now = crate::now_ms();
         for finding in findings {
-            if !grounded(&finding, &statements, &read) {
+            if !grounded(&finding, &statements, &read, &recorded) {
                 outcome.ungrounded += 1;
                 continue;
             }
@@ -1788,12 +1920,12 @@ pub async fn pass(
         gave_up = counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
-    // A pass whose requests all answered and whose changes all settled covers the session's messages up to its newest; one cut short is asked again after its wait, and a frontier whose attempts are spent is recorded covered with no answer.
+    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered with no answer.
     if settled && (complete || gave_up || exhausted || answered_before) {
         let covered = tokio::task::block_in_place(|| {
             store.commit(
                 pass_intent(project, &read.harness, &read.session, &read.newest),
-                |_| Ok(format!("{outcome:?}")),
+                |_| Ok(receipt_payload(&outcome)),
             )
         });
         match covered {
@@ -1841,26 +1973,22 @@ pub async fn pass(
 
 /// Settles whose words each finding cites, as capture settles its extractor's readings: a finding reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
 fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
-    // Every place the words stand in the message, overlapping places included, each taking in one directly following '.' or '!' when the words end in neither, as capture's stretches do. `None` past 64 places, which bounds the settlement's work.
+    // Every stretch of the words in the message, as capture compares them ([`memory_capture::each_stretch`]). `None` past [`MAX_PLACES`] stretches, which bounds the settlement's work.
     let places = |finding: &Finding| -> Option<Vec<(usize, usize)>> {
-        let text = messages[finding.message].text.as_str();
-        let words = finding.sentence.as_str();
-        let closes = !words.ends_with(['.', '!']);
         let mut found = Vec::new();
-        let mut from = 0;
-        while let Some(at) = text.get(from..).and_then(|rest| rest.find(words)) {
-            if found.len() == MAX_PLACES {
-                return None;
-            }
-            let start = from + at;
-            let mut end = start + words.len();
-            if closes && matches!(text.as_bytes().get(end), Some(b'.' | b'!')) {
-                end += 1;
-            }
-            found.push((start, end));
-            from = start + text[start..].chars().next().map_or(1, char::len_utf8);
-        }
-        Some(found)
+        let mut crowded = false;
+        memory_capture::each_stretch(
+            &messages[finding.message].text,
+            &finding.sentence,
+            |start, end| {
+                crowded = found.len() == MAX_PLACES;
+                if !crowded {
+                    found.push((start, end));
+                }
+                !crowded
+            },
+        );
+        (!crowded).then_some(found)
     };
     let spans: Vec<Option<Vec<(usize, usize)>>> = findings.iter().map(places).collect();
     // Past the bound a reading's places are unknown: a user reading settles as unknown, and so does every user reading of a message where another reading passes the bound.
@@ -2175,13 +2303,15 @@ mod tests {
         assert!(grounded(
             &finding(0, Effect::Replaced, 2, "Deploy from the release branch."),
             &statements,
-            &session
+            &session,
+            &HashMap::new()
         ));
         assert!(
             !grounded(
                 &finding(0, Effect::Replaced, 2, "Deploy from the release branches."),
                 &statements,
-                &session
+                &session,
+                &HashMap::new()
             ),
             "words that are not in the message"
         );
@@ -2189,7 +2319,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 0, "Deploy from staging."),
                 &statements,
-                &session
+                &session,
+                &HashMap::new()
             ),
             "a message published and written before the statement's own message"
         );
@@ -2197,7 +2328,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 1, "Deploy from main."),
                 &statements,
-                &session
+                &session,
+                &HashMap::new()
             ),
             "the message the statement was taken from, published after the statement's commit"
         );
@@ -2205,7 +2337,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 3, "Deploy from tags."),
                 &statements,
-                &session
+                &session,
+                &HashMap::new()
             ),
             "a message an earlier pass covered"
         );
@@ -2213,14 +2346,16 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Ended, 2, "Deploy from the release branch."),
                 &statements,
-                &session
+                &session,
+                &HashMap::new()
             ),
             "only work in progress ends"
         );
         assert!(grounded(
             &finding(1, Effect::Ended, 2, "We ship from the release branch now."),
             &statements,
-            &session
+            &session,
+            &HashMap::new()
         ));
         // A correction capture published before the statement's commit, written after the statement's message.
         let early = read(vec![
@@ -2231,7 +2366,8 @@ mod tests {
             grounded(
                 &finding(0, Effect::Replaced, 1, "Deploy from tags."),
                 &statements,
-                &early
+                &early,
+                &HashMap::new()
             ),
             "a message written after the statement's own message"
         );
@@ -2243,7 +2379,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 1, "Deploy from staging."),
                 &statements,
-                &late_published
+                &late_published,
+                &HashMap::new()
             ),
             "a message written before the statement's own message, whenever it was published"
         );
@@ -2256,7 +2393,8 @@ mod tests {
             grounded(
                 &finding(0, Effect::Replaced, 0, "Deploy from tags."),
                 &statements,
-                &elsewhere
+                &elsewhere,
+                &HashMap::new()
             ),
             "a later-written message of another session, published before the statement's commit"
         );
@@ -2266,7 +2404,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 0, "Deploy from tags."),
                 &statements,
-                &elsewhere
+                &elsewhere,
+                &HashMap::new()
             ),
             "published before the statement's commit, with no source time"
         );
@@ -2276,7 +2415,8 @@ mod tests {
         assert!(grounded(
             &finding(0, Effect::Replaced, 0, "Deploy from tags."),
             &statements,
-            &after
+            &after,
+            &HashMap::new()
         ));
         // A quote of the wrong type leaves the source's session and message as recorded.
         let mut odd = statements.clone();
@@ -2291,7 +2431,8 @@ mod tests {
             !grounded(
                 &finding(0, Effect::Replaced, 0, "Deploy from tags."),
                 &odd,
-                &own
+                &own,
+                &HashMap::new()
             ),
             "the statement's own message, named by a rationale with a numeric quote"
         );
@@ -2682,5 +2823,221 @@ mod tests {
         assert!(memory.still_waiting("p", 7, 999));
         assert!(!memory.still_waiting("p", 7, 1_000));
         assert!(!memory.still_waiting("p", 8, 999));
+    }
+
+    /// The Kernel recorded the statement's commit at a known time and the scan holds no message the statement was taken from, as after the source expired or in a session resumed later.
+    #[test]
+    fn without_a_source_time_the_time_the_statement_was_recorded_decides() {
+        let statements = vec![statement(
+            "mem_a",
+            "User stated: Deploy from main.",
+            "PROJECT_RULES",
+            10,
+        )];
+        let recorded = HashMap::from([(10, 1_700_000_000_000 + 20)]);
+        let mut resumed = read(vec![message("n9", "Deploy from tags.", 40)]);
+        resumed.session = "s9".to_string();
+        resumed.written.clear();
+        let replaced = finding(0, Effect::Replaced, 0, "Deploy from tags.");
+        resumed.messages[0].written_ms = 1_700_000_000_000 + 15;
+        assert!(
+            !grounded(&replaced, &statements, &resumed, &recorded),
+            "a message written before the statement was recorded, published after its commit"
+        );
+        resumed.messages[0].written_ms = 1_700_000_000_000 + 25;
+        assert!(
+            grounded(&replaced, &statements, &resumed, &recorded),
+            "a message written after the statement was recorded"
+        );
+    }
+
+    #[test]
+    fn a_receipt_states_that_its_pass_covered_the_session() {
+        let payload = receipt_payload(&PassOutcome {
+            exhausted: true,
+            ..PassOutcome::default()
+        });
+        assert!(payload.contains("covered: true"), "{payload}");
+        assert!(payload.contains("exhausted: true"), "{payload}");
+    }
+
+    fn block(message_id: &str, seq: i64) -> Block {
+        Block {
+            object_id: format!("srcdesc:{message_id}"),
+            harness: "pi".to_string(),
+            session: "s".to_string(),
+            message_id: message_id.to_string(),
+            block_index: Some(0),
+            written_ms: 1_700_000_000_000 + seq,
+            published_seq: seq,
+            sensitivity: Sensitivity::Normal,
+            handle: ArtifactHandle {
+                digest: "0".repeat(64),
+                evidence_id: format!("evidence:{message_id}"),
+            },
+            span: None,
+        }
+    }
+
+    fn found(blocks: Vec<Block>) -> Found {
+        Found {
+            harness: "pi".to_string(),
+            session: "s".to_string(),
+            newest: blocks.last().unwrap().object_id.clone(),
+            blocks,
+            covered_through: None,
+            written: HashMap::new(),
+        }
+    }
+
+    fn empty_store() -> (tempfile::TempDir, KernelStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        (dir, store)
+    }
+
+    /// A read that holds an unjudged message sends nothing, so judging the messages after it is work for no request.
+    #[test]
+    fn a_selection_stops_at_its_first_unjudged_message() {
+        let (_dir, store) = empty_store();
+        let found = found(vec![block("n1", 1), block("n2", 2), block("n3", 3)]);
+        let asked = std::cell::Cell::new(0);
+        let picked = messages_of(&store, &found, &|_| {
+            asked.set(asked.get() + 1);
+            None
+        });
+        assert_eq!(
+            (asked.get(), picked.unjudged, picked.messages.len()),
+            (1, 1, 0),
+            "one verdict is asked for and the selection ends"
+        );
+    }
+
+    /// The scan starts a page only inside its budget: a spent budget reads no page and the pass reports the scan cut at its bound.
+    #[test]
+    fn a_scan_out_of_budget_reads_no_page_and_is_cut() {
+        let (dir, store) = empty_store();
+        let project = ProjectBinding::new(dir.path());
+        let scan = |budget: &EvalBudget| {
+            let look = Look {
+                moment: Moment::SessionEnd,
+                now_ms: crate::now_ms(),
+                began_ms: crate::now_ms(),
+                budget,
+                examine: MAX_EXAMINED_DESCRIPTORS,
+            };
+            read_session(&store, &project, &look, &|_| None).unwrap()
+        };
+        assert!(matches!(scan(&EvalBudget::unbounded()), Reading::Nothing));
+        let spent = EvalBudget::unbounded();
+        spent.cancel();
+        assert!(matches!(scan(&spent), Reading::Cut));
+    }
+
+    /// A store that holds `count` user message blocks of one project, published as source capture publishes them.
+    fn store_of_another_project(count: usize) -> (tempfile::TempDir, KernelStore) {
+        use crate::harness_sources::{
+            Harness, SessionIdentity, SourcePublisher, pi_units, publish_batch,
+        };
+        let (dir, store) = empty_store();
+        let other = "a".repeat(64);
+        store
+            .commit(
+                intent("seed".to_string(), "seed", "a test's domain"),
+                |envelope| {
+                    envelope.insert_domain(kernel::DomainSpec {
+                        domain_id: "domain".to_owned(),
+                        object_id: "domain-object".to_owned(),
+                        name: "domain".to_owned(),
+                        source_kind: "test".to_owned(),
+                        source_id: "domain".to_owned(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.insert_scope(kernel::ScopeSpec {
+                        scope_id: "project:a".to_owned(),
+                        object_id: "project:a".to_owned(),
+                        source_id: "project:a".to_owned(),
+                        domain_id: "domain".to_owned(),
+                        source_kind: "kernel_route".to_owned(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                        terms: vec![kernel::ScopeTermSpec {
+                            dimension: kernel::Dimension::Project.as_str().to_owned(),
+                            operator: "exact".to_owned(),
+                            exact_value: Some(other.clone()),
+                            ..kernel::ScopeTermSpec::default()
+                        }],
+                    })?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+        let session = SessionIdentity {
+            harness: Harness::Pi,
+            project_id: other,
+            session_id: "another".to_owned(),
+        };
+        let units: Vec<_> = (0..count)
+            .flat_map(|index| {
+                let entry = serde_json::json!({
+                    "type": "message", "id": format!("n{index}"), "parentId": null,
+                    "message": { "role": "user", "content": format!("message {index}"), "timestamp": 1_700_000_000_000_u64 + index as u64 },
+                });
+                pi_units(&session, &entry).unwrap()
+            })
+            .collect();
+        let publisher = SourcePublisher {
+            kernel: &store,
+            domain_id: "domain",
+            scope_id: Some("project:a"),
+            egress: kernel::ProviderEgress::LocalOnly,
+            sensitivity: Sensitivity::Normal,
+        };
+        for batch in units.chunks(256) {
+            let batch: Vec<_> = batch.iter().map(|unit| (&publisher, unit)).collect();
+            publish_batch(&store, Vec::new(), &batch, 1_700_000_000_000, None).unwrap();
+        }
+        (dir, store)
+    }
+
+    /// The Kernel examines a page of the store's message descriptors whichever project each names, so the scan charges every page it reads: a store that holds more of another project's descriptors than the scan examines cuts it, though no row it read is the project's own.
+    #[test]
+    fn a_scan_charges_every_page_it_reads_whichever_project_its_rows_name() {
+        let page = DESCRIPTOR_PAGE.get();
+        let (dir, store) = store_of_another_project(page + 1);
+        let project = ProjectBinding::new(dir.path());
+        let budget = EvalBudget::unbounded();
+        let scan = |examine: usize| {
+            let look = Look {
+                moment: Moment::SessionEnd,
+                now_ms: crate::now_ms(),
+                began_ms: crate::now_ms(),
+                budget: &budget,
+                examine,
+            };
+            read_session(&store, &project, &look, &|_| None).unwrap()
+        };
+        assert!(
+            matches!(scan(page), Reading::Cut),
+            "one page examined and the store holds more"
+        );
+        assert!(
+            matches!(scan(2 * page), Reading::Nothing),
+            "the whole store examined, and none of it the project's"
+        );
+    }
+
+    /// The time a project's review began is the time of one Kernel commit, which every later call replays.
+    #[test]
+    fn a_projects_review_begins_once() {
+        let (dir, store) = empty_store();
+        let project = ProjectBinding::new(dir.path());
+        let before = crate::now_ms();
+        let began = review_began(&store, &project).unwrap();
+        assert!(began >= before && began <= crate::now_ms(), "{began}");
+        let tip = store.tip().unwrap();
+        assert_eq!(review_began(&store, &project).unwrap(), began);
+        assert_eq!(store.tip().unwrap(), tip, "the second call commits nothing");
     }
 }

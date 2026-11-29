@@ -87,7 +87,7 @@ history_segment exists as a value inside the module and is stopped one function 
 (`history_summarizer_validate.rs:226-238`) has all-`pub` fields and derives `Default`, and
 `publish_validated_chunk` is `pub fn` (`history_summarizer.rs:444`) inside `pub mod
 history_summarizer` (`lib.rs:19`). Four existing tests already construct the bypass shape
-(`history_summarizer.rs:4173`, `:4328`, `:4414`, `:4495`), and `:4476-4489` builds a
+(`history_summarizer.rs:4221`, `:4376`, `:4462`, `:4543`), and `:4524-4537` builds a
 literal `ValidatedChunk`. So the "future bypass" the comment guards against is
 already trivially constructible in test code, which is exactly the situation the
 defensive derivation was written for.
@@ -123,9 +123,9 @@ stays broken for a long time.
 No timing. The dependency is entirely structural: the arm's unreachability is a
 property of the CALL GRAPH (only two production paths reach
 `publish_validated_chunk`, both through `publish_output_from_awaiting`), not of
-the type system. Verified both paths: `history_summarizer.rs:1419` (the reattach route) and
-`history_summarizer.rs:1592` (the drive route), each calling
-`publish_output_from_awaiting`, which validates at `:1673`.
+the type system. Verified both paths: `history_summarizer.rs:1444` (the reattach route) and
+`history_summarizer.rs:1640` (the drive route), each calling
+`publish_output_from_awaiting`, which validates at `:1721`.
 
 ## What a test must construct
 

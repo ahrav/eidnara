@@ -13,7 +13,7 @@ branch has none. The asymmetry is the finding.
 
 ### The protected branch
 
-`crates/daemon/src/history_summarizer.rs:1369-1413`, the `await_output` failure arm:
+`crates/daemon/src/history_summarizer.rs:1369-1438`, the `await_output` failure arm:
 
 - `:1370` `let cancel_result = producer.cancel(&handle.run_id).await;`
 - `:1377-1385` `decide_producer_failure` produces `try_next_model`.
@@ -139,10 +139,10 @@ The window is the `start` request itself, bounded by `DEFAULT_REQUEST_TIMEOUT`
 
 ### Q: Is the asymmetry deliberate, on the grounds that a start with no run id cannot be cancelled anyway?
 
-- Sources examined: `crates/daemon/src/history_summarizer.rs:1285-1329`, `:1369-1413`,
+- Sources examined: `crates/daemon/src/history_summarizer.rs:1285-1329`, `:1369-1438`,
   `:1226-1240`, `:1052-1143`; `crates/daemon/src/history_summarizer_producer.rs:78-99`,
-  `:376-433`, `:752-800`; the three cancel-proof tests at `history_summarizer.rs:3389`,
-  `:3444`, `:3498`; `history_summarizer.rs:2494`
+  `:376-433`, `:752-800`; the three cancel-proof tests at `history_summarizer.rs:3437`,
+  `:3492`, `:3546`; `history_summarizer.rs:2542`
   `cross_incarnation_unknown_records_completion_backoff_without_fallback`, which is
   the one place a start-side uncertainty **does** stop the chain.
 - Findings: `:2494`'s test and the `is_cross_incarnation_unknown` branch at

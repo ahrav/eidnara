@@ -501,7 +501,7 @@ Confidence: high -
 Read at HEAD. Corrections: callers `lib.rs:9014`, `:9150` are now `:9011`,
 `:9077`; the entry `:9451-9468` is `:9510-9521`;
 `history_summarizer_chunk.rs:619-623` is `:908-912`;
-`history_summarizer.rs:1655-1657` is `:1840-1842`; the checks at
+`history_summarizer.rs:1703-1705` is `:1888-1890`; the checks at
 `lib.rs:42058` and `:39354` are at `:41167` and `:37569`.
 Existing check: `crates/daemon/src/lib.rs:41248`
 `no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:37611`
@@ -714,7 +714,7 @@ is now `:5495-5497`; the `IdentityDrift` error and
 re-adopts or refuses with `FrozenTargetDrift`.
 Existing check: `crates/memory-store/src/lib.rs:26001`
 `publish_rejects_a_selected_message_whose_identity_row_is_gone` (#905);
-`crates/daemon/src/history_summarizer.rs:4077`
+`crates/daemon/src/history_summarizer.rs:4125`
 `selected_range_identity_drift_during_await_rejects_without_cooldown` (spec
 `:3037`); `:4131` `tail_identity_extension_during_await_still_publishes`;
 `crates/memory-store/src/lib.rs:30156`
@@ -1914,7 +1914,7 @@ per-entry charge from `"[]"` with separators (`:119-150`), the charge inside
 `flush_current_block` after the token check (`:386-395`), the first-block
 refusal (`:139-142`), the `IdentityBudget` return before any prompt work
 (`:999-1006`), and the reservation handing the assembled selection to `fire`
-(`crates/daemon/src/history_summarizer.rs:1866-1874`) were read at
+(`crates/daemon/src/history_summarizer.rs:1914-1922`) were read at
 `0ff62b29a`. Reattachment reuses the stored selection and rebuilds only text
 (`crates/daemon/src/lib.rs:5084-5096`), so it never re-selects.
 Existing check: `crates/daemon/src/history_summarizer_chunk.rs:1960`
@@ -2096,7 +2096,7 @@ keeps the stable prefix within `MAX_SUMMARIZER_DETAIL_BYTES`
 (`:13750-13757`, stored at `:13803-13805`). Its daemon callers pass uncut
 `publish rejected: {reason}` and `memory_reviewer handoff failed: {error}`
 details (`crates/daemon/src/history_summarizer.rs:737-743`, `:756-762`,
-`:773-779`, `:794-806`, `:2607-2614`), and a fence reason can quote a
+`:773-779`, `:794-806`, `:2655-2662`), and a fence reason can quote a
 128-byte control-character mid (`crates/memory-store/src/lib.rs:14200-14204`),
 so the store-side cut keeps that path within the 514 bytes the inventory
 charges.
@@ -2138,8 +2138,8 @@ and `:25850` `an_abandon_keeps_a_failure_detail_within_its_serialized_bound`
 `:34473` `covered_system_content_is_stored_as_the_meta_scan_redacts_it`,
 `:34509` `reset_and_delete_remove_covered_system_rows_and_their_receipts`,
 and `:34539` `descent_leaves_the_target_without_covered_system_rows` (#859
-PR B); `crates/daemon/src/history_summarizer.rs:4265`
-`a_producer_start_failure_records_a_bounded_detail`, `:4297`
+PR B); `crates/daemon/src/history_summarizer.rs:4313`
+`a_producer_start_failure_records_a_bounded_detail`, `:4345`
 `a_secret_bearing_start_failure_stays_within_its_bound_once_stored`, `:4419`
 `a_run_id_over_the_producer_identity_bound_is_a_start_failure`, `:4455`
 `a_harness_over_the_producer_identity_bound_writes_nothing`, `:6395`

@@ -283,7 +283,7 @@ capture, and a missing or mismatched qualification receipt.
 Confidence: high - [evidence](evidence/cf-delivery-credit-requires-published-folded-capture.md).
 The fixture output, recipe failure behavior, and capture helper defaults are
 verified; fixture qualification and the per-invocation join remain unexercised.
-Existing check: `history_summarizer.rs:4154-4205`,
+Existing check: `history_summarizer.rs:4202-4253`,
 `rust-mode-transform.test.ts:1733-1829`, and
 `rust-fold-under-pressure.test.ts:15-89`; status unaudited. The fold scenario is
 gated and does not supply a run witness here.

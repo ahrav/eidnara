@@ -273,7 +273,7 @@ impl<'t> Relayed<'t> {
 /// ([`closing_mark_len`]): a join stores that mark where it does close the
 /// quotation's sentence, so the comparison covers it at every occurrence.
 /// The stretch is a span of comparison; the stored quotation is unchanged.
-fn each_stretch(text: &str, quote: &str, mut visit: impl FnMut(usize, usize) -> bool) {
+pub(crate) fn each_stretch(text: &str, quote: &str, mut visit: impl FnMut(usize, usize) -> bool) {
     let quote = quote.trim();
     each_occurrence(text, quote, |at| {
         let end = at + quote.len();

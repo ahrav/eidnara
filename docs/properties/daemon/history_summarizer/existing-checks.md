@@ -268,7 +268,7 @@ guards.
 
 **Panicking sites in the four scope files: two, both narrow, both unaudited.**
 
-- `history_summarizer.rs:1492`, `RestartAction::ReattachProducer { .. } => unreachable!()`.
+- `history_summarizer.rs:1540`, `RestartAction::ReattachProducer { .. } => unreachable!()`.
   Verified as the only `unreachable!`, `panic!`, or `todo!` in production code
   across the four files; the eight other `unreachable!()` occurrences in
   `history_summarizer.rs` (`:2903`, `:2964`, `:3045`, `:3160`, `:3213`, `:3802`, `:4552`,
@@ -317,7 +317,7 @@ actually live, since there are no assertions:
   (`:12634-12652`).
 - **The 22 rejecting validation checks** enumerated by lens B
   (`history_summarizer_validate.rs:267-1081`), plus one reject that fires before the gate
-  is entered: `history_summarizer.rs:1666-1671` refuses an output the producer marked
+  is entered: `history_summarizer.rs:1714-1719` refuses an output the producer marked
   `length_capped`.
 - **The nine silent parse-time drops** (`history_summarizer_validate.rs:289-296`,
   `:297-303`, `:309`/`:333-347`, `:364-366`, `:372`, `:391`/`:410`/`:425`,
@@ -327,9 +327,9 @@ actually live, since there are no assertions:
 - **The four differentiated abandon arms and their cooldown policy**
   (`history_summarizer.rs:533-593`).
 - **The closed `run.status` wire vocabulary** and **the send-replay fence**
-  (`history_summarizer_producer.rs:929`, `:949`, fenced at `:999-1000`).
+  (`history_summarizer_producer.rs:954`, `:974`, fenced at `:1024-1025`).
 - **The cancellation-proof predicate** on the output branch
-  (`history_summarizer.rs:1401`), which has no counterpart on the start-failure branch
+  (`history_summarizer.rs:1426`), which has no counterpart on the start-failure branch
   (`:1290-1329`).
 - **The substance floor and its two bypasses**, and the chunk budget and
   truncation bounds (`history_summarizer_chunk.rs`).
@@ -461,7 +461,7 @@ proves.
    increment.** Two independent breaks in one chain. A validation rejection never
    increments `consecutive_publish_failures`, because `abandon_with_detail` copies
    it forward unchanged (`history_summarizer.rs:358`) and the only increments are in
-   `memory-store` (`:9264-9268`, `:9323-9326`), which that path does not reach. And no
+   `memory-store` (`memory-store:9264-9268`, `memory-store:9323-9326`), which that path does not reach. And no
    TypeScript reader of `publish_health_degraded` (`lib.rs:6360`) or
    `consecutive_publish_failures` exists; the only callers of
    `buildHistorySummarizerFailureNotice` (`history_segment-runner-validation.ts:210`) are in
@@ -470,7 +470,7 @@ proves.
    status block, not that anything consumes it.
 
 7. **The start-failure fallback branch has no test and no cancellation proof.**
-   All three cancellation-proof tests (`history_summarizer.rs:3389`, `:3444`, `:3498`)
+   All three cancellation-proof tests (`history_summarizer.rs:3437`, `:3492`, `:3546`)
    cover the output branch, which demands
    `cancellation_confirmed_stopped` (`:1401`). The start-failure branch
    (`:1290-1329`) never calls `cancel`, never inspects the send outcome, and has
@@ -504,7 +504,7 @@ proves.
     fails a fixture rather than an invariant, and neither runs in CI.
 
 11. **The subsystem's only two panic sites have no named test.**
-    `history_summarizer.rs:1492` and `history_summarizer_validate.rs:929` are each reachable only
+    `history_summarizer.rs:1540` and `history_summarizer_validate.rs:929` are each reachable only
     through a state the author believed impossible, which is exactly the class a
     fresh test should attack.
 
