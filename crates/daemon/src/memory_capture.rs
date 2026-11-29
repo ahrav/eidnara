@@ -4529,8 +4529,8 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) sentence: &'a str,
     /// The category of the statement the sentence changes.
     pub(crate) category: &'a str,
-    /// Whether the sentence states work in progress, as the statement it
-    /// replaces does.
+    /// Whether the sentence states work in progress, as the work in
+    /// progress it replaces or narrows does.
     pub(crate) current_work: bool,
     /// Whose words the sentence is, as the pass settled them; `None` when
     /// the answer named no speaker or overlapping readings disagreed.

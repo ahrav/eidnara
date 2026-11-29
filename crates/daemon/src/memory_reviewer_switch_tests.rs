@@ -3779,6 +3779,76 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
     }
 }
 
+/// An answer that reads one statement two ways at one message contests it at most, and the order of the answer's entries decides nothing: a narrowing beside a replacement, or one replacement given with high and with low confidence, leaves the statement delivered and contested by the same words in either order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_reads_a_statement_two_ways_at_one_message_only_contests_it() {
+    let tuesdays = "Branches are cut on Tuesdays from now on.";
+    let releases = "Release branches stay on Thursdays.";
+    let entry = |effect: &str, sentence: &str, confidence: &str| {
+        json!({
+            "statement": "s1", "effect": effect, "message": "m1", "sentence": sentence,
+            "speaker": "user", "confidence": confidence,
+        })
+    };
+    for (case, pair) in [
+        (
+            "two effects",
+            [
+                entry("narrowed", releases, "high"),
+                entry("replaced", tuesdays, "high"),
+            ],
+        ),
+        (
+            "two confidences",
+            [
+                entry("replaced", tuesdays, "low"),
+                entry("replaced", tuesdays, "high"),
+            ],
+        ),
+    ] {
+        for reversed in [false, true] {
+            let mut entries = pair.clone();
+            if reversed {
+                entries.reverse();
+            }
+            let rig = thursday_stated().await;
+            rig.publish_later(
+                "later-1",
+                1_700_000_000_000,
+                &format!("{tuesdays} {releases}"),
+            )
+            .await;
+            rig.settle_capture().await;
+            rig.answers(&[&json!({ "changes": entries }).to_string()]);
+            rig.drain().await;
+            let block = rig.block().await;
+            let line = block
+                .lines()
+                .find(|line| line.contains(&stated(THURSDAY)))
+                .unwrap_or_else(|| {
+                    panic!("{case}, reversed {reversed}: the statement left the block: {block}")
+                });
+            assert!(
+                line.contains("; contested ") && line.contains(tuesdays),
+                "{case}, reversed {reversed}: {line}"
+            );
+            assert!(
+                !block.lines().any(|line| line.starts_with("mem_")
+                    && line
+                        .split_once(": ")
+                        .is_some_and(|(_, text)| text == stated(tuesdays))),
+                "{case}, reversed {reversed}: no sentence is delivered as the user's statement: {block}"
+            );
+            let kept = searched(&rig, THURSDAY).await;
+            assert_eq!(kept.len(), 1, "{case}, reversed {reversed}: {kept:?}");
+            assert!(
+                kept[0].2.get("changed_by").is_none(),
+                "{case}, reversed {reversed}: nothing is superseded: {kept:?}"
+            );
+        }
+    }
+}
+
 /// The daemon writes a change only where the stores bear it out: the cited words stand in the cited message, word for word, and the message was published after the statement was recorded. A statement's own message changes nothing, and neither do words the message does not hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_the_stores_do_not_bear_out_writes_nothing() {
@@ -3853,6 +3923,19 @@ async fn work_a_later_message_finishes_leaves_the_work_section_and_stays_on_sear
             .as_str()
             .unwrap()
             .starts_with("mem_")
+    );
+    // The sentence that ends the work is recorded as what ended it, not as work in progress of its own.
+    let cause = searched(&rig, later).await;
+    assert_eq!(cause.len(), 1, "{cause:?}");
+    assert_eq!(
+        Some(cause[0].2["quote"].as_str().unwrap()),
+        Some(later),
+        "{cause:?}"
+    );
+    assert_eq!(cause[0].1, "labeled");
+    assert_eq!(
+        cause[0].2["lifetime"], "lasting",
+        "the row of the ending sentence is not work in progress"
     );
 }
 
