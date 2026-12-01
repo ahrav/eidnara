@@ -169,6 +169,22 @@ fn section_prefix(
     (kept, room - left)
 }
 
+/// The tokens the element of `section` costs with every row of `rows`: its
+/// opening and closing tags and each row's charged line.
+pub(crate) fn section_cost(
+    rows: &[CanonicalMemory],
+    section: &str,
+    estimate_tokens: impl Fn(&str) -> usize + Copy,
+) -> u64 {
+    let mut tags = String::new();
+    push_category_open(&mut tags, section);
+    tags.push_str(&format!("\n</{section}>\n"));
+    rows.iter()
+        .fold(estimate_tokens(&tags) as u64, |cost, row| {
+            cost + estimate_tokens(&charged_line(row)) as u64
+        })
+}
+
 /// Admits `named_files` rows in the supplied order within
 /// [`NAMED_FILES_BUDGET_SHARE`] of `budget_tokens`, trims `lasting` to the
 /// rest with [`trim_memories_to_budget`], then admits `current_work` rows in

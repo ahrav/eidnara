@@ -1739,7 +1739,25 @@ of the default 4,000 tokens holds less than that one statement. And work in
 progress is short-lived text that a later session may find finished, so it
 is held to a minor part of the block however little else the block holds: a
 half would let it reach 2,000 tokens of every request at the default
-budget. The extractor's reference memories are ranked from two bounded reads
+budget. A block whose budget leaves out a lasting fact or live work in
+progress ends its elements with one more element,
+`<ALSO_IN_MEMORY note="...">`, whose `note` states that the memory holds
+entries the block leaves out for room and that `eidnara_search` returns
+them. The element holds the line `further statements of the user` when a
+lasting fact was left out and the line `further work the user left open`
+when work in progress was left out, in that order, and it follows
+`CURRENT_WORK`, or the categories when the block holds no work in progress.
+A line of it carries no id: it names no stored object and is no handle of
+`eidnara_memory`. The files, the facts, and the work in progress of such a
+block are selected against the budget less the element's charge, its tags
+and both lines, so the block with the element stays within
+`memory.injection_budget_tokens`. A budget that admits none of them once
+the element's charge is taken delivers the block selected against the whole
+budget, which carries no element. The element's lines enter the block's revision,
+and the served set a use-outcome record names leaves them out. The
+summarizer's block carries the element its read composed. A block that
+leaves out no lasting fact and no work in progress holds no such element.
+The extractor's reference memories are ranked from two bounded reads
 at one snapshot: the newest facts on `explicit_search`, and the facts served
 on `auto_inject` in the plain newest window and in the delivery of each
 session whose messages the batch holds; a fact older than every window is

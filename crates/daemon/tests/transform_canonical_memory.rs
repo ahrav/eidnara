@@ -380,7 +380,8 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
 
 /// The reader trims injectable rows to the configured memory budget before
 /// pinning them, so a row the budget cannot admit is neither rendered nor
-/// digested into the revision.
+/// digested into the revision, and the block's `ALSO_IN_MEMORY` element says
+/// that a statement was left out.
 #[tokio::test]
 async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     const CHILD: &str = "EIDNARA_TEST_CANONICAL_MEMORY_USER_CONFIG";
@@ -446,25 +447,22 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         "{text}"
     );
     assert!(!text.contains("mem-long"), "{text}");
+    assert!(
+        text.contains(r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n"),
+        "{text}"
+    );
     assert_eq!(first["project_memory"]["kind"], "canonical", "{first}");
 
-    // Editing the row the budget excludes changes no rendered byte, so the
+    // A second row the budget excludes changes no rendered byte, so the
     // revision holds and the frozen m0 is kept.
-    store
-        .commit(intent("edit-long"), |envelope| {
-            let mut replacement = memory_decision_spec(
-                "mem-long-2",
-                &scope_id,
-                "PROJECT_RULES",
-                &format!("{long_summary} edited"),
-            );
-            replacement.source_id = "mem-long-lineage".to_string();
-            replacement.source_revision = 2;
-            envelope.supersede_decision("mem-long", replacement)?;
-            verify_decision(envelope, "mem-long-2")?;
-            Ok(String::new())
-        })
-        .unwrap();
+    commit_verified_memory(
+        &store,
+        "longer",
+        "mem-longer",
+        &scope_id,
+        "PROJECT_RULES",
+        &format!("{long_summary} and more"),
+    );
     let second = daemon.call(transform_request()).await;
     assert_eq!(second["status"], "ok", "{second}");
     assert_ne!(second["action"], "HARD", "{second}");

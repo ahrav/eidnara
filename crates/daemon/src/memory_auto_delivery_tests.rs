@@ -6012,11 +6012,22 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_and_displaces_no_lasting
     };
     // The block with its work in progress element removed.
     let lasting_sections = |block: &str| -> String {
-        match block_element(block, "CURRENT_WORK") {
-            Some(work) => block.replace(&format!("\n{work}</CURRENT_WORK>"), ""),
-            None => block.to_string(),
-        }
+        ["CURRENT_WORK", "ALSO_IN_MEMORY"]
+            .iter()
+            .fold(block.to_string(), |block, name| {
+                match block_element(&block, name) {
+                    Some(element) => block.replace(&format!("\n{element}</{name}>"), ""),
+                    None => block,
+                }
+            })
     };
+    let left_out = |block: &str| -> Vec<String> {
+        block_element(block, "ALSO_IN_MEMORY")
+            .map(|element| element.lines().skip(1).map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    const MORE_STATEMENTS: &str = "further statements of the user";
+    const MORE_WORK: &str = "further work the user left open";
 
     let block = delivered_block(&serve(&handler, SECOND, "s2").await)
         .expect("a later session carries the block");
@@ -6024,9 +6035,11 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_and_displaces_no_lasting
         block_tokens(&block) <= config.memory_budget_tokens,
         "{block}"
     );
+    assert_eq!(left_out(&block), [MORE_WORK], "{block}");
     let control = delivered_block(&serve(&handler, WORK, "work").await)
         .expect("the plans' own session carries the lasting statements");
     assert_eq!(block_element(&control, "CURRENT_WORK"), None, "{control}");
+    assert_eq!(block_element(&control, "ALSO_IN_MEMORY"), None, "{control}");
     for (_, rule) in &rules {
         assert!(control.contains(&stated(rule)), "{rule}: {control}");
     }
@@ -6062,9 +6075,11 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_and_displaces_no_lasting
         block_tokens(&pressed) <= config.memory_budget_tokens,
         "{pressed}"
     );
+    assert_eq!(left_out(&pressed), [MORE_WORK], "{pressed}");
     let control = delivered_block(&serve(&handler, WORK, "work").await)
         .expect("the plans' own session carries the lasting statements");
     assert_eq!(block_element(&control, "CURRENT_WORK"), None, "{control}");
+    assert_eq!(block_element(&control, "ALSO_IN_MEMORY"), None, "{control}");
     for (_, rule) in rules.iter().chain(&more_rules) {
         assert!(control.contains(&stated(rule)), "{rule}: {control}");
     }
@@ -6092,8 +6107,10 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_and_displaces_no_lasting
     let full =
         delivered_block(&serve(&handler, THIRD, "s3").await).expect("the block is delivered");
     assert!(block_tokens(&full) <= config.memory_budget_tokens, "{full}");
+    assert_eq!(left_out(&full), [MORE_STATEMENTS, MORE_WORK], "{full}");
     let control = delivered_block(&serve(&handler, WORK, "work").await)
         .expect("the plans' own session carries the lasting statements");
+    assert_eq!(left_out(&control), [MORE_STATEMENTS], "{control}");
     let kept = more_rules
         .iter()
         .chain(&extra_rules)
@@ -6118,7 +6135,7 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_and_displaces_no_lasting
             .any(|(_, rule)| !control.contains(&stated(rule))),
         "the newest statements displace older ones: {control}"
     );
-    assert_eq!(lasting_sections(&full), control);
+    assert_eq!(lasting_sections(&full), lasting_sections(&control));
     assert!(delivered_plans(&full).len() <= left.len(), "{full}");
 }
 

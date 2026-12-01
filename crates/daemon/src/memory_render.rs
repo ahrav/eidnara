@@ -91,18 +91,57 @@ pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 
 const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
 
+/// The element that says what the block leaves out for room: one line for
+/// the user's statements and one for the work the user left open, each
+/// present when the budget left out a row of that kind.
+pub(crate) const ALSO_IN_MEMORY_SECTION: &str = "ALSO_IN_MEMORY";
+
+const ALSO_IN_MEMORY_NOTE: &str =
+    "Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.";
+
+const MORE_STATEMENTS_LINE: &str = "further statements of the user";
+
+const MORE_WORK_LINE: &str = "further work the user left open";
+
+/// The rows of the [`ALSO_IN_MEMORY_SECTION`] element for a block that
+/// left out `statements`, lasting rows, or `work`, rows of work in
+/// progress. Each row stands for a kind of entry and names no stored
+/// object.
+pub(crate) fn also_in_memory_rows(statements: bool, work: bool) -> Vec<CanonicalMemory> {
+    [
+        (statements, "also:statements", MORE_STATEMENTS_LINE),
+        (work, "also:work", MORE_WORK_LINE),
+    ]
+    .into_iter()
+    .filter(|(left_out, _, _)| *left_out)
+    .map(|(_, id, line)| CanonicalMemory {
+        object_id: id.to_owned(),
+        category: ALSO_IN_MEMORY_SECTION.to_owned(),
+        content: line.to_owned(),
+    })
+    .collect()
+}
+
 pub(crate) fn renders_in_block(category: &str) -> bool {
     memory_category_rank(category).is_some()
 }
 
+/// Whether a rendered row of `category` delivers a stored object: every
+/// rendered row outside [`ALSO_IN_MEMORY_SECTION`].
+pub(crate) fn delivers_an_object(category: &str) -> bool {
+    renders_in_block(category) && category != ALSO_IN_MEMORY_SECTION
+}
+
 /// Appends the opening tag of `category`. The tags of
-/// [`CURRENT_WORK_SECTION`] and [`NAMED_FILES_SECTION`] carry their notes.
+/// [`CURRENT_WORK_SECTION`], [`NAMED_FILES_SECTION`], and
+/// [`ALSO_IN_MEMORY_SECTION`] carry their notes.
 pub(crate) fn push_category_open(out: &mut String, category: &str) {
     out.push('<');
     push_escaped_xml_attr(out, category);
     let note = match category {
         CURRENT_WORK_SECTION => Some(CURRENT_WORK_NOTE),
         NAMED_FILES_SECTION => Some(NAMED_FILES_NOTE),
+        ALSO_IN_MEMORY_SECTION => Some(ALSO_IN_MEMORY_NOTE),
         _ => None,
     };
     if let Some(note) = note {
@@ -117,7 +156,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
 /// them by use or by recency.
 pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[NAMED_FILES_SECTION];
-pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[CURRENT_WORK_SECTION];
+pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[CURRENT_WORK_SECTION, ALSO_IN_MEMORY_SECTION];
 
 pub(crate) fn keeps_supplied_order(category: &str) -> bool {
     SECTIONS_BEFORE_FACTS.contains(&category) || SECTIONS_AFTER_FACTS.contains(&category)
@@ -182,8 +221,9 @@ fn memory_line_content(memory: &CanonicalMemory) -> &str {
 
 fn push_memory_line(out: &mut String, memory: &CanonicalMemory) {
     // A fact's line opens with its id, the handle the memory tools take. A `NAMED_FILES` line is
-    // the path and its use alone: its record is no memory the tools address.
-    if memory.category != NAMED_FILES_SECTION {
+    // the path and its use alone: its record is no memory the tools address. An
+    // `ALSO_IN_MEMORY` line names a kind of entry.
+    if memory.category != NAMED_FILES_SECTION && memory.category != ALSO_IN_MEMORY_SECTION {
         // The object id is caller-supplied text; escaping it and folding line breaks keeps it from closing the block or forging a sibling element.
         for (i, piece) in memory.object_id.split(['\n', '\r']).enumerate() {
             if i > 0 {
@@ -873,6 +913,70 @@ mod tests {
         assert!(
             !PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
             "the note renders as written on one line"
+        );
+    }
+
+    #[test]
+    fn the_also_in_memory_element_renders_last_with_its_note_and_lines_without_ids() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_string(),
+            category: category.to_string(),
+            content: content.to_string(),
+        };
+        let delivered = [
+            row("mem_3", CURRENT_WORK_SECTION, "finish the importer"),
+            row("mem_5", "PROJECT_RULES", "a project rule"),
+            row("nfu_1", NAMED_FILES_SECTION, "docs/guide.md (used once)"),
+        ];
+        let before = format!(
+            "<project-memory>\n<NAMED_FILES note=\"{NAMED_FILES_NOTE}\">\n\
+             docs/guide.md (used once)\n</NAMED_FILES>\n\
+             <PROJECT_RULES>\nmem_5: a project rule\n</PROJECT_RULES>\n\
+             <CURRENT_WORK note=\"{CURRENT_WORK_NOTE}\">\nmem_3: finish the importer\n\
+             </CURRENT_WORK>\n"
+        );
+        let note = "Entries this memory holds that the block leaves out for room. \
+                    `eidnara_search` returns them.";
+        for (statements, work, lines) in [
+            (true, false, "further statements of the user\n"),
+            (false, true, "further work the user left open\n"),
+            (
+                true,
+                true,
+                "further statements of the user\nfurther work the user left open\n",
+            ),
+        ] {
+            let mut rows = also_in_memory_rows(statements, work);
+            rows.extend(delivered.iter().cloned());
+            assert_eq!(
+                render_delivered_memory_block(&rows),
+                format!(
+                    "{before}<ALSO_IN_MEMORY note=\"{note}\">\n{lines}</ALSO_IN_MEMORY>\n\
+                     {PROJECT_MEMORY_NOTE}\n</project-memory>"
+                ),
+                "statements {statements}, work {work}"
+            );
+            for row in &rows[..usize::from(statements) + usize::from(work)] {
+                assert_eq!(render_memory_line(row), row.content, "a line holds no id");
+                assert!(renders_in_block(&row.category) && !delivers_an_object(&row.category));
+            }
+        }
+        let mut rows = also_in_memory_rows(false, true);
+        rows.push(delivered[1].clone());
+        assert_eq!(
+            render_delivered_memory_block(&rows),
+            format!(
+                "<project-memory>\n<PROJECT_RULES>\nmem_5: a project rule\n</PROJECT_RULES>\n\
+                 <ALSO_IN_MEMORY note=\"{note}\">\nfurther work the user left open\n\
+                 </ALSO_IN_MEMORY>\n{PROJECT_MEMORY_NOTE}\n</project-memory>"
+            ),
+            "with no work in progress delivered, the element follows the facts"
+        );
+        assert!(also_in_memory_rows(false, false).is_empty());
+        assert!(
+            delivered
+                .iter()
+                .all(|row| delivers_an_object(&row.category))
         );
     }
 
