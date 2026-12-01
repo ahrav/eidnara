@@ -660,9 +660,10 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 ///
 /// `read(index)` gives the statements a statement reading named for
 /// `messages[index]`, none for a source with no reading. Those it
-/// attributes to the user join that source's proposals as memories of
-/// their own ([`reading::own_statements`]), within the batch's allowance of
-/// [`MAX_CAPTURE_MEMORIES`] proposals; the words it attributes to another
+/// attributes to the user stand after that source's proposals
+/// ([`reading::own_statements`]), within the batch's allowance of
+/// [`MAX_CAPTURE_MEMORIES`] proposals, and join its memories at acceptance
+/// ([`native::join_read_statements`]); the words it attributes to another
 /// source stand among the proposals as speaker evidence while speakers
 /// are settled and runs are joined.
 fn parse_capture_batch(
@@ -782,9 +783,9 @@ fn parse_capture_batch(
                 Vec::new()
             };
             if reads && !read.is_empty() {
-                // The statements a reading names join as memories of their
-                // own, after the extractor's proposals are settled and
-                // joined, so those are stored as with the reading off. A
+                // The statements a reading names stand after the
+                // extractor's proposals, whose speakers and runs are
+                // settled without them, and join at acceptance. A
                 // statement over words another source's quotation holds is
                 // that source's and joins nothing.
                 let relayed = Relayed::of(&message.text, &decision.memories);
@@ -11855,6 +11856,9 @@ mod tests {
         // alone.
         assert!(holds_in_place("aaaa b", "aaa", "aa"));
         assert!(!holds_in_place("aaa b aa", "aaa", "aa"));
+        // The second "aba" of "ababa" overlaps the first and lies outside
+        // the quotation "abab".
+        assert!(!holds_in_place("ababa", "abab", "aba"));
         // Places are bytes of the message, whatever its script.
         assert!(holds_in_place(
             "Größe zählt immer.",
@@ -11911,6 +11915,7 @@ mod tests {
                 memories,
                 statements,
                 [std::slice::from_ref(&approved), &[]],
+                &[],
             );
             let rows: Vec<_> = joined
                 .iter()
@@ -11978,13 +11983,16 @@ mod tests {
             ..approved.clone()
         };
         for target in ["mem_note", "mem_same"] {
+            let mut statement = read("tabs in Python");
+            statement.lead = None;
             let joined = native::join_read_statements(
                 text,
                 true,
                 &prose,
                 vec![copy_of(target)],
-                vec![read("tabs in Python")],
+                vec![statement],
                 [&[note.clone(), same_words.clone()], &[]],
+                &[],
             );
             assert_eq!(joined.len(), 1, "{target}");
         }
@@ -12024,6 +12032,7 @@ mod tests {
                 vec![memory],
                 vec![read("use tabs")],
                 [&[], &[]],
+                &[],
             );
             assert_eq!(joined.len(), 1);
             assert_eq!(joined[0].content, format!("{USER_STATED}: use tabs"));
@@ -12052,6 +12061,7 @@ mod tests {
                 vec![linked.clone()],
                 vec![read("use tabs")],
                 [std::slice::from_ref(&approved), &[]],
+                &[],
             );
             assert_eq!(
                 serde_json::to_value(&joined).unwrap(),
@@ -12083,9 +12093,32 @@ mod tests {
         };
         let mut statement = read(sentence);
         statement.lead = None;
-        let (settled, own) = join(vec![stated_copy], vec![statement]);
-        assert_eq!(settled[0].4.as_deref(), Some("mem_other"));
-        assert!(own.is_empty());
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            vec![stated_copy.clone()],
+            vec![statement],
+            [std::slice::from_ref(&approved), &[]],
+            &[],
+        );
+        assert_eq!(
+            serde_json::to_value(&joined).unwrap(),
+            serde_json::to_value([&stated_copy]).unwrap()
+        );
+        // A delivering memory's copy is found among the withheld rows too.
+        let mut statement = read("tabs in Python");
+        statement.lead = None;
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            vec![copy_of("mem_same")],
+            vec![statement],
+            [&[], std::slice::from_ref(&same_words)],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
 
         // A statement that joins names the approved memory that holds its
         // words under the same lead, and so does a memory that gained the
@@ -12108,8 +12141,60 @@ mod tests {
             Vec::new(),
             vec![read("ship on Fridays")],
             [&[], std::slice::from_ref(&withheld)],
+            &[],
         );
         assert_eq!(joined[0].duplicate_of.as_deref(), Some("mem_withheld"));
+
+        // A copy an approved statement holds under one lead delivers no
+        // statement read under another lead: the words reach later
+        // sessions in the other scope only, so the statement joins.
+        let scoped = |lead: &str| {
+            let mut statement = read("tabs in Python");
+            statement.lead = Some(lead.into());
+            native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![copy_of("mem_scoped")],
+                vec![statement],
+                [
+                    &[ExistingCaptureMemory {
+                        id: "mem_scoped".into(),
+                        content: format!("{USER_STATED}: {sentence}"),
+                        lead: Some("In the Makefile:".into()),
+                        ..approved.clone()
+                    }],
+                    &[],
+                ],
+                &[],
+            )
+            .len()
+        };
+        assert_eq!(scoped("In the Makefile:"), 1);
+        assert_eq!(scoped("In the build scripts:"), 2);
+
+        // A statement whose copy is a row this source or an earlier source
+        // of the batch changes adds nothing, and no memory takes its
+        // judgement: the batch settles what becomes of those words.
+        let changed = ["mem_fridays".to_owned()];
+        for memories in [
+            Vec::new(),
+            vec![extracted("ship on Fridays", Lifetime::Request)],
+        ] {
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                memories.clone(),
+                vec![read("ship on Fridays")],
+                [std::slice::from_ref(&approved), &[]],
+                &changed,
+            );
+            assert_eq!(
+                serde_json::to_value(&joined).unwrap(),
+                serde_json::to_value(&memories).unwrap()
+            );
+        }
 
         // A source keeps at most the batch's count of memories, and a
         // statement whose text a memory of its category already stores

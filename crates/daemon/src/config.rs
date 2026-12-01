@@ -135,7 +135,7 @@ pub struct MemoryReviewerConfig {
 /// The user tier's statement-reading switch and its model.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StatementReadingConfig {
-    /// Whether capture reads each user message for its standing statements in a request of its own before the message is extracted. User-only: the request sends the message's redacted text to the configured model, under the same consent as extraction (`memory.auto_capture`).
+    /// Whether capture reads a user message that reaches it whole for its standing statements, in a request of its own before the message is extracted. User-only: the request sends the message's redacted text to the configured model, under the same consent as extraction (`memory.auto_capture`).
     pub enabled: bool,
     /// The `provider/model` a reading request names; absent, the model that extracts the message.
     pub model: Option<String>,

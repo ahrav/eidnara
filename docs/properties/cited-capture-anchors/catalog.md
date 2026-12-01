@@ -237,7 +237,7 @@ Open questions: None.
 ### p2-capture-commit-replays-by-job-key-and-frozen-digest
 
 Type: safety
-Reachability: default-production - every native capture submit of an extraction whose output parses publishes, for each source it accepts, through `publish_captured_memories`
+Reachability: default-production - every native capture submit of an extraction whose output parses reaches `publish_captured_memories` for each source whose plan the store accepts, within the submit's commit budget
 Status: active
 Exercised: yes - `correction_supersedes_and_replay_or_duplicate_creates_no_extra_memory` replays a publish; the envelope test replays a receipt and changes its digest
 Guarantee: The capture commit's operation key is the project's `memory_capture` key for the job id and its request digest is the SHA-256 of the frozen prepared plan, so a replay of the same plan returns the stored receipt with no new rows and a changed plan under the same key is `Conflict`.

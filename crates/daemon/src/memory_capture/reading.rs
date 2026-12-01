@@ -9,11 +9,13 @@
 //! caches, and the message as the only variable input.
 //!
 //! The reading's answer is a proposal like the extractor's. The statements
-//! it attributes to the user join the proposals of their source as
-//! memories of their own, beside what the extractor proposed, so speaker
-//! agreement, grounding, links, and approval judge them as they judge any
-//! proposal, and the extractor's proposals are stored as they are with the
-//! reading off. The words it attributes to another source are speaker
+//! it attributes to the user join the memories the extractor's proposals
+//! settle into ([`super::native::join_read_statements`]): one whose words a
+//! delivered memory holds adds nothing, one whose quotation an unlinked
+//! memory of its category stores gives that memory its judgement, and any
+//! other is a memory of its own. Speaker agreement, grounding, and approval
+//! judge them as they judge any proposal, and the extractor's proposals are
+//! settled as they are with the reading off. The words it attributes to another source are speaker
 //! evidence and are stored nowhere.
 
 use std::collections::HashMap;

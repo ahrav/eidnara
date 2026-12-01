@@ -25837,9 +25837,9 @@ mod tests {
 
         // The user changes the rule, and the extractor replaces the stored
         // statement. The reading names the old rule's words, which the
-        // message repeats. The row the batch replaces is no copy to name,
-        // so the plan commits: the correction is delivered, and the words
-        // the reading named are stored as their own statement.
+        // message repeats. They repeat the row this source replaces, so
+        // they add nothing and name no copy: the plan commits and the
+        // correction alone is delivered.
         let second =
             "We deploy on Thursdays now.\n\nFor the record, until today:\n- we deploy on Fridays";
         assert_eq!(
@@ -25862,13 +25862,7 @@ mod tests {
             }
         })
         .await;
-        assert_eq!(
-            delivered(),
-            [
-                "User stated: We deploy on Thursdays now.",
-                "User stated: we deploy on Fridays"
-            ]
-        );
+        assert_eq!(delivered(), ["User stated: We deploy on Thursdays now."]);
     }
 
     /// The frozen `head` of every job a submission prepared, read while a

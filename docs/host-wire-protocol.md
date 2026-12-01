@@ -1028,13 +1028,15 @@ of its sources at once. Held readings apply
 to an extraction only while the statement reading is enabled for the route
 that extracts.
 
-The statements a reading attributes to the user join the proposals of their
-source as memories of their own, each stored `User stated: <quotation>` in
-the category the reading names, with `lifetime` from `holds`, its `lead`,
-and the judgement that its quotation stands alone (the statement rule,
-below). The extractor's proposals are stored as they are with the reading
-off: their speakers, sentence runs, widened sentences, classes, and links
-are read and judged without the read statements. The words a reading
+The statements a reading attributes to the user join the memories of their
+source by the three rules below. One that joins as a memory of its own is
+stored `User stated: <quotation>` in the category the reading names, with
+`lifetime` from `holds`, its `lead`, and the judgement that its quotation
+stands alone (the statement rule, below). The extractor's proposals are
+read and judged without the read statements: their speakers, sentence runs,
+widened sentences, classes, links, and failure lines are those of the
+reading off, and the one change a reading makes to an extractor's memory is
+the judgement the second rule gives it. The words a reading
 attributes to `other` are speaker evidence: they stand among the extractor's
 proposals while speakers are settled and sentence runs are joined, so a
 proposal that quotes any of them is no statement of the user, and they are
@@ -1060,7 +1062,8 @@ message has them, overlapping places included, read as it is stored with
 edge whitespace and one closing `.` or `!` of the statement aside, and
 either publication writes it (it names no `duplicate_of`, or names a row
 that is no approved statement) or the row it names under `duplicate_of`
-holds its text word for word. Words that also stand outside that memory's
+holds its text word for word, under the statement's `lead` when the
+statement has one. Words that also stand outside that memory's
 quotation, such as a list item that repeats words of a sentence elsewhere,
 are held by none of its places. Second, when a memory of the source has the
 statement's category and quotation, that memory takes the judgement, the
@@ -1075,8 +1078,12 @@ publication never writes: one that names a `duplicate_of` and is no
 statement of the user. A memory that took the judgement, and a statement
 that froze as a memory of its own, names under `duplicate_of` the served
 row of its delivery class that holds its text word for word (below), looked
-for among the reference memories that no memory of the batch replaces or
-retires and then among the withheld rows. The same place rule decides which
+for among the reference memories and then among the withheld rows. When
+that row is one a memory of the same source replaces, retires, or contests,
+or one a memory of an earlier source of the batch names under any link, the
+statement adds nothing and no memory takes its judgement: its words repeat a
+row whose change the batch settles, as a proposal that only duplicates a
+replaced row does (below). The same place rule decides which
 statements of one reading join (above). A read statement names no memory,
 so a correction the extractor quotes outside the sentence rule is released
 as on main. Failure lines (below) attach among the extractor's memories as

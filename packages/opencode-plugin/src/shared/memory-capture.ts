@@ -261,7 +261,7 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
-/** Bounds one flush to a fixed number of daemon exchanges; the next flush resumes the rest. */
+/** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the next flush resumes the rest. */
 const FLUSH_MAX_BATCHES = 32;
 /** An executor bounds its model call by `maxDurationMs`; the private session and instance
  * cleanup that follows a produced answer is bounded separately and must not discard it. */

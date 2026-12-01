@@ -1144,26 +1144,37 @@ impl CaptureWork {
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         let budget = Instant::now() + self.plan_commit_budget;
-        // A memory names as its copy only a row the batch leaves in place:
-        // a row some memory of the batch replaces or retires is superseded
-        // by the same commit, so the statements a reading named look for
-        // their copy among the others.
-        let live: Vec<ExistingCaptureMemory> = if reads.iter().all(Vec::is_empty) {
-            Vec::new()
-        } else {
-            let removed: Vec<&String> = settled
-                .iter()
-                .flat_map(|(memories, _)| memories)
-                .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
-                .collect();
-            plan.existing
-                .iter()
-                .filter(|row| !removed.contains(&&row.id))
-                .cloned()
-                .collect()
-        };
+        // The rows the sources so far change, in the order their plans
+        // commit: each row a memory replaces, retires, contests or names as
+        // its copy. Publication gives such a row a successor, so a later
+        // source's statement names none of them as its copy.
+        let mut changed: Vec<String> = Vec::new();
         for (((index, mut job), (quoted, _)), read) in accepted.into_iter().zip(settled).zip(reads)
         {
+            // A statement a reading named adds nothing when the row that
+            // holds it word for word is one this source replaces, retires
+            // or contests, or one an earlier source changed: its words are
+            // the ones that change settles.
+            let links = |memory: &CapturedMemory| {
+                memory
+                    .replaces
+                    .iter()
+                    .chain(&memory.also_replaces)
+                    .chain(&memory.contests)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            let settled_rows: Vec<String> = changed
+                .iter()
+                .cloned()
+                .chain(quoted.iter().flat_map(links))
+                .collect();
+            changed.extend(quoted.iter().flat_map(links));
+            changed.extend(
+                quoted
+                    .iter()
+                    .filter_map(|memory| memory.duplicate_of.clone()),
+            );
             let mut memories = quoted.clone();
             failure_evidence::attach(&job.text, &mut memories);
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
@@ -1194,7 +1205,8 @@ impl CaptureWork {
                     &proses[index],
                     memories,
                     read.clone(),
-                    [live.as_slice(), plan.withheld.as_slice()],
+                    [plan.existing.as_slice(), plan.withheld.as_slice()],
+                    &settled_rows,
                 )
             };
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
@@ -1301,8 +1313,12 @@ impl CaptureWork {
 /// A memory that gained the judgement, and a statement that joins, names
 /// the approved memory of its delivery class that holds it word for word
 /// ([`class_copy`]), so a statement the user repeats is delivered once.
-/// `copies` holds the rows a copy is looked for among, in order: the
-/// reference rows the batch leaves in place, then the withheld rows.
+/// `rows` holds the rows a copy is looked for among, in order: the
+/// reference rows, then the withheld rows. When that copy is one of
+/// `settled_rows`, the rows this source or an earlier source of the batch
+/// changes, the statement adds nothing and no memory takes its judgement:
+/// the words repeat a row whose change the batch settles, as a proposal
+/// that only duplicates a replaced row does ([`settle_links`]).
 ///
 /// Returns the memories the source freezes.
 pub(super) fn join_read_statements(
@@ -1311,28 +1327,28 @@ pub(super) fn join_read_statements(
     prose: &super::Prose<'_>,
     mut memories: Vec<CapturedMemory>,
     read: Vec<CapturedMemory>,
-    copies: [&[ExistingCaptureMemory]; 2],
+    rows: [&[ExistingCaptureMemory]; 2],
+    settled_rows: &[String],
 ) -> Vec<CapturedMemory> {
     let copy = |memory: &CapturedMemory| {
-        copies
-            .iter()
+        rows.iter()
             .find_map(|rows| class_copy(rows, states_whole, prose, memory))
     };
     // Publication writes a memory that names a copy only as the user's own
-    // statement beside a row that is none; the copy of a statement holds
-    // the memory's words when it is that statement word for word.
-    let delivers = |memory: &CapturedMemory| {
+    // statement beside a row that is none. A copy that is an approved
+    // statement delivers the words when it holds the memory's text word
+    // for word, under the statement's lead when the statement has one.
+    let delivers = |memory: &CapturedMemory, lead: Option<&str>| {
         user_attributed(states_whole, prose, memory)
             && memory.duplicate_of.as_ref().is_none_or(|target| {
-                copies
-                    .iter()
+                rows.iter()
                     .flat_map(|rows| rows.iter())
                     .find(|row| row.id == *target)
                     .is_some_and(|row| {
                         !super::is_another_approved_text(
                             row,
                             &memory.content,
-                            memory.lead.as_deref(),
+                            lead.or(memory.lead.as_deref()),
                         )
                     })
             })
@@ -1340,10 +1356,16 @@ pub(super) fn join_read_statements(
     let unwritten = |memory: &CapturedMemory| {
         memory.duplicate_of.is_some() && !super::user_stated(states_whole, prose, memory)
     };
+    let settled = |target: &Option<String>| {
+        target
+            .as_ref()
+            .is_some_and(|target| settled_rows.contains(target))
+    };
     for mut statement in read {
         statement.content = format!("{USER_STATED}: {}", statement.quote);
         if memories.iter().any(|memory| {
-            delivers(memory) && super::holds_in_place(text, &memory.quote, &statement.quote)
+            delivers(memory, statement.lead.as_deref())
+                && super::holds_in_place(text, &memory.quote, &statement.quote)
         }) {
             continue;
         }
@@ -1357,12 +1379,18 @@ pub(super) fn join_read_statements(
                 && stored.contests.is_empty()
                 && stored.duplicate_of.is_none()
             {
-                stored.content = statement.content;
-                stored.lifetime = joined_class(stored.lifetime, statement.lifetime);
-                stored.speaker = super::joined_speaker(stored.speaker, statement.speaker);
-                stored.stands_alone = true;
-                stored.lead = statement.lead;
-                stored.duplicate_of = copy(stored);
+                let mut judged = CapturedMemory {
+                    content: statement.content,
+                    lifetime: joined_class(stored.lifetime, statement.lifetime),
+                    speaker: super::joined_speaker(stored.speaker, statement.speaker),
+                    stands_alone: true,
+                    lead: statement.lead,
+                    ..stored.clone()
+                };
+                judged.duplicate_of = copy(&judged);
+                if !settled(&judged.duplicate_of) {
+                    *stored = judged;
+                }
             }
             continue;
         }
@@ -1374,7 +1402,9 @@ pub(super) fn join_read_statements(
             })
         {
             statement.duplicate_of = copy(&statement);
-            memories.push(statement);
+            if !settled(&statement.duplicate_of) {
+                memories.push(statement);
+            }
         }
     }
     memories
