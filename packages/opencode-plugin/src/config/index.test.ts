@@ -1295,7 +1295,11 @@ describe("fold-authority parity fixture", () => {
             {},
             { READING_MODEL: "provider/model" },
         );
-        expect(config.memory.statement_reading).toEqual({ enabled: true, model: "" });
+        expect(config.memory.statement_reading).toEqual({
+            enabled: true,
+            model: "",
+            changes: false,
+        });
         expect(
             config.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
         ).toBe(true);

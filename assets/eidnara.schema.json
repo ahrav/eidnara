@@ -832,7 +832,8 @@
         "auto_promote": true,
         "auto_capture": true,
         "statement_reading": {
-          "enabled": false
+          "enabled": false,
+          "changes": false
         },
         "retrieval_count_promotion_threshold": 3,
         "auto_search": {
@@ -888,7 +889,8 @@
         },
         "statement_reading": {
           "default": {
-            "enabled": false
+            "enabled": false,
+            "changes": false
           },
           "description": "Capture's statement reading. The daemon reads these keys itself.",
           "type": "object",
@@ -899,9 +901,14 @@
               "type": "boolean"
             },
             "model": {
-              "description": "User-only: the provider/model a statement reading names, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+              "description": "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
               "type": "string",
               "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
+            },
+            "changes": {
+              "default": false,
+              "description": "User-only: after its statement reading, read each user message beside the statements the project delivers, in one more request, for the words that replace or narrow one of them (default: false). A replacement the reading is sure of is delivered as the user's statement and retires the statement it replaces when the link meets the checks an extractor's replacement meets; a narrowing or an unsure replacement is kept for search and, under the same checks, shown beside the delivered statement as contesting it. A link that fails its checks is released and the words are stored on their own. Issued only while the project delivers a statement to compare with. Needs memory.statement_reading.enabled. Project values are ignored with a warning.",
+              "type": "boolean"
             }
           },
           "additionalProperties": false

@@ -21,7 +21,7 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
-pub use reading::STATEMENT_READING_SYSTEM_PROMPT;
+pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -147,8 +147,8 @@ pub struct CapturedMemory {
         skip_serializing_if = "Option::is_none"
     )]
     pub speaker: Option<Speaker>,
-    /// Whether a statement reading judged that the quotation states its
-    /// fact by itself: a list item, a line of a structured message, a
+    /// Whether a statement reading or a change reading judged that the
+    /// quotation states its fact by itself: a list item, a line of a structured message, a
     /// clause, or a question-shaped sentence that a reader can follow with
     /// nothing else from the message. Such a quotation of the user is the
     /// user's statement when it is grounded (`quotes_user_written_text`),
@@ -14271,5 +14271,129 @@ mod tests {
             )),
             None
         );
+    }
+
+    #[test]
+    fn a_change_readings_link_meets_the_checks_an_extractors_link_meets() {
+        let text = "we ship on Mondays now";
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let existing: Vec<ExistingCaptureMemory> = vec![
+            serde_json::from_value(json!({
+                "id": "mem_deploy", "category": "PROJECT_RULES",
+                "content": "User stated: Deploys go out on Fridays.", "can_replace": true,
+                "source_revision": 1, "created_commit_seq": 1, "user_statement": true
+            }))
+            .unwrap(),
+        ];
+        let prose = Prose::of(text);
+        let states =
+            |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
+        let extracted = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+            {"category":"PROJECT_RULES","content":"Releases ship on Mondays.","quote":text,"speaker":"user","lifetime":"lasting","replaces":"mem_deploy"}
+        ]}]})
+        .to_string();
+        let nothing =
+            json!({"version":1,"decisions":[{"message_id":"m","memories":[]}]}).to_string();
+        let change = |how: &str, sure: bool| {
+            reading::parse_changes(
+                &json!({"changes":[{"quote":text,"changes":"s1","how":how,"speaker":"user","sure":sure}]})
+                    .to_string(),
+                text,
+                &existing,
+            )
+            .unwrap()
+        };
+        let parse = |output: &str, read: Option<Vec<CapturedMemory>>| {
+            let mut memories = parse_capture_batch(output, &messages, &existing, &states, &|_| {
+                read.clone().unwrap_or_default()
+            })
+            .unwrap()
+            .remove(0)
+            .unwrap()
+            .memories;
+            // The change joins as a statement of its own, after the
+            // extractor's proposal of the same words when there is one.
+            assert_eq!(
+                memories.len(),
+                if output == extracted && read.is_some() {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert!(memories.iter().all(|memory| memory.replaces.is_none()));
+            let memory = memories.pop().unwrap();
+            (memory.replaces, memory.contests, memory.lifetime)
+        };
+        // A link between texts with no word in common is released, whether
+        // the extractor or a change reading named it: the words are stored
+        // as a statement of their own.
+        let unlinked = |lifetime| (None, vec![], Some(lifetime));
+        assert_eq!(parse(&extracted, None), unlinked(Lifetime::Lasting));
+        assert_eq!(
+            parse(&extracted, Some(change("replaces", true))),
+            unlinked(Lifetime::Lasting)
+        );
+        assert_eq!(
+            parse(&nothing, Some(change("replaces", true))),
+            unlinked(Lifetime::Lasting)
+        );
+        assert_eq!(
+            parse(&nothing, Some(change("narrows", true))),
+            unlinked(Lifetime::Request)
+        );
+
+        // Texts that share a word: a sure replacement replaces, and a
+        // narrowing or an unsure replacement contests under the class
+        // `request`.
+        let text = "deploys go out on Mondays now";
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let prose = Prose::of(text);
+        let states =
+            |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
+        let parse = |how: &str, sure: bool| {
+            let changes = reading::parse_changes(
+                &json!({"changes":[{"quote":text,"changes":"s1","how":how,"speaker":"user","sure":sure}]})
+                    .to_string(),
+                text,
+                &existing,
+            )
+            .unwrap();
+            let mut memories =
+                parse_capture_batch(&nothing, &messages, &existing, &states, &|_| {
+                    changes.clone()
+                })
+                .unwrap()
+                .remove(0)
+                .unwrap()
+                .memories;
+            let memory = memories.remove(0);
+            (memory.replaces, memory.contests, memory.lifetime)
+        };
+        assert_eq!(
+            parse("replaces", true),
+            (
+                Some("mem_deploy".to_owned()),
+                vec![],
+                Some(Lifetime::Lasting)
+            )
+        );
+        for (how, sure) in [("narrows", true), ("replaces", false)] {
+            assert_eq!(
+                parse(how, sure),
+                (None, vec!["mem_deploy".to_owned()], Some(Lifetime::Request)),
+                "{how} {sure}"
+            );
+        }
     }
 }

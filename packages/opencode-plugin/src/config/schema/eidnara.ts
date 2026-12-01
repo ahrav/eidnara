@@ -340,7 +340,7 @@ export interface EidnaraConfig {
          * User-only switches of capture's statement reading. The daemon reads and validates these
          * keys itself; a project value is ignored.
          */
-        statement_reading?: { enabled: boolean; model?: string };
+        statement_reading?: { enabled: boolean; model?: string; changes: boolean };
         retrieval_count_promotion_threshold: number;
         /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
          * `auto_search` injects fragments rather than full content.
@@ -811,10 +811,16 @@ export const EidnaraConfigSchema = z
                                 "User-only: before a user message is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds one model request per user message. Needs memory.auto_capture. Project values are ignored with a warning.",
                             ),
                         model: MemoryReviewerModelSchema.optional().describe(
-                            "User-only: the provider/model a statement reading names, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+                            "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
                         ),
+                        changes: z
+                            .boolean()
+                            .default(false)
+                            .describe(
+                                "User-only: after its statement reading, read each user message beside the statements the project delivers, in one more request, for the words that replace or narrow one of them (default: false). A replacement the reading is sure of is delivered as the user's statement and retires the statement it replaces when the link meets the checks an extractor's replacement meets; a narrowing or an unsure replacement is kept for search and, under the same checks, shown beside the delivered statement as contesting it. A link that fails its checks is released and the words are stored on their own. Issued only while the project delivers a statement to compare with. Needs memory.statement_reading.enabled. Project values are ignored with a warning.",
+                            ),
                     })
-                    .default({ enabled: false })
+                    .default({ enabled: false, changes: false })
                     .describe("Capture's statement reading. The daemon reads these keys itself."),
                 retrieval_count_promotion_threshold: z
                     .number()
@@ -888,7 +894,7 @@ export const EidnaraConfigSchema = z
                 auto_inject: { enabled: true },
                 auto_promote: true,
                 auto_capture: true,
-                statement_reading: { enabled: false },
+                statement_reading: { enabled: false, changes: false },
                 retrieval_count_promotion_threshold: 3,
                 auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 },
                 git_commit_indexing: { enabled: false, since_days: 365, max_commits: 2000 },

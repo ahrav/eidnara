@@ -99,8 +99,9 @@ struct NativePlan {
     /// publication judges like a link the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     model: String,
-    /// What the plan's request asks. A reading holds one source; its
-    /// answer is recorded for the source's extraction and writes nothing.
+    /// What the plan's request asks. A reading and a change reading hold
+    /// one source; their answers are recorded for the source's
+    /// extraction and write nothing.
     kind: PlanKind,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
@@ -112,6 +113,9 @@ enum PlanKind {
     Extraction,
     /// The statement reading of one user message.
     Reading,
+    /// The change reading of one user message; the plan's `existing`
+    /// holds the delivered statements the request shows.
+    Changes,
 }
 
 // Removing a completed/abandoned reservation must never remove its successor.
@@ -357,7 +361,7 @@ impl HandlerCore {
                         Err(_) => return respond(json!({"state":"store_failed"})),
                     }
                 }
-                PlanKind::Reading => match work.awaits_extraction(&plan.jobs) {
+                PlanKind::Reading | PlanKind::Changes => match work.awaits_extraction(&plan.jobs) {
                     Ok(true) => {}
                     Ok(false) => return respond(json!({"state":"pending"})),
                     Err(_) => return respond(json!({"state":"store_failed"})),
@@ -368,6 +372,10 @@ impl HandlerCore {
                     super::reading::STATEMENT_READING_SYSTEM_PROMPT,
                     super::reading::READING_MAX_OUTPUT_TOKENS,
                 ),
+                PlanKind::Changes => (
+                    super::reading::STATEMENT_CHANGE_SYSTEM_PROMPT,
+                    super::reading::CHANGE_MAX_OUTPUT_TOKENS,
+                ),
                 PlanKind::Extraction => (CAPTURE_SYSTEM_PROMPT, 8192),
             };
             let response = json!({"state":"work", "lease":guard.token, "model":plan.model,
@@ -376,7 +384,7 @@ impl HandlerCore {
             let mut state = state.lock().expect("native capture leases mutex");
             // A reading whose request was cancelled while its source was
             // checked is handed to nobody, so it counts no issue.
-            if plan.kind == PlanKind::Reading && !wanted.load(Ordering::Acquire) {
+            if plan.kind != PlanKind::Extraction && !wanted.load(Ordering::Acquire) {
                 return respond(json!({"state":"pending"}));
             }
             let Some(lease) = state
@@ -390,12 +398,12 @@ impl HandlerCore {
             // execution window fits however long preparation waited.
             lease.expires = Instant::now() + LEASE_DURATION;
             // A reading counts as issued once its work is handed out.
-            let read = (plan.kind == PlanKind::Reading)
-                .then(|| plan.jobs.first().map(|job| job.job_id.clone()))
-                .flatten();
+            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.job_id.clone()));
             lease.plan = Some(plan);
-            if let Some(job_id) = read {
-                state.readings.issue(&job_id);
+            match (kind, read) {
+                (PlanKind::Reading, Some(job_id)) => state.readings.issue(&job_id),
+                (PlanKind::Changes, Some(job_id)) => state.readings.issue_changes(&job_id),
+                (PlanKind::Extraction, _) | (_, None) => {}
             }
             guard.retained = true;
             respond(response)
@@ -721,6 +729,13 @@ impl CaptureWork {
                     Err(_) => json!({"state":"store_failed"}),
                 });
             }
+            PlanKind::Changes => {
+                return respond(match self.record_changes(&plan, output, error) {
+                    Ok(true) => json!({"state":"processed"}),
+                    Ok(false) => json!({"state":"pending"}),
+                    Err(_) => json!({"state":"store_failed"}),
+                });
+            }
             PlanKind::Extraction => {}
         }
         if let Some(error) = error {
@@ -817,6 +832,44 @@ impl CaptureWork {
                 .expect("native capture leases mutex")
                 .readings
                 .record(&job.job_id, statements);
+        }
+        Ok(true)
+    }
+
+    /// Settles a source's change reading with the answer of its request.
+    /// An unusable answer and a model failure settle it with no change: the
+    /// source's read statements are delivered as read. A cancelled request
+    /// or an unavailable provider settles nothing, and the change reading
+    /// is issued again within its issue count. An answer for a source that
+    /// no longer awaits extraction is dropped.
+    ///
+    /// Returns whether the change reading is settled, or the store's error
+    /// when the source's state cannot be read.
+    fn record_changes(
+        &self,
+        plan: &NativePlan,
+        output: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let Some(job) = plan.jobs.first() else {
+            return Ok(true);
+        };
+        let changes = match (output, error) {
+            (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
+                .inspect_err(|reason| eprintln!("daemon: change reading rejected: {reason}"))
+                .unwrap_or_default(),
+            (None, Some(code @ ("model_failed" | "output_limit"))) => {
+                eprintln!("daemon: change reading failed: {code}");
+                Vec::new()
+            }
+            (None, _) => return Ok(false),
+        };
+        if self.awaits_extraction(&plan.jobs)? {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .readings
+                .settle_changes(&job.job_id, changes);
         }
         Ok(true)
     }
@@ -937,9 +990,94 @@ impl CaptureWork {
                     prompt,
                 )));
             }
+            drop(state);
+            // Each such message is then read beside the statements the
+            // project delivers, for the words that change one of them, in
+            // a request of its own.
+            if self.reading.changes {
+                let awaits = |job: &CaptureJob| {
+                    super::states_whole_message(job)
+                        && self
+                            .native
+                            .lock()
+                            .expect("native capture leases mutex")
+                            .readings
+                            .awaits_changes(&job.job_id)
+                };
+                for job in unprepared.iter().filter(|job| awaits(job)) {
+                    let delivered = super::reading::change_candidates(self.existing_memories(
+                        &messages_for(std::slice::from_ref(job)),
+                        std::slice::from_ref(job),
+                    )?);
+                    let prompt = super::reading::render_change_prompt(&job.text, &delivered);
+                    // A message with no delivered statement to compare
+                    // with, and one whose request would pass the prompt
+                    // ceiling, has no change reading.
+                    if delivered.is_empty() || prompt.len() > MAX_NATIVE_PROMPT_BYTES {
+                        self.native
+                            .lock()
+                            .expect("native capture leases mutex")
+                            .readings
+                            .settle_changes(&job.job_id, Vec::new());
+                        continue;
+                    }
+                    let model = self.reading.model.clone().unwrap_or(model);
+                    return Ok(Some((
+                        NativePlan {
+                            jobs: vec![job.clone()],
+                            messages: Vec::new(),
+                            existing: delivered,
+                            withheld: Vec::new(),
+                            model,
+                            kind: PlanKind::Changes,
+                            read: Vec::new(),
+                        },
+                        prompt,
+                    )));
+                }
+            }
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
+        // The delivered statements a change names are candidates of the
+        // extraction that validates the link. Each is read again here, with
+        // the candidates of its own message, so the extraction holds the
+        // row the Kernel serves now: a statement that has since been
+        // replaced, hidden, or turned into work is no candidate, and its
+        // link is released. They stand first, so the bound on candidates
+        // and the prompt ceiling cut ranked rows before them.
+        if self.reading.enabled && self.reading.changes {
+            let mut named: Vec<ExistingCaptureMemory> = Vec::new();
+            for job in &unprepared {
+                let targets = self
+                    .native
+                    .lock()
+                    .expect("native capture leases mutex")
+                    .readings
+                    .targets(&job.job_id);
+                if targets.is_empty() {
+                    continue;
+                }
+                let served = self.existing_memories(
+                    &messages_for(std::slice::from_ref(job)),
+                    std::slice::from_ref(job),
+                )?;
+                for row in served {
+                    if targets.contains(&row.id)
+                        && super::reading::can_change(&row)
+                        && !named.iter().any(|kept| kept.id == row.id)
+                    {
+                        named.push(row);
+                    }
+                }
+            }
+            if !named.is_empty() {
+                existing.retain(|row| !named.iter().any(|kept| kept.id == row.id));
+                named.append(&mut existing);
+                named.truncate(super::MAX_EXISTING_CANDIDATES);
+                existing = named;
+            }
+        }
         let withheld = if failures >= 2 {
             std::mem::take(&mut existing)
         } else {
@@ -974,7 +1112,7 @@ impl CaptureWork {
             let state = self.native.lock().expect("native capture leases mutex");
             unprepared
                 .iter()
-                .map(|job| state.readings.statements(&job.job_id))
+                .map(|job| state.readings.statements(&job.job_id, self.reading.changes))
                 .collect()
         } else {
             vec![Vec::new(); unprepared.len()]
@@ -1063,7 +1201,11 @@ impl CaptureWork {
             let held: Vec<bool> = proposed
                 .iter()
                 .map(|statement| {
+                    // A statement that names a memory is kept, so its link
+                    // is judged on its own words.
                     statement.stands_alone
+                        && statement.replaces.is_none()
+                        && statement.contests.is_empty()
                         && proposed.iter().zip(&delivered).any(|(memory, delivered)| {
                             *delivered && memory.quote.contains(statement.quote.trim())
                         })
@@ -1137,6 +1279,8 @@ impl CaptureWork {
                     memory.duplicate_of = None;
                 }
             }
+            // A quotation a reading judged to stand alone that is the
+            // user's statement contests as whole sentences do.
             // A user's contest shows whole sentences of the user's message
             // beside the statement, such as a question or a correction in a
             // sentence after a colon. A colon can introduce another
@@ -1150,7 +1294,14 @@ impl CaptureWork {
                 let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
                     if !memory.contests.is_empty()
-                        && (fragment || !super::whole_sentences(prose, &memory.quote, true))
+                        && (fragment
+                            || !(super::whole_sentences(prose, &memory.quote, true)
+                                || (memory.stands_alone
+                                    && super::states_whole_statements(
+                                        states_whole,
+                                        prose,
+                                        memory,
+                                    ))))
                     {
                         memory.contests.clear();
                     }
