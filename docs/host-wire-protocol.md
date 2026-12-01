@@ -1219,13 +1219,44 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 `output_limit`. Both forms carry `lease` and the common envelope:
 
 ```json
-{"method":"memory.capture.submit","session_id":"session-1","lease":"0123456789abcdef0123456789abcdef","model":"provider/model","output":"{\"version\":1,\"decisions\":[]}"}
+{"method":"memory.capture.submit","session_id":"session-1","lease":"0123456789abcdef0123456789abcdef","model":"provider/model","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
 ```
 
 `processed` acknowledges processing the proposal, not successful capture of
 every source. For a statement reading it acknowledges that the reading is
-settled (above). Malformed or source-local invalid extraction proposals leave sources
-pending with failures recorded; a proposal whose only defect is a link to a
+settled (above). On a source's last attempt, the one after two recorded
+failures (before its pause) or any dispatch from its ninth on (before its
+abandonment),
+a memory whose quotation is blank, is no exact substring of the source, or
+exceeds 2,048 bytes is dropped alone when the answer holds another memory
+of that source that quotes it exactly within that bound, and the source's
+other memories are judged as proposed, so one misquoted fact costs the
+source that fact. The answer's categories and its
+repeated memories are checked as the extractor wrote them, before any
+memory is dropped. For a user source that reaches capture under its own
+message id, an answer that holds a memory of another speaker or of none
+whose nonblank words the source does not hold, edge whitespace aside, is
+refused as on an earlier attempt: that memory's dissent has no place in the
+source to be read at. A blank quotation is dropped alone whoever it names,
+and the memories of any other source are dropped by their quotation alone. The words of a dropped memory stand among the proposals
+where the source holds them, edge whitespace aside, while speakers are
+settled; those whose settled speaker is another source or nobody, as
+named or through a quotation they share words with, then stay speaker
+evidence wherever speaker evidence is read: for the kept quotations and the
+sentence runs they start, for the statements a reading named and their
+leads (above), and for the widening of cut quotations, so a kept quotation
+or a read statement over them is no statement of the user. An answer
+whose memories for the source all have such a defect refuses the source on
+the last attempt too: the source pauses after its third recorded failure or
+is abandoned at its dispatch bound. On an earlier attempt any such defect
+refuses the source and the extractor is asked again. A decision for the
+source with an empty `memories` array completes it as before; an answer
+that leaves the source's decision out refuses it, on a last attempt as on
+any other.
+A malformed extraction document records a failure for every source of its
+batch, and a source-local invalid proposal for its own source; a source
+with a recorded failure is extracted again after its backoff, paused after
+its third recorded failure, or abandoned at its dispatch bound; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
