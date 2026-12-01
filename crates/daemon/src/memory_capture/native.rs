@@ -72,6 +72,11 @@ impl NativeCaptureState {
         self.leases.len()
     }
 
+    /// The count of sources that hold a reading.
+    pub(crate) fn held_readings_for_test(&self) -> usize {
+        self.readings.held_for_test()
+    }
+
     /// The shortest time a lease holding issued work has left.
     pub(crate) fn shortest_ready_lease_for_test(&self) -> Option<Duration> {
         self.leases
@@ -175,8 +180,8 @@ impl HandlerCore {
     /// wait. A plan spans its project's pending jobs, so every distinct job
     /// session is observed, all under one lock: one publication slot means at
     /// most one of them is `Running`, so the waits end by its deadline. No
-    /// wait runs for an error submit, with consent off, or for a job whose
-    /// source id cannot join.
+    /// wait runs for an error submit, for the submit of a statement
+    /// reading, with consent off, or for a job whose source id cannot join.
     async fn capture_settlements(
         &self,
         binding: &SessionBinding,
@@ -551,8 +556,6 @@ pub(super) fn collapse_quotations(
                 // keeps.
                 kept.lifetime = joined_class(kept.lifetime, memory.lifetime);
                 kept.speaker = super::joined_speaker(kept.speaker, memory.speaker);
-                kept.stands_alone |= memory.stands_alone;
-                kept.lead = kept.lead.take().or(memory.lead);
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
                     kept.also_replaces = memory.also_replaces;
@@ -710,8 +713,9 @@ impl CaptureWork {
         let now = now_ms();
         match plan.kind {
             // A reading that answered, or whose model failed, is settled:
-            // the reply is `processed` and extraction of its source is the
-            // next work. A cancelled request or an unavailable provider
+            // the reply is `processed`, and the next work is the reading of
+            // another unread user source of the batch or, once each is
+            // read, their extraction. A cancelled request or an unavailable provider
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
@@ -1024,6 +1028,7 @@ impl CaptureWork {
         // contests across sources, and only then is any plan frozen.
         let mut accepted = Vec::new();
         let mut settled = Vec::new();
+        let mut reads = Vec::new();
         for (index, (job, decision)) in plan.jobs.iter().zip(decisions).enumerate() {
             let decision = match decision {
                 Ok(decision) => decision,
@@ -1040,7 +1045,14 @@ impl CaptureWork {
             };
             let prose = &proses[index];
             let states_whole = super::states_whole_message(job);
-            let mut proposed = decision.memories;
+            // The statements a reading named wait until every link and
+            // class of the extractor's proposals is final
+            // ([`join_read_statements`]), so those proposals are widened,
+            // collapsed and settled as they are with the reading off.
+            let (read, mut proposed): (Vec<_>, Vec<_>) = decision
+                .memories
+                .into_iter()
+                .partition(|memory| memory.stands_alone);
             let widened = if super::is_user_source(job)
                 && !super::cite::is_hashed_source_id(&job.message_id)
             {
@@ -1048,40 +1060,6 @@ impl CaptureWork {
             } else {
                 Vec::new()
             };
-            // A statement a reading named adds nothing when a proposal of
-            // the extractor delivers its words: that proposal is read here
-            // as it is stored, joined into its run or widened to its
-            // sentence. A proposal that contests a memory may still be
-            // classed as a request, and one that names a copy may be left
-            // unwritten, so neither is counted as delivering. The words
-            // stand at one place of the message, so the proposal holds the
-            // statement where the user wrote it.
-            let delivered: Vec<bool> = proposed
-                .iter()
-                .map(|memory| {
-                    !memory.stands_alone
-                        && memory.contests.is_empty()
-                        && memory.duplicate_of.is_none()
-                        && super::has_eligible_lifetime(memory)
-                        && super::states_whole_statements(states_whole, prose, memory)
-                })
-                .collect();
-            let held: Vec<bool> = proposed
-                .iter()
-                .map(|statement| {
-                    let words = statement.quote.trim();
-                    statement.stands_alone
-                        && job.text.matches(words).count() == 1
-                        && proposed.iter().zip(&delivered).any(|(memory, delivered)| {
-                            *delivered
-                                && (memory.quote.contains(words)
-                                    || super::quotation_key(&memory.quote)
-                                        == super::quotation_key(words))
-                        })
-                })
-                .collect();
-            let mut held = held.into_iter();
-            proposed.retain(|_| !held.next().unwrap_or(false));
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
@@ -1111,19 +1089,6 @@ impl CaptureWork {
             // automatically, such as an agent's note. A named copy that is
             // served automatically is kept, so a repeat of a contested statement reaches it.
             for memory in &mut memories {
-                // A statement judged to stand alone that repeats an approved
-                // memory of its delivery class word for word names that
-                // memory, so one statement the user repeats is delivered
-                // once. A statement that replaces or contests a memory is a
-                // change and names no copy.
-                if memory.stands_alone
-                    && memory.duplicate_of.is_none()
-                    && memory.replaces.is_none()
-                    && memory.also_replaces.is_empty()
-                    && memory.contests.is_empty()
-                {
-                    memory.duplicate_of = class_copy(&plan.existing, states_whole, prose, memory);
-                }
                 let Some(named) = memory
                     .duplicate_of
                     .as_ref()
@@ -1170,6 +1135,7 @@ impl CaptureWork {
             let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
+            reads.push(read);
         }
         settle_batch_contests(&mut settled);
         // A class changes nothing on a memory of an assistant source, so
@@ -1182,10 +1148,24 @@ impl CaptureWork {
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         let budget = Instant::now() + self.plan_commit_budget;
-        for ((index, mut job), (quoted, _)) in accepted.into_iter().zip(settled) {
+        for (((index, mut job), (quoted, _)), read) in accepted.into_iter().zip(settled).zip(reads)
+        {
+            let states_whole = super::states_whole_message(&job);
+            let (quoted, own) = join_read_statements(
+                &job.text,
+                states_whole,
+                &proses[index],
+                quoted,
+                read,
+                &plan.existing,
+            );
+            // Failure lines go to the memories the extractor's proposals
+            // settled into, as with the reading off; a statement that joins
+            // as a memory of its own is the user's words alone.
             let mut memories = quoted.clone();
             failure_evidence::attach(&job.text, &mut memories);
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
+            memories.extend(own.iter().cloned());
             // A source extracted without the stored rows names no target.
             // Its memory whose frozen text a withheld row served
             // automatically holds word for word names that row, and
@@ -1193,7 +1173,6 @@ impl CaptureWork {
             // A memory that gained failure lines the row lacks names none.
             // A statement eligible for approval names a row of its own
             // delivery class ([`copy_of_class`]).
-            let states_whole = super::states_whole_message(&job);
             let link_withheld_copies = |memories: &mut [CapturedMemory]| {
                 for memory in memories {
                     if memory.duplicate_of.is_none() {
@@ -1239,6 +1218,7 @@ impl CaptureWork {
                 )
             {
                 output.memories = quoted;
+                output.memories.extend(own);
                 link_withheld_copies(&mut output.memories);
                 output.existing = referenced(&output.memories);
                 let frozen =
@@ -1275,6 +1255,75 @@ impl CaptureWork {
         }
         Ok(())
     }
+}
+
+/// Joins the statements a reading named to the memories the extractor's
+/// proposals of the same message settled into. It runs once every link and
+/// class of those memories is final, so each is read here as publication
+/// writes it.
+///
+/// `read` holds the statements in message order, `memories` the settled
+/// memories of the source, and `text` the message. For each statement, the
+/// first of these that applies decides:
+///
+/// - A memory eligible for approval as the user's statement
+///   ([`user_attributed`]) holds the statement's words at every place the
+///   message has them ([`super::holds_in_place`]): the statement adds
+///   nothing, since those words are delivered.
+/// - A memory of the statement's category stores the same quotation. When
+///   that memory names no other memory, it takes the reading's judgement
+///   that the words stand alone, the lead, the class that holds longer and
+///   the joined speaker, so one quotation is stored once per category. A
+///   memory that replaces, contests or duplicates another is stored as the
+///   extractor linked it, and the statement adds nothing.
+/// - The statement joins as a memory of its own while the source holds
+///   fewer than [`MAX_CAPTURE_MEMORIES`].
+///
+/// A memory that gained the judgement, and a statement that joins, names
+/// the approved memory of its delivery class in `existing` that holds it
+/// word for word ([`class_copy`]), so a statement the user repeats is
+/// delivered once.
+///
+/// Returns the settled memories and the statements that join beside them.
+pub(super) fn join_read_statements(
+    text: &str,
+    states_whole: bool,
+    prose: &super::Prose<'_>,
+    mut memories: Vec<CapturedMemory>,
+    read: Vec<CapturedMemory>,
+    existing: &[ExistingCaptureMemory],
+) -> (Vec<CapturedMemory>, Vec<CapturedMemory>) {
+    let mut own: Vec<CapturedMemory> = Vec::new();
+    for mut statement in read {
+        statement.content = format!("{USER_STATED}: {}", statement.quote);
+        if memories.iter().any(|memory| {
+            user_attributed(states_whole, prose, memory)
+                && super::holds_in_place(text, &memory.quote, &statement.quote)
+        }) {
+            continue;
+        }
+        if let Some(stored) = memories.iter_mut().find(|memory| {
+            memory.category == statement.category && memory.content == statement.content
+        }) {
+            if stored.replaces.is_none()
+                && stored.also_replaces.is_empty()
+                && stored.contests.is_empty()
+                && stored.duplicate_of.is_none()
+            {
+                stored.lifetime = joined_class(stored.lifetime, statement.lifetime);
+                stored.speaker = super::joined_speaker(stored.speaker, statement.speaker);
+                stored.stands_alone = true;
+                stored.lead = statement.lead;
+                stored.duplicate_of = class_copy(existing, states_whole, prose, stored);
+            }
+            continue;
+        }
+        if memories.len() + own.len() < MAX_CAPTURE_MEMORIES {
+            statement.duplicate_of = class_copy(existing, states_whole, prose, &statement);
+            own.push(statement);
+        }
+    }
+    (memories, own)
 }
 
 /// Restores the quoted text of each memory that passes [`user_attributed`].

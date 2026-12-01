@@ -25595,6 +25595,159 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn each_user_message_of_a_batch_is_read_before_the_batch_is_extracted() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let texts = [
+            "Please fix the retry test. House rules:\n- squash before merging",
+            "also rename the helper. we target Go 1.22",
+        ];
+        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+            {"id":"u1","role":"user","text":texts[0]},
+            {"id":"a1","role":"assistant","text":"Renamed the helper."},
+            {"id":"u2","role":"user","text":texts[1]},
+        ]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            "accepted"
+        );
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let read = std::sync::Mutex::new(Vec::new());
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                let message = prompt["message"].as_str().unwrap().to_owned();
+                let quote = if message == texts[0] {
+                    "squash before merging"
+                } else {
+                    "we target Go 1.22"
+                };
+                read.lock().unwrap().push(message);
+                Ok(json!({"statements":[
+                    {"quote":quote,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                    "message_id":message["id"],"memories":[]
+                })).collect::<Vec<_>>()})
+                .to_string())
+            }
+        })
+        .await;
+        // One reading per user message, in queue order, and then one
+        // extraction of the three messages.
+        assert_eq!(
+            issued,
+            [reading, reading, memory_capture::CAPTURE_SYSTEM_PROMPT]
+        );
+        assert_eq!(*read.lock().unwrap(), texts);
+        let mut rows: Vec<String> = canonical_memory::read_project_memory(
+            &handler.kernel,
+            &kernel_routes::ProjectBinding::new(&project),
+            "a-later-session",
+            4000.0,
+        )
+        .rows()
+        .iter()
+        .map(|row| row.content.clone())
+        .collect();
+        rows.sort();
+        assert_eq!(
+            rows,
+            [
+                "User stated: squash before merging",
+                "User stated: we target Go 1.22"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_session_releases_the_readings_held_for_its_messages() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let held = || {
+            handler
+                .core
+                .native_capture
+                .lock()
+                .unwrap()
+                .held_readings_for_test()
+        };
+        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+            {"id":"u1","role":"user","text":"House rules:\n- squash before merging"}
+        ]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            "accepted"
+        );
+        // The reading is answered and held; the message is not extracted
+        // yet.
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(
+            work["system"],
+            memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        let answer = json!({"statements":[
+            {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+        ]})
+        .to_string();
+        let submitted = tool_body(
+            handler
+                .handle_native_capture_submit(
+                    test_route(7),
+                    &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":answer}),
+                )
+                .await,
+        );
+        assert_eq!(submitted["state"], "processed");
+        assert_eq!(held(), 1);
+        let deleted = handler
+            .core
+            .handle_session_delete_value(
+                test_route(7),
+                &json!({"method":"session.delete","session_id":"ses"}),
+            )
+            .await;
+        assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+        assert_eq!(held(), 0);
+    }
+
     /// The frozen `head` of every job a submission prepared, read while a
     /// trigger refuses completion so the plans stay in the store.
     fn frozen_heads(store: &MemoryStore) -> Vec<Value> {

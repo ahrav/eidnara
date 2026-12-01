@@ -90,7 +90,7 @@ describe("native capture exchange", () => {
 
     it("goes on to the next work when the daemon settles a failed work item as processed", async () => {
         // The daemon answers `processed` to the failure of a statement reading, and the
-        // extraction of the same message is its next work.
+        // next work is another reading of the batch or the batch's extraction.
         const replies = [
             work,
             { state: "processed" },

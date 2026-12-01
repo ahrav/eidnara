@@ -792,7 +792,9 @@ fn parse_capture_batch(
                     .into_iter()
                     .filter(|statement| !relayed.quoted_by(&statement.quote))
                     .collect();
-                for statement in reading::own_statements(own, &|memory| states(index, memory)) {
+                for statement in
+                    reading::own_statements(&message.text, own, &|memory| states(index, memory))
+                {
                     if room > 0 {
                         room -= 1;
                         decision.memories.push(statement);
@@ -1093,7 +1095,7 @@ fn widened_beside<'t>(
     let widened: Vec<Option<&str>> = proposed
         .iter()
         .map(|memory| {
-            if keeps_quotation(memory) || !speaks_for_user(memory) || memory.stands_alone {
+            if keeps_quotation(memory) || !speaks_for_user(memory) {
                 None
             } else {
                 enclosing_statement(prose, &memory.quote)
@@ -1103,12 +1105,8 @@ fn widened_beside<'t>(
     (0..proposed.len())
         .map(|index| {
             let statement = widened[index]?;
-            // A statement a reading named is stored as quoted and is no
-            // part of this choice, so a proposal of the extractor widens
-            // as it does with the reading off.
             let shared = proposed.iter().zip(&widened).any(|(other, other_widened)| {
-                !other.stands_alone
-                    && other.category != proposed[index].category
+                other.category != proposed[index].category
                     && other_widened.unwrap_or(other.quote.as_str()).trim() == statement
             });
             // The stored text is the statement's words, wherever the
@@ -3317,6 +3315,51 @@ fn is_quotation_mark(ch: char) -> bool {
     )
 }
 
+/// The places `words` stands in `text`, by first byte, overlapping places
+/// included.
+fn places(text: &str, words: &str) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let step = words.chars().next().map_or(1, char::len_utf8);
+    let mut from = 0;
+    while let Some(at) = text.get(from..).and_then(|rest| rest.find(words)) {
+        starts.push(from + at);
+        from += at + step;
+    }
+    starts
+}
+
+/// Whether the quotation `outer` holds the words of `inner` where the
+/// message has them: `inner` stands in `text`, and each place it stands,
+/// overlapping places included, lies inside a place `outer` stands.
+///
+/// The test reads places of the message, so words that also stand outside
+/// `outer`, such as an item of a list that repeats words of a sentence
+/// elsewhere, are held by no quotation of that sentence. A `.` or `!` that
+/// closes `inner` is set aside, since a quotation that stops directly
+/// before its sentence's closing mark is that sentence
+/// ([`closing_mark_len`]). Both quotations are read without the whitespace
+/// around them.
+pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
+    let (outer, inner) = (outer.trim(), inner.trim());
+    let words = inner
+        .strip_suffix(['.', '!'])
+        .filter(|words| !words.is_empty())
+        .unwrap_or(inner);
+    if outer.is_empty() || words.is_empty() {
+        return false;
+    }
+    let held = places(text, outer);
+    let stands = places(text, inner);
+    !stands.is_empty()
+        && stands.iter().all(|&start| {
+            // The last place of `outer` that starts at or before this one.
+            let before = held.partition_point(|&place| place <= start);
+            before
+                .checked_sub(1)
+                .is_some_and(|last| held[last] + outer.len() >= start + words.len())
+        })
+}
+
 /// The length of the `.` or `!` that directly follows a quotation which
 /// stops before its sentence's closing mark, or 0. Such a quotation is its
 /// whole sentence to the statement rule, and the sentence ends after the
@@ -5081,7 +5124,9 @@ fn write_captured_memories(
         if memory.stands_alone {
             rationale.insert("stands_alone".to_owned(), json!(true));
         }
-        // Widening can give the stored quotation the words of its lead.
+        // A frozen plan is data: the lead is recorded when it is other
+        // text than the quotation and the two fit one memory, as the join
+        // checked it ([`keep_grounded_leads`]).
         if let Some(lead) = memory.lead.as_ref().filter(|lead| {
             !memory.quote.contains(lead.as_str())
                 && lead.len() + memory.quote.len() <= MAX_CAPTURE_MEMORY_BYTES
@@ -9536,62 +9581,6 @@ mod tests {
         assert_eq!(collapsed[0].contests, ["mem_a", "mem_b"]);
     }
 
-    #[test]
-    fn a_read_statement_and_a_proposal_of_its_words_freeze_as_one_memory() {
-        let proposal = |quote: &str| CapturedMemory {
-            speaker: Some(Speaker::User),
-            lifetime: Some(Lifetime::Request),
-            duplicate_of: Some("mem_copy".into()),
-            ..memory(quote).with_quote(quote)
-        };
-        let read = |quote: &str| CapturedMemory {
-            stands_alone: true,
-            lifetime: Some(Lifetime::Lasting),
-            lead: Some("House rules:".into()),
-            duplicate_of: None,
-            ..proposal(quote)
-        };
-        let collapse =
-            |memories: Vec<CapturedMemory>| native::collapse_quotations(USER_STATED, memories);
-        // The same category and quotation, in either order: one memory with
-        // the judgement, the lead, and the class that holds longer. The read
-        // statement names no copy, so the fact is written.
-        for memories in [
-            vec![
-                proposal("Squash before merging."),
-                read("Squash before merging."),
-            ],
-            vec![
-                read("Squash before merging."),
-                proposal("Squash before merging."),
-            ],
-        ] {
-            let collapsed = collapse(memories);
-            assert_eq!(collapsed.len(), 1);
-            assert!(collapsed[0].stands_alone);
-            assert_eq!(collapsed[0].lead.as_deref(), Some("House rules:"));
-            assert_eq!(collapsed[0].lifetime, Some(Lifetime::Lasting));
-            assert_eq!(collapsed[0].duplicate_of, None);
-        }
-        // Another category, and other words, stay memories of their own.
-        let other = CapturedMemory {
-            category: "NAMING".into(),
-            ..read("Squash before merging.")
-        };
-        assert_eq!(
-            collapse(vec![proposal("Squash before merging."), other]).len(),
-            2
-        );
-        assert_eq!(
-            collapse(vec![
-                proposal("Squash before merging."),
-                read("Squash before merging")
-            ])
-            .len(),
-            2
-        );
-    }
-
     /// One quotation proposed under two classes freezes as one memory with
     /// the class that holds longer, and a proposal with no class beside it
     /// leaves the memory unclassed, which is eligible for approval.
@@ -11836,6 +11825,190 @@ mod tests {
             attempts: 1,
             failures: 0,
         }
+    }
+
+    #[test]
+    fn a_quotation_holds_words_by_their_places_in_the_message() {
+        let text =
+            "We do not use tabs in Python. Ship on Fridays!\nIn the Makefile:\n- use tabs\naaa";
+        // Words inside the quotation, at their one place.
+        assert!(holds_in_place(
+            text,
+            "We do not use tabs in Python.",
+            "tabs in Python"
+        ));
+        // A second place outside the quotation: the list item.
+        assert!(!holds_in_place(
+            text,
+            "We do not use tabs in Python.",
+            "use tabs"
+        ));
+        // Each place inside a place of the quotation.
+        assert!(holds_in_place(text, "use tabs", "tabs"));
+        // A closing mark the quotation stops before is set aside, in
+        // either quotation.
+        assert!(holds_in_place(text, "Ship on Fridays", "Ship on Fridays!"));
+        assert!(holds_in_place(text, "Ship on Fridays!", "Ship on Fridays"));
+        assert!(holds_in_place(text, " Ship on Fridays! ", "on Fridays"));
+        // Words past the quotation's end by more than that mark.
+        assert!(!holds_in_place(text, "Ship on", "Ship on Fridays!"));
+        // Overlapping places count each: "aa" stands at two places in
+        // "aaa", and a quotation of the first two letters holds one.
+        assert!(holds_in_place(text, "aaa", "aa"));
+        assert!(!holds_in_place("aaa b aa", "aaa", "aa"));
+        // Words the message does not have, and empty quotations.
+        assert!(!holds_in_place(text, "use tabs", "use spaces"));
+        assert!(!holds_in_place(text, "", "use tabs"));
+        assert!(!holds_in_place(text, "use tabs", " "));
+        assert!(!holds_in_place(text, "use tabs", "."));
+    }
+
+    /// The memories a source freezes when `read` joins `extracted`, as
+    /// `(quotation, judged to stand alone, lead, class, duplicate_of)`.
+    #[test]
+    fn a_read_statement_joins_the_memories_its_source_settled_into() {
+        let text = "We do not use tabs in Python. Please fix the retry test.\n\nIn the Makefile:\n- use tabs\n- ship on Fridays\n";
+        let prose = Prose::of(text);
+        let extracted = |quote: &str, lifetime: Lifetime| CapturedMemory {
+            category: "PROJECT_RULES".into(),
+            content: format!("{USER_STATED}: {quote}"),
+            quote: quote.into(),
+            lifetime: Some(lifetime),
+            ..memory("")
+        };
+        let read = |quote: &str| CapturedMemory {
+            stands_alone: true,
+            lead: Some("In the Makefile:".into()),
+            ..extracted(quote, Lifetime::Lasting)
+        };
+        let approved = ExistingCaptureMemory {
+            id: "mem_fridays".into(),
+            category: "PROJECT_RULES".into(),
+            content: format!("{USER_STATED}: ship on Fridays"),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic: true,
+            contested: false,
+            current_work: false,
+            lead: Some("In the Makefile:".into()),
+        };
+        let join = |memories: Vec<CapturedMemory>, statements: Vec<CapturedMemory>| {
+            let (settled, own) = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                memories,
+                statements,
+                std::slice::from_ref(&approved),
+            );
+            let row = |memory: &CapturedMemory| {
+                (
+                    memory.quote.clone(),
+                    memory.stands_alone,
+                    memory.lead.clone(),
+                    memory.lifetime,
+                    memory.duplicate_of.clone(),
+                )
+            };
+            (
+                settled.iter().map(row).collect::<Vec<_>>(),
+                own.iter().map(row).collect::<Vec<_>>(),
+            )
+        };
+        let sentence = "We do not use tabs in Python.";
+        let lead = || Some("In the Makefile:".to_owned());
+        let lasting = Some(Lifetime::Lasting);
+        let stored =
+            |quote: &str, lifetime: Lifetime| (quote.to_owned(), false, None, Some(lifetime), None);
+
+        // A delivered sentence holds the words read inside it, and the
+        // statement adds nothing.
+        let (settled, own) = join(
+            vec![extracted(sentence, Lifetime::Lasting)],
+            vec![read("tabs in Python")],
+        );
+        assert_eq!(settled, [stored(sentence, Lifetime::Lasting)]);
+        assert!(own.is_empty());
+
+        // The same sentence classed as a request delivers nothing, so the
+        // statement joins beside it.
+        let (settled, own) = join(
+            vec![extracted(sentence, Lifetime::Request)],
+            vec![read("tabs in Python")],
+        );
+        assert_eq!(settled, [stored(sentence, Lifetime::Request)]);
+        assert_eq!(
+            own,
+            [("tabs in Python".to_owned(), true, lead(), lasting, None)]
+        );
+
+        // A delivered sentence holds one of the two places the list item's
+        // words stand, so the item joins.
+        let (_, own) = join(
+            vec![extracted(sentence, Lifetime::Lasting)],
+            vec![read("use tabs")],
+        );
+        assert_eq!(own, [("use tabs".to_owned(), true, lead(), lasting, None)]);
+
+        // A list item the extractor quoted is no whole statement by the
+        // sentence rule. With no link, the memory takes the judgement, the
+        // lead and the class that holds longer, and is stored once.
+        let (settled, own) = join(
+            vec![extracted("use tabs", Lifetime::Request)],
+            vec![read("use tabs")],
+        );
+        assert_eq!(
+            settled,
+            [("use tabs".to_owned(), true, lead(), lasting, None)]
+        );
+        assert!(own.is_empty());
+
+        // The same memory with a link is stored as the extractor linked
+        // it, and the statement adds nothing.
+        for link in ["replaces", "contests", "duplicate_of"] {
+            let mut linked = extracted("use tabs", Lifetime::Request);
+            match link {
+                "replaces" => linked.replaces = Some("mem_old".into()),
+                "contests" => linked.contests = vec!["mem_old".into()],
+                _ => linked.duplicate_of = Some("mem_old".into()),
+            }
+            let (settled, own) = join(vec![linked.clone()], vec![read("use tabs")]);
+            assert_eq!(settled.len(), 1, "{link}");
+            assert_eq!(
+                (settled[0].1, settled[0].2.clone()),
+                (false, None),
+                "{link}"
+            );
+            assert!(own.is_empty(), "{link}");
+        }
+
+        // A memory of another category with the same quotation leaves the
+        // statement a memory of its own.
+        let mut config = extracted("use tabs", Lifetime::Request);
+        config.category = "CONFIG_VALUES".into();
+        let (settled, own) = join(vec![config], vec![read("use tabs")]);
+        assert!(!settled[0].1);
+        assert_eq!(own.len(), 1);
+
+        // A statement that joins names the approved memory that holds its
+        // words under the same lead, and so does a memory that gained the
+        // judgement.
+        let (_, own) = join(Vec::new(), vec![read("ship on Fridays")]);
+        assert_eq!(own[0].4.as_deref(), Some("mem_fridays"));
+        let (settled, _) = join(
+            vec![extracted("ship on Fridays", Lifetime::Request)],
+            vec![read("ship on Fridays")],
+        );
+        assert_eq!(settled[0].4.as_deref(), Some("mem_fridays"));
+
+        // A source keeps at most the batch's count of memories.
+        let full: Vec<_> = (0..MAX_CAPTURE_MEMORIES)
+            .map(|_| extracted("Please fix the retry test.", Lifetime::Request))
+            .collect();
+        let (settled, own) = join(full, vec![read("use tabs")]);
+        assert_eq!(settled.len(), MAX_CAPTURE_MEMORIES);
+        assert!(own.is_empty());
     }
 
     fn memory(content: &str) -> CapturedMemory {
@@ -14133,18 +14306,6 @@ mod tests {
                 (clause, true, true)
             ],
             "the clause keeps the bounds the reading chose, apart from the sentence before it"
-        );
-        // In a one-sentence message the clause with no judgement is widened
-        // to its sentence, and the judged clause stays as quoted.
-        let sentence = "Keep the helper small, and going forward squash before merging.";
-        let prose = Prose::of(sentence);
-        assert_eq!(
-            widened_statements(&prose, &[judged(clause, Speaker::User, false)]),
-            [Some(sentence)]
-        );
-        assert_eq!(
-            widened_statements(&prose, &[judged(clause, Speaker::User, true)]),
-            [None]
         );
     }
 

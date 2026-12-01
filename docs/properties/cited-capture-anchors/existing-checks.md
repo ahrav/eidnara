@@ -29,14 +29,14 @@ part.
 | Message unit identity | `crates/daemon/src/harness_sources.rs:214` (`SessionIdentity::message_unit`) | one unit per text block | unaudited |
 | Evidence id from receipt key | `crates/daemon/src/harness_sources.rs:1056` (`evidence_request`) | `srcev:` plus the unit key | unaudited |
 | Isolated bounded open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | isolation, replacement refs ignored, allocation limit; `open_with_slots` sizes the pack index slot map and, for a given size, refuses the repositories the default sizing refuses | unaudited |
-| HEAD observation | `crates/daemon/src/memory_capture/head.rs:32` (`observe_head`), called once per submit at `crates/daemon/src/memory_capture/native.rs:906` | HEAD resolved once through the ref store, following a branch that is itself symbolic to the end of its chain (`head_id`, `crates/daemon/src/memory_capture/head.rs:62`); the header of that one object id read from the loose object or pack files (`crates/daemon/src/git_sources.rs:205`, `file_object_kind`) or the object store (`:490`, `store_object_kind`); unborn, unreadable, unsupported, non-commit, absent-object, and non-repository roots, and a HEAD held by a corrupt pack (an index paired with another pack's data, or a delta chain that revisits an entry), are `HeadUnavailable` | unaudited |
+| HEAD observation | `crates/daemon/src/memory_capture/head.rs:32` (`observe_head`), called once per extraction submit at `crates/daemon/src/memory_capture/native.rs:906` | HEAD resolved once through the ref store, following a branch that is itself symbolic to the end of its chain (`head_id`, `crates/daemon/src/memory_capture/head.rs:62`); the header of that one object id read from the loose object or pack files (`crates/daemon/src/git_sources.rs:205`, `file_object_kind`) or the object store (`:490`, `store_object_kind`); unborn, unreadable, unsupported, non-commit, absent-object, and non-repository roots, and a HEAD held by a corrupt pack (an index paired with another pack's data, or a delta chain that revisits an entry), are `HeadUnavailable` | unaudited |
 | Capture anchor | `crates/daemon/src/memory_capture/cite.rs:403` (`anchor_spec`), inserted at `crates/daemon/src/memory_capture.rs:4732` | one `reachable_from` anchor per job, ids derived from the job id and the frozen oid, before the job's first decision | unaudited |
 | Citation lookup and reasons | `crates/daemon/src/memory_capture/cite.rs:301` (`Citation::lookup`), `:136` (`is_hashed_source_id`) | reads only the job's own lineages inside the envelope; one closed reason per decision | unaudited |
 | Block location and target | `crates/daemon/src/memory_capture/cite.rs:198` (`locate`), `:230` (`target`) | digest-located blocks; `block`, `span`, or `first` | unaudited |
 | Citation events | `crates/daemon/src/memory_capture/cite.rs:379` (`append_citations`) | one event per cited block, evidence live, decision row uncited | unaudited |
 | Capture-decision counters | `crates/daemon/src/source_capture.rs:679` (`record_capture_decisions`); `crates/host-runtime/src/control.rs:710` (`SOURCE_CAPTURE_COUNTERS`) | counts added after a non-replayed receipt; names forwarded by the host | unaudited |
 | Settlement record | `crates/daemon/src/source_capture/settlement.rs:91` (`Settlements`), `:272` (`settle`); writers in `crates/daemon/src/source_capture.rs:728` (`into_job`), `:589` (`refuse_handoff`), `:1016` (the job's end, after the gate is released), `:476` (`ActiveSlot`) | bounded per-session record; the wait returns by `accepted_at + 5 s`; a free slot leaves no `Running` entry | unaudited |
-| Settlement wait | `crates/daemon/src/memory_capture/native.rs:153` (`capture_settlements`, which observes every job session under one lock), awaited at `:432`; `crates/daemon/src/memory_capture/cite.rs:123` (`settlement_key`) | settles each job session's observed entry before the blocking hop that takes the commit gate; skips error submits, consent off, and unjoinable ids; a cancel returns with nothing recorded | unaudited |
+| Settlement wait | `crates/daemon/src/memory_capture/native.rs:153` (`capture_settlements`, which observes every job session under one lock), awaited at `:432`; `crates/daemon/src/memory_capture/cite.rs:123` (`settlement_key`) | settles each job session's observed entry before the blocking hop that takes the commit gate; skips error submits, statement-reading submits, consent off, and unjoinable ids; a cancel returns with nothing recorded | unaudited |
 | Anchor write validation | `crates/kernel/src/anchor_write.rs:297` (`validate_anchor`), `:288` (`validate_anchor_row`) | written anchor rows pass the engine's bound check and decoder and round-trip | unaudited |
 | Anchor write order | `crates/kernel/src/anchor_write.rs:410` (`insert_anchor_inner`) | registry row, anchor row, and change record in one envelope | unaudited |
 
@@ -133,8 +133,9 @@ part.
 
 - No production path reads `anchors` rows into applicability candidates, so
   every S1 check runs on fixtures (specification K3).
-- The capture prompt's `quote` rule at `crates/daemon/src/memory_capture.rs:502` is the
-  only statement of the quote contract the model sees; no test pins the
-  prompt text to the validator.
+- The capture prompt's `quote` rule at `crates/daemon/src/memory_capture.rs:502` and the
+  statement reading prompt's (`crates/daemon/src/memory_capture/reading.rs:29`) are the
+  only statements of the quote contract a model sees; no test pins either
+  prompt text to its validator.
 - No test publishes one message id in two sessions to show the citation
   lookup keeps them apart; the lineage encoding includes the session id.

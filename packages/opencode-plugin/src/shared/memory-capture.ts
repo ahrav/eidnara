@@ -368,7 +368,8 @@ export async function flushMemoryCapture(
                   : "model_failed";
             const settled = await release(lease, code);
             // The daemon answers `processed` to the failure of a statement reading it settled:
-            // the message is extracted next on the extractor's proposals, so the drain goes on.
+            // the message is extracted on the extractor's proposals once the batch's other
+            // readings are done, so the drain goes on.
             if (settled === "processed" && !signal?.aborted) continue;
             throw new NativeCaptureError(code);
         } finally {

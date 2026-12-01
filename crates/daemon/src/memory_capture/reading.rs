@@ -169,12 +169,16 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
 /// The statements of a reading that join the proposals of their message
 /// as memories of their own, in the order [`parse_reading`] gives them.
 ///
-/// `read` holds the statements the reading attributes to the user, and
-/// `states` is the statement rule for one of them. A statement inside a
-/// fuller statement of the same reading that `states` accepts adds
-/// nothing: the fuller statement holds it. The rule reads every statement,
-/// so the order of the reading's answer decides nothing.
+/// `read` holds the statements the reading attributes to the user,
+/// `text` is their message, and `states` is the statement rule for one of
+/// them. A statement adds nothing when a longer statement of the same
+/// reading that `states` accepts holds its words at every place the
+/// message has them ([`super::holds_in_place`]). Words that also stand
+/// outside the longer statement, such as a list item that repeats words of
+/// a sentence elsewhere, stay a statement of their own. The rule reads
+/// every statement, so the order of the reading's answer decides nothing.
 pub(super) fn own_statements(
+    text: &str,
     read: Vec<CapturedMemory>,
     states: &dyn Fn(&CapturedMemory) -> bool,
 ) -> Vec<CapturedMemory> {
@@ -182,8 +186,8 @@ pub(super) fn own_statements(
         .iter()
         .map(|statement| {
             read.iter().any(|fuller| {
-                fuller.quote.len() > statement.quote.len()
-                    && fuller.quote.contains(&statement.quote)
+                fuller.quote.trim().len() > statement.quote.trim().len()
+                    && super::holds_in_place(text, &fuller.quote, &statement.quote)
                     && states(fuller)
             })
         })
@@ -360,6 +364,11 @@ impl Readings {
     }
 
     /// Releases what is held for a source that completed.
+    #[cfg(test)]
+    pub(super) fn held_for_test(&self) -> usize {
+        self.held.len()
+    }
+
     pub(super) fn forget(&mut self, job_id: &str) {
         if let Some(Held {
             reading: Reading::Read(statements),
@@ -413,7 +422,7 @@ mod tests {
 
     /// The quotations of the statements [`own_statements`] keeps.
     fn own(read: Vec<CapturedMemory>, states: &dyn Fn(&CapturedMemory) -> bool) -> Vec<String> {
-        own_statements(read, states)
+        own_statements(MESSAGE, read, states)
             .into_iter()
             .map(|statement| statement.quote)
             .collect()
@@ -590,6 +599,30 @@ mod tests {
                 "{quotes:?}"
             );
         }
+    }
+
+    #[test]
+    fn words_that_also_stand_outside_a_longer_statement_stay_a_statement() {
+        // The list item repeats words of the sentence above it. The
+        // sentence holds one of the two places those words stand, so the
+        // item under the Makefile line stays a statement of its own.
+        let text = "We do not use tabs in Python.\nIn the Makefile:\n- use tabs\n";
+        let statements = |quotes: &[&str]| -> Vec<String> {
+            let entries: Vec<_> = quotes
+                .iter()
+                .map(|quote| json!({"quote":quote,"holds":"lasting","speaker":"user"}))
+                .collect();
+            let read = parse_reading(&reading(json!(entries)), text).unwrap();
+            own_statements(text, read, &|_| true)
+                .into_iter()
+                .map(|statement| statement.quote)
+                .collect()
+        };
+        let sentence = "We do not use tabs in Python.";
+        assert_eq!(statements(&[sentence, "use tabs"]), [sentence, "use tabs"]);
+        // Words that stand at one place, inside the longer statement, add
+        // nothing beside it.
+        assert_eq!(statements(&[sentence, "tabs in Python"]), [sentence]);
     }
 
     #[test]

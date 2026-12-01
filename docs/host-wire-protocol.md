@@ -999,9 +999,9 @@ unchanged. While the daemon holds the source's reading (below) it is issued
 at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
-source among those the call would extract (the sources at the failure stage
-of the window's oldest source, or that source alone after a failure) or,
-once each is read, their extraction, so a
+source among the sources at the failure stage of the window's oldest source
+(that source alone after a failure) or, once each is read, an extraction of
+as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
 submitted an answer or an error; the drain's bound of 32 exchanges per
 invocation counts readings and extraction batches alike. A `cancelled` or
@@ -1043,23 +1043,33 @@ holds, each applied to every statement in the order above, so the order of
 the answer decides nothing among the quotations the daemon keeps. A
 statement that quotes words a quotation attributed to another speaker or to
 none holds, the extractor's or the reading's, joins nothing. A statement
-inside a fuller statement of the same reading that meets the statement rule
-adds nothing. The statements that join share the batch's allowance of 64
+adds nothing when a longer statement of the same reading that meets the
+statement rule holds its words at every place the message has them. The statements that join share the batch's allowance of 64
 proposals with the extractor's answer, in message order and within a
-message in the order above; the rest are dropped. When the source's memories
-freeze, a statement that joined is left out when its words stand at one
-place of the message and a proposal of the extractor delivers them as the
-user's statement: that proposal holds the words, edge whitespace and one
-closing `.` or `!` aside, as it is stored, joined into its run of sentences
-or widened to its whole sentence (both below), under a class that reaches
-later sessions, and it names no contest and no `duplicate_of`. A read
-statement the freeze keeps and a proposal of the extractor with the same
-category and the same quotation freeze as one memory, as two proposals of
-one quotation do (below), and that memory carries the judgement and the
-`lead`. A read statement names no memory, so a correction the extractor
-quotes outside the sentence rule is released as on main and its read
-statement is stored as a fact of its own. Failure lines (below) attach to
-the extractor's memories as they do with the reading off. An extraction memory is a
+message in the order above; the rest are dropped. The statements that join
+wait until every link and class of the extractor's memories of the source is
+final: those memories are widened to whole sentences, joined into runs,
+collapsed, and settled within the source and the batch (all below) without
+them. Then, for each statement in the order above, the first of three rules
+that applies decides. First, the statement adds nothing when a memory of the
+source that is eligible for approval as the user's statement (the statement
+rule and the lifetime class, below) holds its words at every place the
+message has them, overlapping places included; the memory is read as it is
+stored, edge whitespace and one closing `.` or `!` of the statement aside.
+Words that also stand outside that memory's quotation, such as a list item
+that repeats words of a sentence elsewhere, are held by none of its places.
+Second, when a memory of the source has the statement's category and
+quotation, that memory takes the judgement, the `lead`, the joined speaker,
+and the class that holds longer (below) when it names no `replaces`,
+`also_replaces`, `contests`, or `duplicate_of`, so one quotation is stored
+once per category; a memory that names any of them is stored as the
+extractor linked it, and the statement adds nothing. Third, the statement
+freezes as a memory of its own while the source holds fewer than 64. The
+same place rule decides which statements of one reading join (above). A read
+statement names no memory, so a correction the extractor quotes outside the
+sentence rule is released as on main. Failure lines (below) attach among the
+extractor's memories as they do with the reading off, and a statement that
+freezes as a memory of its own takes none. An extraction memory is a
 JSON object; a source with a memory of another shape is refused as one
 whose output does not match the schema.
 
@@ -1094,7 +1104,8 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 ```
 
 `processed` acknowledges processing the proposal, not successful capture of
-every source. Malformed or source-local invalid proposals leave sources
+every source. For a statement reading it acknowledges that the reading is
+settled (above). Malformed or source-local invalid extraction proposals leave sources
 pending with failures recorded; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. Clients must request `next` again and see `ready` before reporting
@@ -1212,7 +1223,8 @@ The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
-for explicit search, and a `replaces` it names becomes a contest of the
+for explicit search, unless it names no memory and a statement reading
+judged the same quotation to stand alone (above), and a `replaces` it names becomes a contest of the
 named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the
