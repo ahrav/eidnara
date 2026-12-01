@@ -97,10 +97,10 @@ scheduler record rather than duplicating lease/receipt rules.
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
 [handler]: ../../../../../crates/daemon/src/lib.rs#L11943-L11961
 [dispatch]: ../../../../../crates/daemon/src/lib.rs#L12631-L12702
-[config]: ../../../../../crates/daemon/src/config.rs#L1953-L2001
-[keys]: ../../../../../crates/daemon/src/config.rs#L562-L656
+[config]: ../../../../../crates/daemon/src/config.rs#L1965-L2013
+[keys]: ../../../../../crates/daemon/src/config.rs#L564-L658
 [facade]: ../../../../../crates/daemon/src/lib.rs#L10301-L10313
-[routes]: ../../../../../crates/daemon/src/lib.rs#L33330-L33370
+[routes]: ../../../../../crates/daemon/src/lib.rs#L33557-L33597
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L25-L36
 [bridge]: ../../../../../crates/daemon/src/lib.rs#L14079-L14144
 [acceptance]: ../catalog.md#projection-acceptance-situations-witnessed

@@ -357,9 +357,9 @@ bodies opaque and states only the `invalid_params` cap codes
 [derivedup]: https://docs.rs/serde_derive/1.0.229/src/serde_derive/de/struct_.rs.html#269
 [t-cap]: ../../../../../crates/daemon/src/lib.rs#L18987-L19045
 [t-fp]: ../../../../../crates/daemon/src/lib.rs#L19040-L19103
-[t-dispatch]: ../../../../../crates/daemon/src/lib.rs#L28431-L28487
-[t-shape]: ../../../../../crates/daemon/src/lib.rs#L34253-L34271
-[t-shape2]: ../../../../../crates/daemon/src/lib.rs#L34273-L34314
+[t-dispatch]: ../../../../../crates/daemon/src/lib.rs#L28658-L28714
+[t-shape]: ../../../../../crates/daemon/src/lib.rs#L34480-L34498
+[t-shape2]: ../../../../../crates/daemon/src/lib.rs#L34500-L34541
 [t-envelope]: ../../../../../crates/daemon/src/transform.rs#L16470-L16497
 [t-meta]: ../../../../../crates/daemon/src/transform_meta_bound.rs#L46-L89
 [directhost]: ../../../../../crates/daemon/tests/direct_host.rs#L48-L128

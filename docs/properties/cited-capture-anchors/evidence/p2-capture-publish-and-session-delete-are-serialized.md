@@ -24,7 +24,7 @@ Hold the gate from a test thread, issue the competing operation, assert it has n
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined: `crates/daemon/src/lib.rs:25949`, `:26287`, `:26499`, `:27152`, `:25674`; `crates/daemon/src/source_capture_tests.rs:1062`, cited at their current lines and first read at the branch that adds this part (base `3a3b916b7`).
+- Sources examined: `crates/daemon/src/lib.rs:26176`, `:26514`, `:26726`, `:27379`, `:25901`; `crates/daemon/src/source_capture_tests.rs:1062`, cited at their current lines and first read at the branch that adds this part (base `3a3b916b7`).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

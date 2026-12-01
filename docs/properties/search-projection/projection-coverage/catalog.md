@@ -250,8 +250,8 @@ unsupported adapter.
 Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
 Production routing/configuration reject absent paths; no product path interprets
 the proposed RP2.9 evidence gate, so that obligation has no production reachability.
-Existing check: `crates/daemon/src/config.rs:1953-2001` and
-`crates/daemon/src/lib.rs:32807-32847`, status unaudited.
+Existing check: `crates/daemon/src/config.rs:1965-2013` and
+`crates/daemon/src/lib.rs:33034-33074`, status unaudited.
 These checks assert absent entry points, not evidence-gate decisions.
 Impact: Product hooks can run against missing durable sources, stale coverage
 or unsupported harness behavior.

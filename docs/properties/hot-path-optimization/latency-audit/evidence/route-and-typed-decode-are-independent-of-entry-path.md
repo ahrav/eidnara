@@ -361,7 +361,7 @@ against those failures.
 [t-corpus]: ../../../../../crates/daemon/src/lib.rs#L22262-L22462
 [t-decode-diff]: ../../../../../crates/daemon/src/lib.rs#L19776-L19907
 [t-entry-diff]: ../../../../../crates/daemon/src/lib.rs#L19929-L19972
-[t-observed]: ../../../../../crates/daemon/src/lib.rs#L28064-L28100
+[t-observed]: ../../../../../crates/daemon/src/lib.rs#L28291-L28327
 [t-cap-live]: ../../../../../crates/daemon/src/lib.rs#L19360-L19437
 [t-peak]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L102-L163
 [t-peak-escaped]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L178-L199
