@@ -71,7 +71,9 @@ pub(super) fn render_reading_prompt(text: &str) -> String {
     json!({ "message": text }).to_string()
 }
 
-/// The statements a reading names, as proposals of its message.
+/// The statements a reading names, as proposals of its message, in the
+/// order of their first occurrence in the message, a longer quotation
+/// before a shorter one that starts at the same place.
 ///
 /// The answer is a JSON object whose `statements` member is an array; any
 /// other document is an error. An entry is kept when it is an object whose
@@ -84,9 +86,8 @@ pub(super) fn render_reading_prompt(text: &str) -> String {
 /// edge whitespace, it is an exact substring of `text` other than the
 /// quotation and fits one memory together with it; any other lead is
 /// dropped and its statement kept. A quotation is kept once, with the
-/// first entry's fields. A statement of the user whose quotation lies
-/// inside another statement of the user is dropped: the fuller one states
-/// it. At most [`MAX_READ_STATEMENTS`] entries are kept.
+/// first entry's fields. The first [`MAX_READ_STATEMENTS`] such entries of
+/// the answer are kept.
 pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemory>, &'static str> {
     let document: Value =
         serde_json::from_str(capture_json_text(output)?).map_err(|_| NO_DOCUMENT)?;
@@ -115,8 +116,7 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
             "other" => Speaker::Other,
             _ => continue,
         };
-        if !entry.is_object()
-            || quote.is_empty()
+        if quote.is_empty()
             || quote.len() > MAX_CAPTURE_MEMORY_BYTES
             || !text.contains(quote)
             || statements.iter().any(|kept| kept.quote == quote)
@@ -149,21 +149,12 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
             break;
         }
     }
-    let inside_another = |index: usize| {
-        let statement = &statements[index];
-        statement.speaker == Some(Speaker::User)
-            && statements.iter().enumerate().any(|(other, fuller)| {
-                other != index
-                    && fuller.speaker == Some(Speaker::User)
-                    && fuller.quote.len() > statement.quote.len()
-                    && fuller.quote.contains(&statement.quote)
-            })
-    };
-    let kept: Vec<bool> = (0..statements.len())
-        .map(|index| !inside_another(index))
-        .collect();
-    let mut kept = kept.into_iter();
-    statements.retain(|_| kept.next().unwrap_or(true));
+    statements.sort_by_key(|statement| {
+        (
+            text.find(statement.quote.as_str()),
+            std::cmp::Reverse(statement.quote.len()),
+        )
+    });
     Ok(statements)
 }
 
@@ -172,92 +163,133 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
 /// stands; `room` is the count of proposals the batch may still take, and
 /// each statement that joins as its own proposal takes one.
 ///
-/// The rules apply in three passes over every statement, so the order of
-/// the reading's answer decides nothing.
+/// Returns the proposals of the extractor that the reading judged to stand
+/// alone, by index. The caller gives each of them the judgement once it
+/// knows that the proposal is stored as quoted: a proposal that joins a
+/// run of sentences, or that is widened to its whole sentence, is
+/// delivered in that form and keeps its place there
+/// ([`super::judge_pending`]).
 ///
-/// 1. A proposal of the extractor that quotes the same words
-///    ([`quotation_key`]) is the same fact. Its speaker becomes the one
-///    both readings name, the user only when both name the user
-///    ([`joined_speaker`]). When the reading names the user, the proposal
-///    takes the reading's lead, the reading's class when the extractor
+/// `read` is in the order [`parse_reading`] gives it, and each rule reads
+/// every statement, so the order of the reading's answer decides nothing.
+///
+/// 1. A statement of the user inside a fuller statement of the user that
+///    `states` accepts is left out: the fuller statement holds it.
+/// 2. A proposal of the extractor that quotes the same words as a
+///    statement ([`quotation_key`]) is the same fact. Its speaker becomes
+///    the one both name, the user only when the extractor and every such
+///    statement name the user ([`joined_speaker`]). When that speaker is
+///    the user, the proposal takes the lead of the first such statement
+///    that names one, the first such statement's class when the extractor
 ///    classed the words as ending with their task, and, unless it meets
 ///    the sentence rule as proposed, the judgement that it stands alone.
 ///    Its quotation and links stay the extractor's.
-/// 2. A fuller quotation of the extractor whose class outlives its task
-///    takes the judgement that it stands alone, and the lead of a
-///    statement inside it, when every read statement inside it names the
-///    user, they cover more than half of its characters, whitespace
-///    aside, and it fails the sentence rule as proposed: both readings
-///    agree on it, and it holds the opening word, the marker, or the
-///    heading the reading left out.
-/// 3. A statement of the user inside a quotation of the extractor that
-///    `states` accepts, with a class that outlives its task, adds nothing:
-///    the fuller quotation is delivered. Every other statement joins the
-///    proposals as its own memory. A statement the reading attributes to
-///    another source joins them too, so that speaker agreement reads its
-///    words as that source's.
+/// 3. A fuller quotation of the extractor whose class outlives its task
+///    takes the judgement, and the lead of the first statement inside it
+///    that names one, when every read statement inside it names the user,
+///    they cover more than half of its characters, whitespace aside, and
+///    it fails the sentence rule as proposed: both readings agree on it,
+///    and it holds the opening word, the marker, or the heading the
+///    reading left out.
+/// 4. A statement of the user inside a quotation of the extractor that
+///    outlives its task and that `states` accepts, as proposed or with
+///    the judgement, adds nothing: the fuller quotation is delivered.
+///    Every other statement joins the proposals as its own memory. A
+///    statement the reading attributes to another source joins them too,
+///    so that speaker agreement reads its words as that source's; one that
+///    finds no room gives that speaker to every proposal that shares
+///    words with it.
 pub(super) fn add_read_statements(
     memories: &mut Vec<CapturedMemory>,
     read: Vec<CapturedMemory>,
     room: &mut usize,
     states: &dyn Fn(&CapturedMemory) -> bool,
-) {
+) -> Vec<usize> {
     let by_user = |statement: &CapturedMemory| statement.speaker == Some(Speaker::User);
     let outlives =
         |memory: &CapturedMemory| memory.lifetime.is_none_or(Lifetime::outlives_its_task);
+    let holds = |fuller: &str, inner: &str| fuller.len() > inner.len() && fuller.contains(inner);
+    // The statement rule for a proposal once it carries the judgement.
+    let states_judged = |memory: &CapturedMemory| {
+        let mut judged = memory.clone();
+        judged.stands_alone = true;
+        states(&judged)
+    };
+    let held: Vec<bool> = read
+        .iter()
+        .map(|statement| {
+            by_user(statement)
+                && read.iter().any(|fuller| {
+                    by_user(fuller) && holds(&fuller.quote, &statement.quote) && states(fuller)
+                })
+        })
+        .collect();
+    let mut held = held.into_iter();
+    let read: Vec<CapturedMemory> = read
+        .into_iter()
+        .filter(|_| !held.next().unwrap_or(false))
+        .collect();
+
+    let mut pending = vec![false; memories.len()];
     let mut proposed = vec![false; read.len()];
-    for (index, statement) in read.iter().enumerate() {
-        for memory in memories
-            .iter_mut()
-            .filter(|memory| quotation_key(&memory.quote) == quotation_key(&statement.quote))
-        {
+    for (at, memory) in memories.iter_mut().enumerate() {
+        let same: Vec<usize> = (0..read.len())
+            .filter(|&index| quotation_key(&memory.quote) == quotation_key(&read[index].quote))
+            .collect();
+        let Some(&first) = same.first() else {
+            continue;
+        };
+        for &index in &same {
             proposed[index] = true;
-            memory.speaker = joined_speaker(memory.speaker, statement.speaker);
-            if !by_user(statement) {
-                continue;
-            }
-            if memory.lead.is_none() {
-                memory.lead.clone_from(&statement.lead);
-            }
-            if !outlives(memory) {
-                memory.lifetime = statement.lifetime;
-            }
-            if !states(memory) {
-                memory.stands_alone = true;
-            }
+            memory.speaker = joined_speaker(memory.speaker, read[index].speaker);
         }
+        if memory.speaker != Some(Speaker::User) {
+            continue;
+        }
+        if memory.lead.is_none() {
+            memory.lead = same.iter().find_map(|&index| read[index].lead.clone());
+        }
+        if !outlives(memory) {
+            memory.lifetime = read[first].lifetime;
+        }
+        pending[at] = !states(memory);
     }
-    for memory in memories.iter_mut() {
-        if memory.stands_alone || !outlives(memory) || states(memory) {
+    for (at, memory) in memories.iter_mut().enumerate() {
+        if pending[at] || !outlives(memory) || states(memory) {
             continue;
         }
         let quote = memory.quote.trim();
         let inside: Vec<&CapturedMemory> = read
             .iter()
-            .zip(&proposed)
-            .filter(|(statement, proposed)| {
-                !**proposed
-                    && quote.len() > statement.quote.len()
-                    && quote.contains(&statement.quote)
-            })
-            .map(|(statement, _)| statement)
+            .filter(|statement| holds(quote, &statement.quote))
             .collect();
         if inside.iter().all(|statement| by_user(statement))
             && 2 * covered_letters(quote, &inside) > letters(quote)
         {
-            memory.stands_alone = true;
+            pending[at] = true;
             if memory.lead.is_none() {
                 memory.lead = inside.iter().find_map(|statement| statement.lead.clone());
             }
         }
     }
     for (statement, proposed) in read.into_iter().zip(proposed) {
-        if proposed
-            || (by_user(&statement)
-                && memories.iter().any(|memory| {
-                    memory.quote.contains(&statement.quote) && outlives(memory) && states(memory)
-                }))
-        {
+        if proposed {
+            continue;
+        }
+        if by_user(&statement) {
+            if memories.iter().zip(&pending).any(|(memory, pending)| {
+                memory.quote.contains(&statement.quote)
+                    && outlives(memory)
+                    && (states(memory) || (*pending && states_judged(memory)))
+            }) {
+                continue;
+            }
+        } else if *room == 0 {
+            for memory in memories.iter_mut().filter(|memory| {
+                memory.quote.contains(&statement.quote) || statement.quote.contains(&memory.quote)
+            }) {
+                memory.speaker = joined_speaker(memory.speaker, statement.speaker);
+            }
             continue;
         }
         if *room > 0 {
@@ -265,6 +297,7 @@ pub(super) fn add_read_statements(
             memories.push(statement);
         }
     }
+    (0..pending.len()).filter(|&at| pending[at]).collect()
 }
 
 /// The count of characters of `text` that are no whitespace.
@@ -278,8 +311,12 @@ fn letters(text: &str) -> usize {
 fn covered_letters(quote: &str, statements: &[&CapturedMemory]) -> usize {
     let mut covered = vec![false; quote.len()];
     for statement in statements {
-        for (at, found) in quote.match_indices(statement.quote.as_str()) {
-            covered[at..at + found.len()].fill(true);
+        let inner = statement.quote.as_str();
+        // Every occurrence counts, one that overlaps the last included.
+        let mut from = 0;
+        while let Some(at) = quote[from..].find(inner).map(|at| from + at) {
+            covered[at..at + inner.len()].fill(true);
+            from = at + inner.chars().next().map_or(1, char::len_utf8);
         }
     }
     quote
@@ -394,10 +431,20 @@ impl Readings {
     /// Records the statements the reading named for a source that holds a
     /// slot. Statements that pass [`MAX_HELD_READING_BYTES`] together with
     /// the ones held are dropped, and the reading is settled with none.
-    pub(super) fn record(&mut self, job_id: &str, statements: Vec<CapturedMemory>) {
+    pub(super) fn record(&mut self, job_id: &str, mut statements: Vec<CapturedMemory>) {
         let Some(held) = self.held.get_mut(job_id) else {
             return;
         };
+        // The charge counts lengths, so the held text holds no spare capacity.
+        statements.shrink_to_fit();
+        for statement in &mut statements {
+            statement.category.shrink_to_fit();
+            statement.content.shrink_to_fit();
+            statement.quote.shrink_to_fit();
+            if let Some(lead) = &mut statement.lead {
+                lead.shrink_to_fit();
+            }
+        }
         if let Reading::Read(previous) = &held.reading {
             self.bytes -= charge(previous);
         }
@@ -470,12 +517,17 @@ mod tests {
         read_by("user", quotes)
     }
 
+    /// Adds `read` with room for eight statements and gives each pending
+    /// proposal the judgement, as the caller does for a proposal that is
+    /// stored as quoted.
     fn add(
         memories: &mut Vec<CapturedMemory>,
         read: Vec<CapturedMemory>,
         states: &dyn Fn(&CapturedMemory) -> bool,
     ) {
-        add_read_statements(memories, read, &mut 8, states);
+        for pending in add_read_statements(memories, read, &mut 8, states) {
+            memories[pending].stands_alone = true;
+        }
     }
 
     #[test]
@@ -543,7 +595,7 @@ mod tests {
             .collect();
         assert_eq!(
             leads,
-            [Some("House rules:".to_owned()), None, None, None],
+            [None, Some("House rules:".to_owned()), None, None],
             "a lead outside the message, one equal to the quotation, and one that is no string are dropped and their statements kept"
         );
         // A lead fits one memory together with its quotation.
@@ -589,15 +641,40 @@ mod tests {
     }
 
     #[test]
-    fn a_statement_of_the_user_inside_another_one_is_read_once_in_either_order() {
+    fn a_reading_gives_its_statements_in_message_order_whatever_its_answers_order() {
         let fuller = "- never push straight to main";
         let inner = "never push straight to main";
-        for quotes in [[fuller, inner], [inner, fuller]] {
+        let later = "we target Go 1.22";
+        for quotes in [[later, inner, fuller], [fuller, later, inner]] {
             let kept: Vec<_> = read(&quotes)
                 .into_iter()
                 .map(|statement| statement.quote)
                 .collect();
+            assert_eq!(kept, [fuller, inner, later], "{quotes:?}");
+        }
+    }
+
+    #[test]
+    fn a_statement_of_the_user_inside_a_fuller_one_that_is_delivered_adds_nothing() {
+        let fuller = "- never push straight to main";
+        let inner = "never push straight to main";
+        for quotes in [[fuller, inner], [inner, fuller]] {
+            // The fuller statement is the user's statement: it holds the
+            // inner one.
+            let mut memories = Vec::new();
+            add(&mut memories, read(&quotes), &|_| true);
+            let kept: Vec<_> = memories
+                .iter()
+                .map(|memory| memory.quote.as_str())
+                .collect();
             assert_eq!(kept, [fuller], "{quotes:?}");
+            // A fuller statement that fails its grounding leaves the inner
+            // one a statement of its own.
+            let mut memories = Vec::new();
+            add(&mut memories, read(&quotes), &|memory| {
+                memory.quote == inner
+            });
+            assert_eq!(memories.len(), 2, "{quotes:?}");
         }
         // Words the reading attributes to another source stay beside the
         // user's statement that holds them.
@@ -605,7 +682,13 @@ mod tests {
             {"quote":fuller,"holds":"lasting","speaker":"user"},
             {"quote":inner,"holds":"lasting","speaker":"other"},
         ]));
-        assert_eq!(parse_reading(&output, MESSAGE).unwrap().len(), 2);
+        let mut memories = Vec::new();
+        add(
+            &mut memories,
+            parse_reading(&output, MESSAGE).unwrap(),
+            &|_| true,
+        );
+        assert_eq!(memories.len(), 2);
     }
 
     #[test]
@@ -663,12 +746,8 @@ mod tests {
             );
             assert_eq!(
                 (memories[0].stands_alone, memories[0].lifetime),
-                if reader == "user" {
-                    (true, Some(Lifetime::Lasting))
-                } else {
-                    (false, Some(Lifetime::Request))
-                },
-                "a reading that names another source grants nothing"
+                (false, Some(Lifetime::Request)),
+                "words one of the two attributes to another source take nothing from the reading"
             );
         }
     }
@@ -732,6 +811,31 @@ mod tests {
     }
 
     #[test]
+    fn a_judged_proposal_is_returned_for_the_caller_to_judge_once_runs_are_known() {
+        let item = "never push straight to main";
+        let fuller = "- we target Go 1.22";
+        let mut memories = vec![
+            proposal(item, Some(Lifetime::Request), Speaker::User),
+            proposal("Thanks!", Some(Lifetime::Lasting), Speaker::User),
+            proposal(fuller, Some(Lifetime::Lasting), Speaker::User),
+        ];
+        let pending = add_read_statements(
+            &mut memories,
+            read(&[item, "we target Go 1.22"]),
+            &mut 8,
+            // A quotation with the judgement is grounded here.
+            &|memory| memory.stands_alone,
+        );
+        assert_eq!(pending, [0, 2], "the same words and the fuller quotation");
+        assert!(memories.iter().all(|memory| !memory.stands_alone));
+        assert_eq!(
+            memories.len(),
+            3,
+            "the statement inside the pending fuller quotation adds nothing while that one is grounded"
+        );
+    }
+
+    #[test]
     fn overlapping_read_statements_cover_each_character_of_a_fuller_quotation_once() {
         // Two statements that overlap cover 13 of 27 characters, whitespace
         // aside; counted apiece they would cover 20.
@@ -790,6 +894,30 @@ mod tests {
         assert_eq!(memories.len(), 1);
         assert_eq!(memories[0].quote, "never push straight to main");
         assert_eq!(room, 0);
+        // Words the reading attributes to another source that find no room
+        // give that speaker to the proposals that share them.
+        let mut room = 0;
+        let mut memories = vec![
+            proposal(
+                "- we target Go 1.22",
+                Some(Lifetime::Lasting),
+                Speaker::User,
+            ),
+            proposal("Thanks!", Some(Lifetime::Lasting), Speaker::User),
+        ];
+        add_read_statements(
+            &mut memories,
+            read_by("other", &["target Go 1.22"]),
+            &mut room,
+            &|_| false,
+        );
+        assert_eq!(
+            memories
+                .iter()
+                .map(|memory| memory.speaker)
+                .collect::<Vec<_>>(),
+            [Some(Speaker::Other), Some(Speaker::User)]
+        );
         // A statement that joins no proposal of its own takes no room.
         let mut room = 1;
         let mut memories = vec![proposal(

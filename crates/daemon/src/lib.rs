@@ -25421,12 +25421,68 @@ mod tests {
         }
         let rows = expected;
 
+        // A correction the extractor quotes as a list item names the
+        // statement it replaces. The reading names the same words, so the
+        // item is the user's statement and replaces the old one; it names
+        // no copy beside the replacement.
+        let squash = canonical_memory::read_project_memory(
+            &handler.kernel,
+            &kernel_routes::ProjectBinding::new(&project),
+            "a-later-session",
+            4000.0,
+        )
+        .rows()
+        .iter()
+        .find(|row| row.content == "User stated: squash before merging")
+        .map(|row| row.object_id.clone())
+        .expect("the statement is delivered");
+        let correction = "Updated rules:\n- rebase before merging";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u8", correction))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":"rebase before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[
+                    {"category":"PROJECT_RULES","content":"Rebase before merging.","quote":"rebase before merging","speaker":"user","lifetime":"lasting","replaces":squash}
+                ]}]})
+                .to_string())
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let rows: Vec<String> = rows
+            .iter()
+            .map(|row| {
+                if row == "User stated: squash before merging" {
+                    "User stated: rebase before merging".to_owned()
+                } else {
+                    row.clone()
+                }
+            })
+            .collect();
+        let rows = {
+            let mut rows = rows;
+            rows.sort();
+            rows
+        };
+        assert_eq!(delivered(), rows);
+
         // A reading that is cancelled is issued again; after its second
         // issue the message is extracted with no reading.
         assert_eq!(
             tool_body(
                 handler
-                    .handle_memory_capture(test_route(7), &capture("u7", "we target Go 1.22"))
+                    .handle_memory_capture(test_route(7), &capture("u9", "we target Go 1.22"))
                     .await
             )["state"],
             "accepted"
@@ -25442,6 +25498,83 @@ mod tests {
         assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
         assert_eq!(drain_capture(&handler, &cancelled).await, [extraction]);
         assert_eq!(delivered(), rows);
+    }
+
+    #[tokio::test]
+    async fn a_held_reading_names_its_model_and_applies_only_while_the_reading_is_on() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let bind = |reading: crate::config::StatementReadingConfig| {
+            handler.bind_route(
+                test_route(7),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_capture: true,
+                        statement_reading: reading,
+                        ..default_test_config()
+                    },
+                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+                },
+            );
+        };
+        bind(crate::config::StatementReadingConfig {
+            enabled: true,
+            model: Some("reader/model".to_owned()),
+        });
+        let text = "House rules:\n- squash before merging";
+        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"u1","role":"user","text":text}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            "accepted"
+        );
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(
+            work["system"],
+            memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        assert_eq!(work["model"], "reader/model");
+        assert_eq!(work["max_output_tokens"], 4096);
+        let answer = json!({"statements":[
+            {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+        ]})
+        .to_string();
+        let submitted = tool_body(
+            handler
+                .handle_native_capture_submit(
+                    test_route(7),
+                    &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":"reader/model","output":answer}),
+                )
+                .await,
+        );
+        assert_eq!(submitted["state"], "processed");
+
+        // The reading is switched off before the message is extracted: the
+        // held statement joins no proposal.
+        bind(crate::config::StatementReadingConfig::default());
+        let issued = drain_capture(&handler, &|_, prompt| {
+            Ok(json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()})
+            .to_string())
+        })
+        .await;
+        assert_eq!(issued, [memory_capture::CAPTURE_SYSTEM_PROMPT]);
+        assert!(
+            canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .is_empty()
+        );
     }
 
     /// The frozen `head` of every job a submission prepared, read while a

@@ -369,6 +369,11 @@ impl HandlerCore {
                 "system":system,"prompt":prompt,
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
             let mut state = state.lock().expect("native capture leases mutex");
+            // A reading whose request was cancelled while its source was
+            // checked is handed to nobody, so it counts no issue.
+            if plan.kind == PlanKind::Reading && !wanted.load(Ordering::Acquire) {
+                return respond(json!({"state":"pending"}));
+            }
             let Some(lease) = state
                 .leases
                 .get_mut(&guard.key)
@@ -523,12 +528,23 @@ pub(super) fn collapse_quotations(
         memory.content = format!("{attribution}: {}", memory.quote);
         match memories.iter_mut().find(|kept| {
             kept.category == memory.category
-                && kept.content == memory.content
+                && (kept.content == memory.content
+                    // The words a reading judged are one statement with or
+                    // without their closing mark.
+                    || ((kept.stands_alone || memory.stands_alone)
+                        && super::quotation_key(&kept.quote)
+                            == super::quotation_key(&memory.quote)))
                 && (kept.replaces.is_none()
                     || memory.replaces.is_none()
                     || kept.replaces == memory.replaces)
         }) {
             Some(kept) => {
+                // Of two quotations a closing mark apart, the stored one
+                // holds the mark.
+                if memory.quote.trim().len() > kept.quote.trim().len() {
+                    kept.quote.clone_from(&memory.quote);
+                    kept.content.clone_from(&memory.content);
+                }
                 // One quotation proposed under two classes is joined under
                 // the one that holds longer, or under none when either
                 // carries none. A run of joined sentences names its copy
@@ -537,15 +553,23 @@ pub(super) fn collapse_quotations(
                 // keeps.
                 kept.lifetime = joined_class(kept.lifetime, memory.lifetime);
                 kept.speaker = super::joined_speaker(kept.speaker, memory.speaker);
-                // One quotation stands alone when every proposal of it says so.
-                kept.stands_alone &= memory.stands_alone;
+                // A read statement that names no link is the fact its
+                // sibling proposal names a copy of.
+                let read_beside_proposal = kept.stands_alone != memory.stands_alone;
+                // The judgement is of the words, so one proposal carries it
+                // for every proposal of the same quotation.
+                kept.stands_alone |= memory.stands_alone;
                 kept.lead = kept.lead.take().or(memory.lead);
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
                     kept.also_replaces = memory.also_replaces;
                     kept.duplicate_of = None;
                 } else if kept.duplicate_of != memory.duplicate_of {
-                    kept.duplicate_of = None;
+                    kept.duplicate_of = if read_beside_proposal {
+                        kept.duplicate_of.take().or(memory.duplicate_of)
+                    } else {
+                        None
+                    };
                 }
                 for target in memory.contests {
                     if !kept.contests.contains(&target) {
@@ -702,8 +726,11 @@ impl CaptureWork {
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
-                let settled = self.record_reading(&plan, output, error);
-                return respond(json!({"state": if settled { "processed" } else { "pending" }}));
+                return respond(match self.record_reading(&plan, output, error) {
+                    Ok(true) => json!({"state":"processed"}),
+                    Ok(false) => json!({"state":"pending"}),
+                    Err(_) => json!({"state":"store_failed"}),
+                });
             }
             PlanKind::Extraction => {}
         }
@@ -742,17 +769,18 @@ impl CaptureWork {
         }
     }
 
-    /// Whether every job of `jobs` is still in the window of sources that
-    /// await extraction now.
+    /// Whether every job of `jobs` is still queued and awaits extraction,
+    /// whenever its next attempt is due.
     fn awaits_extraction(&self, jobs: &[CaptureJob]) -> Result<bool, MemoryStoreError> {
-        let queued =
-            self.store
-                .pending_memory_captures(&self.project(), &self.binding.harness, now_ms())?;
-        Ok(jobs.iter().all(|job| {
-            queued
-                .iter()
-                .any(|queued| queued.job_id == job.job_id && queued.prepared.is_none())
-        }))
+        for job in jobs {
+            if !self
+                .store
+                .memory_capture_awaits_extraction(&job.project, &job.job_id)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// The key of this project's and harness's queue among the held
@@ -770,28 +798,38 @@ impl CaptureWork {
     /// statement, so the source is extracted next on the extractor's
     /// proposals alone. A cancelled request or an unavailable provider
     /// records nothing, and the reading is issued again within its issue
-    /// count. An answer for a source that left the queue is dropped.
+    /// count. An answer for a source that no longer awaits extraction is
+    /// dropped.
     ///
-    /// Returns whether the reading is settled.
-    fn record_reading(&self, plan: &NativePlan, output: Option<&str>, error: Option<&str>) -> bool {
+    /// Returns whether the reading is settled, or the store's error when
+    /// the source's state cannot be read.
+    fn record_reading(
+        &self,
+        plan: &NativePlan,
+        output: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
-            return true;
+            return Ok(true);
         };
         let statements = match (output, error) {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
                 .inspect_err(|reason| eprintln!("daemon: statement reading rejected: {reason}"))
                 .unwrap_or_default(),
-            (None, Some("model_failed" | "output_limit")) => Vec::new(),
-            (None, _) => return false,
+            (None, Some(code @ ("model_failed" | "output_limit"))) => {
+                eprintln!("daemon: statement reading failed: {code}");
+                Vec::new()
+            }
+            (None, _) => return Ok(false),
         };
-        if self.awaits_extraction(&plan.jobs).unwrap_or(false) {
+        if self.awaits_extraction(&plan.jobs)? {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
                 .readings
                 .record(&job.job_id, statements);
         }
-        true
+        Ok(true)
     }
 
     fn next_native_plan(
@@ -803,17 +841,27 @@ impl CaptureWork {
             .store
             .pending_memory_captures(&project, &self.binding.harness, now_ms())
             .map_err(|_| "store_failed")?;
-        // The slots of this queue's sources outside the window of jobs due
-        // now are released once the held readings are at a bound: a source
-        // that left the queue frees its slot, and one that waits out a
-        // backoff is read again when it is due.
-        if self.reading.enabled {
-            let mut state = self.native.lock().expect("native capture leases mutex");
-            if state.readings.crowded() {
-                state.readings.reclaim(self.reading_queue(), &|job_id| {
-                    jobs.iter().any(|job| job.job_id == job_id)
-                });
-            }
+        // Once the held readings are at a bound, the slots of this queue's
+        // sources that left the queue with no completion are released.
+        if self.reading.enabled
+            && self
+                .native
+                .lock()
+                .expect("native capture leases mutex")
+                .readings
+                .crowded()
+        {
+            let queued: std::collections::HashSet<String> = self
+                .store
+                .queued_memory_capture_ids(&project, &self.binding.harness)
+                .map_err(|_| "store_failed")?
+                .into_iter()
+                .collect();
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .readings
+                .reclaim(self.reading_queue(), &|job_id| queued.contains(job_id));
         }
         let mut unprepared = Vec::new();
         // The frozen plans share one budget, so a busy Kernel writer delays
@@ -1023,25 +1071,14 @@ impl CaptureWork {
                 // memory of its delivery class word for word names that
                 // memory, so one statement the user repeats is delivered
                 // once. A statement that replaces or contests a memory is a
-                // change and names no copy. A statement with a lead is read
-                // with that lead, so its copy is a memory with the same
-                // words and the same lead; a statement with none repeats
-                // the words, whatever lead its copy records.
+                // change and names no copy.
                 if memory.stands_alone
                     && memory.duplicate_of.is_none()
                     && memory.replaces.is_none()
                     && memory.also_replaces.is_empty()
                     && memory.contests.is_empty()
                 {
-                    let work = user_attributed(states_whole, prose, memory)
-                        .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
-                    memory.duplicate_of = super::approved_copy(
-                        plan.existing.iter().filter(|row| {
-                            work.is_none_or(|work| row.current_work == work)
-                                && (memory.lead.is_none() || row.lead == memory.lead)
-                        }),
-                        &memory.content,
-                    );
+                    memory.duplicate_of = class_copy(&plan.existing, states_whole, prose, memory);
                 }
                 let Some(named) = memory
                     .duplicate_of
@@ -1056,7 +1093,11 @@ impl CaptureWork {
                     memory.duplicate_of = Some(approved);
                 } else if widened.contains(&memory.quote)
                     && named.is_some_and(|previous| {
-                        super::is_another_approved_text(previous, &memory.content)
+                        super::is_another_approved_text(
+                            previous,
+                            &memory.content,
+                            memory.lead.as_deref(),
+                        )
                     })
                 {
                     // The extractor matched the clause it quoted to an
@@ -1071,7 +1112,12 @@ impl CaptureWork {
                 // word. Another text is the user's own new statement, of
                 // any lifetime class, and is written.
                 else if named.is_some_and(|previous| {
-                    previous.contested && super::is_another_approved_text(previous, &memory.content)
+                    previous.contested
+                        && super::is_another_approved_text(
+                            previous,
+                            &memory.content,
+                            memory.lead.as_deref(),
+                        )
                 }) && super::user_stated(states_whole, prose, memory)
                 {
                     memory.duplicate_of = None;
@@ -1246,11 +1292,12 @@ pub(super) fn copy_of_class(
     rows: &[ExistingCaptureMemory],
     work: Option<bool>,
     content: &str,
+    lead: Option<&str>,
 ) -> Option<String> {
     let same_class = rows
         .iter()
         .filter(|row| work.is_none_or(|work| row.current_work == work));
-    super::approved_copy(same_class, content)
+    super::approved_copy(same_class, content, lead)
 }
 
 /// [`copy_of_class`] for a collapsed memory of a source, by the class the
@@ -1265,7 +1312,7 @@ fn class_copy(
 ) -> Option<String> {
     let work = user_attributed(states_whole, prose, memory)
         .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
-    copy_of_class(rows, work, &memory.content)
+    copy_of_class(rows, work, &memory.content, memory.lead.as_deref())
 }
 
 /// [`copy_of_class`] for the statement the sentences of a run are joined
@@ -1286,7 +1333,7 @@ pub(super) fn run_copy(
     let work = class
         .is_none_or(Lifetime::is_eligible)
         .then_some(class == Some(Lifetime::CurrentWork));
-    copy_of_class(rows, work, content)
+    copy_of_class(rows, work, content, None)
 }
 
 mod failure_evidence;

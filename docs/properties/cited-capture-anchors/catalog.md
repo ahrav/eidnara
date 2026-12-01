@@ -78,7 +78,9 @@ code named, and states the intended reachability. Every existing check named in 
   capture runs when `memory_enabled`, `auto_promote`, and
   `memory_auto_capture` are on (`crates/daemon/src/memory_capture.rs:1591`),
   and all three default to on (`crates/daemon/src/config.rs:161`, `:163`, `:169`).
-- `explicit-config-only`: reached only when source capture is enabled;
+- `explicit-config-only`: reached only when source capture is enabled, or,
+  where a record says so, when `memory.statement_reading.enabled` is set
+  (default off);
   `source_capture_enabled` defaults to off (`crates/daemon/src/config.rs:164`).
 - `test-only`: no production caller at the branch tip. Nothing outside
   `crates/kernel` calls `evaluate_batch` or builds an `ApplicabilityRequest`.
@@ -250,7 +252,7 @@ Open questions: None.
 ### p2-capture-quote-is-an-exact-substring-of-its-own-batch-source
 
 Type: safety
-Reachability: default-production - every capture output passes `parse_capture_batch`
+Reachability: default-production - every extraction output passes `parse_capture_batch`; the answer of a statement reading, issued only with `memory.statement_reading.enabled`, passes `reading::parse_reading`, which keeps only verbatim substrings of its one source,
 Status: active
 Exercised: yes - memory-capture unit tests and the native lease test submit malformed, foreign, and invented sources
 Guarantee: A captured memory is accepted only when its `message_id` names a message of the batch and its quote is a nonempty substring of at most 2048 bytes of that same message's text; an unknown or duplicate source id refuses the whole batch.
@@ -387,7 +389,7 @@ Open questions:
 ### p2-new-head-observed-once-and-frozen
 
 Type: safety
-Reachability: default-production - every `memory.capture.submit` whose output parses observes HEAD in `accept_native_output` (`crates/daemon/src/memory_capture/native.rs:777`)
+Reachability: default-production - every `memory.capture.submit` of an extraction whose output parses observes HEAD in `accept_native_output`; the submit of a statement reading, issued only with `memory.statement_reading.enabled`, observes no HEAD, freezes no plan, and publishes nothing (`crates/daemon/src/memory_capture/native.rs:777`)
 Status: active - activated by U2 ([#1134](https://github.com/ahrav/eidnara/issues/1134)); U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)) adds the anchor-equals-frozen-head clause
 Exercised: partial - `a_submission_freezes_one_checkout_head_in_every_plan_and_a_retry_keeps_it` freezes one head in both jobs of a submission for five roots and keeps it across a later commit and a retry; the head-observation tests freeze loose, packed, delta-packed, and alternate HEAD commits and a HEAD that reaches its commit through branch aliases; `captured_memories_cite_the_blocks_holding_their_quotes_and_anchor_at_head` and `misses_carry_one_closed_reason_each_and_the_counters_follow_them` check each anchor's oid against the fixture HEAD, detached included; no listed test checks that an ended revision of an anchored statement keeps its predecessor's `anchor_id`
 Guarantee: The checkout HEAD is read once per `memory.capture.submit`, before any plan of that submission is frozen, and the observation is part of the frozen `prepared_json`, so the receipt digest covers the anchor's value.
