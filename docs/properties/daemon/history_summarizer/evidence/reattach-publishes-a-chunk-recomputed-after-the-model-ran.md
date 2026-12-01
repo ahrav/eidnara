@@ -169,7 +169,7 @@ Dependencies:
 
 - Sources examined: `crates/daemon/src/lib.rs:4772-4780` versus
   `crates/daemon/src/history_summarizer_chunk.rs:777-784` and
-  `crates/daemon/src/lib.rs:5273-5274` with `:5288`;
+  `crates/daemon/src/lib.rs:5277-5278` with `:5292`;
   `crates/daemon/src/history_summarizer_validate.rs:538-556` (discard-last healing gated
   on `in_emergency` and `force_keep_last_history_segment`).
 - Findings: with `in_emergency: false` and `force_keep_last_history_segment: false`, the

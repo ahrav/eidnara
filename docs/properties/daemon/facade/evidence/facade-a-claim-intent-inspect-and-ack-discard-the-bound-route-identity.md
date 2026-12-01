@@ -12,7 +12,7 @@ guarantee that three of the four do not implement.
 
 ### The stated contract
 
-`crates/daemon/src/lib.rs:10074-10079`
+`crates/daemon/src/lib.rs:10085-10090`
 
     /// Resolve the daemon-bound route root for a claim facade request.
     ///

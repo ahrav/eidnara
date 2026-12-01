@@ -161,10 +161,10 @@ durable-text bound test is correctness coverage, not a performance claim.
 [meta-bound]: ../../../../../crates/daemon/src/transform_meta_bound.rs#L130-L171
 [fx-1400]: ../../../../../crates/daemon/src/transform.rs#L12434-L12494
 [fx-2500]: ../../../../../crates/daemon/src/transform.rs#L28083-L28292
-[h-pre]: ../../../../../crates/daemon/src/lib.rs#L8201-L8218
-[h-run]: ../../../../../crates/daemon/src/lib.rs#L8215-L8281
-[respond]: ../../../../../crates/daemon/src/lib.rs#L14532
-[emit]: ../../../../../crates/daemon/src/lib.rs#L14607-L14629
+[h-pre]: ../../../../../crates/daemon/src/lib.rs#L8212-L8229
+[h-run]: ../../../../../crates/daemon/src/lib.rs#L8226-L8292
+[respond]: ../../../../../crates/daemon/src/lib.rs#L14543
+[emit]: ../../../../../crates/daemon/src/lib.rs#L14618-L14640
 [tt]: ../../../../../crates/daemon/src/transform.rs#L1026-L1207
 [he-payload]: ../../../../../crates/shm-transport/benches/hardware_envelope.rs#L217-L223
 [he-designated]: ../../../../../crates/shm-transport/benches/hardware_envelope.rs#L211-L214

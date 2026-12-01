@@ -584,8 +584,8 @@ the kernel. Five adjacent observations, not disagreements:
 [native-reserve]: ../../../../../packages/shm-native/src/lib.rs#L1024
 [measure]: ../../../../../crates/daemon/src/dispatch.rs#L334-L352
 [write-to]: ../../../../../crates/daemon/src/dispatch.rs#L475-L501
-[settle-with]: ../../../../../crates/daemon/src/lib.rs#L12111-L12166
-[settle-prepared]: ../../../../../crates/daemon/src/lib.rs#L12168-L12183
+[settle-with]: ../../../../../crates/daemon/src/lib.rs#L12122-L12177
+[settle-prepared]: ../../../../../crates/daemon/src/lib.rs#L12179-L12194
 [ingest]: ../../../../../crates/kernel/src/cas/ingest.rs#L361-L663
 [ingest-temp]: ../../../../../crates/kernel/src/cas/ingest.rs#L379-L405
 [ingest-lock]: ../../../../../crates/kernel/src/cas/ingest.rs#L407-L416

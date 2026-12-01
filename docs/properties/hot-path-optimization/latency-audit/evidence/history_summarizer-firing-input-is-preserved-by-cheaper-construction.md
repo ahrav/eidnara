@@ -126,7 +126,7 @@ prefixes. No test crosses a binary upgrade during an in-flight firing.
   `0ff62b29a`. An `AwaitingProducer` firing with a live producer run reattaches
   (`handle_restart_load`, `:903-954`, arm `:912-939`): the daemon recomputes the
   fingerprint from the current snapshot as a digest
-  (`crates/daemon/src/lib.rs:5123-5125`), and `publish_validated_chunk`
+  (`crates/daemon/src/lib.rs:5127-5129`), and `publish_validated_chunk`
   compares it with the stored joined form, rejects it as
   `FingerprintMismatch`, and abandons the run with the failure backoff
   (`history_summarizer.rs:637-652`). A reserved `Publishing` firing takes
@@ -259,13 +259,13 @@ only the five values asserted by the retained tests.
 [trunc]: ../../../../../crates/daemon/src/history_summarizer_chunk.rs#L744-L777
 [t-golden]: ../../../../../crates/daemon/src/history_summarizer_chunk.rs#L1773-L1859
 [t-marker]: ../../../../../crates/daemon/src/history_summarizer_chunk.rs#L1744-L1757
-[boundary-view]: ../../../../../crates/daemon/src/lib.rs#L16705-L16765
-[construction-corpus]: ../../../../../crates/daemon/src/lib.rs#L17690
-[firing-capture]: ../../../../../crates/daemon/src/lib.rs#L23995
-[frozen-lookup]: ../../../../../crates/daemon/src/lib.rs#L16812-L16870
+[boundary-view]: ../../../../../crates/daemon/src/lib.rs#L16716-L16776
+[construction-corpus]: ../../../../../crates/daemon/src/lib.rs#L17701
+[firing-capture]: ../../../../../crates/daemon/src/lib.rs#L24006
+[frozen-lookup]: ../../../../../crates/daemon/src/lib.rs#L16823-L16881
 [normalize]: ../../../../../crates/daemon/src/transform.rs#L2129-L2145
 [apply-normalized]: ../../../../../crates/daemon/src/transform.rs#L2898-L2911
-[handler-observers]: ../../../../../crates/daemon/src/lib.rs#L8424-L8436
+[handler-observers]: ../../../../../crates/daemon/src/lib.rs#L8435-L8447
 [identity-exclusion]: ../../../../../crates/daemon/src/wire.rs#L615-L617
 [assembly-identity]: ../../../../../crates/daemon/src/history_summarizer_chunk.rs#L646-L658
 [fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L155-L173
@@ -273,7 +273,7 @@ only the five values asserted by the retained tests.
 [fp-verify]: ../../../../../crates/daemon/src/history_summarizer.rs#L476-L487
 [fp-predicate]: ../../../../../crates/daemon/src/history_summarizer.rs#L637-L652
 [t-fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L6232
-[fp-restart]: ../../../../../crates/daemon/src/lib.rs#L4954-L4956
+[fp-restart]: ../../../../../crates/daemon/src/lib.rs#L4958-L4960
 [diff-header]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L1-L11
 [diff-ref]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L13-L58
 [diff-prod]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L100-L113
