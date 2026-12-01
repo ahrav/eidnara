@@ -974,7 +974,7 @@ would pass the prompt ceiling is extracted with no reading.
 
 The answer is a JSON object `{"statements":[...]}` with whitespace around it
 ignored, alone or between a first line that is three backticks or
-`` ```json `` and a closing three backticks; any other document settles the
+`` ```json `` and ends with a line feed, and a closing three backticks; any other document settles the
 reading with no statement. Each entry is read by itself. An entry is kept
 when it is an object whose `quote` is a string that, without edge whitespace,
 is nonempty and a verbatim substring of the message within 2,048 bytes, whose
@@ -1017,46 +1017,47 @@ for each statement its category, its text counted once as content and once
 as quotation, its `lead`, and a fixed part. At the source bound a further
 source is extracted with no reading, and an answer that would pass the byte
 bound is held as naming no statement. From the source bound or half of the
-byte bound on, each `next` releases the readings of its queue's sources that
-are no longer queued: completed, abandoned, or deleted. Held readings apply
+byte bound on, each `next` of a route with the statement reading enabled
+releases the readings of its queue's sources that are no longer queued:
+completed, abandoned, or deleted. Deleting a session releases the readings
+of its sources at once. Held readings apply
 to an extraction only while the statement reading is enabled for the route
 that extracts.
 
-The statements a reading names join the extractor's proposals of the same
-source before speakers are settled, each with `lifetime` from `holds`, the
-`speaker` it names, its `lead`, and the judgement that its quotation stands
-alone (the statement rule, below). They join by four rules, each applied to
-every statement in the order above, so the order of the answer decides
-nothing. First, a statement of the user inside a fuller statement of the
-user that meets the statement rule is left out: the fuller statement holds
-it. Second, a proposal of the extractor that quotes the same words as a
-statement, edge whitespace and one closing `.` or `!` aside, is the same
-fact: its `speaker` is `user` only when the extractor and every such
-statement name the user, and then it takes the `lead` of the first such
-statement that names one when it has none, the first such statement's class
-when the extractor classed the words `request`, `current_work`, or `status`,
-and the judgement unless it meets the sentence rule as proposed. Its
-quotation, category, and links stay the extractor's. Third, a fuller
-quotation of the extractor whose class outlives its task takes the judgement,
-and the `lead` of the first statement inside it that names one when it has
-none, when every read statement inside it names the user, those statements
-cover more than half of its characters, whitespace aside and each character
-counted once, and it fails the sentence rule as proposed. Fourth, a statement
-of the user inside a quotation of the extractor whose class outlives its task
-and that meets the statement rule, as proposed or with the judgement, adds
-nothing, and every other statement joins the proposals as a memory of its
-own, stored `User stated: <quotation>`. The statements that join as memories
-of their own share the batch's allowance of 64 proposals with the extractor's
-answer, in message order and within a message in the order above; the rest
-are dropped, and a dropped statement whose `speaker` is `other` gives that
-speaker to every proposal that holds its words or lies inside them. A
-proposal of the extractor that takes the judgement by the second or third
-rule carries it only when it is stored as quoted: a proposal that joins a
-run of sentences, or that the widening rule completes to its whole sentence
-(both below), is stored in that form under the sentence rule, so the
-sentences that follow it keep their run. An extraction memory is a JSON
-object; a source with a memory of another shape is refused as one whose
-output does not match the schema.
+The statements a reading attributes to the user join the proposals of their
+source as memories of their own, each stored `User stated: <quotation>` with
+`lifetime` from `holds`, its `lead`, and the judgement that its quotation
+stands alone (the statement rule, below). The extractor's proposals are
+stored as they are with the reading off. The words a reading attributes to
+`other` are speaker evidence: they stand among the proposals while speakers
+are settled and sentence runs are joined, so a proposal that quotes any of
+them is no statement of the user, and they are stored nowhere. Four rules
+decide which statements join, each applied to every statement in the order
+above, so the order of the answer decides nothing among the entries the
+daemon keeps. First, the statements inside one quotation that the extractor
+attributed to the user under a class that outlives its task, and that its
+proposal does not deliver as the user's statement, take that quotation's
+bounds as one statement when they cover more than half of its characters,
+whitespace aside and each character counted once: it holds the opening word,
+the marker, or the heading the reading left out, and the statement keeps the
+class and `lead` of the first of them. Second, a statement that quotes the
+same words as such a proposal of the extractor, edge whitespace and one
+closing `.` or `!` aside, whatever that proposal's class, is the same fact:
+it takes the proposal's category and, when it names no memory, the
+proposal's links other than, for a statement with a `lead`, its
+`duplicate_of`, so the extractor's links are judged for words that carry the
+judgement, and the two freeze as one memory (below). Third, a statement whose
+words a proposal of the extractor delivers as the user's statement adds
+nothing; that proposal is read as it is stored, joined into its run of
+sentences or widened to its whole sentence (both below). Fourth, a statement
+inside a fuller statement of the same reading that meets the statement rule
+adds nothing. Every other statement joins, and after it joins, one whose
+words a quotation attributed to another speaker holds is that speaker's.
+The statements that join share the batch's allowance of 64 proposals with
+the extractor's answer, in message order and within a message in the order
+above; the rest are dropped. An extraction memory is a JSON object; a source
+with a memory of another shape is refused as one whose output does not match
+the schema.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
@@ -1218,9 +1219,10 @@ category and quotation freeze as one memory, keeping any replacement target
 among them; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
-same target, when the rule for a source extracted without reference
-memories (below) names one, or when the rule for a quotation judged to stand
-alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
+same target, when one of them names it and the other is a read statement
+that names no memory and no `lead` (above), when the rule for a source
+extracted without reference memories (below) names one, or when the rule for
+a quotation judged to stand alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing `.` or `!`, is a duplicate of the served one; a named target that is
@@ -1327,25 +1329,28 @@ on the next line a fence of three backticks or `(no output)`); its stored text i
 by a verbatim quotation of that message; the speaker of that quotation is the
 user (`speaker`, below): the extractor names the user, a statement reading
 names the user for a statement the extractor did not propose, and both name
-the user for words both quote; and the quotation passes the check of its
-kind. A quotation with no judgement of a statement reading is one or more
-whole sentences of a plain-prose paragraph. A quotation a statement reading
-judged to stand alone lies in text the user wrote: it holds a letter or
+the user for words both quote; and the quotation is one or more whole
+sentences of a plain-prose paragraph, or is a quotation a statement reading
+judged to stand alone that lies in text the user wrote: it holds a letter or
 digit, and every occurrence of it in the message lies outside every code
 fence, every block from a line holding only a markup tag through the last
 line closing that tag, every closing tag line outside such a block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message. A line is one markup element when its first tag and its
-last tag are an opening and a closing tag of one name, each read as a tag
-line is. A quotation judged to stand alone is stored as quoted: it is not
-widened and joins no run of sentences (below), so one read statement is one
-fact. Two memories of one source and category whose quotations are the same
-words, edge whitespace and one closing `.` or `!` aside, freeze as one when
-either carries the judgement: the frozen memory carries it, keeps the
-quotation that holds the closing mark, and keeps the `duplicate_of` the
-extractor named when the other is a read statement that names none. The checks divide the work by
+the message. A line is one markup element when its first tag and its last
+tag are an opening and a closing tag of one name, each read as a tag line
+is. The reading's judgement adds this second path and takes none away: a
+whole sentence is the user's statement whichever request named it. A
+quotation judged to stand alone is stored as quoted: it is not widened and
+joins no run of sentences (below), so one read statement is one fact. Two
+memories of one source and category whose quotations are the same words,
+edge whitespace and one closing `.` or `!` aside, freeze as one when either
+carries the judgement: the frozen memory carries it and keeps the quotation
+that holds the closing mark. It names `duplicate_of` as two memories of one
+quotation do (below), and it also keeps the `duplicate_of` one of them names
+when the other is a read statement that names no memory and no `lead` and
+neither names a replacement. The checks divide the work by
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
 the models that read it answer that, and the daemon takes a quotation
@@ -1484,7 +1489,8 @@ place the message has the joined words. A
 captured fact's rationale holds the value under `speaker` when its proposal
 carried one, `stands_alone: true` when a statement reading judged that its quotation
 stands alone, and the statement's `lead` when a statement reading named one
-that stands in the message before an occurrence of the quotation, lies in
+that stands in the message before an occurrence of the quotation, is no
+part of the quotation, lies in
 text the user wrote under the conditions of the statement rule, holds no text
 a proposal of the message attributes to another speaker or to none, and fits
 2,048 bytes together with the quotation; any other `lead` is dropped. An

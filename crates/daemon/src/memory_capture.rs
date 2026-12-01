@@ -242,33 +242,6 @@ fn settle_speakers(text: &str, memories: &mut [CapturedMemory]) {
     }
 }
 
-/// Gives the judgement that its quotation stands alone to each proposal of
-/// `pending` that is stored as quoted: one that is a member of none of
-/// `runs` and that publication leaves unwidened ([`widened_statements`]).
-/// A pending proposal in a run, or one widened to its whole sentence, is
-/// delivered in that form under the sentence rule, so the sentences that
-/// follow it keep their run.
-fn judge_pending(
-    text: &str,
-    memories: &mut [CapturedMemory],
-    pending: &[usize],
-    runs: &[Vec<usize>],
-) {
-    if pending.is_empty() {
-        return;
-    }
-    let prose = Prose::of(text);
-    let widened: Vec<bool> = widened_statements(&prose, memories)
-        .iter()
-        .map(Option::is_some)
-        .collect();
-    for &index in pending {
-        if !widened[index] && !runs.iter().any(|members| members.contains(&index)) {
-            memories[index].stands_alone = true;
-        }
-    }
-}
-
 /// Keeps the lead of each proposal that is text the user wrote before the
 /// quotation, and drops any other. A lead is kept when it stands in the
 /// message before an occurrence of the quotation, lies in text the user
@@ -782,34 +755,68 @@ fn parse_capture_batch(
                     return Err("capture output repeats a memory in one source");
                 }
             }
-            let pending = if message.role == CaptureRole::User && message.own_id {
-                let mut left = room;
-                let pending = reading::add_read_statements(
-                    &mut decision.memories,
-                    read(index),
-                    &mut left,
-                    &|memory| states(index, memory),
-                );
-                room = left;
-                pending
+            // The words a reading attributes to another source are speaker
+            // evidence: they stand among the proposals while speakers are
+            // settled and runs are joined, and are stored nowhere.
+            let reads = message.role == CaptureRole::User && message.own_id;
+            let (read, relayed): (Vec<CapturedMemory>, Vec<CapturedMemory>) = if reads {
+                read(index)
+                    .into_iter()
+                    .partition(|statement| statement.speaker == Some(Speaker::User))
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
+            let proposed = decision.memories.len();
+            let evidence = proposed..proposed + relayed.len();
+            decision.memories.extend(relayed);
             // Proposals that quote a common stretch are the user's together
             // or not at all before anything reads a speaker.
             settle_speakers(&message.text, &mut decision.memories);
-            keep_grounded_leads(&message.text, &mut decision.memories);
             // Sentences quoted one by one are joined before any link is
             // judged, so each link is judged for the statement that is stored.
-            let runs = if message.role == CaptureRole::User && message.own_id {
+            let runs = if reads {
                 join_sentence_runs(&message.text, &mut decision.memories, existing)
             } else {
                 Vec::new()
             };
-            judge_pending(&message.text, &mut decision.memories, &pending, &runs);
-            // A run's quotation holds more than the words a lead was named
-            // for, so each lead is judged again against the stored text.
+            if reads && !read.is_empty() {
+                // The statements a reading names join as memories of their
+                // own, beside what the extractor's proposals deliver.
+                let prose = Prose::of(&message.text);
+                let widened = widened_statements(&prose, &decision.memories);
+                let mut delivered = Vec::new();
+                let mut quoted = Vec::new();
+                for (at, memory) in decision.memories[..proposed].iter().enumerate() {
+                    if !speaks_for_user(memory) {
+                        continue;
+                    }
+                    let outlives = memory.lifetime.is_none_or(Lifetime::outlives_its_task);
+                    let mut stored = memory.clone();
+                    if let Some(statement) = widened[at] {
+                        stored.quote = statement.to_owned();
+                    }
+                    if outlives && states(index, &stored) {
+                        delivered.push(stored.quote);
+                    } else {
+                        quoted.push(memory.clone());
+                    }
+                }
+                for statement in
+                    reading::own_statements(read, &delivered, &quoted, &|memory| {
+                        states(index, memory)
+                    })
+                {
+                    if room > 0 {
+                        room -= 1;
+                        decision.memories.push(statement);
+                    }
+                }
+                // A read statement over words another source's quotation
+                // holds is that source's.
+                settle_speakers(&message.text, &mut decision.memories);
+            }
             keep_grounded_leads(&message.text, &mut decision.memories);
+            decision.memories.drain(evidence);
             let released = release_unsupported_targets(
                 &mut decision.memories,
                 message,
@@ -2662,11 +2669,13 @@ fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
 }
 
 /// Whether the memory's quotation is the user's statement. It quotes a
-/// user message the job holds whole, and its speaker is the user
-/// ([`speaks_for_user`]). A quotation a statement reading judged to stand
-/// alone is text the user wrote into the message
-/// ([`quotes_user_written_text`]); any other quotation spans whole
-/// statements ([`quotes_whole_statements`]). `states_whole` is
+/// user message the job holds whole, its speaker is the user
+/// ([`speaks_for_user`]), and it spans whole statements
+/// ([`quotes_whole_statements`]) or is a quotation a statement reading
+/// judged to stand alone that lies in text the user wrote
+/// ([`quotes_user_written_text`]). The reading's judgement adds a path and
+/// takes none away: a whole sentence is the user's statement whichever
+/// request named it. `states_whole` is
 /// [`states_whole_message`] of that job, or the same fact of the message a
 /// parse reads. Parsing, validation, and publication all judge a
 /// replacement by this answer.
@@ -2677,11 +2686,8 @@ pub(super) fn states_whole_statements(
 ) -> bool {
     states_whole
         && speaks_for_user(memory)
-        && if memory.stands_alone {
-            quotes_user_written_text(prose, &memory.quote)
-        } else {
-            quotes_whole_statements(prose, &memory.quote)
-        }
+        && (quotes_whole_statements(prose, &memory.quote)
+            || (memory.stands_alone && quotes_user_written_text(prose, &memory.quote)))
 }
 
 /// Whether every occurrence of `quote` in the message is text the user
@@ -9544,6 +9550,83 @@ mod tests {
         assert_eq!(collapsed[0].contests, ["mem_a", "mem_b"]);
     }
 
+    #[test]
+    fn a_read_statement_and_a_proposal_of_its_words_freeze_as_one_memory() {
+        let proposal = |quote: &str| CapturedMemory {
+            speaker: Some(Speaker::User),
+            lifetime: Some(Lifetime::Request),
+            ..memory(quote).with_quote(quote)
+        };
+        let read = |quote: &str| CapturedMemory {
+            stands_alone: true,
+            lifetime: Some(Lifetime::Lasting),
+            ..proposal(quote)
+        };
+        let collapse =
+            |memories: Vec<CapturedMemory>| native::collapse_quotations(USER_STATED, memories);
+        // The same words, a closing mark apart, in either order: one memory
+        // with the mark, the judgement, and the class that holds longer.
+        for memories in [
+            vec![
+                proposal("Squash before merging."),
+                read("Squash before merging"),
+            ],
+            vec![
+                read("Squash before merging"),
+                proposal("Squash before merging."),
+            ],
+        ] {
+            let collapsed = collapse(memories);
+            assert_eq!(collapsed.len(), 1);
+            assert_eq!(collapsed[0].quote, "Squash before merging.");
+            assert_eq!(collapsed[0].content, "User stated: Squash before merging.");
+            assert!(collapsed[0].stands_alone);
+            assert_eq!(collapsed[0].lifetime, Some(Lifetime::Lasting));
+        }
+        // Two proposals of the extractor a closing mark apart stay two
+        // memories: neither carries a reading's judgement.
+        assert_eq!(
+            collapse(vec![
+                proposal("Squash before merging."),
+                proposal("Squash before merging")
+            ])
+            .len(),
+            2
+        );
+        // The memory keeps the copy the extractor named beside a read
+        // statement that names no memory and no lead.
+        let copy = CapturedMemory {
+            duplicate_of: Some("mem_copy".into()),
+            ..proposal("Squash before merging.")
+        };
+        let collapsed = collapse(vec![copy.clone(), read("Squash before merging.")]);
+        assert_eq!(collapsed[0].duplicate_of.as_deref(), Some("mem_copy"));
+        // A read statement with a lead, and one that names a memory of its
+        // own, leave the copy out: the fact is written or names its copy
+        // by the rule that reads the lead.
+        let led = CapturedMemory {
+            lead: Some("House rules:".into()),
+            ..read("Squash before merging.")
+        };
+        assert_eq!(collapse(vec![copy.clone(), led])[0].duplicate_of, None);
+        let contesting = CapturedMemory {
+            contests: vec!["mem_other".into()],
+            ..read("Squash before merging.")
+        };
+        let collapsed = collapse(vec![copy.clone(), contesting]);
+        assert_eq!(collapsed[0].duplicate_of, None);
+        assert_eq!(collapsed[0].contests, ["mem_other"]);
+        // A replacement beside the copy leaves the copy out, as for any two
+        // memories of one quotation.
+        let replacing = CapturedMemory {
+            replaces: Some("mem_old".into()),
+            ..read("Squash before merging.")
+        };
+        let collapsed = collapse(vec![copy, replacing]);
+        assert_eq!(collapsed[0].replaces.as_deref(), Some("mem_old"));
+        assert_eq!(collapsed[0].duplicate_of, None);
+    }
+
     /// One quotation proposed under two classes freezes as one memory with
     /// the class that holds longer, and a proposal with no class beside it
     /// leaves the memory unclassed, which is eligible for approval.
@@ -13829,9 +13912,16 @@ mod tests {
                 expected,
                 "{text:?} {quote:?}"
             );
+            // A whole sentence is the user's statement by the sentence rule
+            // as well, whatever else the message holds.
+            let sentence = [both, whole_sentence].contains(&text);
+            assert_eq!(
+                quotes_whole_statements(&prose, quote) && !expected,
+                sentence
+            );
             assert_eq!(
                 states_whole_statements(true, &prose, &judged(quote, Speaker::User, true)),
-                expected,
+                expected || sentence,
                 "{text:?} {quote:?}"
             );
         }

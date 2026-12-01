@@ -252,7 +252,7 @@ Open questions: None.
 ### p2-capture-quote-is-an-exact-substring-of-its-own-batch-source
 
 Type: safety
-Reachability: default-production - every extraction output passes `parse_capture_batch`; the answer of a statement reading, issued only with `memory.statement_reading.enabled`, passes `reading::parse_reading`, which keeps only verbatim substrings of its one source,
+Reachability: default-production - every extraction output passes `parse_capture_batch`; the answer of a statement reading, issued only with `memory.statement_reading.enabled`, passes `reading::parse_reading`, which keeps only verbatim substrings of its one source, and each read statement then passes the same validation as an extractor's memory
 Status: active
 Exercised: yes - memory-capture unit tests and the native lease test submit malformed, foreign, and invented sources
 Guarantee: A captured memory is accepted only when its `message_id` names a message of the batch and its quote is a nonempty substring of at most 2048 bytes of that same message's text; an unknown or duplicate source id refuses the whole batch.

@@ -4906,6 +4906,10 @@ impl HandlerCore {
                 .lock()
                 .expect("capture memo mutex")
                 .remove_session(session);
+            self.native_capture
+                .lock()
+                .expect("native capture leases mutex")
+                .forget_session_readings(session);
         }
         self.prompt_surface_epochs
             .lock()
@@ -7194,6 +7198,13 @@ impl HandlerCore {
                     .lock()
                     .expect("capture memo mutex")
                     .remove_session(&session_id);
+                // The statements a reading named for the session's messages
+                // are released with them; an answer that arrives later finds
+                // its source gone from the queue and is dropped.
+                core.native_capture
+                    .lock()
+                    .expect("native capture leases mutex")
+                    .forget_session_readings(&session_id);
                 // The second advance fences a pass observed while this delete held the gate.
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.

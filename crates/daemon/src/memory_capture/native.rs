@@ -41,6 +41,11 @@ impl NativeCaptureState {
     pub(crate) fn forget_reading(&mut self, job_id: &str) {
         self.readings.forget(job_id);
     }
+
+    /// Releases the readings held for the sources of a deleted session.
+    pub(crate) fn forget_session_readings(&mut self, session_id: &str) {
+        self.readings.forget_session(session_id);
+    }
 }
 
 #[cfg(test)]
@@ -519,18 +524,33 @@ impl HandlerCore {
 /// collapsed memory is a duplicate only when every memory it joins names
 /// the same duplicate target: a memory that names none carries a fact the
 /// store does not hold, and that fact is written.
+///
+/// A statement a reading named and a proposal of the extractor that quote
+/// the same words, with or without one closing mark
+/// ([`super::quotation_key`]), are one fact too. It keeps the quotation
+/// that holds the mark and the reading's judgement, which is of the words.
+/// The read statement names no memory, so the fact keeps the copy the
+/// extractor named when it names no replacement and the read statement
+/// carries no lead; a statement with a lead names its copy by the rule
+/// that reads the lead ([`class_copy`]).
 pub(super) fn collapse_quotations(
     attribution: &str,
     proposed: Vec<CapturedMemory>,
 ) -> Vec<CapturedMemory> {
+    // A statement a reading named, which names no memory and no lead.
+    let read_alone = |memory: &CapturedMemory| {
+        memory.stands_alone
+            && memory.lead.is_none()
+            && memory.replaces.is_none()
+            && memory.duplicate_of.is_none()
+            && memory.contests.is_empty()
+    };
     let mut memories: Vec<CapturedMemory> = Vec::new();
     for mut memory in proposed {
         memory.content = format!("{attribution}: {}", memory.quote);
         match memories.iter_mut().find(|kept| {
             kept.category == memory.category
                 && (kept.content == memory.content
-                    // The words a reading judged are one statement with or
-                    // without their closing mark.
                     || ((kept.stands_alone || memory.stands_alone)
                         && super::quotation_key(&kept.quote)
                             == super::quotation_key(&memory.quote)))
@@ -539,6 +559,11 @@ pub(super) fn collapse_quotations(
                     || kept.replaces == memory.replaces)
         }) {
             Some(kept) => {
+                let named_copy = match (&kept.duplicate_of, &memory.duplicate_of) {
+                    (Some(target), None) if read_alone(&memory) => Some(target.clone()),
+                    (None, Some(target)) if read_alone(kept) => Some(target.clone()),
+                    _ => None,
+                };
                 // Of two quotations a closing mark apart, the stored one
                 // holds the mark.
                 if memory.quote.trim().len() > kept.quote.trim().len() {
@@ -553,11 +578,6 @@ pub(super) fn collapse_quotations(
                 // keeps.
                 kept.lifetime = joined_class(kept.lifetime, memory.lifetime);
                 kept.speaker = super::joined_speaker(kept.speaker, memory.speaker);
-                // A read statement that names no link is the fact its
-                // sibling proposal names a copy of.
-                let read_beside_proposal = kept.stands_alone != memory.stands_alone;
-                // The judgement is of the words, so one proposal carries it
-                // for every proposal of the same quotation.
                 kept.stands_alone |= memory.stands_alone;
                 kept.lead = kept.lead.take().or(memory.lead);
                 if kept.replaces.is_none() && memory.replaces.is_some() {
@@ -565,11 +585,7 @@ pub(super) fn collapse_quotations(
                     kept.also_replaces = memory.also_replaces;
                     kept.duplicate_of = None;
                 } else if kept.duplicate_of != memory.duplicate_of {
-                    kept.duplicate_of = if read_beside_proposal {
-                        kept.duplicate_of.take().or(memory.duplicate_of)
-                    } else {
-                        None
-                    };
+                    kept.duplicate_of = named_copy.filter(|_| kept.replaces.is_none());
                 }
                 for target in memory.contests {
                     if !kept.contests.contains(&target) {
@@ -921,7 +937,9 @@ impl CaptureWork {
                     || state.readings.settled(&job.job_id)
                     // A source that finds no slot is extracted on the
                     // extractor's proposals alone.
-                    || !state.readings.reserve(&job.job_id, queue)
+                    || !state
+                        .readings
+                        .reserve(&job.job_id, queue, &job.session_id)
                 {
                     continue;
                 }
