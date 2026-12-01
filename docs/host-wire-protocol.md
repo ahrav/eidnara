@@ -940,10 +940,11 @@ A `work` response contains:
 
 - `lease`: 32 lowercase hexadecimal characters identifying this attempt.
 - `model`: selected provider/model identifier.
-- `system` and `prompt`: host-authored extraction instructions and bounded,
-  redacted source/reference data. Prompt text is at most 245,760 bytes.
-- `max_output_tokens: 8192`, `max_output_bytes: 131072`, and
-  `max_duration_ms: 90000`.
+- `system` and `prompt`: host-authored instructions and bounded, redacted
+  source/reference data: the extraction of a batch, or the statement reading
+  of one user message (below). Prompt text is at most 245,760 bytes.
+- `max_output_tokens`: 8192 for an extraction, 4096 for a statement reading;
+  `max_output_bytes: 131072`; and `max_duration_ms: 90000`.
 
 The lease lasts 180 seconds from the `work` response and belongs to the
 claiming route's project, harness, and session. A ready lease can expire and
@@ -960,6 +961,40 @@ is failed as soon as it is discovered, whatever becomes of the request. A
 frozen plan whose commit the Kernel refuses also records one dispatch per
 refused publication, including in a `next` request that is later cancelled; a
 publication the labeled commit recovers records none.
+
+With `memory.statement_reading.enabled` (user-only, default false; a
+project-tier value is ignored with a warning), a user source that reaches
+capture under its own message id is read before it is extracted. The
+statement reading is one `work` item for that one source: `system` holds the
+fixed reading instructions and `prompt` is `{"message": <the source's redacted
+text>}`. `model` is `memory.statement_reading.model` (user-only, a literal
+`provider/model`) or, absent, the model that extracts the source. The answer
+is `{"statements":[{"quote","lead"?,"holds","speaker","category"?}]}`: `quote`
+is a verbatim substring of the message within 2,048 bytes, `holds` is
+`lasting` or `unsettled`, `speaker` is `user` or `other`, `category` is one of
+the five categories (`PROJECT_RULES` when absent or unknown), and `lead` is a
+verbatim substring of the message. An entry that fails these is dropped alone;
+at most 16 statements are kept.
+
+A reading is submitted like an extraction and answers `processed`. It
+records no dispatch and leaves the source's attempt count and backoff
+unchanged; it is issued at most twice for a source. An answer that
+is no JSON document of its shape, and a `model_failed` or `output_limit`
+error, settle the request with no statement; a `cancelled` or
+`provider_unavailable` error leaves it to be issued again within that count.
+The answers are held in process memory by capture job until the source's plan
+freezes, for at most 8,192 sources, so a pending source is read again after a
+restart. The statements a reading names join the extractor's proposals of the
+same source before speakers are settled, each with `lifetime` from `holds`,
+the `speaker` it names, and the judgement that its quotation stands alone
+(the statement rule, below). A proposal of the extractor with the same
+quotation takes that judgement, the statement's `lead`, its class when the
+extractor classed the words `request`, `current_work`, or `status`, and its
+links when the proposal names none. A fuller quotation of the extractor whose
+class outlives its task takes the judgement when the read statements inside
+it make up more than half of its characters, whitespace aside, and is stored
+in their place; a read statement inside a quotation that stands alone or
+meets the sentence rule, with such a class, adds nothing.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
@@ -1187,6 +1222,10 @@ abandoned lease may first need to expire.
 `prepared`, `completed`, and `failed` source counts, or `store_failed`.
 Abandoned sources count as `failed`, not `pending`. Completed sources may
 contain zero facts. `memory.auto_capture` is user-only and defaults to true.
+`memory.statement_reading.enabled` and `.model` (the statement reading,
+above) are user-only; the daemon ignores a
+project-tier value with a warning, and each plugin strips the
+`memory.statement_reading` object from the project tier.
 It, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. `source_capture.enabled` is user-only and defaults to false;
 the daemon ignores a project-tier value with a warning, and each plugin strips
@@ -1223,7 +1262,13 @@ the form Pi gives a bash execution: `Ran`, the command between backticks, and
 on the next line a fence of three backticks or `(no output)`); its stored text is `User stated: ` followed
 by a verbatim quotation of that message; the extractor names the user as the
 speaker of that quotation (`speaker`, below); and the quotation is one or more
-whole sentences of a plain-prose paragraph. The two checks divide the work by
+whole sentences of a plain-prose paragraph, or a statement reading judged that
+it stands alone and every occurrence of it in the message lies in text the
+user wrote: it holds a letter or digit, and each occurrence lies outside every
+code fence and every block between a markup tag line and its closing tag
+line, before the first line that holds a line break beside its own ending.
+Such a quotation is stored as quoted: it is not widened and joins no run of
+sentences (below), so one read statement is one fact. The two checks divide the work by
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
 the extractor, which reads it, answers that, and the daemon takes a quotation
@@ -1360,7 +1405,14 @@ sentences the widening rule judged, with their closing marks and the
 whitespace between them, so the joined statement holds no such text at any
 place the message has the joined words. A
 captured fact's rationale holds the value under `speaker` when its proposal
-carried one. A `speaker` on a proposal of an assistant source is stored in
+carried one, `stands_alone: true` when a statement reading judged that its quotation
+stands alone, and the statement's `lead` when a statement reading named one
+that stands in the message before an occurrence of the quotation, lies in
+text the user wrote under the conditions of the statement rule, holds no text
+a proposal of the message attributes to another speaker or to none, and fits
+2,048 bytes together with the quotation; any other `lead` is dropped. An
+extractor's answer names neither: a `stands_alone` or `lead` member of an
+extraction proposal is read as absent. A `speaker` on a proposal of an assistant source is stored in
 the same way and changes nothing. The attribution is a model's reading and
 can be wrong in either direction: a quotation of the user's own read as
 `other` stays on explicit search, and words the user passed on read as
@@ -1910,6 +1962,11 @@ commit `recorded_seq` names were recorded, `unknown date` when the commit log
 holds none; a record of another shape marks nothing. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
 record as it shows every rationale field. The `<project-memory>` block renders
+a statement whose rationale holds a `lead` as
+`User stated: <lead> […] <quotation>`: two spans of one message, the mark
+`[…]` between them telling a reader that the message holds text between the
+two; the stored summary is `User stated: <quotation>`, and the contest and
+replacement forms of this paragraph wrap the two-span text. The `<project-memory>` block renders
 a contested statement as
 `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
 the dates being the UTC days on which the statement's first commit and the

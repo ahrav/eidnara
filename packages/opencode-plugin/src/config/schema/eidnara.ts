@@ -336,6 +336,11 @@ export interface EidnaraConfig {
         auto_inject: { enabled: boolean };
         auto_promote: boolean;
         auto_capture?: boolean;
+        /**
+         * User-only switches of capture's statement reading. The daemon reads and validates these
+         * keys itself; a project value is ignored.
+         */
+        statement_reading?: { enabled: boolean; model?: string };
         retrieval_count_promotion_threshold: number;
         /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
          * `auto_search` injects fragments rather than full content.
@@ -797,6 +802,20 @@ export const EidnaraConfigSchema = z
                     .describe(
                         "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. Source text is redacted before durable queueing; a whole-sentence quotation of a user message is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Set false to disable unattended capture.",
                     ),
+                statement_reading: z
+                    .strictObject({
+                        enabled: z
+                            .boolean()
+                            .default(false)
+                            .describe(
+                                "User-only: before a user message is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds one model request per user message. Needs memory.auto_capture. Project values are ignored with a warning.",
+                            ),
+                        model: MemoryReviewerModelSchema.optional().describe(
+                            "User-only: the provider/model a statement reading names, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+                        ),
+                    })
+                    .default({ enabled: false })
+                    .describe("Capture's statement reading. The daemon reads these keys itself."),
                 retrieval_count_promotion_threshold: z
                     .number()
                     .min(1)
@@ -869,6 +888,7 @@ export const EidnaraConfigSchema = z
                 auto_inject: { enabled: true },
                 auto_promote: true,
                 auto_capture: true,
+                statement_reading: { enabled: false },
                 retrieval_count_promotion_threshold: 3,
                 auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 },
                 git_commit_indexing: { enabled: false, since_days: 365, max_commits: 2000 },

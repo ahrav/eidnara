@@ -25213,6 +25213,149 @@ mod tests {
         );
     }
 
+    /// Drives capture for one bound route: each `next` is answered by
+    /// `answer(system, prompt)` until the queue reports `ready`. Returns the
+    /// system prompts of the work items in the order they were issued.
+    async fn drain_capture(
+        handler: &HandlerCore,
+        answer: &dyn Fn(&str, &Value) -> Result<String, &'static str>,
+    ) -> Vec<String> {
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let mut issued = Vec::new();
+        for _ in 0..16 {
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            if work["state"] != "work" {
+                assert_eq!(work["state"], "ready");
+                return issued;
+            }
+            let system = work["system"].as_str().unwrap().to_owned();
+            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+            let mut submission =
+                json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"]});
+            match answer(&system, &prompt) {
+                Ok(output) => {
+                    submission["model"] = work["model"].clone();
+                    submission["output"] = json!(output);
+                }
+                Err(code) => submission["error"] = json!(code),
+            }
+            let state = tool_body(
+                handler
+                    .handle_native_capture_submit(test_route(7), &submission)
+                    .await,
+            );
+            assert!(
+                state["state"] == "processed" || state["state"] == "pending",
+                "{state}"
+            );
+            issued.push(system);
+        }
+        panic!("capture did not drain");
+    }
+
+    #[tokio::test]
+    async fn a_statement_reading_delivers_the_standing_words_of_a_message_the_extractor_left_out() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let delivered = || -> Vec<String> {
+            canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .iter()
+            .map(|row| row.content.clone())
+            .collect()
+        };
+        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
+        // The extractor proposes nothing for any message here.
+        let nothing = |prompt: &Value| {
+            json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()})
+            .to_string()
+        };
+
+        // A request with house rules in a list: the reading names two items
+        // and the line that introduces them.
+        let first = "Please fix the retry test. House rules:\n- never push straight to main\n- squash before merging";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u1", first))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                assert_eq!(prompt, &json!({"message": first}));
+                Ok(json!({"statements":[
+                    {"quote":"never push straight to main","lead":"House rules:","holds":"lasting","speaker":"user","category":"PROJECT_RULES"},
+                    {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let mut rows = delivered();
+        rows.sort();
+        assert_eq!(
+            rows,
+            [
+                "User stated: House rules: [\u{2026}] never push straight to main",
+                "User stated: squash before merging",
+            ],
+            "the stored statement is the quotation; the block shows its lead as a separate span"
+        );
+
+        // A reading whose model fails leaves the message to the extractor.
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u3", "thanks, ship it"))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == extraction {
+                Ok(nothing(prompt))
+            } else {
+                Err("model_failed")
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        assert_eq!(delivered().len(), 2);
+    }
+
     /// The frozen `head` of every job a submission prepared, read while a
     /// trigger refuses completion so the plans stay in the store.
     fn frozen_heads(store: &MemoryStore) -> Vec<Value> {
@@ -27155,6 +27298,7 @@ mod tests {
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
+            statement_reading: crate::config::StatementReadingConfig::default(),
             auto_search: crate::config::AutoSearchConfig::default(),
             terse_text_compression: crate::config::TerseTextCompressionConfig::default(),
             auto_promote: true,

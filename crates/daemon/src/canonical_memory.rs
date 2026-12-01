@@ -322,6 +322,7 @@ fn read_at_tip(
             }
             files = lines;
         }
+        show_leads(&mut response);
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         Ok(injectable_snapshot(response, files, memory_budget_tokens))
@@ -636,6 +637,25 @@ fn shown_contest(
         return None;
     }
     crate::memory_capture::capture_rationale(decision).contested_by
+}
+
+/// Rewrites each served statement of `response` whose rationale records a
+/// lead to its two-span line ([`crate::memory_capture::with_lead`]). It
+/// runs before the contest and replacement records are shown, so those
+/// lines wrap the two-span text.
+fn show_leads(response: &mut ReadResponse) {
+    for row in &response.rows {
+        if row.visibility != SurfaceVisibility::Visible
+            || !crate::memory_capture::is_capture_memory(&row.object)
+        {
+            continue;
+        }
+        if let Some(decision) = response.decisions.get_mut(&row.object.object_id)
+            && let Some(line) = crate::memory_capture::with_lead(decision)
+        {
+            decision.payload.summary = line;
+        }
+    }
 }
 
 /// A capture-written statement a pass serves that carries a contest record
