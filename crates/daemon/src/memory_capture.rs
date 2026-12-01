@@ -659,10 +659,12 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 /// replacement targets become contests.
 ///
 /// `read(index)` gives the statements a statement reading named for
-/// `messages[index]`, none for a source with no reading. They join that
-/// source's proposals before speakers are settled
-/// ([`reading::add_read_statements`]), within the batch's allowance of
-/// [`MAX_CAPTURE_MEMORIES`] proposals.
+/// `messages[index]`, none for a source with no reading. Those it
+/// attributes to the user join that source's proposals as memories of
+/// their own ([`reading::own_statements`]), within the batch's allowance of
+/// [`MAX_CAPTURE_MEMORIES`] proposals; the words it attributes to another
+/// source stand among the proposals as speaker evidence while speakers
+/// are settled and runs are joined.
 fn parse_capture_batch(
     text: &str,
     messages: &[CaptureMessage],
@@ -781,39 +783,21 @@ fn parse_capture_batch(
             };
             if reads && !read.is_empty() {
                 // The statements a reading names join as memories of their
-                // own, beside what the extractor's proposals deliver.
-                let prose = Prose::of(&message.text);
-                let widened = widened_statements(&prose, &decision.memories);
-                let mut delivered = Vec::new();
-                let mut quoted = Vec::new();
-                for (at, memory) in decision.memories[..proposed].iter().enumerate() {
-                    if !speaks_for_user(memory) {
-                        continue;
-                    }
-                    let outlives = memory.lifetime.is_none_or(Lifetime::outlives_its_task);
-                    let mut stored = memory.clone();
-                    if let Some(statement) = widened[at] {
-                        stored.quote = statement.to_owned();
-                    }
-                    if outlives && states(index, &stored) {
-                        delivered.push(stored.quote);
-                    } else {
-                        quoted.push(memory.clone());
-                    }
-                }
-                for statement in
-                    reading::own_statements(read, &delivered, &quoted, &|memory| {
-                        states(index, memory)
-                    })
-                {
+                // own, after the extractor's proposals are settled and
+                // joined, so those are stored as with the reading off. A
+                // statement over words another source's quotation holds is
+                // that source's and joins nothing.
+                let relayed = Relayed::of(&message.text, &decision.memories);
+                let own: Vec<CapturedMemory> = read
+                    .into_iter()
+                    .filter(|statement| !relayed.quoted_by(&statement.quote))
+                    .collect();
+                for statement in reading::own_statements(own, &|memory| states(index, memory)) {
                     if room > 0 {
                         room -= 1;
                         decision.memories.push(statement);
                     }
                 }
-                // A read statement over words another source's quotation
-                // holds is that source's.
-                settle_speakers(&message.text, &mut decision.memories);
             }
             keep_grounded_leads(&message.text, &mut decision.memories);
             decision.memories.drain(evidence);
@@ -925,10 +909,8 @@ fn join_sentence_runs(
         // A quotation the extractor attributed to another source, or to
         // nobody, is no statement of the user: it takes no place, so it
         // starts and joins no run. Settlement left no user's quotation on
-        // its stretch. A quotation judged to stand alone is stored as
-        // quoted, one fact a row, so a later correction of that fact
-        // replaces it alone.
-        if !speaks_for_user(memory) || memory.stands_alone {
+        // its stretch.
+        if !speaks_for_user(memory) {
             continue;
         }
         let quote = memory.quote.as_str();
@@ -1121,8 +1103,12 @@ fn widened_beside<'t>(
     (0..proposed.len())
         .map(|index| {
             let statement = widened[index]?;
+            // A statement a reading named is stored as quoted and is no
+            // part of this choice, so a proposal of the extractor widens
+            // as it does with the reading off.
             let shared = proposed.iter().zip(&widened).any(|(other, other_widened)| {
-                other.category != proposed[index].category
+                !other.stands_alone
+                    && other.category != proposed[index].category
                     && other_widened.unwrap_or(other.quote.as_str()).trim() == statement
             });
             // The stored text is the statement's words, wherever the
@@ -9555,76 +9541,55 @@ mod tests {
         let proposal = |quote: &str| CapturedMemory {
             speaker: Some(Speaker::User),
             lifetime: Some(Lifetime::Request),
+            duplicate_of: Some("mem_copy".into()),
             ..memory(quote).with_quote(quote)
         };
         let read = |quote: &str| CapturedMemory {
             stands_alone: true,
             lifetime: Some(Lifetime::Lasting),
+            lead: Some("House rules:".into()),
+            duplicate_of: None,
             ..proposal(quote)
         };
         let collapse =
             |memories: Vec<CapturedMemory>| native::collapse_quotations(USER_STATED, memories);
-        // The same words, a closing mark apart, in either order: one memory
-        // with the mark, the judgement, and the class that holds longer.
+        // The same category and quotation, in either order: one memory with
+        // the judgement, the lead, and the class that holds longer. The read
+        // statement names no copy, so the fact is written.
         for memories in [
             vec![
                 proposal("Squash before merging."),
-                read("Squash before merging"),
+                read("Squash before merging."),
             ],
             vec![
-                read("Squash before merging"),
+                read("Squash before merging."),
                 proposal("Squash before merging."),
             ],
         ] {
             let collapsed = collapse(memories);
             assert_eq!(collapsed.len(), 1);
-            assert_eq!(collapsed[0].quote, "Squash before merging.");
-            assert_eq!(collapsed[0].content, "User stated: Squash before merging.");
             assert!(collapsed[0].stands_alone);
+            assert_eq!(collapsed[0].lead.as_deref(), Some("House rules:"));
             assert_eq!(collapsed[0].lifetime, Some(Lifetime::Lasting));
+            assert_eq!(collapsed[0].duplicate_of, None);
         }
-        // Two proposals of the extractor a closing mark apart stay two
-        // memories: neither carries a reading's judgement.
+        // Another category, and other words, stay memories of their own.
+        let other = CapturedMemory {
+            category: "NAMING".into(),
+            ..read("Squash before merging.")
+        };
+        assert_eq!(
+            collapse(vec![proposal("Squash before merging."), other]).len(),
+            2
+        );
         assert_eq!(
             collapse(vec![
                 proposal("Squash before merging."),
-                proposal("Squash before merging")
+                read("Squash before merging")
             ])
             .len(),
             2
         );
-        // The memory keeps the copy the extractor named beside a read
-        // statement that names no memory and no lead.
-        let copy = CapturedMemory {
-            duplicate_of: Some("mem_copy".into()),
-            ..proposal("Squash before merging.")
-        };
-        let collapsed = collapse(vec![copy.clone(), read("Squash before merging.")]);
-        assert_eq!(collapsed[0].duplicate_of.as_deref(), Some("mem_copy"));
-        // A read statement with a lead, and one that names a memory of its
-        // own, leave the copy out: the fact is written or names its copy
-        // by the rule that reads the lead.
-        let led = CapturedMemory {
-            lead: Some("House rules:".into()),
-            ..read("Squash before merging.")
-        };
-        assert_eq!(collapse(vec![copy.clone(), led])[0].duplicate_of, None);
-        let contesting = CapturedMemory {
-            contests: vec!["mem_other".into()],
-            ..read("Squash before merging.")
-        };
-        let collapsed = collapse(vec![copy.clone(), contesting]);
-        assert_eq!(collapsed[0].duplicate_of, None);
-        assert_eq!(collapsed[0].contests, ["mem_other"]);
-        // A replacement beside the copy leaves the copy out, as for any two
-        // memories of one quotation.
-        let replacing = CapturedMemory {
-            replaces: Some("mem_old".into()),
-            ..read("Squash before merging.")
-        };
-        let collapsed = collapse(vec![copy, replacing]);
-        assert_eq!(collapsed[0].replaces.as_deref(), Some("mem_old"));
-        assert_eq!(collapsed[0].duplicate_of, None);
     }
 
     /// One quotation proposed under two classes freezes as one memory with
@@ -13970,16 +13935,42 @@ mod tests {
             stated,
             [
                 ("Always pin the client to 4.2.", false),
-                ("pin the client to 4.2", false),
                 ("we deploy from the release branch only", true),
             ],
             "a statement the reading names in text the extractor attributes to another source \
-             is no statement of the user; the user's own line is the user's statement"
+             joins nothing; the user's own line is the user's statement"
         );
-        // The clause joined the proposals before speakers were settled, so
-        // it shares the speaker of the line that holds it.
-        assert_eq!(parsed.memories[1].speaker, Some(Speaker::Other));
+        // The clause lies in text the user wrote, so only the speaker the
+        // extractor named keeps it out.
         assert!(quotes_user_written_text(&prose, "pin the client to 4.2"));
+
+        // Words the reading attributes to another source are evidence: a
+        // proposal of the extractor that quotes any of them is no statement
+        // of the user, and the words are stored nowhere.
+        let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+            {"category":"CONSTRAINTS","content":"Pin the client to 4.2.","quote":"Always pin the client to 4.2.","speaker":"user","lifetime":"lasting"}
+        ]}]});
+        let dissent = |_: usize| {
+            reading::parse_reading(
+                &json!({"statements":[
+                    {"quote":"pin the client to 4.2","holds":"lasting","speaker":"other"}
+                ]})
+                .to_string(),
+                text,
+            )
+            .unwrap()
+        };
+        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &dissent)
+            .unwrap()
+            .remove(0)
+            .unwrap();
+        assert_eq!(parsed.memories.len(), 1);
+        assert_eq!(parsed.memories[0].speaker, Some(Speaker::Other));
+        let alone = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
+            .unwrap()
+            .remove(0)
+            .unwrap();
+        assert_eq!(alone.memories[0].speaker, Some(Speaker::User));
         // Without a reading the same answer proposes the vendor's line alone.
         let alone = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
             .unwrap()
@@ -14037,7 +14028,7 @@ mod tests {
     }
 
     #[test]
-    fn a_judged_sentence_of_a_run_keeps_its_place_in_the_run() {
+    fn a_reading_leaves_a_run_of_sentences_as_the_extractor_quoted_it() {
         let text = "Correction: two tasks are open. One is the retry counter. The other is the dry-run flag.";
         let messages = [CaptureMessage {
             id: "m".into(),
@@ -14070,19 +14061,28 @@ mod tests {
             .unwrap()
         };
         let none = |_: usize| Vec::new();
-        let readings: [&dyn Fn(usize) -> Vec<CapturedMemory>; 2] = [&named, &none];
-        for read in readings {
+        type Read<'a> = &'a dyn Fn(usize) -> Vec<CapturedMemory>;
+        let readings: [(Read<'_>, usize); 2] = [(&named, 4), (&none, 3)];
+        for (read, count) in readings {
             let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, read)
                 .unwrap()
                 .remove(0)
                 .unwrap();
-            for memory in &parsed.memories {
+            // The extractor's sentences are joined as with the reading off.
+            assert_eq!(parsed.memories.len(), count);
+            for memory in &parsed.memories[..3] {
                 assert_eq!(
                     memory.quote, text,
                     "each sentence takes the run's quotation"
                 );
                 assert!(!memory.stands_alone);
                 assert!(states(0, memory));
+            }
+            // The read statement stands after them as a memory of its own
+            // until publication finds its words delivered by the run.
+            if let Some(statement) = parsed.memories.get(3) {
+                assert_eq!(statement.quote, sentences[1]);
+                assert!(statement.stands_alone);
             }
         }
     }

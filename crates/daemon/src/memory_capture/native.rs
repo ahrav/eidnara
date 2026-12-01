@@ -525,51 +525,24 @@ impl HandlerCore {
 /// the same duplicate target: a memory that names none carries a fact the
 /// store does not hold, and that fact is written.
 ///
-/// A statement a reading named and a proposal of the extractor that quote
-/// the same words, with or without one closing mark
-/// ([`super::quotation_key`]), are one fact too. It keeps the quotation
-/// that holds the mark and the reading's judgement, which is of the words.
-/// The read statement names no memory, so the fact keeps the copy the
-/// extractor named when it names no replacement and the read statement
-/// carries no lead; a statement with a lead names its copy by the rule
-/// that reads the lead ([`class_copy`]).
+/// A statement a reading named and a proposal of the extractor with the
+/// same category and quotation are one fact, which carries the reading's
+/// judgement and lead: the judgement is of the words.
 pub(super) fn collapse_quotations(
     attribution: &str,
     proposed: Vec<CapturedMemory>,
 ) -> Vec<CapturedMemory> {
-    // A statement a reading named, which names no memory and no lead.
-    let read_alone = |memory: &CapturedMemory| {
-        memory.stands_alone
-            && memory.lead.is_none()
-            && memory.replaces.is_none()
-            && memory.duplicate_of.is_none()
-            && memory.contests.is_empty()
-    };
     let mut memories: Vec<CapturedMemory> = Vec::new();
     for mut memory in proposed {
         memory.content = format!("{attribution}: {}", memory.quote);
         match memories.iter_mut().find(|kept| {
             kept.category == memory.category
-                && (kept.content == memory.content
-                    || ((kept.stands_alone || memory.stands_alone)
-                        && super::quotation_key(&kept.quote)
-                            == super::quotation_key(&memory.quote)))
+                && kept.content == memory.content
                 && (kept.replaces.is_none()
                     || memory.replaces.is_none()
                     || kept.replaces == memory.replaces)
         }) {
             Some(kept) => {
-                let named_copy = match (&kept.duplicate_of, &memory.duplicate_of) {
-                    (Some(target), None) if read_alone(&memory) => Some(target.clone()),
-                    (None, Some(target)) if read_alone(kept) => Some(target.clone()),
-                    _ => None,
-                };
-                // Of two quotations a closing mark apart, the stored one
-                // holds the mark.
-                if memory.quote.trim().len() > kept.quote.trim().len() {
-                    kept.quote.clone_from(&memory.quote);
-                    kept.content.clone_from(&memory.content);
-                }
                 // One quotation proposed under two classes is joined under
                 // the one that holds longer, or under none when either
                 // carries none. A run of joined sentences names its copy
@@ -585,7 +558,7 @@ pub(super) fn collapse_quotations(
                     kept.also_replaces = memory.also_replaces;
                     kept.duplicate_of = None;
                 } else if kept.duplicate_of != memory.duplicate_of {
-                    kept.duplicate_of = named_copy.filter(|_| kept.replaces.is_none());
+                    kept.duplicate_of = None;
                 }
                 for target in memory.contests {
                     if !kept.contests.contains(&target) {
@@ -1075,6 +1048,29 @@ impl CaptureWork {
             } else {
                 Vec::new()
             };
+            // A statement a reading named adds nothing when a proposal of
+            // the extractor delivers its words: that proposal is read here
+            // as it is stored, joined into its run or widened to its
+            // sentence.
+            let delivered: Vec<bool> = proposed
+                .iter()
+                .map(|memory| {
+                    !memory.stands_alone
+                        && super::has_eligible_lifetime(memory)
+                        && super::states_whole_statements(states_whole, prose, memory)
+                })
+                .collect();
+            let held: Vec<bool> = proposed
+                .iter()
+                .map(|statement| {
+                    statement.stands_alone
+                        && proposed.iter().zip(&delivered).any(|(memory, delivered)| {
+                            *delivered && memory.quote.contains(statement.quote.trim())
+                        })
+                })
+                .collect();
+            let mut held = held.into_iter();
+            proposed.retain(|_| !held.next().unwrap_or(false));
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.

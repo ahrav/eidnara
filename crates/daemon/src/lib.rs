@@ -25432,26 +25432,13 @@ mod tests {
         }
         let rows = expected;
 
-        // A correction the extractor quotes as a list item names the
-        // statement it replaces. The reading names the same words, so the
-        // item is the user's statement and replaces the old one; it names
-        // no copy beside the replacement.
-        let squash = canonical_memory::read_project_memory(
-            &handler.kernel,
-            &kernel_routes::ProjectBinding::new(&project),
-            "a-later-session",
-            4000.0,
-        )
-        .rows()
-        .iter()
-        .find(|row| row.content == "User stated: squash before merging")
-        .map(|row| row.object_id.clone())
-        .expect("the statement is delivered");
-        let correction = "Updated rules:\n- rebase before merging";
+        // A sentence the extractor delivers and the reading names as well
+        // is one statement: the extractor's.
+        let sentence = "We always rebase before merging.";
         assert_eq!(
             tool_body(
                 handler
-                    .handle_memory_capture(test_route(7), &capture("u8", correction))
+                    .handle_memory_capture(test_route(7), &capture("u8", sentence))
                     .await
             )["state"],
             "accepted"
@@ -25459,30 +25446,21 @@ mod tests {
         let issued = drain_capture(&handler, &|system, prompt| {
             if system == reading {
                 Ok(json!({"statements":[
-                    {"quote":"rebase before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                    {"quote":"We always rebase before merging","holds":"lasting","speaker":"user","category":"NAMING"}
                 ]})
                 .to_string())
             } else {
                 Ok(json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[
-                    {"category":"PROJECT_RULES","content":"Rebase before merging.","quote":"rebase before merging","speaker":"user","lifetime":"lasting","replaces":squash}
+                    {"category":"PROJECT_RULES","content":"Rebase before merging.","quote":sentence,"speaker":"user","lifetime":"lasting"}
                 ]}]})
                 .to_string())
             }
         })
         .await;
         assert_eq!(issued, [reading, extraction]);
-        let rows: Vec<String> = rows
-            .iter()
-            .map(|row| {
-                if row == "User stated: squash before merging" {
-                    "User stated: rebase before merging".to_owned()
-                } else {
-                    row.clone()
-                }
-            })
-            .collect();
         let rows = {
             let mut rows = rows;
+            rows.push(format!("User stated: {sentence}"));
             rows.sort();
             rows
         };
