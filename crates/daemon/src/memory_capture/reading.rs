@@ -219,6 +219,7 @@ pub(super) fn parse_changes(
                 lifetime: Some(Lifetime::Request),
                 speaker: Some(speaker),
                 stands_alone: true,
+                read: true,
                 lead: None,
             },
         ));
@@ -356,6 +357,7 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
             lifetime: Some(lifetime),
             speaker: Some(speaker),
             stands_alone: true,
+            read: true,
             lead: lead.map(str::to_owned),
         });
     }
@@ -716,6 +718,7 @@ mod tests {
             lifetime,
             speaker: Some(speaker),
             stands_alone: false,
+            read: false,
             lead: None,
         }
     }
@@ -766,7 +769,7 @@ mod tests {
                     statement.category.as_str(),
                     statement.lifetime,
                     statement.speaker,
-                    statement.stands_alone,
+                    statement.stands_alone && statement.read,
                 )
             })
             .collect();
@@ -1094,7 +1097,9 @@ mod tests {
         assert!(
             changes
                 .iter()
-                .all(|change| change.speaker == Some(Speaker::User) && change.stands_alone)
+                .all(|change| change.speaker == Some(Speaker::User)
+                    && change.stands_alone
+                    && change.read)
         );
         // Words one entry attributes to another source are that source's,
         // wherever the answer puts the entry: they name no memory and are

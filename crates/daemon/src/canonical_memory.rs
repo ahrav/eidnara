@@ -31,9 +31,9 @@ pub struct CanonicalMemory {
 }
 
 /// The rows one kernel snapshot's block renders: the named files, most used
-/// first, the lasting rows newest first, and then the work in progress
-/// newest first, with the revision of those rows computed once at
-/// construction.
+/// first, the lasting rows a reading named and then the other lasting rows,
+/// each group in serving order, and then the work in progress newest first,
+/// with the revision of those rows computed once at construction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
@@ -904,8 +904,10 @@ impl ReadReport {
 /// the guard keeps a label-bearing row out of a block that has no label
 /// renderer. The rows are then trimmed to `memory_budget_tokens` by
 /// [`trim_block_to_budget`]: `named_files`, the rows the read of the
-/// named-files domain supplied, in their order, then the lasting rows in
-/// serving order, then the work in progress ordered by the commit that
+/// named-files domain supplied, in their order, then the lasting rows that
+/// a statement reading or a change reading named
+/// ([`crate::memory_capture::named_by_a_reading`]) in serving order, then
+/// the other lasting rows in serving order, then the work in progress ordered by the commit that
 /// first recorded each statement, newest first, with ties in object-id
 /// order. The snapshot holds only rows the block renders.
 fn injectable_snapshot(
@@ -920,6 +922,7 @@ fn injectable_snapshot(
         decisions,
         ..
     } = response;
+    let mut read = Vec::new();
     let mut lasting = Vec::new();
     let mut current_work = Vec::new();
     for row in rows
@@ -944,10 +947,20 @@ fn injectable_snapshot(
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
+        } else if crate::memory_capture::is_capture_memory(&row.object)
+            && crate::memory_capture::named_by_a_reading(decision)
+        {
+            read.push(memory);
         } else {
             lasting.push(memory);
         }
     }
+    // The statements a reading named stand first, so the budget is offered
+    // each of them before any other lasting row. The trim admits every
+    // offered row that still fits, so a later, shorter row can be kept
+    // where an earlier one found no room.
+    read.append(&mut lasting);
+    let lasting = read;
     current_work.sort_by(|(left_stated, left), (right_stated, right)| {
         right_stated
             .cmp(left_stated)
@@ -2053,6 +2066,89 @@ mod tests {
         let edited_inside_cap =
             CanonicalMemorySnapshot::new(1, false, vec![row(format!("b{}", &base[1..]))]);
         assert_ne!(same_prefix.revision(), edited_inside_cap.revision());
+    }
+
+    #[test]
+    fn the_budget_is_offered_the_statements_a_reading_named_before_other_lasting_rows() {
+        let line = "Keep the public contract stable across minor releases.";
+        let statement = |id: &str, rationale: &str| {
+            let mut row = decision(id, "PROJECT_RULES", &format!("User stated: {line} {id}"));
+            row.payload.rationale = rationale.to_owned();
+            row
+        };
+        let captured = |id: &str| {
+            let mut row = visible_row(id, "decision", SurfaceVisibility::Visible);
+            row.object.source_id = crate::memory_capture::CAPTURE_SOURCE_ID.to_owned();
+            row
+        };
+        const READ: &str = r#"{"source":"memory_capture","read":true}"#;
+        // Serving order is newest first: two rows no reading named, then
+        // two older statements a reading named. The ids sort against the
+        // serving order, so the order kept is the serving order.
+        let ids = ["m1", "z2", "c3", "x4", "a5"];
+        let kept = |rationale: [&str; 5], budget: f64| -> Vec<String> {
+            let rows: Vec<VisibleRow> = ids.iter().map(|id| captured(id)).collect();
+            let decisions: Vec<DecisionRow> = ids
+                .iter()
+                .zip(rationale)
+                .map(|(id, rationale)| statement(id, rationale))
+                .collect();
+            injectable_snapshot(response(rows, decisions), budget)
+                .rows()
+                .iter()
+                .map(|row| row.object_id.clone())
+                .collect()
+        };
+        let marked = ["{}", "{}", READ, READ, READ];
+        assert_eq!(
+            kept(marked, UNBOUNDED),
+            ["c3", "x4", "a5", "m1", "z2"],
+            "the statements a reading named stand first, each group in serving order"
+        );
+        assert_eq!(
+            kept(["{}"; 5], UNBOUNDED),
+            ids,
+            "with no mark the order is the serving order"
+        );
+        // A value of another type is no mark.
+        assert_eq!(
+            kept(
+                [
+                    "{}",
+                    "{}",
+                    r#"{"read":"true","stands_alone":true}"#,
+                    r#"{"read":1,"lifetime":"lasting"}"#,
+                    r#"{"read":false,"lead":"House rules:"}"#
+                ],
+                UNBOUNDED
+            ),
+            ids
+        );
+        // A budget that fits three of the five rows keeps the three a
+        // reading named; with no mark it keeps the first three served.
+        let budget = (1..400)
+            .map(f64::from)
+            .find(|budget| kept(["{}"; 5], *budget).len() == 3)
+            .expect("some budget fits exactly three rows");
+        assert_eq!(kept(["{}"; 5], budget), ["m1", "z2", "c3"]);
+        assert_eq!(kept(marked, budget), ["c3", "x4", "a5"]);
+
+        // A row another writer stored takes no priority from the member.
+        let rows: Vec<VisibleRow> = ids
+            .iter()
+            .map(|id| visible_row(id, "decision", SurfaceVisibility::Visible))
+            .collect();
+        let decisions: Vec<DecisionRow> = ids
+            .iter()
+            .zip(marked)
+            .map(|(id, rationale)| statement(id, rationale))
+            .collect();
+        let other_writer: Vec<String> = injectable_snapshot(response(rows, decisions), UNBOUNDED)
+            .rows()
+            .iter()
+            .map(|row| row.object_id.clone())
+            .collect();
+        assert_eq!(other_writer, ids);
     }
 
     #[test]

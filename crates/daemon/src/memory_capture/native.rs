@@ -568,6 +568,7 @@ pub(super) fn collapse_quotations(
                 // A change a reading named keeps its judgement when a
                 // proposal of the extractor quotes the same words.
                 kept.stands_alone |= memory.stands_alone;
+                kept.read |= memory.read;
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
                     kept.also_replaces = memory.also_replaces;
@@ -1542,6 +1543,10 @@ impl CaptureWork {
 /// takes its judgement: the words repeat a row the batch supersedes, as a
 /// proposal that only duplicates a replaced row does ([`settle_links`]).
 ///
+/// A memory that delivers a statement's words, and one that takes the
+/// judgement, records that a reading named them (`read`), when those
+/// words lie in text the user wrote.
+///
 /// Returns the memories the source freezes.
 pub(super) fn join_read_statements(
     text: &str,
@@ -1585,6 +1590,10 @@ pub(super) fn join_read_statements(
     };
     for mut statement in read {
         statement.content = format!("{USER_STATED}: {}", statement.quote);
+        // A memory that delivers the statement's words carries the mark
+        // that a reading named them, when the words are grounded as a
+        // statement's are: a span with no letter or digit names nothing.
+        let named = super::quotes_user_written_text(prose, &statement.quote);
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
         // holds longer when it only contests, so words both readings named
@@ -1596,11 +1605,18 @@ pub(super) fn join_read_statements(
                 && memory.quote == statement.quote
                 && (memory.replaces.is_some() || !memory.contests.is_empty())
         }) {
-            let delivered = memories.iter().enumerate().any(|(other, memory)| {
-                other != at
+            // Each other memory that delivers the words carries the mark
+            // that a reading named them.
+            let mut delivered = false;
+            for (other, memory) in memories.iter_mut().enumerate() {
+                if other != at
                     && delivers(memory, statement.lead.as_deref())
                     && super::holds_in_place(text, &memory.quote, &statement.quote)
-            });
+                {
+                    memory.read |= named;
+                    delivered = true;
+                }
+            }
             let change = &mut memories[at];
             if !delivered {
                 if change.lead.is_none() {
@@ -1612,10 +1628,16 @@ pub(super) fn join_read_statements(
             }
             continue;
         }
-        if memories.iter().any(|memory| {
-            delivers(memory, statement.lead.as_deref())
+        let mut held = false;
+        for memory in &mut memories {
+            if delivers(memory, statement.lead.as_deref())
                 && super::holds_in_place(text, &memory.quote, &statement.quote)
-        }) {
+            {
+                memory.read |= named;
+                held = true;
+            }
+        }
+        if held {
             continue;
         }
         if let Some(stored) = memories.iter_mut().find(|memory| {
@@ -1633,6 +1655,7 @@ pub(super) fn join_read_statements(
                     lifetime: joined_class(stored.lifetime, statement.lifetime),
                     speaker: super::joined_speaker(stored.speaker, statement.speaker),
                     stands_alone: true,
+                    read: stored.read || named,
                     lead: statement.lead,
                     ..stored.clone()
                 };

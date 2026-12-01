@@ -156,6 +156,18 @@ pub struct CapturedMemory {
     /// sentence rule alone (`quotes_whole_statements`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stands_alone: bool,
+    /// Whether a statement reading or a change reading named the memory's
+    /// words as a statement of the user: the memory is a statement a
+    /// reading named, a memory of the extractor that took a reading's
+    /// judgement, or one that delivers the words of a read statement; an
+    /// extractor's memory takes it only for a span that lies in text the
+    /// user wrote and holds a letter or digit. The
+    /// mark changes nothing in how the memory is judged, approved, or
+    /// linked; it is recorded in the fact's rationale, and the block offers
+    /// the facts that carry it to its budget before the other lasting rows
+    /// (`canonical_memory::injectable_snapshot`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read: bool,
     /// A second span of the same message that a reader needs before the
     /// quotation, such as the line that introduces the list the quotation
     /// is an item of. A statement reading names it
@@ -742,6 +754,7 @@ fn parse_capture_batch(
                     .as_object_mut()
                     .ok_or("capture output does not match the JSON schema")?;
                 memory.remove("stands_alone");
+                memory.remove("read");
                 memory.remove("lead");
             }
             let mut decision = MessageDecision::deserialize(&row)
@@ -4356,6 +4369,17 @@ pub(crate) struct CaptureRationale {
     lead: Option<String>,
 }
 
+/// Whether the rationale of `decision` records that a statement reading or
+/// a change reading named the statement's words ([`CapturedMemory::read`]):
+/// its `read` member is the boolean `true`. The member is read by itself,
+/// so a value of another type there leaves the rationale's other members
+/// as they read without it. The caller asks this of rows capture wrote.
+pub(crate) fn named_by_a_reading(decision: &kernel::DecisionRow) -> bool {
+    decision.payload.rationale.contains("\"read\"")
+        && serde_json::from_str::<Value>(&decision.payload.rationale)
+            .is_ok_and(|rationale| rationale.get("read") == Some(&Value::Bool(true)))
+}
+
 /// The rationale key of a user statement that replaced an observation.
 const REPLACES_OBSERVATION: &str = "replaces_observation";
 
@@ -5264,6 +5288,9 @@ fn write_captured_memories(
         }
         if memory.stands_alone {
             rationale.insert("stands_alone".to_owned(), json!(true));
+        }
+        if memory.read {
+            rationale.insert("read".to_owned(), json!(true));
         }
         // A frozen plan is data: the lead is recorded when it is other
         // text than the quotation and the two fit one memory, as the join
@@ -9736,6 +9763,22 @@ mod tests {
             let collapsed = native::collapse_quotations(USER_STATED, memories);
             assert_eq!(collapsed.len(), 1);
             assert!(collapsed[0].stands_alone);
+            assert!(!collapsed[0].read);
+        }
+        // The one memory records that a reading named its words when the
+        // change carries the mark, whichever proposal comes first.
+        let marked = CapturedMemory {
+            stands_alone: true,
+            read: true,
+            ..contest("mem_a")
+        };
+        for memories in [
+            vec![marked.clone(), contest("mem_b")],
+            vec![contest("mem_b"), marked],
+        ] {
+            let collapsed = native::collapse_quotations(USER_STATED, memories);
+            assert_eq!(collapsed.len(), 1);
+            assert!(collapsed[0].read);
         }
     }
 
@@ -12047,6 +12090,7 @@ mod tests {
         };
         let read = |quote: &str| CapturedMemory {
             stands_alone: true,
+            read: true,
             lead: Some("In the Makefile:".into()),
             ..extracted(quote, Lifetime::Lasting)
         };
@@ -12155,6 +12199,90 @@ mod tests {
             );
             assert_eq!(joined.len(), 1, "{target}");
         }
+
+        // Each memory that delivers the words, and the one that takes the
+        // judgement, records that a reading named them; a memory that
+        // delivers nothing records none, and the statement that joins
+        // beside it carries the mark itself.
+        let marks = |memories: Vec<CapturedMemory>, statement: CapturedMemory| -> Vec<bool> {
+            native::join_read_statements(
+                text,
+                true,
+                &prose,
+                memories,
+                vec![statement],
+                [&[], &[]],
+                &[],
+            )
+            .iter()
+            .map(|memory| memory.read)
+            .collect()
+        };
+        let mut config = extracted(sentence, Lifetime::Lasting);
+        config.category = "CONFIG_VALUES".into();
+        assert_eq!(
+            marks(
+                vec![extracted(sentence, Lifetime::Lasting), config],
+                read("tabs in Python")
+            ),
+            [true, true]
+        );
+        assert_eq!(
+            marks(
+                vec![extracted("use tabs", Lifetime::Request)],
+                read("use tabs")
+            ),
+            [true]
+        );
+        assert_eq!(
+            marks(
+                vec![extracted(sentence, Lifetime::Request)],
+                read("tabs in Python")
+            ),
+            [false, true]
+        );
+        // A span with no letter or digit names no words: the sentence that
+        // holds its one place takes no mark.
+        let mut mark_only = read(".");
+        mark_only.lead = None;
+        let short = "Use tabs.";
+        let joined = native::join_read_statements(
+            short,
+            true,
+            &Prose::of(short),
+            vec![extracted(short, Lifetime::Lasting)],
+            vec![mark_only],
+            [&[], &[]],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
+        assert!(!joined[0].read);
+        // A mark a grounded statement gave stays when a later span of the
+        // same reading names no words.
+        let mut grounded = read("Use tabs");
+        grounded.lead = None;
+        let mut mark_only = read(".");
+        mark_only.lead = None;
+        let joined = native::join_read_statements(
+            short,
+            true,
+            &Prose::of(short),
+            vec![extracted(short, Lifetime::Lasting)],
+            vec![grounded, mark_only],
+            [&[], &[]],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
+        assert!(joined[0].read);
+        // A memory eligible for approval that holds none of the
+        // statement's words takes no mark.
+        assert_eq!(
+            marks(
+                vec![extracted(sentence, Lifetime::Lasting)],
+                read("ship on Fridays")
+            ),
+            [false, true]
+        );
 
         // A lasting memory that the sentence rule leaves on search, here an
         // item of a list, delivers nothing either: the words read inside it
@@ -12286,9 +12414,18 @@ mod tests {
             [&[], &[]],
             &[],
         );
+        // The memory that delivers the words takes the mark that a reading
+        // named them.
         assert_eq!(
             serde_json::to_value(&joined).unwrap(),
-            serde_json::to_value([&stays, &holder]).unwrap()
+            serde_json::to_value([
+                &stays,
+                &CapturedMemory {
+                    read: true,
+                    ..holder.clone()
+                }
+            ])
+            .unwrap()
         );
         // A neighbour that holds the words and delivers nothing, here one
         // classed as a request, leaves the change to take the class and
@@ -12347,6 +12484,7 @@ mod tests {
         // its link stay as they are.
         let fuller = CapturedMemory {
             stands_alone: true,
+            read: true,
             replaces: Some("mem_old".into()),
             ..extracted("- ship on Fridays", Lifetime::Lasting)
         };
@@ -12537,6 +12675,7 @@ mod tests {
             lifetime: None,
             speaker: Some(Speaker::User),
             stands_alone: false,
+            read: false,
             lead: None,
         }
     }
@@ -14696,7 +14835,7 @@ mod tests {
             (json!(null), json!(["House rules:"])),
         ] {
             let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
-                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead}
+                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"read":stands_alone,"lead":lead}
             ]}]});
             let parsed = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
                 .unwrap()
@@ -14704,6 +14843,7 @@ mod tests {
                 .unwrap();
             assert_eq!(parsed.memories.len(), 1, "{stands_alone} {lead}");
             assert!(!parsed.memories[0].stands_alone);
+            assert!(!parsed.memories[0].read);
             assert_eq!(parsed.memories[0].lead, None);
             assert!(
                 !states(0, &parsed.memories[0]),
@@ -14713,7 +14853,7 @@ mod tests {
         // A memory written as an array names its members by position, so
         // its source is refused.
         let positional = json!({"version":1,"decisions":[{"message_id":"m","memories":[
-            ["PROJECT_RULES","Squash before merging.","Squash before merging.",null,[],null,[],"lasting","user",true,"House rules:"]
+            ["PROJECT_RULES","Squash before merging.","Squash before merging.",null,[],null,[],"lasting","user",true,true,"House rules:"]
         ]}]});
         assert_eq!(
             parse_extraction_batch(&positional.to_string(), &messages, &[], &states)

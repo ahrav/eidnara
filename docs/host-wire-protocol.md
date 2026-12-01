@@ -1074,7 +1074,7 @@ stored `User stated: <quotation>` in the category the reading names, with
 stands alone (the statement rule, below). The extractor's proposals are
 joined into sentence runs, widened, collapsed, and linked before the read
 statements join, and take their failure lines as with the reading off. A
-reading reaches an extractor's memory in three ways, each stated in this
+reading reaches an extractor's memory in four ways, each stated in this
 section: the words it gives another source, and the statements dropped for
 sharing words with them, are speaker evidence when the proposals' speakers
 are settled and their cut quotations widened; the second join rule gives a
@@ -1082,7 +1082,9 @@ memory the judgement; and with the change reading on, a change is settled
 among the source's memories, so its links take part in the settlement of
 links within the source and the batch (below), and a change of the same
 category and quotation freezes with a proposal as one memory, which then
-stores its quotation alone and takes no failure line. The words a reading
+stores its quotation alone and takes no failure line; and a memory that
+delivers a read statement's words takes the `read` mark of its rationale
+(below). The words a reading
 attributes to `other` are speaker evidence: they stand among the extractor's
 proposals while speakers are settled and sentence runs are joined, so a
 proposal that quotes any of them is no statement of the user, and while the
@@ -1651,9 +1653,19 @@ that stands in the message before an occurrence of the quotation, is no
 part of the quotation, lies in
 text the user wrote under the conditions of the statement rule, holds no text
 a proposal of the message attributes to another speaker or to none, and fits
-2,048 bytes together with the quotation; any other `lead` is dropped. An
-extractor's answer names neither: a `stands_alone` or `lead` member of an
-extraction proposal is read as absent, whatever value it holds. The
+2,048 bytes together with the quotation; any other `lead` is dropped. It
+holds `read: true` when a statement reading or a change reading named the
+fact's words as a statement of the user: the fact is a statement a reading
+named, a memory of the extractor that took a reading's judgement, or a
+memory that delivers the words of a read statement which adds nothing for
+that reason or beside a change of the same quotation (above). A memory of the extractor takes the mark only for a
+read span that lies in text the user wrote, at every place the message has
+it, and holds a letter or digit (the grounding of the statement rule in
+this section). The mark changes nothing in how
+the fact is judged, approved, or linked; it is stored in the rationale
+alone. An
+extractor's answer names none of these: a `stands_alone`, `read`, or `lead`
+member of an extraction proposal is read as absent, whatever value it holds. The
 rationale's `model` names the model of the extraction that completed the
 source, for a statement a reading named as for any other fact. A `speaker` on a proposal of an assistant source is stored in
 the same way and changes nothing. The attribution is a model's reading and
@@ -1751,9 +1763,24 @@ names `duplicate_of` beside `replaces` or `also_replaces`, or `also_replaces`
 beside no `replaces`, is refused as invalid input; a stored plan of another
 source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
-positive-category facts visible on `auto_inject`, selected newest first until
-`memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. A block's
+positive-category facts visible on `auto_inject`, offered in the order below
+until `memory.injection_budget_tokens` is spent and rendered grouped by category,
+and leaves out facts captured from that session's own messages. Among the
+facts that are no work in progress, those capture wrote whose rationale
+holds the member `read` with the boolean `true` (defined with the rationale
+in this section) are offered to the budget first and the others after
+them, each group newest first, in the order the unmarked facts have on
+main. The budget admits each offered
+fact that still fits, so the facts a reading named are considered before
+the others, and a later, shorter fact can be admitted where an earlier one
+found no room.
+The mark is read from the stored fact: a fact keeps its place after the
+statement reading is switched off, a fact stored before a reading named
+its words gains none. The copy of a marked fact that a rewrite stores in its place, when a
+contest of it is recorded or settled or its work in progress is ended
+(below), keeps the mark with the rest of its rationale; a statement that
+replaces a marked fact carries the mark only when a reading named its own
+words. A block's
 last line, before its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that
 conventions kept in the repository's files stay in those files. The sentence

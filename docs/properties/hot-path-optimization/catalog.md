@@ -178,7 +178,12 @@ so the comparison with the fixed baseline, which holds no such element and no
 closing sentence, runs on a store that holds no record of that domain and
 compares the selected rows under one frame charge; the delivered block's
 closing sentence and its charge are pinned by the renderer's and the packer's
-tests.
+tests. The read offers the lasting rows whose capture rationale holds
+`read: true` to the budget before the other lasting rows
+(`crates/daemon/src/canonical_memory.rs`, `injectable_snapshot`); a store
+holds such a row only after capture ran with `memory.statement_reading.enabled`
+(explicit-config-only), so the comparison with the fixed baseline runs on a
+store that holds none.
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation

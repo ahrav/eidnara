@@ -25517,6 +25517,26 @@ mod tests {
             rows
         };
         assert_eq!(delivered(), rows);
+        // The delivering proposal records that a reading named its words,
+        // as each statement a reading named does; the others carry no mark.
+        let stored = kernel_routes::read::read_visible(
+            &handler.kernel.kernel_store().unwrap(),
+            &kernel_routes::ProjectBinding::new(&project),
+            kernel::Surface::ExplicitSearch,
+            None,
+            kernel_routes::read::RowSelection::DomainDecisions("memory"),
+        )
+        .unwrap();
+        let read_mark = |summary: &str| -> bool {
+            let decision = stored
+                .decisions
+                .values()
+                .find(|decision| decision.payload.summary == summary)
+                .unwrap_or_else(|| panic!("{summary} is stored"));
+            memory_capture::named_by_a_reading(decision)
+        };
+        assert!(read_mark(&format!("User stated: {sentence}")));
+        assert!(read_mark("User stated: never push straight to main"));
 
         // The same holds with the closing mark on the read statement alone.
         let marked = "Tag every release.";
