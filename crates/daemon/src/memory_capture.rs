@@ -1983,6 +1983,7 @@ struct CaptureWork {
     plan_commit_budget: Duration,
     /// The longest one publication waits for the gate and the writer.
     commit_wait: Duration,
+    judging: crate::block_order::Starter,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2002,6 +2003,28 @@ struct PreparedCapture {
 // Unknown outcomes retain their failure allowance, but repeated dispatches still back off.
 fn capture_retry_delay_ms(attempt: u32) -> i64 {
     1_000_i64 << attempt.min(7)
+}
+
+impl CaptureWork {
+    fn judge_drained(&self, primary: Option<&str>) {
+        let Some(model) = self.models.first().map(String::as_str).or(primary) else {
+            return;
+        };
+        if !valid_capture_model(model) {
+            return;
+        }
+        self.judging.start(crate::block_order::Run {
+            kernel: Arc::clone(&self.kernel),
+            gate: Arc::clone(&self.commit_gate),
+            commit_wait: self.commit_wait,
+            cancel: self.cancel.clone(),
+            project: self.binding.kernel_project.clone(),
+            project_root: self.binding.project_root.clone(),
+            harness: self.binding.harness.clone(),
+            credential_fingerprints: self.binding.credential_fingerprints.clone(),
+            model: model.to_owned(),
+        });
+    }
 }
 
 impl CaptureWork {

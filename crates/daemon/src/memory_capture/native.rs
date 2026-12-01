@@ -194,6 +194,7 @@ impl HandlerCore {
             source_capture: Arc::clone(&self.source_capture),
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
+            judging: self.block_order_starter(),
         }
     }
 
@@ -615,10 +616,15 @@ impl CaptureWork {
         match self.next_native_plan(primary) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
-                Ok(status) => respond(
-                    json!({"state":if status.pending == 0 { "ready" } else { "pending" },
+                Ok(status) => {
+                    if status.pending == 0 {
+                        self.judge_drained(primary);
+                    }
+                    respond(
+                        json!({"state":if status.pending == 0 { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed}),
-                ),
+                    )
+                }
                 Err(_) => respond(json!({"state":"store_failed"})),
             }),
             Err(code) => {

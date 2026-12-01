@@ -683,4 +683,5 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .iter()
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
+        || crate::block_order::is_reserved_id(id)
 }

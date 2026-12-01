@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 pub mod attestation_verifier;
+mod block_order;
 pub mod boundary;
 pub mod canonical_memory;
 pub(crate) mod chunk_text;
@@ -2649,6 +2650,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
+    + block_order::RETAINED_BYTES_BOUND
     + source_capture::RETAINED_BYTES_BOUND
     + use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND
     + config::MERGED_CONFIG_RETAINED_BYTES_BOUND;
@@ -2850,6 +2852,7 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<Mutex<()>>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
@@ -3899,6 +3902,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            block_order: Arc::default(),
             capture_commit_gate: Arc::new(Mutex::new(())),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -4478,6 +4482,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            block_order: Arc::default(),
             capture_commit_gate: Arc::new(Mutex::new(())),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -14670,8 +14675,9 @@ impl HandlerCore {
             .settled_report(self.cancel.is_cancelled(), now_ms())
     }
 
-    /// Whether a history_summarizer firing or reattach is live for any session:
-    /// a driver that must reach quiescence between mutations waits on this.
+    /// Whether a history_summarizer firing or reattach is live for any session,
+    /// or a block-order judging run is live for any project: a driver that
+    /// must reach quiescence between mutations waits on this.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub fn history_summarizer_live_for_test(&self) -> bool {
         let firing = !self
@@ -14684,7 +14690,7 @@ impl HandlerCore {
             .lock()
             .expect("reattaching sessions mutex")
             .is_empty();
-        firing || reattaching
+        firing || reattaching || self.block_order.running()
     }
 
     /// The Kernel project digest a bound route stages and reads review inputs under.
@@ -19413,6 +19419,8 @@ impl Handler {
 #[path = "."]
 #[cfg(test)]
 mod tests {
+    #[path = "block_order_tests.rs"]
+    mod block_order_tests;
     #[path = "transform_unit/tests.rs"]
     mod blocking_unit_tests;
     #[path = "candidate_pass_tests.rs"]
@@ -25203,7 +25211,15 @@ mod tests {
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
         );
-        assert_eq!(state.starts.load(Ordering::SeqCst), 0);
+        handler.tasks.close();
+        handler.tasks.wait().await;
+        let calls = state.attempts.lock().unwrap().clone();
+        assert!(
+            calls
+                .iter()
+                .all(|call| call.system == block_order::SYSTEM_PROMPT),
+            "the judging run of the drained queue is the daemon's only model call: {calls:?}"
+        );
         assert_eq!(
             store
                 .memory_capture_status(&capture_key(&project))

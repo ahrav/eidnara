@@ -971,6 +971,29 @@ being prepared produces `stale`. Clients treat `pending` and `stale` as work
 left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
 
+A `next` call that finds the queue drained, the `ready` reply with `pending`
+0, also starts the judging of the project's unjudged lasting memories (the
+`block-order` records, section on the `<project-memory>` block, below) on the
+host's own model execution, as a background run of the daemon. The run
+connects for the project root and harness of the calling route and names the
+first entry of the configured model chain, or else the call's `model`; a call
+with no model known starts none. Each model call asks about up to 40 memories
+that carry no judgement and that the daemon process has not asked about
+before, newest first, as numbered lines `<n>. <statement>`, a statement being
+the memory's stored text with its line breaks folded to single spaces and cut
+to 600 characters, with 4,096 output tokens and a 90-second wait, in an
+execution session of its own that is deleted afterwards. A reply line
+`<n> standing` or `<n> episode`, where `.`, `:`, or `)` may follow the number,
+names a judgement, and the judgements of one reply are one Kernel commit
+under the gate and the five-second wait of a capture publication. A run
+continues with the next batch while its last call recorded a judgement and
+unjudged memories remain, for four batches at most; a failed, timed-out, or
+cut-off call records nothing and ends it. One run per project and two per
+daemon run at a time, and a call that finds either bound reached starts
+none. The daemon asks about a memory once per process, holding up to 8,192
+asked memories and emptying that set when a batch would pass the bound. The
+run's outcome changes no reply of these methods.
+
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
 Pi resolves native auth, headers, and registered custom APIs in process.
@@ -1458,7 +1481,28 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. A block's
+and leaves out facts captured from that session's own messages. The lasting
+facts judged `episode` are selected after the other lasting facts, each
+group newest first, and a fact with no judgement or judged `standing` keeps
+its place among the others; the rendered order of the selected facts is the
+same either way. A judgement is one labeled decision of kind `standing_mark`
+in the Kernel domain `block-order`, scoped to the project, with source kind
+`block_order_judge`, whose summary is the fact's id and whose rationale
+holds `source` (`block_order`), `mark` (`standing` or `episode`), and
+`model`. Its id is `bom_` and 32 hexadecimal digits derived from the project
+and the fact's id, its decision id has the prefix `bod_`, and it is no
+handle of `eidnara_memory`. A pass reads the newest judgements under the
+read's row and byte bounds at the commit it reads the facts at, and a failed
+read of them withholds the composition. The daemon alone writes and changes
+the domain: a `kernel.commit` operation that names `block-order`, that
+writes a row under the id prefixes `bom_` or `bod_` or the id
+`domain:block-order`, or that replaces, retires, or marks one of the
+domain's rows, is refused as `invalid_input`, and so is a
+`kernel.artifact.ingest.begin` whose artifact's object id is one of those
+ids, or whose artifact names the domain or the source kind
+`block_order_judge`. The search
+projection publishes none of the records, and a `kernel.read` page returns
+them with `domain_id` `block-order`. A block's
 last line, before its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that
 conventions kept in the repository's files stay in those files. The sentence

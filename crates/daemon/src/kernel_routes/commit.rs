@@ -685,6 +685,7 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || domain_id == crate::named_files::DOMAIN_ID
+        || domain_id == crate::block_order::DOMAIN_ID
     {
         return Err(KernelError::InvalidInput);
     }
@@ -701,7 +702,9 @@ fn caller_target(
     object_id: &str,
 ) -> Result<ObjectState, KernelError> {
     let state = scoped_object_state(envelope, filter, object_id)?;
-    if state.object.domain_id == crate::named_files::DOMAIN_ID {
+    if state.object.domain_id == crate::named_files::DOMAIN_ID
+        || state.object.domain_id == crate::block_order::DOMAIN_ID
+    {
         return Err(KernelError::InvalidInput);
     }
     Ok(state)

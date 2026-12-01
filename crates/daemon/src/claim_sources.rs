@@ -144,6 +144,7 @@ pub fn claim_units(
     // `NAMED_FILES` element delivers, so search ranks none of them.
     if subject.domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || subject.domain_id == crate::named_files::DOMAIN_ID
+        || subject.domain_id == crate::block_order::DOMAIN_ID
     {
         out.exclusions.push(ClaimExclusion::OutsideMemoryDomain);
         return Ok(out);
