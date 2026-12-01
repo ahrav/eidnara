@@ -122,6 +122,7 @@ describe("stripUnsafeProjectConfigFields", () => {
             { enabled: true },
             { enabled: false },
             { model: "provider/model" },
+            { changes: true },
             {},
             true,
         ]) {

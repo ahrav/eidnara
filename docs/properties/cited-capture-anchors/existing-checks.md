@@ -134,8 +134,9 @@ part.
 - No production path reads `anchors` rows into applicability candidates, so
   every S1 check runs on fixtures (specification K3).
 - The capture prompt's `quote` rule at `crates/daemon/src/memory_capture.rs:574` and the
-  statement reading prompt's (`crates/daemon/src/memory_capture/reading.rs:29`) are the
-  only statements of the quote contract a model sees; no test pins either
-  prompt text to its validator.
+  statement reading prompt's (`crates/daemon/src/memory_capture/reading.rs:29`) and the change
+  reading prompt's (`STATEMENT_CHANGE_SYSTEM_PROMPT` in the same file) are the
+  only statements of the quote contract a model sees; no test pins any of
+  the prompt texts to its validator.
 - No test publishes one message id in two sessions to show the citation
   lookup keeps them apart; the lineage encoding includes the session id.

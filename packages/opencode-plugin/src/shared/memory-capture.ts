@@ -262,9 +262,10 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
 }
 
 /** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the
- * next flush resumes the rest. A window holds at most 32 sources and a statement reading is
- * issued at most twice per source, so a flush that starts a full window reaches its extraction. */
-const FLUSH_MAX_WORK_ITEMS = 96;
+ * next flush resumes the rest. A window holds at most 32 sources, and a source's statement
+ * reading and its change reading are each issued at most twice, so a flush that starts a full
+ * window reaches its extraction. */
+const FLUSH_MAX_WORK_ITEMS = 160;
 /** An executor bounds its model call by `maxDurationMs`; the private session and instance
  * cleanup that follows a produced answer is bounded separately and must not discard it. */
 const EXECUTOR_CLEANUP_GRACE_MS = 30_000;
@@ -369,8 +370,8 @@ export async function flushMemoryCapture(
                   ? error.code
                   : "model_failed";
             const settled = await release(lease, code);
-            // The daemon answers `processed` to the failure of a statement reading it settled:
-            // the message is extracted on the extractor's proposals once the batch's other
+            // The daemon answers `processed` to the failure of a reading it settled: the reading
+            // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
             if (settled === "processed" && !signal?.aborted) continue;
             throw new NativeCaptureError(code);
