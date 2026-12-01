@@ -307,6 +307,9 @@ fn read_at_tip(
             tip,
             (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
         )?;
+        // The two-span lines are written first, so each later step reads
+        // and dates the line a session receives.
+        show_leads(&mut response);
         let mut files = Vec::new();
         let mut statements = Vec::new();
         if named_files {
@@ -322,7 +325,6 @@ fn read_at_tip(
             }
             files = lines;
         }
-        show_leads(&mut response);
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         Ok(injectable_snapshot(response, files, memory_budget_tokens))
@@ -641,8 +643,9 @@ fn shown_contest(
 
 /// Rewrites each served statement of `response` whose rationale records a
 /// lead to its two-span line ([`crate::memory_capture::with_lead`]). It
-/// runs before the contest and replacement records are shown, so those
-/// lines wrap the two-span text.
+/// runs before the statements are measured for their recorded-time mark
+/// and before the contest and replacement records are shown, so those
+/// read and wrap the two-span text.
 fn show_leads(response: &mut ReadResponse) {
     for row in &response.rows {
         if row.visibility != SurfaceVisibility::Visible

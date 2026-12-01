@@ -1482,10 +1482,15 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         }
         ConfigKey::MemoryStatementReadingModel => {
             if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
+                // A reading work item names this model, so the model meets the bounds capture applies to every model a work item names.
                 match model_reference(model) {
-                    Ok(model) => cfg.statement_reading.model = model.map(ToOwned::to_owned),
-                    Err(()) => warnings.push(format!(
-                        "ignoring {pointer}: expected a literal provider/model without {{env:}} or {{file:}} references; readings use the model that extracts the message"
+                    Ok(model)
+                        if model.is_none_or(crate::memory_capture::valid_capture_model) =>
+                    {
+                        cfg.statement_reading.model = model.map(ToOwned::to_owned);
+                    }
+                    _ => warnings.push(format!(
+                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; readings use the model that extracts the message"
                     )),
                 }
             }
@@ -4597,5 +4602,48 @@ mod verifier_parity {
         let mut cache = ConfigCache::default();
         assert!(cache.verifier_enabled(home.path().to_str(), None));
         assert!(cache.project.stamp.is_none(), "{:?}", cache.project.path);
+    }
+
+    #[test]
+    fn the_statement_reading_keys_are_read_from_the_user_tier() {
+        let read = |reading: Value| {
+            merge_tiers_with_warnings(
+                Some(&serde_json::json!({ "memory": { "statement_reading": reading } })),
+                None,
+            )
+        };
+        let (cfg, warnings) = read(serde_json::json!({}));
+        assert_eq!(cfg.statement_reading, StatementReadingConfig::default());
+        assert!(!cfg.statement_reading.enabled);
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        let (cfg, warnings) =
+            read(serde_json::json!({ "enabled": true, "model": " provider/reader " }));
+        assert!(cfg.statement_reading.enabled);
+        assert_eq!(
+            cfg.statement_reading.model.as_deref(),
+            Some("provider/reader")
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // A model a capture work item cannot name leaves the reading on the
+        // model that extracts the message.
+        for model in [
+            "{env:READER}".to_owned(),
+            "{file:reader.txt}".to_owned(),
+            "no-provider".to_owned(),
+            format!("provider/{}", "m".repeat(512)),
+            "provider/mo\u{7}del".to_owned(),
+        ] {
+            let (cfg, warnings) = read(serde_json::json!({ "enabled": true, "model": model }));
+            assert!(cfg.statement_reading.enabled);
+            assert_eq!(cfg.statement_reading.model, None, "{model}");
+            assert!(
+                warnings
+                    .iter()
+                    .any(|warning| warning.contains("/memory/statement_reading/model")),
+                "{model}: {warnings:?}"
+            );
+        }
     }
 }

@@ -1285,6 +1285,34 @@ describe("fold-authority parity fixture", () => {
         );
     });
 
+    it("leaves a statement reading model that holds a reference unset before substitution and warns with its key", () => {
+        const { config } = loadDetailedWithTierFiles(
+            {
+                "eidnara.jsonc": JSON.stringify({
+                    memory: { statement_reading: { enabled: true, model: "{env:READING_MODEL}" } },
+                }),
+            },
+            {},
+            { READING_MODEL: "provider/model" },
+        );
+        expect(config.memory.statement_reading).toEqual({ enabled: true, model: "" });
+        expect(
+            config.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
+        ).toBe(true);
+        const literal = loadDetailedWithTierFiles(
+            {
+                "eidnara.jsonc": JSON.stringify({
+                    memory: { statement_reading: { enabled: true, model: "provider/model" } },
+                }),
+            },
+            {},
+        ).config;
+        expect(literal.memory.statement_reading?.model).toBe("provider/model");
+        expect(
+            literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
+        ).not.toBe(true);
+    });
+
     it("rejects a raw lenient read that skips the loader pipeline", () => {
         const mismatches = fixture.rows.filter((row) => {
             const actual = outcome(() => {

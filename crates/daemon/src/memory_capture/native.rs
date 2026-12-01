@@ -36,6 +36,13 @@ impl Default for CaptureWaits {
     }
 }
 
+impl NativeCaptureState {
+    /// Releases the reading held for a source that completed.
+    pub(crate) fn forget_reading(&mut self, job_id: &str) {
+        self.readings.forget(job_id);
+    }
+}
+
 #[cfg(test)]
 impl NativeCaptureState {
     pub(crate) fn set_waits_for_test(&mut self, waits: CaptureWaits) {
@@ -90,8 +97,9 @@ struct NativePlan {
     /// What the plan's request asks. A reading holds one source; its
     /// answer is recorded for the source's extraction and writes nothing.
     kind: PlanKind,
-    /// For an extraction plan, the statements read for each job.
-    read: Vec<Option<Vec<CapturedMemory>>>,
+    /// For an extraction plan, the statements read for each job: none for
+    /// a job with no reading and while the statement reading is off.
+    read: Vec<Vec<CapturedMemory>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -330,16 +338,25 @@ impl HandlerCore {
                 .collect();
             // A reading is no extraction attempt: it leaves the source's
             // dispatch count and backoff as they are, and its own issue
-            // count bounds it ([`super::reading::MAX_READING_ISSUES`]).
-            if plan.kind == PlanKind::Extraction {
-                match work
-                    .store
-                    .begin_memory_capture_attempts(&work.project(), &jobs)
-                {
+            // count bounds it ([`super::reading::MAX_READING_ISSUES`]). Its
+            // source is read from the queue again here, so a source swept
+            // or frozen since the claim read the queue is sent to no model.
+            match plan.kind {
+                PlanKind::Extraction => {
+                    match work
+                        .store
+                        .begin_memory_capture_attempts(&work.project(), &jobs)
+                    {
+                        Ok(true) => {}
+                        Ok(false) => return respond(json!({"state":"pending"})),
+                        Err(_) => return respond(json!({"state":"store_failed"})),
+                    }
+                }
+                PlanKind::Reading => match work.awaits_extraction(&plan.jobs) {
                     Ok(true) => {}
                     Ok(false) => return respond(json!({"state":"pending"})),
                     Err(_) => return respond(json!({"state":"store_failed"})),
-                }
+                },
             }
             let (system, max_output_tokens) = match plan.kind {
                 PlanKind::Reading => (
@@ -362,7 +379,14 @@ impl HandlerCore {
             // The lease clock starts when work is issued, so the advertised
             // execution window fits however long preparation waited.
             lease.expires = Instant::now() + LEASE_DURATION;
+            // A reading counts as issued once its work is handed out.
+            let read = (plan.kind == PlanKind::Reading)
+                .then(|| plan.jobs.first().map(|job| job.job_id.clone()))
+                .flatten();
             lease.plan = Some(plan);
+            if let Some(job_id) = read {
+                state.readings.issue(&job_id);
+            }
             guard.retained = true;
             respond(response)
         })
@@ -514,9 +538,7 @@ pub(super) fn collapse_quotations(
                 kept.lifetime = joined_class(kept.lifetime, memory.lifetime);
                 kept.speaker = super::joined_speaker(kept.speaker, memory.speaker);
                 // One quotation stands alone when every proposal of it says so.
-                kept.stands_alone = (kept.stands_alone == Some(true)
-                    && memory.stands_alone == Some(true))
-                .then_some(true);
+                kept.stands_alone &= memory.stands_alone;
                 kept.lead = kept.lead.take().or(memory.lead);
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
@@ -674,9 +696,14 @@ impl CaptureWork {
     ) -> PreparedOutcome {
         let now = now_ms();
         match plan.kind {
+            // A reading that answered, or whose model failed, is settled:
+            // the reply is `processed` and extraction of its source is the
+            // next work. A cancelled request or an unavailable provider
+            // leaves the reading to be issued again, and the reply is
+            // `pending`.
             PlanKind::Reading => {
-                self.record_reading(&plan, output, error);
-                return respond(json!({"state":"processed"}));
+                let settled = self.record_reading(&plan, output, error);
+                return respond(json!({"state": if settled { "processed" } else { "pending" }}));
             }
             PlanKind::Extraction => {}
         }
@@ -715,27 +742,56 @@ impl CaptureWork {
         }
     }
 
+    /// Whether every job of `jobs` is still in the window of sources that
+    /// await extraction now.
+    fn awaits_extraction(&self, jobs: &[CaptureJob]) -> Result<bool, MemoryStoreError> {
+        let queued =
+            self.store
+                .pending_memory_captures(&self.project(), &self.binding.harness, now_ms())?;
+        Ok(jobs.iter().all(|job| {
+            queued
+                .iter()
+                .any(|queued| queued.job_id == job.job_id && queued.prepared.is_none())
+        }))
+    }
+
+    /// The key of this project's and harness's queue among the held
+    /// readings.
+    fn reading_queue(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.project().hash(&mut hasher);
+        self.binding.harness.hash(&mut hasher);
+        hasher.finish()
+    }
+
     /// Records the answer of a statement reading for its source. An
-    /// unusable answer and a model failure record a failed reading, so the
-    /// source is extracted next as a source with no reading. A cancelled
-    /// request or an unavailable provider records nothing, and the reading
-    /// is issued again within its issue count.
-    fn record_reading(&self, plan: &NativePlan, output: Option<&str>, error: Option<&str>) {
+    /// unusable answer and a model failure record a reading that names no
+    /// statement, so the source is extracted next on the extractor's
+    /// proposals alone. A cancelled request or an unavailable provider
+    /// records nothing, and the reading is issued again within its issue
+    /// count. An answer for a source that left the queue is dropped.
+    ///
+    /// Returns whether the reading is settled.
+    fn record_reading(&self, plan: &NativePlan, output: Option<&str>, error: Option<&str>) -> bool {
         let Some(job) = plan.jobs.first() else {
-            return;
+            return true;
         };
         let statements = match (output, error) {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
                 .inspect_err(|reason| eprintln!("daemon: statement reading rejected: {reason}"))
-                .ok(),
-            (None, Some("model_failed" | "output_limit")) => None,
-            (None, _) => return,
+                .unwrap_or_default(),
+            (None, Some("model_failed" | "output_limit")) => Vec::new(),
+            (None, _) => return false,
         };
-        self.native
-            .lock()
-            .expect("native capture leases mutex")
-            .readings
-            .record(&job.job_id, statements);
+        if self.awaits_extraction(&plan.jobs).unwrap_or(false) {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .readings
+                .record(&job.job_id, statements);
+        }
+        true
     }
 
     fn next_native_plan(
@@ -747,6 +803,18 @@ impl CaptureWork {
             .store
             .pending_memory_captures(&project, &self.binding.harness, now_ms())
             .map_err(|_| "store_failed")?;
+        // The slots of this queue's sources outside the window of jobs due
+        // now are released once the held readings are at a bound: a source
+        // that left the queue frees its slot, and one that waits out a
+        // backoff is read again when it is due.
+        if self.reading.enabled {
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            if state.readings.crowded() {
+                state.readings.reclaim(self.reading_queue(), &|job_id| {
+                    jobs.iter().any(|job| job.job_id == job_id)
+                });
+            }
+        }
         let mut unprepared = Vec::new();
         // The frozen plans share one budget, so a busy Kernel writer delays
         // the extraction window by that budget at most. A plan the budget
@@ -798,16 +866,25 @@ impl CaptureWork {
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {
+            let queue = self.reading_queue();
             let mut state = self.native.lock().expect("native capture leases mutex");
-            if let Some(job) = unprepared.iter().find(|job| {
-                super::states_whole_message(job) && !state.readings.settled(&job.job_id)
-            }) {
-                state.readings.issue(&job.job_id);
-                let model = self.reading.model.clone().unwrap_or(model);
-                if !valid_capture_model(&model) {
-                    return Err("invalid_model_configuration");
+            for job in &unprepared {
+                if !super::states_whole_message(job)
+                    || state.readings.settled(&job.job_id)
+                    // A source that finds no slot is extracted on the
+                    // extractor's proposals alone.
+                    || !state.readings.reserve(&job.job_id, queue)
+                {
+                    continue;
                 }
                 let prompt = super::reading::render_reading_prompt(&job.text);
+                // So is a message whose reading request would pass the
+                // prompt ceiling.
+                if prompt.len() > MAX_NATIVE_PROMPT_BYTES {
+                    state.readings.record(&job.job_id, Vec::new());
+                    continue;
+                }
+                let model = self.reading.model.clone().unwrap_or(model);
                 return Ok(Some((
                     NativePlan {
                         jobs: vec![job.clone()],
@@ -852,12 +929,16 @@ impl CaptureWork {
                 messages = messages_for(&unprepared);
             }
         };
-        let read = {
+        // The statements a reading named apply while the statement reading
+        // is on for the route that extracts the source.
+        let read = if self.reading.enabled {
             let state = self.native.lock().expect("native capture leases mutex");
             unprepared
                 .iter()
                 .map(|job| state.readings.statements(&job.job_id))
                 .collect()
+        } else {
+            vec![Vec::new(); unprepared.len()]
         };
         Ok(Some((
             NativePlan {
@@ -891,20 +972,15 @@ impl CaptureWork {
             let (job, prose) = (&plan.jobs[index], &proses[index]);
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
-        let read = |index: usize| plan.read.get(index).cloned().flatten();
-        let decisions = match parse_capture_batch_with_readings(
-            output,
-            &plan.messages,
-            &plan.existing,
-            &states,
-            &read,
-        ) {
-            Ok(decisions) => decisions,
-            Err(reason) => {
-                eprintln!("daemon: native memory capture output rejected: {reason}");
-                return self.failed(&plan.jobs, "extraction_failed", now);
-            }
-        };
+        let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
+        let decisions =
+            match parse_capture_batch(output, &plan.messages, &plan.existing, &states, &read) {
+                Ok(decisions) => decisions,
+                Err(reason) => {
+                    eprintln!("daemon: native memory capture output rejected: {reason}");
+                    return self.failed(&plan.jobs, "extraction_failed", now);
+                }
+            };
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen.
         let mut accepted = Vec::new();
@@ -945,9 +1021,27 @@ impl CaptureWork {
             for memory in &mut memories {
                 // A statement judged to stand alone that repeats an approved
                 // memory of its delivery class word for word names that
-                // memory, so one statement the user repeats is delivered once.
-                if memory.duplicate_of.is_none() && super::stands_alone(memory) {
-                    memory.duplicate_of = class_copy(&plan.existing, states_whole, prose, memory);
+                // memory, so one statement the user repeats is delivered
+                // once. A statement that replaces or contests a memory is a
+                // change and names no copy. A statement with a lead is read
+                // with that lead, so its copy is a memory with the same
+                // words and the same lead; a statement with none repeats
+                // the words, whatever lead its copy records.
+                if memory.stands_alone
+                    && memory.duplicate_of.is_none()
+                    && memory.replaces.is_none()
+                    && memory.also_replaces.is_empty()
+                    && memory.contests.is_empty()
+                {
+                    let work = user_attributed(states_whole, prose, memory)
+                        .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
+                    memory.duplicate_of = super::approved_copy(
+                        plan.existing.iter().filter(|row| {
+                            work.is_none_or(|work| row.current_work == work)
+                                && (memory.lead.is_none() || row.lead == memory.lead)
+                        }),
+                        &memory.content,
+                    );
                 }
                 let Some(named) = memory
                     .duplicate_of
@@ -1092,11 +1186,6 @@ impl CaptureWork {
                 Err(_) => return Err("store_failed"),
             };
             if let Some(frozen) = prepared {
-                self.native
-                    .lock()
-                    .expect("native capture leases mutex")
-                    .readings
-                    .forget(&job.job_id);
                 job.prepared = Some(frozen);
                 // The plan's copy of the job predates the dispatch that
                 // produced this output; the backoff counts that dispatch.

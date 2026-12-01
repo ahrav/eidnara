@@ -25213,9 +25213,11 @@ mod tests {
         );
     }
 
-    /// Drives capture for one bound route: each `next` is answered by
-    /// `answer(system, prompt)` until the queue reports `ready`. Returns the
-    /// system prompts of the work items in the order they were issued.
+    /// Drives capture for one bound route as a harness drain does: each
+    /// `next` is answered by `answer(system, prompt)` until the queue
+    /// reports `ready` or a submission is answered with a state other than
+    /// `processed`. Returns the system prompts of the work items in the
+    /// order they were issued.
     async fn drain_capture(
         handler: &HandlerCore,
         answer: &dyn Fn(&str, &Value) -> Result<String, &'static str>,
@@ -25248,11 +25250,11 @@ mod tests {
                     .handle_native_capture_submit(test_route(7), &submission)
                     .await,
             );
-            assert!(
-                state["state"] == "processed" || state["state"] == "pending",
-                "{state}"
-            );
             issued.push(system);
+            if state["state"] != "processed" {
+                assert_eq!(state["state"], "pending");
+                return issued;
+            }
         }
         panic!("capture did not drain");
     }
@@ -25287,6 +25289,11 @@ mod tests {
             .iter()
             .map(|row| row.content.clone())
             .collect()
+        };
+        let delivered = || {
+            let mut rows = delivered();
+            rows.sort();
+            rows
         };
         let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
         let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
@@ -25324,8 +25331,7 @@ mod tests {
         })
         .await;
         assert_eq!(issued, [reading, extraction]);
-        let mut rows = delivered();
-        rows.sort();
+        let rows = delivered();
         assert_eq!(
             rows,
             [
@@ -25354,6 +25360,88 @@ mod tests {
         .await;
         assert_eq!(issued, [reading, extraction]);
         assert_eq!(delivered().len(), 2);
+
+        // A statement the user repeats in a later message is delivered once.
+        let repeat = "also rename the helper. never push straight to main";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u4", repeat))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":"never push straight to main","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        assert_eq!(delivered(), rows);
+
+        // The same words under another lead are another statement; under
+        // the lead already stored they are delivered once.
+        let mut expected = rows.clone();
+        for (id, lead) in [("u5", "For the mirror:"), ("u6", "House rules:")] {
+            let text = format!("{lead}\n- never push straight to main");
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(7), &capture(id, &text))
+                        .await
+                )["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[
+                        {"quote":"never push straight to main","lead":lead,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, extraction]);
+            if id == "u5" {
+                expected.push(
+                    "User stated: For the mirror: [\u{2026}] never push straight to main"
+                        .to_owned(),
+                );
+                expected.sort();
+            }
+            assert_eq!(delivered(), expected, "{lead}");
+        }
+        let rows = expected;
+
+        // A reading that is cancelled is issued again; after its second
+        // issue the message is extracted with no reading.
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u7", "we target Go 1.22"))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let cancelled = |system: &str, prompt: &Value| {
+            if system == reading {
+                Err("cancelled")
+            } else {
+                Ok(nothing(prompt))
+            }
+        };
+        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+        assert_eq!(drain_capture(&handler, &cancelled).await, [extraction]);
+        assert_eq!(delivered(), rows);
     }
 
     /// The frozen `head` of every job a submission prepared, read while a

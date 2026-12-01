@@ -315,13 +315,14 @@ export async function flushMemoryCapture(
         });
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
-    // Losing this notification leaves an expiring lease, not a successful capture.
+    // Losing this notification leaves an expiring lease, not a successful capture. The result is
+    // the state the daemon answered, or `undefined` when the notification was lost.
     const release = (lease: string, code: NativeCaptureError["code"]) =>
         withTimeout(
             call("memory.capture.submit", { lease, error: code }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
-        ).catch(() => undefined);
+        ).then(stateOf, () => undefined);
     for (let batch = 0; batch < FLUSH_MAX_BATCHES; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
@@ -365,7 +366,10 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error.code
                   : "model_failed";
-            await release(lease, code);
+            const settled = await release(lease, code);
+            // The daemon answers `processed` to the failure of a statement reading it settled:
+            // the message is extracted next on the extractor's proposals, so the drain goes on.
+            if (settled === "processed" && !signal?.aborted) continue;
             throw new NativeCaptureError(code);
         } finally {
             signal?.removeEventListener("abort", cancel);

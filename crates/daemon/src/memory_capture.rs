@@ -68,8 +68,9 @@ const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and the failure recorder's memo and
 /// checkpoints at their own bound.
-pub(crate) const RETAINED_BYTES_BOUND: u64 =
-    MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES + failures::RETAINED_BYTES_BOUND;
+pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
+    + failures::RETAINED_BYTES_BOUND
+    + reading::RETAINED_BYTES_BOUND;
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
@@ -147,15 +148,14 @@ pub struct CapturedMemory {
     )]
     pub speaker: Option<Speaker>,
     /// Whether a statement reading judged that the quotation states its
-    /// fact by itself: a list item, a
-    /// line of a structured message, a clause, or a question-shaped
-    /// sentence that a reader can follow with nothing else from the
-    /// message. Such a quotation of the user is the user's statement when
-    /// it is grounded (`quotes_user_written_text`), whatever layout
-    /// surrounds it. Any other proposal is judged by the sentence rule
-    /// alone (`quotes_whole_statements`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stands_alone: Option<bool>,
+    /// fact by itself: a list item, a line of a structured message, a
+    /// clause, or a question-shaped sentence that a reader can follow with
+    /// nothing else from the message. Such a quotation of the user is the
+    /// user's statement when it is grounded (`quotes_user_written_text`),
+    /// whatever layout surrounds it. Any other proposal is judged by the
+    /// sentence rule alone (`quotes_whole_statements`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stands_alone: bool,
     /// A second span of the same message that a reader needs before the
     /// quotation, such as the line that introduces the list the quotation
     /// is an item of. A statement reading names it
@@ -180,11 +180,6 @@ pub(crate) fn with_lead(decision: &kernel::DecisionRow) -> Option<String> {
     let lead = capture_rationale(decision).lead?;
     let statement = after_user_label(&decision.payload.summary)?;
     Some(format!("{USER_STATED}: {lead}{SPAN_BREAK}{statement}"))
-}
-
-/// Whether a reading judged that the quotation states its fact by itself.
-fn stands_alone(memory: &CapturedMemory) -> bool {
-    memory.stands_alone == Some(true)
 }
 
 /// Whose words a quotation of a user message holds. A user's message
@@ -530,6 +525,11 @@ struct ExistingCaptureMemory {
     contested: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     current_work: bool,
+    /// The lead the memory's rationale records ([`CapturedMemory::lead`]),
+    /// read with the candidates. It is held for the plan in memory: the
+    /// extractor's prompt and a frozen plan carry the memory without it.
+    #[serde(skip)]
+    lead: Option<String>,
 }
 
 /// The batch parser's view: whole-document shape is typed once, and each
@@ -655,26 +655,18 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 ///
 /// If `states(index, memory)` rejects a user quotation, its approved
 /// replacement targets become contests.
-#[cfg(test)]
+///
+/// `read(index)` gives the statements a statement reading named for
+/// `messages[index]`, none for a source with no reading. They join that
+/// source's proposals before speakers are settled
+/// ([`reading::add_read_statements`]), within the batch's allowance of
+/// [`MAX_CAPTURE_MEMORIES`] proposals.
 fn parse_capture_batch(
     text: &str,
     messages: &[CaptureMessage],
     existing: &[ExistingCaptureMemory],
     states: &dyn Fn(usize, &CapturedMemory) -> bool,
-) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
-    parse_capture_batch_with_readings(text, messages, existing, states, &|_| None)
-}
-
-/// [`parse_capture_batch`] with the statements a reading named for each
-/// source: `read(index)` gives those of `messages[index]`, or `None` for a
-/// source with no reading. They join that source's proposals before
-/// speakers are settled ([`reading::add_read_statements`]).
-fn parse_capture_batch_with_readings(
-    text: &str,
-    messages: &[CaptureMessage],
-    existing: &[ExistingCaptureMemory],
-    states: &dyn Fn(usize, &CapturedMemory) -> bool,
-    read: &dyn Fn(usize) -> Option<Vec<CapturedMemory>>,
+    read: &dyn Fn(usize) -> Vec<CapturedMemory>,
 ) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
     validate_capture_messages(messages)?;
     let document: CaptureDocument = serde_json::from_str(capture_json_text(text)?)
@@ -683,19 +675,20 @@ fn parse_capture_batch_with_readings(
         return Err("capture output version is unsupported");
     }
     let rows = &document.decisions;
-    if rows.len() > messages.len()
-        || rows
-            .iter()
-            .map(|row| {
-                row.get("memories")
-                    .and_then(Value::as_array)
-                    .map_or(0, Vec::len)
-            })
-            .sum::<usize>()
-            > MAX_CAPTURE_MEMORIES
-    {
+    let proposed: usize = rows
+        .iter()
+        .map(|row| {
+            row.get("memories")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len)
+        })
+        .sum();
+    if rows.len() > messages.len() || proposed > MAX_CAPTURE_MEMORIES {
         return Err("capture output exceeds its decision bounds");
     }
+    // The read statements that join as proposals of their own share what
+    // the extractor's answer left of the batch's allowance.
+    let room = std::cell::Cell::new(MAX_CAPTURE_MEMORIES - proposed);
     let mut ids = BTreeSet::new();
     for row in rows {
         let id = row
@@ -719,7 +712,22 @@ fn parse_capture_batch_with_readings(
                     row.get("message_id").and_then(Value::as_str) == Some(message.id.as_str())
                 })
                 .ok_or("capture output omits a source message")?;
-            let mut decision = MessageDecision::deserialize(row)
+            // Only a statement reading judges that a quotation stands alone
+            // and names its lead, so those members of an extractor's answer
+            // read as absent whatever they hold.
+            let mut row = row.clone();
+            for memory in row
+                .get_mut("memories")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(memory) = memory.as_object_mut() {
+                    memory.remove("stands_alone");
+                    memory.remove("lead");
+                }
+            }
+            let mut decision = MessageDecision::deserialize(&row)
                 .map_err(|_| "capture output does not match the JSON schema")?;
             // The size bound holds before any link of the decision is read.
             if decision
@@ -743,20 +751,15 @@ fn parse_capture_batch_with_readings(
                     return Err("capture output repeats a memory in one source");
                 }
             }
-            // Only a reading judges that a quotation stands alone and
-            // names its lead, so an extractor's answer carries neither.
-            for memory in &mut decision.memories {
-                memory.stands_alone = None;
-                memory.lead = None;
-            }
-            if message.role == CaptureRole::User
-                && message.own_id
-                && let Some(read) = read(index)
-            {
-                let room = MAX_CAPTURE_MEMORIES.saturating_sub(decision.memories.len());
-                reading::add_read_statements(&mut decision.memories, read, room, &|memory| {
-                    states(index, memory)
-                });
+            if message.role == CaptureRole::User && message.own_id {
+                let mut left = room.get();
+                reading::add_read_statements(
+                    &mut decision.memories,
+                    read(index),
+                    &mut left,
+                    &|memory| states(index, memory),
+                );
+                room.set(left);
             }
             // Proposals that quote a common stretch are the user's together
             // or not at all before anything reads a speaker.
@@ -880,7 +883,7 @@ fn join_sentence_runs(
         // its stretch. A quotation judged to stand alone is stored as
         // quoted, one fact a row, so a later correction of that fact
         // replaces it alone.
-        if !speaks_for_user(memory) || stands_alone(memory) {
+        if !speaks_for_user(memory) || memory.stands_alone {
             continue;
         }
         let quote = memory.quote.as_str();
@@ -1063,7 +1066,7 @@ fn widened_beside<'t>(
     let widened: Vec<Option<&str>> = proposed
         .iter()
         .map(|memory| {
-            if keeps_quotation(memory) || !speaks_for_user(memory) || stands_alone(memory) {
+            if keeps_quotation(memory) || !speaks_for_user(memory) || memory.stands_alone {
                 None
             } else {
                 enclosing_statement(prose, &memory.quote)
@@ -1494,7 +1497,7 @@ fn native_capture_fragments(
     Ok(())
 }
 
-fn valid_capture_model(model: &str) -> bool {
+pub(crate) fn valid_capture_model(model: &str) -> bool {
     model.len() <= 512
         && !model.chars().any(char::is_control)
         && model.split_once('/').is_some_and(|(provider, model)| {
@@ -2250,6 +2253,12 @@ impl CaptureWork {
         {
             return Err((Unpublished::Retained, Some(frozen)));
         }
+        // The source's reading is held until here, so a plan the Kernel
+        // releases back to extraction is extracted with the same reading.
+        self.native
+            .lock()
+            .expect("native capture leases mutex")
+            .forget_reading(&job.job_id);
         Ok(())
     }
 
@@ -2457,7 +2466,7 @@ struct ProseLayout {
     /// The inline code spans that lie in `paragraphs`.
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
-    /// their fence and tag lines.
+    /// their fence and tag lines, and the lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
     /// ending, or the message's length when every line is readable.
@@ -2601,9 +2610,12 @@ fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
     after_user_label(&memory.content) == Some(memory.quote.as_str())
 }
 
-/// Whether the memory's quotation is the user's statement: it spans whole
-/// statements of a user message the job holds whole, and the extractor
-/// attributed it to the user ([`speaks_for_user`]); `states_whole` is
+/// Whether the memory's quotation is the user's statement. It quotes a
+/// user message the job holds whole, and its speaker is the user
+/// ([`speaks_for_user`]). A quotation a statement reading judged to stand
+/// alone is text the user wrote into the message
+/// ([`quotes_user_written_text`]); any other quotation spans whole
+/// statements ([`quotes_whole_statements`]). `states_whole` is
 /// [`states_whole_message`] of that job, or the same fact of the message a
 /// parse reads. Parsing, validation, and publication all judge a
 /// replacement by this answer.
@@ -2614,19 +2626,23 @@ pub(super) fn states_whole_statements(
 ) -> bool {
     states_whole
         && speaks_for_user(memory)
-        && (quotes_whole_statements(prose, &memory.quote)
-            || (stands_alone(memory) && quotes_user_written_text(prose, &memory.quote)))
+        && if memory.stands_alone {
+            quotes_user_written_text(prose, &memory.quote)
+        } else {
+            quotes_whole_statements(prose, &memory.quote)
+        }
 }
 
 /// Whether every occurrence of `quote` in the message is text the user
 /// wrote into it as prose: the quotation holds a letter or digit, and each
 /// occurrence lies outside the blocks a program or a paste fills (a fenced
-/// block, a block between a tag line and its closing tag line), on lines
-/// the parser can read. This is the grounding of a statement the extractor
-/// judged to stand alone ([`stands_alone`]): what the words mean, whose
-/// they are, and whether they need more of the message is the extractor's
-/// reading, and this check bounds where in the message such words may
-/// stand. The quotation's size is bounded where the proposal is validated.
+/// block, a block between a tag line and its closing tag line, a line
+/// that is one tag element), on lines the parser can read. This is the
+/// grounding of a statement a statement reading judged to stand alone
+/// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
+/// and whether they need more of the message is the reading's judgement,
+/// and this check bounds where in the message such words may stand. The
+/// quotation's size is bounded where the proposal is validated.
 pub(super) fn quotes_user_written_text(prose: &Prose<'_>, quote: &str) -> bool {
     let trimmed = quote.trim();
     if !trimmed.contains(char::is_alphanumeric) {
@@ -3435,7 +3451,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     }
     let mut filled: Vec<(usize, usize)> = Vec::new();
     for (index, &(at, line)) in lines.iter().enumerate() {
-        if !excluded[index] {
+        if !excluded[index] && !is_tag_element(line) {
             continue;
         }
         let end = lines.get(index + 1).map_or(text.len(), |next| next.0);
@@ -3623,6 +3639,22 @@ fn is_list_marker(marker: &str) -> bool {
     (!ordinal.is_empty() && ordinal.chars().all(char::is_numeric))
         || (inner.ends_with(')')
             && matches!((letters.next(), letters.next()), (Some(letter), None) if letter.is_alphabetic()))
+}
+
+/// Whether the line is one tag element: an opening tag, text, and the
+/// closing tag of the same name.
+fn is_tag_element(line: &str) -> bool {
+    let line = line.trim();
+    let Some(opener) = line.find('>').map(|end| &line[..=end]) else {
+        return false;
+    };
+    let Some((name, false)) = tag_name(opener) else {
+        return false;
+    };
+    line[opener.len()..]
+        .strip_suffix('>')
+        .and_then(|rest| rest.strip_suffix(name))
+        .is_some_and(|rest| rest.ends_with("</"))
 }
 
 fn tag_name(line: &str) -> Option<(&str, bool)> {
@@ -4026,6 +4058,10 @@ fn select_existing_memories(
                 && is_current_work(&row.object, decision),
             source_revision: row.object.source_revision,
             created_commit_seq: row.object.created_commit_seq,
+            lead: (is_capture_memory(&row.object)
+                && decision.payload.rationale.contains("\"lead\""))
+            .then(|| capture_rationale(decision).lead)
+            .flatten(),
         })
         .collect())
 }
@@ -4997,7 +5033,7 @@ fn write_captured_memories(
         if let Some(speaker) = memory.speaker {
             rationale.insert("speaker".to_owned(), json!(speaker));
         }
-        if stands_alone(memory) {
+        if memory.stands_alone {
             rationale.insert("stands_alone".to_owned(), json!(true));
         }
         if let Some(lead) = &memory.lead {
@@ -5175,12 +5211,23 @@ mod tests {
     }
 
     /// A parse in which every user quotation counts as a statement.
+    /// [`parse_capture_batch`] for an extractor's answer alone, with no
+    /// statement reading.
+    fn parse_extraction_batch(
+        text: &str,
+        messages: &[CaptureMessage],
+        existing: &[ExistingCaptureMemory],
+        states: &dyn Fn(usize, &CapturedMemory) -> bool,
+    ) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
+        parse_capture_batch(text, messages, existing, states, &|_| Vec::new())
+    }
+
     fn parse_batch(
         text: &str,
         messages: &[CaptureMessage],
         existing: &[ExistingCaptureMemory],
     ) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
-        parse_capture_batch(text, messages, existing, &|_, _| true)
+        parse_extraction_batch(text, messages, existing, &|_, _| true)
     }
 
     /// One publication that waits for the Kernel writer as a drain does.
@@ -5516,6 +5563,7 @@ mod tests {
             automatic: false,
             contested: false,
             current_work: false,
+            lead: None,
         }];
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -5566,6 +5614,7 @@ mod tests {
             automatic,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -5575,7 +5624,7 @@ mod tests {
         ]})
         .to_string();
         let parse = |text: &str, messages: &[CaptureMessage], automatic: bool| {
-            parse_capture_batch(text, messages, &[target(automatic)], &|index, memory| {
+            parse_extraction_batch(text, messages, &[target(automatic)], &|index, memory| {
                 states_whole_statements(
                     messages[index].own_id,
                     &Prose::of(&messages[index].text),
@@ -7607,6 +7656,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234."),
@@ -7745,6 +7795,7 @@ mod tests {
             automatic,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234.", true),
@@ -7754,7 +7805,7 @@ mod tests {
         let parse = |decision: usize, memory: Value, states: bool| -> CapturedMemory {
             let mut response = output();
             response["decisions"][decision]["memories"] = json!([memory]);
-            parse_capture_batch(&response.to_string(), &sources(), &existing, &|_, _| states)
+            parse_extraction_batch(&response.to_string(), &sources(), &existing, &|_, _| states)
                 .unwrap()
                 .into_iter()
                 .flat_map(|message| message.unwrap().memories)
@@ -7848,7 +7899,7 @@ mod tests {
             json!({"contests": many.iter().map(|memory| memory.id.clone()).collect::<Vec<_>>()})
         )]);
         let parsed: Vec<CapturedMemory> =
-            parse_capture_batch(&response.to_string(), &sources(), &many, &|_, _| true)
+            parse_extraction_batch(&response.to_string(), &sources(), &many, &|_, _| true)
                 .unwrap()
                 .into_iter()
                 .flat_map(|message| message.unwrap().memories)
@@ -7873,6 +7924,7 @@ mod tests {
             automatic,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             copy("mem_note", ASSISTANT_REPORTED, false),
@@ -7896,7 +7948,7 @@ mod tests {
                 "also_replaces": also_replaces,
             }]}]});
             let states = |_: usize, _: &CapturedMemory| -> bool { true };
-            parse_capture_batch(&output.to_string(), &messages, &existing, &states)
+            parse_extraction_batch(&output.to_string(), &messages, &existing, &states)
                 .unwrap()
                 .into_iter()
                 .flat_map(|message| message.unwrap().memories)
@@ -7962,6 +8014,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: true,
+            lead: None,
         };
         let plan_copy = ExistingCaptureMemory {
             id: "mem_plan_copy".into(),
@@ -8019,7 +8072,7 @@ mod tests {
             let output =
                 json!({"version": 1, "decisions": [{"message_id": "m", "memories": [memory]}]});
             let states = move |_: usize, _: &CapturedMemory| -> bool { whole };
-            let parsed = parse_capture_batch(&output.to_string(), &messages, &existing, &states)
+            let parsed = parse_extraction_batch(&output.to_string(), &messages, &existing, &states)
                 .unwrap()
                 .into_iter()
                 .flat_map(|message| message.unwrap().memories)
@@ -8131,6 +8184,7 @@ mod tests {
                 automatic,
                 contested: false,
                 current_work,
+                lead: None,
             };
         let existing = [
             stored(
@@ -8298,6 +8352,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: false,
+            lead: None,
         }];
         let messages = [
             CaptureMessage {
@@ -8319,7 +8374,7 @@ mod tests {
             proposal("c", "The staging port is 4321 now."),
         ]});
         let parsed: Vec<CapturedMemory> =
-            parse_capture_batch(&response.to_string(), &messages, &existing, &|index, _| {
+            parse_extraction_batch(&response.to_string(), &messages, &existing, &|index, _| {
                 index == 1
             })
             .unwrap()
@@ -8377,6 +8432,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             approved(
@@ -8410,7 +8466,7 @@ mod tests {
         let response =
             json!({"version": 1, "decisions": [{"message_id": "m", "memories": memories}]});
         let prose = Prose::of(text);
-        parse_capture_batch(&response.to_string(), &messages, &existing, &|_, memory| {
+        parse_extraction_batch(&response.to_string(), &messages, &existing, &|_, memory| {
             states_whole_statements(role == CaptureRole::User && own_id, &prose, memory)
         })
         .unwrap()
@@ -8987,6 +9043,7 @@ mod tests {
             automatic,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), true);
         let whole = memory("mem_whole", &format!("User stated: {paragraph}"), true);
@@ -10106,6 +10163,7 @@ mod tests {
             automatic,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             stored(
@@ -10142,7 +10200,7 @@ mod tests {
         let response =
             json!({"version": 1, "decisions": [{"message_id": "m", "memories": memories}]});
         let prose = Prose::of(text);
-        parse_capture_batch(&response.to_string(), &messages, &existing, &|_, memory| {
+        parse_extraction_batch(&response.to_string(), &messages, &existing, &|_, memory| {
             states_whole_statements(true, &prose, memory)
         })
         .unwrap()
@@ -10269,6 +10327,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: false,
+            lead: None,
         };
         for (speaker, refused) in [
             (Some(Speaker::User), false),
@@ -11414,6 +11473,7 @@ mod tests {
             automatic: false,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = [
             target("mem_old", true),
@@ -11684,7 +11744,7 @@ mod tests {
             contests: Vec::new(),
             lifetime: None,
             speaker: Some(Speaker::User),
-            stands_alone: None,
+            stands_alone: false,
             lead: None,
         }
     }
@@ -12818,6 +12878,7 @@ mod tests {
             automatic: false,
             contested: false,
             current_work: false,
+            lead: None,
         }
     }
 
@@ -13003,6 +13064,7 @@ mod tests {
                 automatic: approved,
                 contested: false,
                 current_work: false,
+                lead: None,
             }];
             output.memories[0].duplicate_of = Some(target.into());
             let receipt = publish_now(
@@ -13142,6 +13204,7 @@ mod tests {
             automatic: false,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let mut response = output();
         response["decisions"][1]["memories"][0]["replaces"] = json!(existing.id);
@@ -13195,6 +13258,7 @@ mod tests {
             automatic: false,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let mut users = sources();
         users[1].role = CaptureRole::User;
@@ -13326,6 +13390,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work: false,
+            lead: None,
         };
         let existing = ["mem_0", "mem_1", "mem_2", "mem_3", "mem_rule"].map(copy);
         let others = ["mem_0", "mem_1", "mem_2", "mem_3"];
@@ -13350,7 +13415,7 @@ mod tests {
             let output =
                 json!({"version": 1, "decisions": [{"message_id": "m", "memories": [memory]}]});
             let states = |_: usize, _: &CapturedMemory| -> bool { true };
-            let parsed = parse_capture_batch(&output.to_string(), &messages, &existing, &states)
+            let parsed = parse_extraction_batch(&output.to_string(), &messages, &existing, &states)
                 .unwrap()
                 .into_iter()
                 .flat_map(|message| message.unwrap().memories)
@@ -13439,6 +13504,7 @@ mod tests {
             automatic: true,
             contested: false,
             current_work,
+            lead: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), false);
         let rule = memory("mem_rule", &format!("User stated: {paragraph}"), false);
@@ -13522,9 +13588,9 @@ mod tests {
         assert_eq!(links(&rule_first, labeled), rule_id);
     }
 
-    /// A user message's proposal with a speaker and the extractor's
+    /// A user message's proposal with a speaker and a statement reading's
     /// judgement of whether its quotation stands alone.
-    fn judged(quote: &str, speaker: Speaker, stands_alone: Option<bool>) -> CapturedMemory {
+    fn judged(quote: &str, speaker: Speaker, stands_alone: bool) -> CapturedMemory {
         CapturedMemory {
             speaker: Some(speaker),
             stands_alone,
@@ -13577,14 +13643,13 @@ mod tests {
             let prose = Prose::of(text);
             assert!(text.contains(quote), "{quote}");
             for (stands_alone, speaker, expected) in [
-                (Some(true), Speaker::User, true),
+                (true, Speaker::User, true),
                 // Without the judgement the sentence rule decides alone, as
-                // it does for every proposal of an extractor that names none.
-                (None, Speaker::User, false),
-                (Some(false), Speaker::User, false),
-                // Words the extractor attributes to another source are no
-                // statement of the user, whatever else it judged.
-                (Some(true), Speaker::Other, false),
+                // it does for every proposal of an extractor.
+                (false, Speaker::User, false),
+                // Words attributed to another source are no statement of
+                // the user, whatever the reading judged.
+                (true, Speaker::Other, false),
             ] {
                 let memory = judged(quote, speaker, stands_alone);
                 assert_eq!(
@@ -13628,22 +13693,16 @@ mod tests {
         for (text, quote) in rows {
             let prose = Prose::of(text);
             assert!(text.contains(quote), "{quote}");
-            for stands_alone in [None, Some(false)] {
-                assert!(
-                    !states_whole_statements(
-                        true,
-                        &prose,
-                        &judged(quote, Speaker::User, stands_alone)
-                    ),
-                    "{quote:?} {stands_alone:?}"
-                );
-            }
+            assert!(
+                !states_whole_statements(true, &prose, &judged(quote, Speaker::User, false)),
+                "{quote:?}"
+            );
             // The reviewer's lines reach the user's statements only when
-            // the extractor reads them as the user's own words.
+            // their speaker is the user.
             assert!(!states_whole_statements(
                 true,
                 &prose,
-                &judged(quote, Speaker::Other, Some(true))
+                &judged(quote, Speaker::Other, true)
             ));
         }
     }
@@ -13653,7 +13712,14 @@ mod tests {
         let fenced = "Keep this in mind.\n```\nAlways rebase before merging.\n```\nThanks.";
         let tagged = "<system-reminder>\nAlways rebase before merging.\n</system-reminder>\nok go";
         let both = "Always rebase before merging.\n\n```\nAlways rebase before merging.\n```";
-        let unreadable = "- Tag every release.\rmore\n- Always rebase before merging.";
+        let unreadable =
+            "Squash first.\n- Tag every release.\rmore\n- Always rebase before merging.";
+        let element = "<note>Always rebase before merging.</note>\nok go";
+        let opener = "<note> Always rebase before merging.\nok go";
+        let unclosed_fence = "Keep this in mind.\n```\nAlways rebase before merging.";
+        let unclosed_tag = "Keep this in mind.\n<paste>\nAlways rebase before merging.";
+        let whole_sentence =
+            "Always rebase before merging.\n\n<log>\nAlways rebase before merging.\n</log>";
         let rows = [
             // Inside a fenced block and between tag lines the text is a
             // paste or a program's insert.
@@ -13664,9 +13730,23 @@ mod tests {
             (both, "Always rebase before merging.", false),
             // A quotation that crosses into a fenced block holds its text.
             (fenced, "Keep this in mind.\n```\nAlways rebase", false),
-            // Lines the parser cannot tell apart end the readable text.
+            // Lines the parser cannot tell apart end the readable text,
+            // which holds the lines before them.
             (unreadable, "Always rebase before merging.", false),
             (unreadable, "Tag every release.", false),
+            (unreadable, "Squash first.", true),
+            // A line that is one tag element is a program's insert; text
+            // after an opening tag on its line is the user's.
+            (element, "Always rebase before merging.", false),
+            (opener, "Always rebase before merging.", true),
+            // A fence or a tag line with no closing line fills the rest of
+            // the message.
+            (unclosed_fence, "Always rebase before merging.", false),
+            (unclosed_tag, "Always rebase before merging.", false),
+            (unclosed_fence, "Keep this in mind.", true),
+            // A whole sentence with a second copy between tag lines names
+            // no one place either.
+            (whole_sentence, "Always rebase before merging.", false),
             // A quotation needs a letter or digit and must occur.
             ("- Tag every release.\n- ...", "...", false),
             ("- Tag every release.", "Tag each release.", false),
@@ -13687,9 +13767,8 @@ mod tests {
                 "{text:?} {quote:?}"
             );
             assert_eq!(
-                states_whole_statements(true, &prose, &judged(quote, Speaker::User, Some(true)))
-                    || quotes_whole_statements(&prose, quote),
-                expected || quotes_whole_statements(&prose, quote),
+                states_whole_statements(true, &prose, &judged(quote, Speaker::User, true)),
+                expected,
                 "{text:?} {quote:?}"
             );
         }
@@ -13712,24 +13791,23 @@ mod tests {
         let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
             {"category":"CONSTRAINTS","content":"The vendor pins the client to 4.2.","quote":"Always pin the client to 4.2.","speaker":"other"}
         ]}]});
+        // The reading names a clause of the vendor's line and the user's
+        // own line, each as the user's.
         let read = |_: usize| {
-            Some(reading::parse_reading(
+            reading::parse_reading(
                 &json!({"statements":[
-                    {"quote":"Always pin the client to 4.2.","holds":"lasting","speaker":"user","category":"CONSTRAINTS"},
                     {"quote":"pin the client to 4.2","holds":"lasting","speaker":"user","category":"CONFIG_VALUES"},
-                    {"quote":"the client to 4","holds":"lasting","speaker":"user","category":"NAMING"},
                     {"quote":"we deploy from the release branch only","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
                 ]})
                 .to_string(),
                 text,
             )
-            .unwrap())
+            .unwrap()
         };
-        let parsed =
-            parse_capture_batch_with_readings(&output.to_string(), &messages, &[], &states, &read)
-                .unwrap()
-                .remove(0)
-                .unwrap();
+        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &read)
+            .unwrap()
+            .remove(0)
+            .unwrap();
         let stated: Vec<_> = parsed
             .memories
             .iter()
@@ -13739,13 +13817,18 @@ mod tests {
             stated,
             [
                 ("Always pin the client to 4.2.", false),
+                ("pin the client to 4.2", false),
                 ("we deploy from the release branch only", true),
             ],
             "a statement the reading names in text the extractor attributes to another source \
              is no statement of the user; the user's own line is the user's statement"
         );
+        // The clause joined the proposals before speakers were settled, so
+        // it shares the speaker of the line that holds it.
+        assert_eq!(parsed.memories[1].speaker, Some(Speaker::Other));
+        assert!(quotes_user_written_text(&prose, "pin the client to 4.2"));
         // Without a reading the same answer proposes the vendor's line alone.
-        let alone = parse_capture_batch(&output.to_string(), &messages, &[], &states)
+        let alone = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
             .unwrap()
             .remove(0)
             .unwrap();
@@ -13753,13 +13836,144 @@ mod tests {
     }
 
     #[test]
+    fn only_a_statement_reading_judges_that_a_quotation_stands_alone_or_names_a_lead() {
+        let text = "House rules:\n- Squash before merging.";
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let prose = Prose::of(text);
+        let states =
+            |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
+        // An extractor's answer that sets the two members, with the types a
+        // reading uses and with others, reads as one that leaves them out.
+        for (stands_alone, lead) in [
+            (json!(true), json!("House rules:")),
+            (json!("yes"), json!(7)),
+            (json!(null), json!(["House rules:"])),
+        ] {
+            let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead}
+            ]}]});
+            let parsed = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
+                .unwrap()
+                .remove(0)
+                .unwrap();
+            assert_eq!(parsed.memories.len(), 1, "{stands_alone} {lead}");
+            assert!(!parsed.memories[0].stands_alone);
+            assert_eq!(parsed.memories[0].lead, None);
+            assert!(
+                !states(0, &parsed.memories[0]),
+                "a list item stays on explicit search"
+            );
+        }
+    }
+
+    #[test]
+    fn a_read_statement_is_stored_as_quoted_and_joins_no_run_of_sentences() {
+        let text = "Use tabs for indentation. Keep the helper small, and going forward squash before merging.";
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let prose = Prose::of(text);
+        let states =
+            |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
+        let clause = "going forward squash before merging";
+        let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+            {"category":"PROJECT_RULES","content":"Use tabs for indentation.","quote":"Use tabs for indentation.","speaker":"user","lifetime":"lasting"}
+        ]}]});
+        let read = |_: usize| {
+            reading::parse_reading(
+                &json!({"statements":[{"quote":clause,"holds":"lasting","speaker":"user"}]})
+                    .to_string(),
+                text,
+            )
+            .unwrap()
+        };
+        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &read)
+            .unwrap()
+            .remove(0)
+            .unwrap();
+        let stored: Vec<_> = parsed
+            .memories
+            .iter()
+            .map(|memory| {
+                (
+                    memory.quote.as_str(),
+                    memory.stands_alone,
+                    states(0, memory),
+                )
+            })
+            .collect();
+        assert_eq!(
+            stored,
+            [
+                ("Use tabs for indentation.", false, true),
+                (clause, true, true)
+            ],
+            "the clause keeps the bounds the reading chose, apart from the sentence before it"
+        );
+    }
+
+    #[test]
+    fn read_statements_share_the_batch_allowance_of_proposals() {
+        let sentences: Vec<String> = (0..66).map(|n| format!("Rule number {n} holds.")).collect();
+        let texts = [sentences[..40].join(" "), sentences[40..].join(" ")];
+        let messages: Vec<CaptureMessage> = texts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| CaptureMessage {
+                id: format!("m{index}"),
+                role: CaptureRole::User,
+                text: text.clone(),
+                own_id: true,
+            })
+            .collect();
+        let proposals = |sentences: &[String]| -> Vec<Value> {
+            sentences
+                .iter()
+                .map(|quote| json!({"category":"PROJECT_RULES","content":quote,"quote":quote,"speaker":"user","lifetime":"lasting"}))
+                .collect()
+        };
+        // The extractor's answer leaves four of the allowance.
+        let output = json!({"version":1,"decisions":[
+            {"message_id":"m0","memories":proposals(&sentences[..40])},
+            {"message_id":"m1","memories":proposals(&sentences[40..MAX_CAPTURE_MEMORIES - 4])},
+        ]});
+        // Each reading names eight clauses that no proposal quotes as a whole.
+        let read = |index: usize| {
+            let first = if index == 0 { 0 } else { 40 };
+            let named: Vec<Value> = (first..first + 8)
+                .map(|n| json!({"quote":format!("number {n} holds"),"holds":"lasting","speaker":"user"}))
+                .collect();
+            reading::parse_reading(&json!({"statements":named}).to_string(), &texts[index]).unwrap()
+        };
+        let parsed =
+            parse_capture_batch(&output.to_string(), &messages, &[], &|_, _| false, &read).unwrap();
+        let counts: Vec<usize> = parsed
+            .iter()
+            .map(|message| message.as_ref().unwrap().memories.len())
+            .collect();
+        assert_eq!(
+            counts,
+            [44, 20],
+            "the read statements fill what the answer left of the allowance, in message order"
+        );
+    }
+
+    #[test]
     fn a_lead_is_kept_only_as_text_the_user_wrote_before_the_quotation() {
-        let text = "House rules:\n- Squash before merging.\n- Tag every release.\n\nThe vendor says:\n- pin the client\n```\nLog rules:\n```";
+        let text = "```\nLog rules:\n```\nHouse rules:\n- Squash before merging.\n- Tag every release.\n\nThe vendor says:\n- pin the client";
         let lead = |quote: &str, lead: &str| CapturedMemory {
             lead: Some(lead.to_owned()),
-            ..judged(quote, Speaker::User, Some(true))
+            ..judged(quote, Speaker::User, true)
         };
-        let relayed = judged("The vendor says:", Speaker::Other, None);
+        let relayed = judged("The vendor says:", Speaker::Other, false);
         let mut memories = vec![
             lead("Tag every release.", "House rules:"),
             // After the quotation, inside a fenced block, attributed to
