@@ -1051,11 +1051,17 @@ impl CaptureWork {
             // A statement a reading named adds nothing when a proposal of
             // the extractor delivers its words: that proposal is read here
             // as it is stored, joined into its run or widened to its
-            // sentence.
+            // sentence. A proposal that contests a memory may still be
+            // classed as a request, and one that names a copy may be left
+            // unwritten, so neither is counted as delivering. The words
+            // stand at one place of the message, so the proposal holds the
+            // statement where the user wrote it.
             let delivered: Vec<bool> = proposed
                 .iter()
                 .map(|memory| {
                     !memory.stands_alone
+                        && memory.contests.is_empty()
+                        && memory.duplicate_of.is_none()
                         && super::has_eligible_lifetime(memory)
                         && super::states_whole_statements(states_whole, prose, memory)
                 })
@@ -1063,9 +1069,14 @@ impl CaptureWork {
             let held: Vec<bool> = proposed
                 .iter()
                 .map(|statement| {
+                    let words = statement.quote.trim();
                     statement.stands_alone
+                        && job.text.matches(words).count() == 1
                         && proposed.iter().zip(&delivered).any(|(memory, delivered)| {
-                            *delivered && memory.quote.contains(statement.quote.trim())
+                            *delivered
+                                && (memory.quote.contains(words)
+                                    || super::quotation_key(&memory.quote)
+                                        == super::quotation_key(words))
                         })
                 })
                 .collect();
@@ -1075,6 +1086,25 @@ impl CaptureWork {
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
             let mut memories = collapse_quotations(attribution, proposed);
+            // A user's contest shows whole sentences of the user's message
+            // beside the statement, such as a question or a correction in a
+            // sentence after a colon. A colon can introduce another
+            // author's words, so the excerpt may be reported text, and
+            // keeping the contest approves the quotation as no statement.
+            // A clause cut out of a sentence can say the opposite of that
+            // sentence and contests nothing. A fragment of a long message
+            // has edges the user did not write, so no quotation of it is
+            // known to be whole.
+            if super::is_user_source(job) {
+                let fragment = super::cite::is_hashed_source_id(&job.message_id);
+                for memory in &mut memories {
+                    if !memory.contests.is_empty()
+                        && (fragment || !super::whole_sentences(prose, &memory.quote, true))
+                    {
+                        memory.contests.clear();
+                    }
+                }
+            }
             // A statement that repeats an approved memory of its delivery
             // class ([`copy_of_class`]) word for word duplicates that memory
             // when the extractor named a copy that is not served
@@ -1135,25 +1165,6 @@ impl CaptureWork {
                 }) && super::user_stated(states_whole, prose, memory)
                 {
                     memory.duplicate_of = None;
-                }
-            }
-            // A user's contest shows whole sentences of the user's message
-            // beside the statement, such as a question or a correction in a
-            // sentence after a colon. A colon can introduce another
-            // author's words, so the excerpt may be reported text, and
-            // keeping the contest approves the quotation as no statement.
-            // A clause cut out of a sentence can say the opposite of that
-            // sentence and contests nothing. A fragment of a long message
-            // has edges the user did not write, so no quotation of it is
-            // known to be whole.
-            if super::is_user_source(job) {
-                let fragment = super::cite::is_hashed_source_id(&job.message_id);
-                for memory in &mut memories {
-                    if !memory.contests.is_empty()
-                        && (fragment || !super::whole_sentences(prose, &memory.quote, true))
-                    {
-                        memory.contests.clear();
-                    }
                 }
             }
             let kept_for_contests = settle_links(&mut memories);

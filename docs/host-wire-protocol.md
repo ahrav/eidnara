@@ -998,8 +998,10 @@ It records no dispatch and leaves the source's attempt count and backoff
 unchanged. While the daemon holds the source's reading (below) it is issued
 at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
-it with no statement. The next work is the reading of the next unread user
-source of the queue's window or, once each is read, the extraction, so a
+it with no statement. The next work is the reading of another unread user
+source among those the call would extract (the sources at the failure stage
+of the window's oldest source, or that source alone after a failure) or,
+once each is read, their extraction, so a
 harness drain goes on to the next `next` after `processed` whether it
 submitted an answer or an error; the drain's bound of 32 exchanges per
 invocation counts readings and extraction batches alike. A `cancelled` or
@@ -1036,22 +1038,28 @@ are read and judged without the read statements. The words a reading
 attributes to `other` are speaker evidence: they stand among the extractor's
 proposals while speakers are settled and sentence runs are joined, so a
 proposal that quotes any of them is no statement of the user, and they are
-stored nowhere. A statement of the user joins unless one of three rules
+stored nowhere. A statement of the user joins unless one of two rules
 holds, each applied to every statement in the order above, so the order of
 the answer decides nothing among the quotations the daemon keeps. A
-statement that quotes words a quotation attributed to another speaker
-holds, the extractor's or the reading's, joins nothing. A statement inside
-a fuller statement of the same reading that meets the statement rule adds
-nothing. And when the source's memories freeze, a statement whose words a
-proposal of the extractor delivers as the user's statement adds nothing;
-that proposal is read as it is stored, joined into its run of sentences or
-widened to its whole sentence (both below), under a class that reaches
-later sessions. The statements that join share the batch's allowance of 64
+statement that quotes words a quotation attributed to another speaker or to
+none holds, the extractor's or the reading's, joins nothing. A statement
+inside a fuller statement of the same reading that meets the statement rule
+adds nothing. The statements that join share the batch's allowance of 64
 proposals with the extractor's answer, in message order and within a
-message in the order above; the rest are dropped. A read statement and a
-proposal of the extractor with the same category and the same quotation
-freeze as one memory, as two proposals of one quotation do (below), and
-that memory carries the judgement and the `lead`. An extraction memory is a
+message in the order above; the rest are dropped. When the source's memories
+freeze, a statement that joined is left out when its words stand at one
+place of the message and a proposal of the extractor delivers them as the
+user's statement: that proposal holds the words, edge whitespace and one
+closing `.` or `!` aside, as it is stored, joined into its run of sentences
+or widened to its whole sentence (both below), under a class that reaches
+later sessions, and it names no contest and no `duplicate_of`. A read
+statement the freeze keeps and a proposal of the extractor with the same
+category and the same quotation freeze as one memory, as two proposals of
+one quotation do (below), and that memory carries the judgement and the
+`lead`. A read statement names no memory, so a correction the extractor
+quotes outside the sentence rule is released as on main and its read
+statement is stored as a fact of its own. Failure lines (below) attach to
+the extractor's memories as they do with the reading off. An extraction memory is a
 JSON object; a source with a memory of another shape is refused as one
 whose output does not match the schema.
 
@@ -1146,9 +1154,8 @@ judged on their own. A proposal that
 names `replaces`, `also_replaces`, or `contests`, and one whose replacement
 the parser released as a contest, is stored as proposed or, when its
 quotation joins a run (below), with the joined text, so only a
-correction that meets the statement rule as quoted, in whole sentences or as
-words a statement reading judged to stand alone, replaces a fact served on
-`auto_inject`, and a contest shows the
+correction the extractor quoted in whole sentences meets the statement rule
+and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation whose `duplicate_of` names
 a fact served on `auto_inject` with another text names the served fact of its own delivery class (below) that
@@ -1275,7 +1282,7 @@ abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
-most 32 batches per invocation. No model work runs in the daemon after a
+most 32 work items per invocation, readings and extraction batches alike. No model work runs in the daemon after a
 harness exits; unfinished sources await a later connected harness, and an
 abandoned lease may first need to expire.
 
@@ -1338,7 +1345,7 @@ tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
 whole sentence is the user's statement whichever request named it. A
 quotation judged to stand alone is stored as quoted: it is not widened and
-joins no run of sentences (below), so one read statement is one fact. The checks divide the work by
+joins no run of sentences (above), so one read statement is one fact. The checks divide the work by
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
 the models that read it answer that, and the daemon takes a quotation

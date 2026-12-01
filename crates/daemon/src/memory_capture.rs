@@ -248,7 +248,7 @@ fn settle_speakers(text: &str, memories: &mut [CapturedMemory]) {
 /// wrote ([`quotes_user_written_text`]), is no part of the quotation, holds
 /// no text a proposal of the message attributes to another source or to
 /// nobody, and fits one memory together with the quotation. It runs once
-/// speakers are settled, and again once sentence runs are joined.
+/// speakers are settled and the read statements have joined.
 fn keep_grounded_leads(text: &str, memories: &mut [CapturedMemory]) {
     if memories.iter().all(|memory| memory.lead.is_none()) {
         return;

@@ -4906,10 +4906,6 @@ impl HandlerCore {
                 .lock()
                 .expect("capture memo mutex")
                 .remove_session(session);
-            self.native_capture
-                .lock()
-                .expect("native capture leases mutex")
-                .forget_session_readings(session);
         }
         self.prompt_surface_epochs
             .lock()
@@ -25461,6 +25457,39 @@ mod tests {
         let rows = {
             let mut rows = rows;
             rows.push(format!("User stated: {sentence}"));
+            rows.sort();
+            rows
+        };
+        assert_eq!(delivered(), rows);
+
+        // The same holds with the closing mark on the read statement alone.
+        let marked = "Tag every release.";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u8b", marked))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":marked,"holds":"lasting","speaker":"user","category":"NAMING"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[
+                    {"category":"PROJECT_RULES","content":"Releases are tagged.","quote":"Tag every release","speaker":"user","lifetime":"lasting"}
+                ]}]})
+                .to_string())
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let rows = {
+            let mut rows = rows;
+            rows.push("User stated: Tag every release".to_owned());
             rows.sort();
             rows
         };

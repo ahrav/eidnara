@@ -88,6 +88,12 @@ pub(super) fn attach(source: &str, memories: &mut [CapturedMemory]) -> bool {
     }
     let mut quotes = Vec::with_capacity(memories.len());
     for (memory, captured) in memories.iter().enumerate() {
+        // A statement a reading named is the user's words and takes no
+        // failure line, so it frames none either and the lines go where
+        // they go with the reading off.
+        if captured.stands_alone {
+            continue;
+        }
         let quote = captured.quote.trim_end();
         let starts: Vec<usize> = source
             .match_indices(quote)
