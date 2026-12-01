@@ -3315,16 +3315,14 @@ fn is_quotation_mark(ch: char) -> bool {
     )
 }
 
-/// The places `words` stands in `text`, by first byte, overlapping places
-/// included.
+/// The places `words` stands in `text`, by first byte and in ascending
+/// order, overlapping places included ([`each_occurrence`]).
 fn places(text: &str, words: &str) -> Vec<usize> {
     let mut starts = Vec::new();
-    let step = words.chars().next().map_or(1, char::len_utf8);
-    let mut from = 0;
-    while let Some(at) = text.get(from..).and_then(|rest| rest.find(words)) {
-        starts.push(from + at);
-        from += at + step;
-    }
+    each_occurrence(text, words, |at| {
+        starts.push(at);
+        true
+    });
     starts
 }
 
@@ -11852,10 +11850,18 @@ mod tests {
         assert!(holds_in_place(text, " Ship on Fridays! ", "on Fridays"));
         // Words past the quotation's end by more than that mark.
         assert!(!holds_in_place(text, "Ship on", "Ship on Fridays!"));
-        // Overlapping places count each: "aa" stands at two places in
-        // "aaa", and a quotation of the first two letters holds one.
-        assert!(holds_in_place(text, "aaa", "aa"));
+        // Overlapping places count each. "aa" stands at three places in
+        // "aaaa" and "aaa" at two; the third "aa" lies in the second "aaa"
+        // alone.
+        assert!(holds_in_place("aaaa b", "aaa", "aa"));
         assert!(!holds_in_place("aaa b aa", "aaa", "aa"));
+        // Places are bytes of the message, whatever its script.
+        assert!(holds_in_place(
+            "Größe zählt immer.",
+            "Größe zählt immer.",
+            "zählt"
+        ));
+        assert!(!holds_in_place("naïve, dann naïveté", "naïveté", "naïve"));
         // Words the message does not have, and empty quotations.
         assert!(!holds_in_place(text, "use tabs", "use spaces"));
         assert!(!holds_in_place(text, "", "use tabs"));
@@ -11893,28 +11899,32 @@ mod tests {
             current_work: false,
             lead: Some("In the Makefile:".into()),
         };
+        // The source's memories as the join leaves them, and the statements
+        // that joined as memories of their own, each as `(quotation, judged
+        // to stand alone, lead, class, duplicate_of)`.
         let join = |memories: Vec<CapturedMemory>, statements: Vec<CapturedMemory>| {
-            let (settled, own) = native::join_read_statements(
+            let settled = memories.len();
+            let joined = native::join_read_statements(
                 text,
                 true,
                 &prose,
                 memories,
                 statements,
-                std::slice::from_ref(&approved),
+                [std::slice::from_ref(&approved), &[]],
             );
-            let row = |memory: &CapturedMemory| {
-                (
-                    memory.quote.clone(),
-                    memory.stands_alone,
-                    memory.lead.clone(),
-                    memory.lifetime,
-                    memory.duplicate_of.clone(),
-                )
-            };
-            (
-                settled.iter().map(row).collect::<Vec<_>>(),
-                own.iter().map(row).collect::<Vec<_>>(),
-            )
+            let rows: Vec<_> = joined
+                .iter()
+                .map(|memory| {
+                    (
+                        memory.quote.clone(),
+                        memory.stands_alone,
+                        memory.lead.clone(),
+                        memory.lifetime,
+                        memory.duplicate_of.clone(),
+                    )
+                })
+                .collect();
+            (rows[..settled].to_vec(), rows[settled..].to_vec())
         };
         let sentence = "We do not use tabs in Python.";
         let lead = || Some("In the Makefile:".to_owned());
@@ -11931,16 +11941,65 @@ mod tests {
         assert_eq!(settled, [stored(sentence, Lifetime::Lasting)]);
         assert!(own.is_empty());
 
-        // The same sentence classed as a request delivers nothing, so the
-        // statement joins beside it.
+        // The same sentence delivers nothing when it is classed as a
+        // request, and when it names as its copy an approved statement of
+        // other words or a row the plan does not carry, so the statement
+        // joins beside it.
+        let copy_of = |target: &str| CapturedMemory {
+            duplicate_of: Some(target.into()),
+            ..extracted(sentence, Lifetime::Lasting)
+        };
+        for memory in [
+            extracted(sentence, Lifetime::Request),
+            copy_of("mem_fridays"),
+            copy_of("mem_unknown"),
+        ] {
+            let (settled, own) = join(vec![memory.clone()], vec![read("tabs in Python")]);
+            assert_eq!(settled[0].3, memory.lifetime);
+            assert_eq!(
+                own,
+                [("tabs in Python".to_owned(), true, lead(), lasting, None)]
+            );
+        }
+        // A copy of a row that is no approved statement is written as the
+        // user's own statement, and a copy of an approved statement of the
+        // same words leaves those words delivered: both deliver.
+        let note = ExistingCaptureMemory {
+            id: "mem_note".into(),
+            content: "Tabs are not used in Python.".into(),
+            automatic: false,
+            lead: None,
+            ..approved.clone()
+        };
+        let same_words = ExistingCaptureMemory {
+            id: "mem_same".into(),
+            content: format!("{USER_STATED}: {sentence}"),
+            lead: None,
+            ..approved.clone()
+        };
+        for target in ["mem_note", "mem_same"] {
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![copy_of(target)],
+                vec![read("tabs in Python")],
+                [&[note.clone(), same_words.clone()], &[]],
+            );
+            assert_eq!(joined.len(), 1, "{target}");
+        }
+
+        // A lasting memory that the sentence rule leaves on search, here an
+        // item of a list, delivers nothing either: the words read inside it
+        // join as a statement.
         let (settled, own) = join(
-            vec![extracted(sentence, Lifetime::Request)],
-            vec![read("tabs in Python")],
+            vec![extracted("ship on Fridays", Lifetime::Lasting)],
+            vec![read("on Fridays")],
         );
-        assert_eq!(settled, [stored(sentence, Lifetime::Request)]);
+        assert_eq!(settled, [stored("ship on Fridays", Lifetime::Lasting)]);
         assert_eq!(
             own,
-            [("tabs in Python".to_owned(), true, lead(), lasting, None)]
+            [("on Fridays".to_owned(), true, lead(), lasting, None)]
         );
 
         // A delivered sentence holds one of the two places the list item's
@@ -11953,47 +12012,84 @@ mod tests {
 
         // A list item the extractor quoted is no whole statement by the
         // sentence rule. With no link, the memory takes the judgement, the
-        // lead and the class that holds longer, and is stored once.
-        let (settled, own) = join(
-            vec![extracted("use tabs", Lifetime::Request)],
-            vec![read("use tabs")],
-        );
-        assert_eq!(
-            settled,
-            [("use tabs".to_owned(), true, lead(), lasting, None)]
-        );
-        assert!(own.is_empty());
+        // lead and the class that holds longer, stores the quotation alone,
+        // and is stored once.
+        let mut lined = extracted("use tabs", Lifetime::Request);
+        lined.content.push_str("\nerror: tabs expected");
+        for memory in [extracted("use tabs", Lifetime::Request), lined] {
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![memory],
+                vec![read("use tabs")],
+                [&[], &[]],
+            );
+            assert_eq!(joined.len(), 1);
+            assert_eq!(joined[0].content, format!("{USER_STATED}: use tabs"));
+            assert_eq!(
+                (
+                    joined[0].stands_alone,
+                    joined[0].lead.clone(),
+                    joined[0].lifetime
+                ),
+                (true, lead(), lasting)
+            );
+        }
 
-        // The same memory with a link is stored as the extractor linked
-        // it, and the statement adds nothing.
-        for link in ["replaces", "contests", "duplicate_of"] {
+        // The same memory with a replacement or a contest is stored as the
+        // extractor linked it, and the statement adds nothing.
+        for link in ["replaces", "contests"] {
             let mut linked = extracted("use tabs", Lifetime::Request);
             match link {
                 "replaces" => linked.replaces = Some("mem_old".into()),
-                "contests" => linked.contests = vec!["mem_old".into()],
-                _ => linked.duplicate_of = Some("mem_old".into()),
+                _ => linked.contests = vec!["mem_old".into()],
             }
-            let (settled, own) = join(vec![linked.clone()], vec![read("use tabs")]);
-            assert_eq!(settled.len(), 1, "{link}");
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![linked.clone()],
+                vec![read("use tabs")],
+                [std::slice::from_ref(&approved), &[]],
+            );
             assert_eq!(
-                (settled[0].1, settled[0].2.clone()),
-                (false, None),
+                serde_json::to_value(&joined).unwrap(),
+                serde_json::to_value([&linked]).unwrap(),
                 "{link}"
             );
-            assert!(own.is_empty(), "{link}");
         }
 
-        // A memory of another category with the same quotation leaves the
-        // statement a memory of its own.
+        // A memory of another category with the same quotation, and a copy
+        // that is no statement of the user, which publication never writes,
+        // leave the statement a memory of its own.
         let mut config = extracted("use tabs", Lifetime::Request);
         config.category = "CONFIG_VALUES".into();
-        let (settled, own) = join(vec![config], vec![read("use tabs")]);
-        assert!(!settled[0].1);
-        assert_eq!(own.len(), 1);
+        let copy = CapturedMemory {
+            duplicate_of: Some("mem_other".into()),
+            speaker: Some(Speaker::Other),
+            ..extracted("use tabs", Lifetime::Request)
+        };
+        for memory in [config, copy] {
+            let (settled, own) = join(vec![memory], vec![read("use tabs")]);
+            assert!(!settled[0].1);
+            assert_eq!(own.len(), 1);
+        }
+        // A copy the user stated may be written, so it is stored as linked
+        // and the statement adds nothing.
+        let stated_copy = CapturedMemory {
+            duplicate_of: Some("mem_other".into()),
+            ..extracted(sentence, Lifetime::Request)
+        };
+        let mut statement = read(sentence);
+        statement.lead = None;
+        let (settled, own) = join(vec![stated_copy], vec![statement]);
+        assert_eq!(settled[0].4.as_deref(), Some("mem_other"));
+        assert!(own.is_empty());
 
         // A statement that joins names the approved memory that holds its
         // words under the same lead, and so does a memory that gained the
-        // judgement.
+        // judgement. The rows are searched in the order given.
         let (_, own) = join(Vec::new(), vec![read("ship on Fridays")]);
         assert_eq!(own[0].4.as_deref(), Some("mem_fridays"));
         let (settled, _) = join(
@@ -12001,13 +12097,32 @@ mod tests {
             vec![read("ship on Fridays")],
         );
         assert_eq!(settled[0].4.as_deref(), Some("mem_fridays"));
+        let withheld = ExistingCaptureMemory {
+            id: "mem_withheld".into(),
+            ..approved.clone()
+        };
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            Vec::new(),
+            vec![read("ship on Fridays")],
+            [&[], std::slice::from_ref(&withheld)],
+        );
+        assert_eq!(joined[0].duplicate_of.as_deref(), Some("mem_withheld"));
 
-        // A source keeps at most the batch's count of memories.
+        // A source keeps at most the batch's count of memories, and a
+        // statement whose text a memory of its category already stores
+        // adds nothing.
         let full: Vec<_> = (0..MAX_CAPTURE_MEMORIES)
             .map(|_| extracted("Please fix the retry test.", Lifetime::Request))
             .collect();
         let (settled, own) = join(full, vec![read("use tabs")]);
         assert_eq!(settled.len(), MAX_CAPTURE_MEMORIES);
+        assert!(own.is_empty());
+        let mut same_text = extracted("use", Lifetime::Request);
+        same_text.content = format!("{USER_STATED}: use tabs");
+        let (_, own) = join(vec![same_text], vec![read("use tabs")]);
         assert!(own.is_empty());
     }
 

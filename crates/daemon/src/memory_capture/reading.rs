@@ -363,12 +363,13 @@ impl Readings {
         self.bytes -= freed;
     }
 
-    /// Releases what is held for a source that completed.
+    /// The count of sources that hold a reading.
     #[cfg(test)]
     pub(super) fn held_for_test(&self) -> usize {
         self.held.len()
     }
 
+    /// Releases what is held for a source that completed.
     pub(super) fn forget(&mut self, job_id: &str) {
         if let Some(Held {
             reading: Reading::Read(statements),

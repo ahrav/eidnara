@@ -529,10 +529,6 @@ impl HandlerCore {
 /// collapsed memory is a duplicate only when every memory it joins names
 /// the same duplicate target: a memory that names none carries a fact the
 /// store does not hold, and that fact is written.
-///
-/// A statement a reading named and a proposal of the extractor with the
-/// same category and quotation are one fact, which carries the reading's
-/// judgement and lead: the judgement is of the words.
 pub(super) fn collapse_quotations(
     attribution: &str,
     proposed: Vec<CapturedMemory>,
@@ -788,7 +784,7 @@ impl CaptureWork {
 
     /// Records the answer of a statement reading for its source. An
     /// unusable answer and a model failure record a reading that names no
-    /// statement, so the source is extracted next on the extractor's
+    /// statement, so the source is extracted on the extractor's
     /// proposals alone. A cancelled request or an unavailable provider
     /// records nothing, and the reading is issued again within its issue
     /// count. An answer for a source that no longer awaits extraction is
@@ -1148,24 +1144,29 @@ impl CaptureWork {
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         let budget = Instant::now() + self.plan_commit_budget;
+        // A memory names as its copy only a row the batch leaves in place:
+        // a row some memory of the batch replaces or retires is superseded
+        // by the same commit, so the statements a reading named look for
+        // their copy among the others.
+        let live: Vec<ExistingCaptureMemory> = if reads.iter().all(Vec::is_empty) {
+            Vec::new()
+        } else {
+            let removed: Vec<&String> = settled
+                .iter()
+                .flat_map(|(memories, _)| memories)
+                .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
+                .collect();
+            plan.existing
+                .iter()
+                .filter(|row| !removed.contains(&&row.id))
+                .cloned()
+                .collect()
+        };
         for (((index, mut job), (quoted, _)), read) in accepted.into_iter().zip(settled).zip(reads)
         {
-            let states_whole = super::states_whole_message(&job);
-            let (quoted, own) = join_read_statements(
-                &job.text,
-                states_whole,
-                &proses[index],
-                quoted,
-                read,
-                &plan.existing,
-            );
-            // Failure lines go to the memories the extractor's proposals
-            // settled into, as with the reading off; a statement that joins
-            // as a memory of its own is the user's words alone.
             let mut memories = quoted.clone();
             failure_evidence::attach(&job.text, &mut memories);
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
-            memories.extend(own.iter().cloned());
             // A source extracted without the stored rows names no target.
             // Its memory whose frozen text a withheld row served
             // automatically holds word for word names that row, and
@@ -1173,6 +1174,7 @@ impl CaptureWork {
             // A memory that gained failure lines the row lacks names none.
             // A statement eligible for approval names a row of its own
             // delivery class ([`copy_of_class`]).
+            let states_whole = super::states_whole_message(&job);
             let link_withheld_copies = |memories: &mut [CapturedMemory]| {
                 for memory in memories {
                     if memory.duplicate_of.is_none() {
@@ -1180,6 +1182,20 @@ impl CaptureWork {
                             class_copy(&plan.withheld, states_whole, &proses[index], memory);
                     }
                 }
+            };
+            // The extractor's memories take their failure lines and their
+            // withheld copies first, as with the reading off, and the
+            // statements a reading named join what that leaves.
+            let finish = |mut memories: Vec<CapturedMemory>| {
+                link_withheld_copies(&mut memories);
+                join_read_statements(
+                    &job.text,
+                    states_whole,
+                    &proses[index],
+                    memories,
+                    read.clone(),
+                    [live.as_slice(), plan.withheld.as_slice()],
+                )
             };
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
                 plan.existing
@@ -1196,7 +1212,7 @@ impl CaptureWork {
                     .cloned()
                     .collect()
             };
-            link_withheld_copies(&mut memories);
+            let memories = finish(memories);
             let mut output = PreparedCapture {
                 version: super::CAPTURE_PLAN_VERSION,
                 model: plan.model.clone(),
@@ -1217,9 +1233,7 @@ impl CaptureWork {
                     Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_))
                 )
             {
-                output.memories = quoted;
-                output.memories.extend(own);
-                link_withheld_copies(&mut output.memories);
+                output.memories = finish(quoted);
                 output.existing = referenced(&output.memories);
                 let frozen =
                     serde_json::to_string(&output).map_err(|_| "output_encoding_failed")?;
@@ -1259,71 +1273,111 @@ impl CaptureWork {
 
 /// Joins the statements a reading named to the memories the extractor's
 /// proposals of the same message settled into. It runs once every link and
-/// class of those memories is final, so each is read here as publication
-/// writes it.
+/// class of those memories is final and they hold their failure lines and
+/// withheld copies, so each is read here as publication writes it.
 ///
 /// `read` holds the statements in message order, `memories` the settled
 /// memories of the source, and `text` the message. For each statement, the
 /// first of these that applies decides:
 ///
-/// - A memory eligible for approval as the user's statement
-///   ([`user_attributed`]) holds the statement's words at every place the
-///   message has them ([`super::holds_in_place`]): the statement adds
-///   nothing, since those words are delivered.
-/// - A memory of the statement's category stores the same quotation. When
-///   that memory names no other memory, it takes the reading's judgement
-///   that the words stand alone, the lead, the class that holds longer and
-///   the joined speaker, so one quotation is stored once per category. A
-///   memory that replaces, contests or duplicates another is stored as the
-///   extractor linked it, and the statement adds nothing.
+/// - A memory delivers the statement's words: it is eligible for approval
+///   as the user's statement ([`user_attributed`]), it holds the words at
+///   every place the message has them ([`super::holds_in_place`]), and
+///   publication writes it or it names a copy that holds its own text word
+///   for word. The statement adds nothing.
+/// - A memory has the statement's category and quotation. When it names no
+///   other memory, it takes the reading's judgement that the words stand
+///   alone, the lead, the class that holds longer and the joined speaker,
+///   and stores the quotation alone, so one quotation is stored once per
+///   category. A memory that names another is stored as the extractor
+///   linked it, and the statement adds nothing.
 /// - The statement joins as a memory of its own while the source holds
-///   fewer than [`MAX_CAPTURE_MEMORIES`].
+///   fewer than [`MAX_CAPTURE_MEMORIES`] and no memory of its category
+///   stores its text.
+///
+/// The second and third rules pass over a memory publication never writes:
+/// one that names a copy and is no statement of the user.
 ///
 /// A memory that gained the judgement, and a statement that joins, names
-/// the approved memory of its delivery class in `existing` that holds it
-/// word for word ([`class_copy`]), so a statement the user repeats is
-/// delivered once.
+/// the approved memory of its delivery class that holds it word for word
+/// ([`class_copy`]), so a statement the user repeats is delivered once.
+/// `copies` holds the rows a copy is looked for among, in order: the
+/// reference rows the batch leaves in place, then the withheld rows.
 ///
-/// Returns the settled memories and the statements that join beside them.
+/// Returns the memories the source freezes.
 pub(super) fn join_read_statements(
     text: &str,
     states_whole: bool,
     prose: &super::Prose<'_>,
     mut memories: Vec<CapturedMemory>,
     read: Vec<CapturedMemory>,
-    existing: &[ExistingCaptureMemory],
-) -> (Vec<CapturedMemory>, Vec<CapturedMemory>) {
-    let mut own: Vec<CapturedMemory> = Vec::new();
+    copies: [&[ExistingCaptureMemory]; 2],
+) -> Vec<CapturedMemory> {
+    let copy = |memory: &CapturedMemory| {
+        copies
+            .iter()
+            .find_map(|rows| class_copy(rows, states_whole, prose, memory))
+    };
+    // Publication writes a memory that names a copy only as the user's own
+    // statement beside a row that is none; the copy of a statement holds
+    // the memory's words when it is that statement word for word.
+    let delivers = |memory: &CapturedMemory| {
+        user_attributed(states_whole, prose, memory)
+            && memory.duplicate_of.as_ref().is_none_or(|target| {
+                copies
+                    .iter()
+                    .flat_map(|rows| rows.iter())
+                    .find(|row| row.id == *target)
+                    .is_some_and(|row| {
+                        !super::is_another_approved_text(
+                            row,
+                            &memory.content,
+                            memory.lead.as_deref(),
+                        )
+                    })
+            })
+    };
+    let unwritten = |memory: &CapturedMemory| {
+        memory.duplicate_of.is_some() && !super::user_stated(states_whole, prose, memory)
+    };
     for mut statement in read {
         statement.content = format!("{USER_STATED}: {}", statement.quote);
         if memories.iter().any(|memory| {
-            user_attributed(states_whole, prose, memory)
-                && super::holds_in_place(text, &memory.quote, &statement.quote)
+            delivers(memory) && super::holds_in_place(text, &memory.quote, &statement.quote)
         }) {
             continue;
         }
         if let Some(stored) = memories.iter_mut().find(|memory| {
-            memory.category == statement.category && memory.content == statement.content
+            memory.category == statement.category
+                && memory.quote == statement.quote
+                && !unwritten(memory)
         }) {
             if stored.replaces.is_none()
                 && stored.also_replaces.is_empty()
                 && stored.contests.is_empty()
                 && stored.duplicate_of.is_none()
             {
+                stored.content = statement.content;
                 stored.lifetime = joined_class(stored.lifetime, statement.lifetime);
                 stored.speaker = super::joined_speaker(stored.speaker, statement.speaker);
                 stored.stands_alone = true;
                 stored.lead = statement.lead;
-                stored.duplicate_of = class_copy(existing, states_whole, prose, stored);
+                stored.duplicate_of = copy(stored);
             }
             continue;
         }
-        if memories.len() + own.len() < MAX_CAPTURE_MEMORIES {
-            statement.duplicate_of = class_copy(existing, states_whole, prose, &statement);
-            own.push(statement);
+        if memories.len() < MAX_CAPTURE_MEMORIES
+            && !memories.iter().any(|memory| {
+                memory.category == statement.category
+                    && memory.content == statement.content
+                    && !unwritten(memory)
+            })
+        {
+            statement.duplicate_of = copy(&statement);
+            memories.push(statement);
         }
     }
-    (memories, own)
+    memories
 }
 
 /// Restores the quoted text of each memory that passes [`user_attributed`].

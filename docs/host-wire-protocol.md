@@ -1003,7 +1003,7 @@ source among the sources at the failure stage of the window's oldest source
 (that source alone after a failure) or, once each is read, an extraction of
 as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
-submitted an answer or an error; the drain's bound of 32 exchanges per
+submitted an answer or an error; the drain's bound of 32 work items per
 invocation counts readings and extraction batches alike. A `cancelled` or
 `provider_unavailable` error is answered `pending` and leaves the reading to
 be issued again within that count. The answer is recorded when its source
@@ -1049,27 +1049,39 @@ proposals with the extractor's answer, in message order and within a
 message in the order above; the rest are dropped. The statements that join
 wait until every link and class of the extractor's memories of the source is
 final: those memories are widened to whole sentences, joined into runs,
-collapsed, and settled within the source and the batch (all below) without
-them. Then, for each statement in the order above, the first of three rules
-that applies decides. First, the statement adds nothing when a memory of the
-source that is eligible for approval as the user's statement (the statement
-rule and the lifetime class, below) holds its words at every place the
-message has them, overlapping places included; the memory is read as it is
-stored, edge whitespace and one closing `.` or `!` of the statement aside.
-Words that also stand outside that memory's quotation, such as a list item
-that repeats words of a sentence elsewhere, are held by none of its places.
-Second, when a memory of the source has the statement's category and
-quotation, that memory takes the judgement, the `lead`, the joined speaker,
-and the class that holds longer (below) when it names no `replaces`,
-`also_replaces`, `contests`, or `duplicate_of`, so one quotation is stored
-once per category; a memory that names any of them is stored as the
-extractor linked it, and the statement adds nothing. Third, the statement
-freezes as a memory of its own while the source holds fewer than 64. The
-same place rule decides which statements of one reading join (above). A read
-statement names no memory, so a correction the extractor quotes outside the
-sentence rule is released as on main. Failure lines (below) attach among the
-extractor's memories as they do with the reading off, and a statement that
-freezes as a memory of its own takes none. An extraction memory is a
+collapsed, settled within the source and the batch, and given their failure
+lines and, on a source extracted without reference memories, their copies
+among the withheld rows (all below) without them. Then, for each statement
+in the order above, the first of three rules that applies decides. First,
+the statement adds nothing when a memory of the source delivers its words:
+the memory is eligible for approval as the user's statement (the statement
+rule and the lifetime class, below), it holds the words at every place the
+message has them, overlapping places included, read as it is stored with
+edge whitespace and one closing `.` or `!` of the statement aside, and
+either publication writes it (it names no `duplicate_of`, or names a row
+that is no approved statement) or the row it names under `duplicate_of`
+holds its text word for word. Words that also stand outside that memory's
+quotation, such as a list item that repeats words of a sentence elsewhere,
+are held by none of its places. Second, when a memory of the source has the
+statement's category and quotation, that memory takes the judgement, the
+`lead`, the joined speaker, and the class that holds longer (below), and
+stores the quotation alone, when it names no `replaces`, `also_replaces`,
+`contests`, or `duplicate_of`, so one quotation is stored once per category;
+a memory that names any of them is stored as the extractor linked it, and
+the statement adds nothing. Third, the statement freezes as a memory of its
+own while the source holds fewer than 64 and no memory of its category
+stores its text. The second and third rules pass over a memory that
+publication never writes: one that names a `duplicate_of` and is no
+statement of the user. A memory that took the judgement, and a statement
+that froze as a memory of its own, names under `duplicate_of` the served
+row of its delivery class that holds its text word for word (below), looked
+for among the reference memories that no memory of the batch replaces or
+retires and then among the withheld rows. The same place rule decides which
+statements of one reading join (above). A read statement names no memory,
+so a correction the extractor quotes outside the sentence rule is released
+as on main. Failure lines (below) attach among the extractor's memories as
+they do with the reading off, and a statement that freezes as a memory of
+its own takes none. An extraction memory is a
 JSON object; a source with a memory of another shape is refused as one
 whose output does not match the schema.
 
@@ -1224,7 +1236,7 @@ a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
 for explicit search, unless it names no memory and a statement reading
-judged the same quotation to stand alone (above), and a `replaces` it names becomes a contest of the
+judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
 named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the

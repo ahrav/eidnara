@@ -25682,6 +25682,90 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        for (route, session) in [(7, "ses"), (8, "other")] {
+            handler.bind_route(
+                test_route(route),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_capture: true,
+                        statement_reading: crate::config::StatementReadingConfig {
+                            enabled: true,
+                            ..Default::default()
+                        },
+                        ..default_test_config()
+                    },
+                    ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+                },
+            );
+        }
+        let held = || {
+            handler
+                .core
+                .native_capture
+                .lock()
+                .unwrap()
+                .held_readings_for_test()
+        };
+        // One message of each session waits in the project's queue.
+        for (route, session, id) in [(7, "ses", "u1"), (8, "other", "u2")] {
+            let capture = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":[
+                {"id":id,"role":"user","text":format!("House rules ({id}):\n- squash before merging")}
+            ]});
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &capture)
+                        .await
+                )["state"],
+                "accepted"
+            );
+        }
+        // Both readings are answered and held; neither message is
+        // extracted yet.
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        for _ in 0..2 {
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(
+                work["system"],
+                memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+            );
+            let answer = json!({"statements":[
+                {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+            ]})
+            .to_string();
+            let submitted = tool_body(
+                handler
+                    .handle_native_capture_submit(
+                        test_route(7),
+                        &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":answer}),
+                    )
+                    .await,
+            );
+            assert_eq!(submitted["state"], "processed");
+        }
+        assert_eq!(held(), 2);
+        // Deleting one session releases its reading and keeps the other
+        // session's.
+        let deleted = handler
+            .core
+            .handle_session_delete_value(
+                test_route(7),
+                &json!({"method":"session.delete","session_id":"ses"}),
+            )
+            .await;
+        assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+        assert_eq!(held(), 1);
+    }
+
+    #[tokio::test]
+    async fn read_statements_join_the_memories_the_extractors_answer_settles_into() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         handler.bind_route(
             test_route(7),
             SessionBinding {
@@ -25696,56 +25780,95 @@ mod tests {
                 ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
             },
         );
-        let held = || {
-            handler
-                .core
-                .native_capture
-                .lock()
-                .unwrap()
-                .held_readings_for_test()
+        let delivered = || {
+            let mut rows: Vec<String> = canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .iter()
+            .map(|row| row.content.clone())
+            .collect();
+            rows.sort();
+            rows
         };
-        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
-            {"id":"u1","role":"user","text":"House rules:\n- squash before merging"}
-        ]});
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
+        // The extractor's answer: one memory for the newest message.
+        let extracted = |prompt: &Value, memory: Value| {
+            json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[memory]
+            })).collect::<Vec<_>>()})
+            .to_string()
+        };
+        let read = |quote: &str| {
+            Ok(json!({"statements":[
+                {"quote":quote,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+            ]})
+            .to_string())
+        };
+
+        // The extractor quotes a list item as a request, which the
+        // sentence rule leaves on search. The reading names the same item:
+        // the one memory takes the judgement and the lasting class.
+        let first = "Please fix the retry test. House rules:\n- we deploy on Fridays";
         assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u1", first))
+                    .await
+            )["state"],
             "accepted"
         );
-        // The reading is answered and held; the message is not extracted
-        // yet.
-        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
-        let work = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
+        drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                read("we deploy on Fridays")
+            } else {
+                Ok(extracted(
+                    prompt,
+                    json!({"category":"PROJECT_RULES","content":"Deploys happen on Fridays.","quote":"we deploy on Fridays","speaker":"user","lifetime":"request"}),
+                ))
+            }
+        })
+        .await;
+        assert_eq!(delivered(), ["User stated: we deploy on Fridays"]);
+
+        // The user changes the rule, and the extractor replaces the stored
+        // statement. The reading names the old rule's words, which the
+        // message repeats. The row the batch replaces is no copy to name,
+        // so the plan commits: the correction is delivered, and the words
+        // the reading named are stored as their own statement.
+        let second =
+            "We deploy on Thursdays now.\n\nFor the record, until today:\n- we deploy on Fridays";
         assert_eq!(
-            work["system"],
-            memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u2", second))
+                    .await
+            )["state"],
+            "accepted"
         );
-        let answer = json!({"statements":[
-            {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
-        ]})
-        .to_string();
-        let submitted = tool_body(
-            handler
-                .handle_native_capture_submit(
-                    test_route(7),
-                    &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":answer}),
-                )
-                .await,
+        drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                read("we deploy on Fridays")
+            } else {
+                let stored = prompt["existing_memories"][0]["id"].clone();
+                Ok(extracted(
+                    prompt,
+                    json!({"category":"PROJECT_RULES","content":"Deploys happen on Thursdays.","quote":"We deploy on Thursdays now.","speaker":"user","lifetime":"lasting","replaces":stored}),
+                ))
+            }
+        })
+        .await;
+        assert_eq!(
+            delivered(),
+            [
+                "User stated: We deploy on Thursdays now.",
+                "User stated: we deploy on Fridays"
+            ]
         );
-        assert_eq!(submitted["state"], "processed");
-        assert_eq!(held(), 1);
-        let deleted = handler
-            .core
-            .handle_session_delete_value(
-                test_route(7),
-                &json!({"method":"session.delete","session_id":"ses"}),
-            )
-            .await;
-        assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
-        assert_eq!(held(), 0);
     }
 
     /// The frozen `head` of every job a submission prepared, read while a
