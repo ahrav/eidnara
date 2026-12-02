@@ -26,7 +26,7 @@ At HEAD `0ff62b29a`:
 - Replaced: `prepare_history_summarizer` returns `native_authority` first
   whenever the pass's applied authority is native
   (`crates/daemon/src/lib.rs:9447-9458`). An empty binding chain gives
-  native intent (`crates/daemon/src/config.rs:194-198`), so a fresh session
+  native intent (`crates/daemon/src/config.rs:196-200`), so a fresh session
   with the default empty chain adopts native and never reaches the late
   check.
 - Surviving: under an applied Eidnara authority, `prepare_history_summarizer_fire`
@@ -50,7 +50,7 @@ At HEAD `0ff62b29a`:
 Checks at HEAD:
 
 - `no_fire_reason_is_durable_change_gated_and_cleared_by_fire`
-  (`crates/daemon/src/lib.rs:41901`). The binding carries
+  (`crates/daemon/src/lib.rs:42326`). The binding carries
   `default_test_config()` with a chain (`binding`, `:19700-19718`), while
   the handler's live configuration has an empty chain. The pass adopts
   Eidnara and then records `no_models`; a repeat leaves `row_version`
