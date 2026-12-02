@@ -681,7 +681,9 @@ const PROJECT_SCOPES_DOMAIN_ID: &str = "project-scopes";
 fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // Capture alone writes the statement domain: a row there approves a
     // captured memory as the user's statement. The daemon alone writes the
-    // named-files domain: a row there says the daemon observed a file's use.
+    // named-files domain, where a row says the daemon observed a file's
+    // use, and the block-order domain, where a row is a model's judgement
+    // that orders a block's lasting rows.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || domain_id == crate::named_files::DOMAIN_ID
@@ -694,8 +696,8 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
 
 /// The object of the bound project that a caller's operation replaces,
 /// retires, or marks. An object of another project answers as absent, and a
-/// row of the named-files domain, which the daemon alone changes, is refused
-/// as invalid input.
+/// row of the named-files domain or the block-order domain, which the
+/// daemon alone changes, is refused as invalid input.
 fn caller_target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -789,8 +791,9 @@ pub(crate) const WRITER_DOMAIN_ROW_IDS: usize = 8;
 /// the [`WRITER_DOMAIN_ROW_IDS`] ids `<row_prefix>0`, `<row_prefix>1`, ...
 /// that the registry holds no row for, live or invalidated, and the row
 /// that holds an id stays as it is. The writer's records name the domain by
-/// `domain_id`, whichever id its row has. A store that holds a row under
-/// every one of those ids refuses the write with a conflict.
+/// `domain_id`, whichever id its row has. A store with no live row of the
+/// domain that holds a row under every one of those ids refuses the write
+/// with a conflict; a store whose domain is registered needs no free id.
 pub(crate) fn ensure_writer_domain(
     envelope: &mut Envelope<'_>,
     domain_id: &str,

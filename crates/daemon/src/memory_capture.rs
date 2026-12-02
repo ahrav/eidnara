@@ -2015,7 +2015,6 @@ impl CaptureWork {
         }
         self.judging.start(crate::block_order::Run {
             kernel: Arc::clone(&self.kernel),
-            gate: Arc::clone(&self.commit_gate),
             commit_wait: self.commit_wait,
             cancel: self.cancel.clone(),
             project: self.binding.kernel_project.clone(),

@@ -24616,6 +24616,8 @@ mod tests {
         prompts: Mutex<Vec<String>>,
         /// Every `start` call's complete model input, in order.
         attempts: Mutex<Vec<ProducerAttempt>>,
+        /// The output token bound and the temperature of every `start_with_generation` call, in order.
+        generations: Mutex<Vec<(u32, f64)>>,
         harnesses: Mutex<Vec<String>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
@@ -24709,6 +24711,23 @@ mod tests {
             self.state.binds.fetch_add(1, Ordering::SeqCst);
             self.bound_session = Some(session_id.to_string());
             Ok(())
+        }
+
+        async fn start_with_generation(
+            &mut self,
+            session_id: &str,
+            system: &str,
+            prompt: &str,
+            model: &str,
+            max_output_tokens: u32,
+            temperature: f64,
+        ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            self.state
+                .generations
+                .lock()
+                .expect("generations mutex")
+                .push((max_output_tokens, temperature));
+            self.start(session_id, system, prompt, model).await
         }
 
         async fn start(
@@ -25221,11 +25240,11 @@ mod tests {
         handler.tasks.close();
         handler.tasks.wait().await;
         let calls = state.attempts.lock().unwrap().clone();
-        assert!(
-            calls
-                .iter()
-                .all(|call| call.system == block_order::SYSTEM_PROMPT),
-            "the judging run of the drained queue is the daemon's only model call: {calls:?}"
+        let systems: Vec<&str> = calls.iter().map(|call| call.system.as_str()).collect();
+        assert_eq!(
+            systems,
+            [block_order::SYSTEM_PROMPT],
+            "the judging run of the drained queue is the daemon's only model call"
         );
         assert_eq!(
             store

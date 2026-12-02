@@ -975,25 +975,38 @@ A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
 `block-order` records, section on the `<project-memory>` block, below) on the
 host's own model execution, as a background run of the daemon. The run
+belongs to the daemon: it goes on after the calling harness exits, and
+daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain, or else the call's `model`; a call
-with no model known starts none. Each model call asks about up to 40 memories
-that carry no judgement and that the daemon process has not asked about
-before, newest first, as numbered lines `<n>. <statement>`, a statement being
+with no model known starts none. Each model call asks about up to 40 of the
+lasting memories a `<project-memory>` block serves: those whose judgement id
+the registry holds no row for and that the daemon's set of asked memories
+does not hold, newest first, read after the call's connection stands, so a
+memory withdrawn while the call waits for its connection is in no prompt.
+The prompt is numbered lines `<n>. <statement>`, a statement being
 the memory's text as the Kernel stored it after redaction, with each run of
-line-ending characters (line feed, carriage return, vertical tab, form feed,
-U+0085, U+2028, U+2029) folded to one space and cut
-to 600 characters, with 4,096 output tokens and a 90-second wait, in an
-execution session of its own that is deleted afterwards. A reply line
-`<n> standing` or `<n> episode`, where `.`, `:`, or `)` may follow the number,
-names a judgement, and the judgements of one reply are one Kernel commit
-under the gate and the five-second wait of a capture publication. A run
-continues with the next batch while its last call recorded a judgement and
-unjudged memories remain, for four batches at most; a failed, timed-out, or
-cut-off call records nothing and ends it. One run per project and two per
+control characters, U+2028, and U+2029 inside it shown as one space, the runs
+at its ends dropped, and the result cut to 600 characters. A call requests
+4,096 output tokens, waits 90 seconds from its connect to its reply, and runs
+in an execution session of its own that is deleted afterwards under the
+producer's request budget. A call is one model-execution run; the host's
+adapter may send it to the provider again after a refusal, inside the same
+wait. A reply line that holds a statement's number, an optional `.`, `:`, or
+`)`, and `standing` or `episode`, with white space around them, names a
+judgement. A number the prompt did not hold names none, a number the reply
+gives both words names none, and every other line is passed over; the other
+lines of the reply still count. The judgements of one reply are one Kernel
+commit, which waits up to five seconds for the Kernel's writer. A run
+continues with the next batch while its last call recorded a judgement, its
+session was deleted, and unjudged memories remain, for four batches at most;
+a failed, timed-out, or cut-off call and a reply that names no judgement
+record nothing and end it. One run per project and two per
 daemon run at a time, and a call that finds either bound reached starts
-none. The daemon asks about a memory once per process, holding up to 8,192
-asked memories and emptying that set when a batch would pass the bound. The
+none. The daemon asks about a memory once while its set of asked memories
+holds it; the set holds up to 8,192 and empties when a batch would pass that
+bound, and a memory asked about before then that holds no judgement is asked
+about again. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
 route whose `memory.enabled`, `memory.auto_promote`, and
 `memory.auto_capture` all hold, so those keys gate the judging calls, and
@@ -1207,9 +1220,11 @@ abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
-most 32 batches per invocation. No model work runs in the daemon after a
+most 32 batches per invocation. No extraction runs in the daemon after a
 harness exits; unfinished sources await a later connected harness, and an
-abandoned lease may first need to expire.
+abandoned lease may first need to expire. A judging run that a drained
+`next` started (above) is the daemon's own and can outlive the harness that
+called.
 
 `memory.capture.status` returns `available` with project-level `pending`,
 `prepared`, `completed`, and `failed` source counts, or `store_failed`.
@@ -1490,7 +1505,10 @@ and leaves out facts captured from that session's own messages. The lasting
 facts judged `episode` are selected after the other lasting facts, each
 group newest first, and a fact with no judgement or judged `standing` keeps
 its place among the others; the rendered order of the selected facts is the
-same either way. A judgement is one labeled decision of kind `standing_mark`
+same either way. A block that holds every lasting fact is the same with and
+without judgements. Under a budget that leaves a lasting fact out, a
+judgement written between two passes can change which facts the later pass
+selects, and with them the block's revision. A judgement is one labeled decision of kind `standing_mark`
 in the Kernel domain `block-order`, scoped to the project, with source kind
 `block_order_judge`, whose summary is the fact's id and whose rationale
 holds `source` (`block_order`), `mark` (`standing` or `episode`), and
@@ -1498,16 +1516,18 @@ holds `source` (`block_order`), `mark` (`standing` or `episode`), and
 and the fact's id, its decision id has the prefix `bod_`, and it is no
 handle of `eidnara_memory`. A judgement is written once: a fact that holds
 one keeps it, and a fact that replaces another is judged anew. A pass reads
-the newest judgements under the
-read's row and byte bounds at the commit it reads the facts at, and a failed
-read of them withholds the composition. The domain's own row takes the id
+the newest rows of the domain under the
+read's row and byte bounds at the commit it reads the facts at, takes a
+judgement from each that carries the source kind `block_order_judge`, and a
+failed read of them withholds the composition. The domain's own row takes the id
 `domain:block-order`. In a store where another row holds that id, which a
 caller could write before the id was reserved, it takes the first of
-`bor_0` to `bor_7` that the registry holds no row for, live or invalidated;
-a store that holds a row under every one of the nine ids refuses each write
-of judgements. The daemon alone writes and changes
+`bor_0` to `bor_7` that the registry holds no row for, live or invalidated.
+A store that holds no live row of the domain and a row under every one of
+the nine ids refuses each write of judgements, and the run that asked ends
+with nothing recorded. The daemon alone writes and changes
 the domain: a `kernel.commit` operation that names `block-order`, that
-writes a row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
+writes a new row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
 `domain:block-order`, or that replaces, retires, or marks one of the
 domain's rows, is refused as `invalid_input`, and so is a
 `kernel.artifact.ingest.begin` whose artifact's object id is one of those
@@ -1622,7 +1642,8 @@ id `domain:named-files`. In a store where another row holds that id, which
 a caller could write before the id was reserved, it takes the first of
 `nfd_0` to `nfd_7` that the registry holds no row for, live or invalidated;
 the older rows stay as they are, the records name the domain by
-`named-files` whichever id its row has, and a store that holds a row under
+`named-files` whichever id its row has, and a store that holds no live row
+of the domain and a row under
 every one of the nine ids refuses each named-file write. The daemon alone writes and
 changes the domain: a `kernel.commit` operation that names `named-files`,
 that writes a row under the id prefixes `nfu_`, `dnf_`, or `nfd_`, the id

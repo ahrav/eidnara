@@ -5,54 +5,62 @@ use std::time::{Duration, Instant};
 
 use tokio_util::sync::CancellationToken;
 
-use super::Mark;
-use crate::canonical_memory::CanonicalMemory;
+use super::{Mark, Statement};
+use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::HistorySummarizerProducerError;
+use crate::kernel_routes::read::MAX_READ_ROW_BYTES;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
 /// Runs under way at once in the daemon. A run's calls share the host's
 /// model execution with the summarizer firings a session waits on, so the
-/// background judging holds two calls of it at most. One of them may be a
-/// given project's ([`Judging::admit`]): two runs of one project would ask
-/// about the same rows.
+/// background judging waits on two calls of it at most, and a run keeps
+/// its slot until its call's execution session is deleted or the deletion
+/// failed. One of the two may be a given project's ([`Judging::admit`]):
+/// two runs of one project would ask about the same rows.
 const MAX_RUNS: usize = 2;
-/// Calls one run makes. A drained queue therefore starts at most four model
-/// calls about 160 rows, and a project with more unjudged rows (its first
-/// sessions after the daemon gains the judging) is worked through over the
-/// following drains, newest rows first.
+/// Calls one run makes, each one model-execution run of the host; the
+/// host's adapter may send a run to the provider again after a refusal,
+/// inside the same [`CALL_WAIT`]. A drained queue therefore starts at most
+/// four calls about 160 rows, and a project with more unjudged rows (its
+/// first sessions after the daemon gains the judging) is worked through
+/// over the following drains, newest rows first.
 const MAX_BATCHES: usize = 4;
-/// Output tokens of one call. A reply is 40 lines of a number and a word,
-/// under 400 tokens; the rest is room for a model that reasons before it
-/// answers, since a reply that reaches the bound is discarded whole.
+/// Output tokens one call requests. A reply is 40 lines of a number and a
+/// word, under 400 tokens; the rest is room for a model that reasons before
+/// it answers, since a reply that reaches the bound is discarded whole.
 const MAX_OUTPUT_TOKENS: u32 = 4096;
-/// How long one call may take from its connect to its reply: the time
-/// [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds, rounded up.
-/// No session waits on the call.
+/// How long a run waits for one call, from its connect to its reply: the
+/// time [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds,
+/// rounded up. No session waits on the call. The deletion of the call's
+/// execution session follows under the producer's own request budget.
 const CALL_WAIT: Duration = Duration::from_secs(90);
-/// How long the deletion of a call's execution session may take. The
-/// deletion follows a call that may have spent [`CALL_WAIT`], and at
-/// shutdown it runs inside the daemon's drain.
-const PURGE_WAIT: Duration = Duration::from_secs(2);
-/// How often a write of marks looks at the capture publication gate while
-/// it waits for it.
-const GATE_POLL: Duration = Duration::from_millis(5);
 /// Mark ids the asked set holds: the most rows one project read returns
 /// ([`crate::kernel_routes::read::MAX_READ_ROWS`]).
 const MAX_ASKED: usize = crate::kernel_routes::read::MAX_READ_ROWS;
 const SESSION_PREFIX: &str = "eidnara-block_order:";
 
-/// The bytes the asked set and the running set retain at their bounds: an
-/// entry is a 36-byte mark id or a 64-byte project digest in a `String` in
-/// a hash set, counted as 128 bytes.
-pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_ASKED as u64 + MAX_RUNS as u64) * 128;
+/// The bytes one run holds at its peak. While it reads the rows to ask
+/// about, the walk's response holds one read byte cap of lasting rows and a
+/// quarter cap of work in progress, and its page in flight one cap more.
+/// Across the model call it holds 40 statements of at most 600 characters,
+/// the prompt built from them, and the reply, inside the mebibyte beside
+/// the caps.
+const RUN_WORKING_BYTES: u64 = MAX_READ_ROW_BYTES as u64 * 9 / 4 + 1024 * 1024;
+
+/// The bytes the judging retains at its bounds: an entry of the asked set
+/// or the running set is a 36-byte mark id or a 64-byte project digest in a
+/// `String` in a hash set, counted as 128 bytes, and each of the
+/// [`MAX_RUNS`] runs holds [`RUN_WORKING_BYTES`].
+pub(crate) const RETAINED_BYTES_BOUND: u64 =
+    (MAX_ASKED as u64 + MAX_RUNS as u64) * 128 + MAX_RUNS as u64 * RUN_WORKING_BYTES;
 
 #[derive(Default)]
 pub(crate) struct Judging {
     state: Mutex<State>,
 }
 
-/// The daemon tracks active judging runs by project ID and skips memory IDs it has already sent for judging during the process lifetime.
+/// The daemon tracks active judging runs by project ID and skips memory IDs it has already sent for judging while the asked set holds them.
 #[derive(Default)]
 struct State {
     asked: HashSet<String>,
@@ -106,7 +114,10 @@ impl Judging {
     }
 
     /// Notes rows as asked about before their call starts, so a row costs
-    /// one call per process whether the call answers, fails, or times out.
+    /// one call whether the call answers, fails, or times out, for as long
+    /// as the set holds it. The set holds [`MAX_ASKED`] mark ids and empties
+    /// when a batch would pass that bound; a row asked about before then
+    /// that holds no mark is asked about again.
     fn note_asked(&self, marks: Vec<String>) {
         let mut state = self.state();
         if state.asked.len() + marks.len() > MAX_ASKED {
@@ -125,7 +136,6 @@ pub(crate) struct Starter {
 
 pub(crate) struct Run {
     pub(crate) kernel: Arc<KernelOpenCoordinator>,
-    pub(crate) gate: Arc<Mutex<()>>,
     pub(crate) commit_wait: Duration,
     pub(crate) cancel: CancellationToken,
     pub(crate) project: ProjectBinding,
@@ -156,14 +166,30 @@ impl Starter {
             let failed = run.judge(&slot, factory.as_ref()).await;
             #[cfg(test)]
             slot.judging.state().failed.extend(failed);
-            // The run's slots are free before its failure is reported, so a
-            // standard error that blocks holds up no other run.
             drop(slot);
             if let Some(class) = failed {
-                report(class).await;
+                // The line goes to the host's bounded diagnostics queue, so
+                // the run ends whether or not standard error takes it.
+                host_runtime::stderr_line(format!("daemon: block order judging ended: {class}"));
             }
         });
     }
+}
+
+/// Why a call returned no reply.
+enum Ended {
+    /// The daemon is shutting down.
+    Cancelled,
+    /// The call failed with this class.
+    Failed(&'static str),
+}
+
+/// One call's rows and what the model said about them.
+struct Answer {
+    statements: Vec<Statement>,
+    reply: Result<String, Ended>,
+    /// Whether the call's execution session was deleted.
+    session_deleted: bool,
 }
 
 impl Run {
@@ -180,24 +206,26 @@ impl Run {
             if self.cancel.is_cancelled() {
                 return None;
             }
-            let rows = match self.unjudged(&slot.judging).await {
+            // This read tells whether the run has work. The rows a prompt
+            // shows are read again once the call's connection stands.
+            match self.unjudged(&slot.judging).await {
                 Ok(rows) if rows.is_empty() => return None,
-                Ok(rows) => rows,
+                Ok(_) => {}
                 Err(class) => return Some(class),
+            }
+            let answer = match self.ask(&slot.judging, factory, batch).await {
+                Ok(Some(answer)) => answer,
+                Ok(None) | Err(Ended::Cancelled) => return None,
+                Err(Ended::Failed(class)) => return Some(class),
             };
-            slot.judging.note_asked(
-                rows.iter()
-                    .map(|row| super::mark_id(&self.project, &row.object_id))
-                    .collect(),
-            );
-            let reply = match self.ask(factory, &rows, batch).await {
+            let reply = match answer.reply {
                 Ok(reply) => reply,
-                Err("cancelled") => return None,
-                Err(class) => return Some(class),
+                Err(Ended::Cancelled) => return None,
+                Err(Ended::Failed(class)) => return Some(class),
             };
-            let marks: Vec<(String, Mark)> = super::parse(&reply, rows.len())
+            let marks: Vec<(String, Mark)> = super::parse(&reply, answer.statements.len())
                 .into_iter()
-                .map(|(number, mark)| (rows[number - 1].object_id.clone(), mark))
+                .map(|(number, mark)| (answer.statements[number - 1].memory.clone(), mark))
                 .collect();
             if marks.is_empty() {
                 return Some("reply_unreadable");
@@ -205,11 +233,14 @@ impl Run {
             if !self.record(marks).await {
                 return Some("marks_not_recorded");
             }
+            if !answer.session_deleted {
+                return Some("session_not_deleted");
+            }
         }
         None
     }
 
-    async fn unjudged(&self, judging: &Arc<Judging>) -> Result<Vec<CanonicalMemory>, &'static str> {
+    async fn unjudged(&self, judging: &Arc<Judging>) -> Result<Vec<Statement>, &'static str> {
         let kernel = Arc::clone(&self.kernel);
         let project = self.project.clone();
         let judging = Arc::clone(judging);
@@ -217,20 +248,28 @@ impl Run {
             let Ok(store) = kernel.kernel_store() else {
                 return Ok(Vec::new());
             };
-            let asked = |memory: &str| judging.asked(&super::mark_id(&project, memory));
-            super::unjudged(&store, &project, asked).map_err(|_| "rows_unreadable")
+            super::unjudged(&store, &project, |mark| judging.asked(mark))
+                .map_err(|_| "rows_unreadable")
         })
         .await
         .unwrap_or(Err("rows_unreadable"))
     }
 
-    /// `ask` makes one model call in a dedicated execution session, then deletes the session.
+    /// Makes one model call in an execution session of its own and deletes
+    /// the session. The rows the prompt shows are read after the connection
+    /// stands, so the wait for a connection lies before the read and a row
+    /// withdrawn during that wait is in no prompt; `None` when that read
+    /// finds no row. A row withdrawn after the read can still be in the
+    /// prompt. The wait for the connection, the start, and the reply ends
+    /// [`CALL_WAIT`] after the call began. A daemon that is shutting down
+    /// ends the call at once and sends no deletion: the host's model
+    /// execution ends its runs and their sessions in its own drain.
     async fn ask(
         &self,
+        judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
-        rows: &[CanonicalMemory],
         batch: usize,
-    ) -> Result<String, &'static str> {
+    ) -> Result<Option<Answer>, Ended> {
         let deadline = tokio::time::Instant::now() + CALL_WAIT;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let connect = factory.connect(
@@ -240,80 +279,95 @@ impl Run {
         );
         let mut producer = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => return Err("cancelled"),
+            () = self.cancel.cancelled() => return Err(Ended::Cancelled),
             connected = tokio::time::timeout(remaining(), connect) => match connected {
                 Ok(Ok(producer)) => producer,
-                Ok(Err(_)) => return Err("connect_failed"),
-                Err(_) => return Err("timed_out"),
+                Ok(Err(_)) => return Err(Ended::Failed("connect_failed")),
+                Err(_) => return Err(Ended::Failed("timed_out")),
             },
         };
-        let session = session_id(&self.project, batch);
-        let prompt = super::prompt(rows);
-        let call = async {
-            let started = tokio::time::timeout(
-                remaining(),
-                producer.start_with_generation(
-                    &session,
-                    super::SYSTEM_PROMPT,
-                    &prompt,
-                    &self.model,
-                    MAX_OUTPUT_TOKENS,
-                    crate::classify::CLASSIFY_TEMPERATURE,
-                ),
-            )
-            .await;
-            let handle = match started {
-                Ok(Ok(handle)) => handle,
-                Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
-                    return Err("timed_out");
-                }
-                Ok(Err(_)) => return Err("model_failed"),
-            };
-            match producer
-                .await_output_with_timeout(&handle.run_id, remaining())
-                .await
-            {
-                Ok(output) if output.length_capped => Err("output_capped"),
-                Ok(output) => Ok(output.text),
-                Err(HistorySummarizerProducerError::TimedOut) => Err("timed_out"),
-                Err(_) => Err("model_failed"),
-            }
+        let statements = match self.unjudged(judging).await {
+            Ok(statements) if statements.is_empty() => return Ok(None),
+            Ok(statements) => statements,
+            Err(class) => return Err(Ended::Failed(class)),
         };
+        judging.note_asked(
+            statements
+                .iter()
+                .map(|statement| super::mark_id(&self.project, &statement.memory))
+                .collect(),
+        );
+        let session = session_id(&self.project, batch);
+        let prompt = super::prompt(&statements);
+        let call = self.call(producer.as_mut(), &session, &prompt, remaining);
         let reply = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => Err("cancelled"),
-            reply = call => reply,
+            () = self.cancel.cancelled() => return Err(Ended::Cancelled),
+            reply = call => reply.map_err(Ended::Failed),
         };
-        let _ = tokio::time::timeout(PURGE_WAIT, producer.purge_session(&session)).await;
-        reply
+        let session_deleted = producer.purge_session(&session).await.is_ok();
+        Ok(Some(Answer {
+            statements,
+            reply,
+            session_deleted,
+        }))
     }
 
+    /// Starts the call in `session` and waits for its reply, each for what
+    /// `remaining` leaves of the call's wait.
+    async fn call(
+        &self,
+        producer: &mut (dyn HistorySummarizerProducerDriver + Send),
+        session: &str,
+        prompt: &str,
+        remaining: impl Fn() -> Duration,
+    ) -> Result<String, &'static str> {
+        let started = tokio::time::timeout(
+            remaining(),
+            producer.start_with_generation(
+                session,
+                super::SYSTEM_PROMPT,
+                prompt,
+                &self.model,
+                MAX_OUTPUT_TOKENS,
+                crate::classify::CLASSIFY_TEMPERATURE,
+            ),
+        )
+        .await;
+        let handle = match started {
+            Ok(Ok(handle)) => handle,
+            Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
+                return Err("timed_out");
+            }
+            Ok(Err(_)) => return Err("model_failed"),
+        };
+        match producer
+            .await_output_with_timeout(&handle.run_id, remaining())
+            .await
+        {
+            Ok(output) if output.length_capped => Err("output_capped"),
+            Ok(output) => Ok(output.text),
+            Err(HistorySummarizerProducerError::TimedOut) => Err("timed_out"),
+            Err(_) => Err("model_failed"),
+        }
+    }
+
+    /// Writes the marks of one reply. The wait for the Kernel's writer
+    /// ends `commit_wait` after the write began.
     async fn record(&self, marks: Vec<(String, Mark)>) -> bool {
         let kernel = Arc::clone(&self.kernel);
-        let gate = Arc::clone(&self.gate);
         let project = self.project.clone();
         let model = self.model.clone();
         let wait = self.commit_wait;
         kernel_routes::blocking(move || {
-            record_marks(&kernel, &gate, &project, &marks, &model, wait)
+            let deadline = Instant::now() + wait;
+            kernel.kernel_store().is_ok_and(|store| {
+                super::record(&store, &project, &marks, &model, deadline).is_ok()
+            })
         })
         .await
         .unwrap_or(false)
     }
-}
-
-/// Writes the class of a failed run to standard error. The write runs on
-/// the blocking pool, where a standard error that blocks holds no async
-/// worker, and a write that fails loses the line.
-async fn report(class: &'static str) {
-    let _ = tokio::task::spawn_blocking(move || {
-        use std::io::Write;
-        let _ = writeln!(
-            std::io::stderr().lock(),
-            "daemon: block order judging ended: {class}"
-        );
-    })
-    .await;
 }
 
 fn session_id(project: &ProjectBinding, batch: usize) -> String {
@@ -322,31 +376,6 @@ fn session_id(project: &ProjectBinding, batch: usize) -> String {
     let nonce: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
     let digest = super::digest(&[project.digest(), &nonce, &batch.to_string()]);
     format!("{SESSION_PREFIX}{}", &digest[..16])
-}
-
-fn record_marks(
-    kernel: &KernelOpenCoordinator,
-    gate: &Mutex<()>,
-    project: &ProjectBinding,
-    marks: &[(String, Mark)],
-    model: &str,
-    wait: Duration,
-) -> bool {
-    let deadline = Instant::now() + wait;
-    let _gate = loop {
-        match gate.try_lock() {
-            Ok(gate) => break gate,
-            Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
-            Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
-                return false;
-            }
-            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-        }
-    };
-    let Ok(store) = kernel.kernel_store() else {
-        return false;
-    };
-    super::record(&store, project, marks, model, deadline).is_ok()
 }
 
 #[cfg(test)]
@@ -382,6 +411,29 @@ mod tests {
         assert!(!judging.asked("bom_0"));
         assert!(judging.asked(&format!("bom_{MAX_ASKED}")));
         assert_eq!(judging.state().asked.len(), 40);
+    }
+
+    /// While a run reads the rows to ask about, the walk's response holds
+    /// one read byte cap of lasting rows and one work byte cap, and its page
+    /// in flight one cap more. Across the call it holds 40 statements of 600
+    /// characters of up to four bytes with their ids, the prompt built from
+    /// them, and a reply of 4,096 tokens.
+    #[test]
+    fn a_runs_working_bytes_cover_its_read_and_its_call() {
+        let cap = MAX_READ_ROW_BYTES as u64;
+        let work_cap = cap / crate::canonical_memory::WORK_READ_DIVISOR as u64;
+        let walk = cap + work_cap + cap;
+        let statements = 40 * (600 * 4 + 64);
+        let call = 2 * statements + 4096 * 16;
+        assert!(
+            RUN_WORKING_BYTES >= walk + call,
+            "a run reserves {RUN_WORKING_BYTES} bytes and holds {walk} of the walk and {call} of the call"
+        );
+        assert_eq!(
+            RETAINED_BYTES_BOUND,
+            (8192 + 2) * 128 + 2 * RUN_WORKING_BYTES,
+            "the asked set and the running set at their bounds, and two runs"
+        );
     }
 
     #[test]

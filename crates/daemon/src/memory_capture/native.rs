@@ -617,13 +617,14 @@ impl CaptureWork {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
-                    if status.pending == 0 {
+                    // One condition answers `ready` and starts the judging
+                    // of the project's lasting rows: the queue is drained.
+                    let drained = status.pending == 0;
+                    if drained {
                         self.judge_drained(primary);
                     }
-                    respond(
-                        json!({"state":if status.pending == 0 { "ready" } else { "pending" },
-                        "pending":status.pending,"failed":status.failed,"completed":status.completed}),
-                    )
+                    respond(json!({"state":if drained { "ready" } else { "pending" },
+                        "pending":status.pending,"failed":status.failed,"completed":status.completed}))
                 }
                 Err(_) => respond(json!({"state":"store_failed"})),
             }),
