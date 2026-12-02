@@ -179,14 +179,21 @@ closing sentence, runs on a store that holds no record of that domain and
 compares the selected rows under one frame charge; the delivered block's
 closing sentence and its charge are pinned by the renderer's and the packer's
 tests. The pass's read also selects the `block-order` domain. A judgement of
-that domain enters no selected row, no served id, and no revision; it places
-the lasting row it marks `episode` behind the other lasting rows in the order
-the budget admits them. The fixed baseline admits the lasting rows newest
-first, so the comparison runs on a store that holds no record of that domain,
-or under a budget that admits every lasting row, where the selected rows are
-equal with and without judgements
-(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order`,
-`a_row_marked_episode_is_admitted_after_the_other_lasting_rows`).
+that domain is no selected row and no served id, and the revision hashes
+none of its bytes; it places the lasting row it marks `episode` behind the
+other lasting rows in the order the budget admits them, which is also the
+order of the snapshot's lasting rows. The fixed baseline admits the lasting
+rows newest first, so the comparison of the ordered selected rows runs on a
+store that holds no record of that domain. On a store that holds judgements,
+under a budget whose final selection admits every lasting row, the selected
+ids, the rendered bytes, the revision, and the served ids equal the
+baseline's, and the snapshot lists the `episode` rows after the others
+(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order` and
+`a_row_marked_episode_is_admitted_after_the_other_lasting_rows` compare the
+delivered ids and the rendered block). Under a budget that leaves a lasting
+row out, a judgement can change which rows are admitted, and with them the
+rendered bytes and the revision, so a session's next pass after such a
+judgement is written composes its block anew although no memory row changed.
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
@@ -209,8 +216,9 @@ Open questions:
   consumer lag no longer withholds the memory read, so the fixed baseline,
   which withholds on consumer lag, is compared only with every registered
   consumer inside the serving thresholds.
-- Resolved (#443, owner decision): a corrupt row outside the memory and
-  `named-files` domains no longer withholds the memory read, because the
+- Resolved (#443, owner decision): a corrupt row outside the `memory`,
+  `named-files`, and `block-order` domains no longer withholds the memory
+  read, because the
   pushed-down queries never read it; reads that serve that row still decode
   it and fail on it. A failed or corrupt read of a selected domain
   (`memory`, `named-files`, or `block-order`), one the Kernel returns an
@@ -288,11 +296,14 @@ its scope prefilter keeps for the project, and the daemon keeps the newest
 8,192 of them within the read's payload budget and parses the rationale of
 each kept row that carries the judging's source kind. A lasting memory gets
 one judgement and the judging retires none, so this read grows with the
-project's lasting memories, replaced ones included, and past 8,192
-judgements the older ones leave the read: their memories take the place of
-unjudged rows, among the rows that are not marked `episode`. A paired-store
-comparison under a budget that leaves a lasting row out therefore holds the
-judgements equal.
+project's lasting memories, replaced ones included, and past 8,192 rows of
+the domain the older ones leave the read: their memories take the place of
+unjudged rows, among the rows that are not marked `episode`. A row of the
+domain that carries another source kind, which a caller could store before
+the domain was reserved, counts against the same row and byte bounds before
+its source kind is read. A paired-store comparison that includes the order
+of the lasting rows, or runs under a budget that leaves a lasting row out,
+therefore holds every row of the domain equal.
 Compare snapshot metadata to each store's own pinned tip, not across tips.
 Fault/timing angle: An early SQL limit or changed predicate admits noise into
 the bounded set or removes candidates the baseline keeps.
@@ -850,9 +861,9 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9747-L9751
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L231-L516
-[memory-default]: ../../../crates/daemon/src/config.rs#L125
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9810-L9819
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L234-L519
+[memory-default]: ../../../crates/daemon/src/config.rs#L247
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L346
