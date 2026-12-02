@@ -5,11 +5,11 @@ Status is per METHOD: `unaudited` means the check exists and runs in the
 belongs to `/testing:invariant-test-review`; production guard adequacy
 belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
 Every location was read at the #1157 branch tip, except the `canonical_memory.rs`
-rows: the four checks listed after
+rows: the five checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` were added
 by later changes, the #1157 gate run covers none of them, and they and the
 lines of the other rows of that file were read at the tree that holds
-`rows_of_one_id_enter_the_revision_in_category_order`.
+`the_element_is_served_as_no_object_and_enters_the_revision`.
 
 ## Kernel
 
@@ -63,16 +63,16 @@ lines of the other rows of that file were read at the tree that holds
 
 | Check | Location | Records | Status |
 | --- | --- | --- | --- |
-| `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes` | `crates/daemon/src/canonical_memory.rs:1690` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
-| `revision_changes_only_when_the_rendered_inputs_change` | `crates/daemon/src/canonical_memory.rs:1728` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `rows_the_renderer_drops_do_not_move_the_revision` | `crates/daemon/src/canonical_memory.rs:2053` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `bytes_past_the_render_cap_do_not_move_the_revision` | `crates/daemon/src/canonical_memory.rs:2070` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `rows_past_the_memory_budget_are_neither_injected_nor_digested` | `crates/daemon/src/canonical_memory.rs:2092` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
-| `the_revision_reads_the_current_work_section_in_the_supplied_order` | `crates/daemon/src/canonical_memory.rs:2019` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `the_revision_reads_the_named_files_in_the_supplied_order` | `crates/daemon/src/canonical_memory.rs:1958` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `the_revision_leaves_out_a_named_files_last_change` | `crates/daemon/src/canonical_memory.rs:2173` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs:2220` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs:2521` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
+| `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes` | `crates/daemon/src/canonical_memory.rs:1709` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
+| `revision_changes_only_when_the_rendered_inputs_change` | `crates/daemon/src/canonical_memory.rs:1747` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `rows_the_renderer_drops_do_not_move_the_revision` | `crates/daemon/src/canonical_memory.rs:2072` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `bytes_past_the_render_cap_do_not_move_the_revision` | `crates/daemon/src/canonical_memory.rs:2089` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `rows_past_the_memory_budget_are_neither_injected_nor_digested` | `crates/daemon/src/canonical_memory.rs:2110-2111` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
+| `the_revision_reads_the_current_work_section_in_the_supplied_order` | `crates/daemon/src/canonical_memory.rs:2038` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `the_revision_reads_the_named_files_in_the_supplied_order` | `crates/daemon/src/canonical_memory.rs:1977` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `the_revision_leaves_out_a_named_files_last_change` | `crates/daemon/src/canonical_memory.rs:2192` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs:2239` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs:2540` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
 | `a_subagent_pass_under_native_authority_reports_native_authority` | `crates/daemon/src/fold_authority_handler_tests.rs:143` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
 | `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs:25637` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
 | `session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `crates/daemon/src/lib.rs:26799` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |

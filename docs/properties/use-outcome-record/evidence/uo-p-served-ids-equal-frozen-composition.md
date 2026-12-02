@@ -9,13 +9,16 @@ Record kind: new obligation activated by #1155.
 ## Evidence trail
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision.
+revision, except the `canonical_memory.rs` line of every reference and the
+test `the_element_is_served_as_no_object_and_enters_the_revision`: a later
+change added that test, the #1157 gate run does not cover it, and it and
+those lines were read at the tree that holds it.
 
 - Ids: the rendered rows of `CanonicalMemorySnapshot::new` that deliver a
   stored object, ascending
-  (`served_ids` (`crates/daemon/src/canonical_memory.rs:102`)). The lines of
+  (`served_ids` (`crates/daemon/src/canonical_memory.rs:105`)). The lines of
   the `ALSO_IN_MEMORY` element name a kind of entry and no stored object, so
-  `rendered_rows` leaves them out.
+  `object_rows` leaves them out.
 - Freeze marker: every freeze site calls `freeze_project_memory`
   (`freeze_project_memory` (`crates/daemon/src/transform.rs:630`)), which
   assigns the composition and reports the freeze
@@ -32,11 +35,11 @@ revision.
   `a_dispute_between_folds_records_the_next_served_set_without_it`
   (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
   `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-  (`crates/daemon/src/canonical_memory.rs:1690`);
+  (`crates/daemon/src/canonical_memory.rs:1709`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:2092`);
+  (`crates/daemon/src/canonical_memory.rs:2110-2111`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2521`);
+  (`crates/daemon/src/canonical_memory.rs:2540`);
   `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
   (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
   `duplicate_and_malformed_serves_are_refused_without_rows`

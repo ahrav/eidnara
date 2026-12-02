@@ -20,7 +20,12 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run.
+gate run. The `canonical_memory.rs` lines of
+`uo-composition-revision-digests-exactly-the-rendered-rows` and
+`uo-p-served-ids-equal-frozen-composition` are the exception: they were read
+at the tree that holds
+`the_element_is_served_as_no_object_and_enters_the_revision`, a test a
+later change added and the #1157 gate run does not cover.
 
 Every existing check is `unaudited` (see `existing-checks.md`). Adequacy
 verdicts belong to `/testing:invariant-test-review`.
@@ -155,9 +160,9 @@ work tree when the block is composed and is no input of the digest.
 Check: `always` - two snapshots with equal ordered digest inputs have equal
 revisions, and a change to any rendered row outside a last-change clause, or
 to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, or to which
-lines the `ALSO_IN_MEMORY` element holds, changes it; a
+lines the `ALSO_IN_MEMORY` element holds and their order, changes it; a
 row the block does not render and a last-change clause contribute no byte to
-it, and how the two supplied-order sections interleave in the input, and
+it, and how the supplied-order sections interleave in the input, and
 which of two rows of one id in two categories the input holds first, change
 nothing; two rows of one id in one category enter in the input's order.
 Fault/timing angle: none
@@ -165,31 +170,31 @@ Required faults and enabling state: Snapshots that differ only in rows the
 renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
 `NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
-input order of two rows of one id in two categories, or the presence and
-wording of the `ALSO_IN_MEMORY` lines.
+input order of two rows of one id in two categories, or the presence,
+wording, and order of the `ALSO_IN_MEMORY` lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
-read at `crates/daemon/src/canonical_memory.rs:58-87`; the revision is a
+read at `crates/daemon/src/canonical_memory.rs:59-88`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:1728`);
+(`crates/daemon/src/canonical_memory.rs:1747`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2053`);
+(`crates/daemon/src/canonical_memory.rs:2072`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2070`);
+(`crates/daemon/src/canonical_memory.rs:2089`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2092`);
+(`crates/daemon/src/canonical_memory.rs:2110-2111`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2019`);
+(`crates/daemon/src/canonical_memory.rs:2038`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:1958`);
+(`crates/daemon/src/canonical_memory.rs:1977`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2173`);
+(`crates/daemon/src/canonical_memory.rs:2192`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2220`);
+(`crates/daemon/src/canonical_memory.rs:2239`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2521`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2540`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -303,7 +308,7 @@ commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
 `read_project_memory` captures the tip and passes it as the requested snapshot
-(`read_project_memory` (`crates/daemon/src/canonical_memory.rs:243`)); the route
+(`read_project_memory` (`crates/daemon/src/canonical_memory.rs:246`)); the route
 returns `known_as_of` from the visible read
 (`crates/daemon/src/kernel_routes/read.rs:544`).
 Existing check:
@@ -1100,34 +1105,36 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - the recorded ids equal the snapshot rows of the fold, before
-and after a composition change and a dispute, and the record a CAS retry
-writes names the retry's persisted composition
+Exercised: yes - the recorded ids equal the ids of the stored objects the
+fold's snapshot renders, before and after a composition change and a
+dispute, and the record a CAS retry writes names the retry's persisted
+composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
+element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
 outside the `ALSO_IN_MEMORY` element, of the composition the same fold
 persisted.
-Check: `always` - for every committed serve, the stored ids equal the frozen
-snapshot ids of that attempt.
+Check: `always` - for every committed serve, the stored ids equal the ids
+of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
 Required faults and enabling state: A read trimmed by the token budget; a CAS
 retry.
 Confidence: high -
 [evidence](evidence/uo-p-served-ids-equal-frozen-composition.md). the ids and
 digest come from the pinned snapshot the same fold froze (`served_ids`
-(`crates/daemon/src/canonical_memory.rs:102`), `served_set_digest`
-(`crates/daemon/src/canonical_memory.rs:112`)), and the Kernel refuses ids that
+(`crates/daemon/src/canonical_memory.rs:105`), `served_set_digest`
+(`crates/daemon/src/canonical_memory.rs:115`)), and the Kernel refuses ids that
 disagree with the digest.
 Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs:70`);
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:1690`);
+(`crates/daemon/src/canonical_memory.rs:1709`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2092`);
+(`crates/daemon/src/canonical_memory.rs:2110-2111`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2521`);
+(`crates/daemon/src/canonical_memory.rs:2540`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
