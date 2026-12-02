@@ -19,6 +19,29 @@ const work = {
 };
 
 describe("native capture exchange", () => {
+    it("reaches the extraction of a full window in the flush that reads its sources", async () => {
+        // 32 sources, each read twice, then their one extraction.
+        const items = 32 * 2 + 1;
+        let issued = 0;
+        let executed = 0;
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    if ((body as Record<string, unknown>).method === "memory.capture.submit")
+                        return { state: "processed" };
+                    return issued++ < items ? work : { state: "ready" };
+                },
+            },
+            scope,
+            async (request) => {
+                executed++;
+                return { model: request.model, text: '{"version":1}' };
+            },
+        );
+        expect(result).toBe("ready");
+        expect(executed).toBe(items);
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];
@@ -86,6 +109,52 @@ describe("native capture exchange", () => {
             ),
         ).rejects.toThrow("model_failed");
         expect(calls[1]).toMatchObject({ method: "memory.capture.submit", error: "model_failed" });
+    });
+
+    it("goes on to the next work when the daemon settles a failed work item as processed", async () => {
+        // The daemon answers `processed` to the failure of a statement reading, and the
+        // next work is another reading of the batch or the batch's extraction.
+        const replies = [
+            work,
+            { state: "processed" },
+            work,
+            { state: "processed" },
+            { state: "ready" },
+        ];
+        const calls: Array<Record<string, unknown>> = [];
+        let executions = 0;
+        await expect(
+            flushMemoryCapture(
+                {
+                    call: async ({ body }) => {
+                        calls.push(body as Record<string, unknown>);
+                        return replies.shift();
+                    },
+                },
+                scope,
+                async (request) => {
+                    executions += 1;
+                    if (executions === 1) throw new NativeCaptureError("model_failed");
+                    return { model: request.model, text: "{}" };
+                },
+            ),
+        ).resolves.toBe("ready");
+        expect(calls.map((body) => [body.method, body.error])).toEqual([
+            ["memory.capture.next", undefined],
+            ["memory.capture.submit", "model_failed"],
+            ["memory.capture.next", undefined],
+            ["memory.capture.submit", undefined],
+            ["memory.capture.next", undefined],
+        ]);
+        // Any other reply to a failure ends the drain with that failure.
+        for (const state of ["pending", "stale", "store_failed"]) {
+            const refused = [work, { state }];
+            await expect(
+                flushMemoryCapture({ call: async () => refused.shift() }, scope, async () => {
+                    throw new NativeCaptureError("model_failed");
+                }),
+            ).rejects.toThrow("model_failed");
+        }
     });
 
     it("reports a submission the daemon refused as disabled, not as unfinished work", async () => {

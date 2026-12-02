@@ -237,6 +237,7 @@ describe("EidnaraConfigSchema", () => {
                     auto_inject: { enabled: true },
                     auto_promote: true,
                     auto_capture: true,
+                    statement_reading: { enabled: false },
                     retrieval_count_promotion_threshold: 3,
                     auto_search: {
                         enabled: false,

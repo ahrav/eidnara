@@ -307,6 +307,9 @@ fn read_at_tip(
             tip,
             (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
         )?;
+        // The two-span lines are written first, so each later step reads
+        // and dates the line a session receives.
+        show_leads(&mut response);
         let mut files = Vec::new();
         let mut statements = Vec::new();
         if named_files {
@@ -636,6 +639,26 @@ fn shown_contest(
         return None;
     }
     crate::memory_capture::capture_rationale(decision).contested_by
+}
+
+/// Rewrites each served statement of `response` whose rationale records a
+/// lead to its two-span line ([`crate::memory_capture::with_lead`]). It
+/// runs before the statements are measured for their recorded-time mark
+/// and before the contest and replacement records are shown, so those
+/// read and wrap the two-span text.
+fn show_leads(response: &mut ReadResponse) {
+    for row in &response.rows {
+        if row.visibility != SurfaceVisibility::Visible
+            || !crate::memory_capture::is_capture_memory(&row.object)
+        {
+            continue;
+        }
+        if let Some(decision) = response.decisions.get_mut(&row.object.object_id)
+            && let Some(line) = crate::memory_capture::with_lead(decision)
+        {
+            decision.payload.summary = line;
+        }
+    }
 }
 
 /// A capture-written statement a pass serves that carries a contest record

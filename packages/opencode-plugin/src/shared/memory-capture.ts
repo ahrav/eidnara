@@ -261,8 +261,10 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
-/** Bounds one flush to a fixed number of daemon exchanges; the next flush resumes the rest. */
-const FLUSH_MAX_BATCHES = 32;
+/** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the
+ * next flush resumes the rest. A window holds at most 32 sources and a statement reading is
+ * issued at most twice per source, so a flush that starts a full window reaches its extraction. */
+const FLUSH_MAX_WORK_ITEMS = 96;
 /** An executor bounds its model call by `maxDurationMs`; the private session and instance
  * cleanup that follows a produced answer is bounded separately and must not discard it. */
 const EXECUTOR_CLEANUP_GRACE_MS = 30_000;
@@ -315,14 +317,15 @@ export async function flushMemoryCapture(
         });
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
-    // Losing this notification leaves an expiring lease, not a successful capture.
+    // Losing this notification leaves an expiring lease, not a successful capture. The result is
+    // the state the daemon answered, or `undefined` when the notification was lost.
     const release = (lease: string, code: NativeCaptureError["code"]) =>
         withTimeout(
             call("memory.capture.submit", { lease, error: code }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
-        ).catch(() => undefined);
-    for (let batch = 0; batch < FLUSH_MAX_BATCHES; batch++) {
+        ).then(stateOf, () => undefined);
+    for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
         const outcome = flushOutcome(stateOf(response));
@@ -365,7 +368,11 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error.code
                   : "model_failed";
-            await release(lease, code);
+            const settled = await release(lease, code);
+            // The daemon answers `processed` to the failure of a statement reading it settled:
+            // the message is extracted on the extractor's proposals once the batch's other
+            // readings are done, so the drain goes on.
+            if (settled === "processed" && !signal?.aborted) continue;
             throw new NativeCaptureError(code);
         } finally {
             signal?.removeEventListener("abort", cancel);

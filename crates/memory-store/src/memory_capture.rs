@@ -52,6 +52,8 @@ const PENDING_PLANS_SQL: &str = "SELECT job_id,project,harness,session_id,messag
 /// The extraction window: the oldest 32 ripe sources that hold no plan and
 /// whose model-failure pause has ended.
 const PENDING_SOURCES_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND retry_at_ms<=?3 AND paused_until_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
+const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
+const QUEUED_IDS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
@@ -355,6 +357,39 @@ impl MemoryStore {
                     }
                 }
                 Ok(jobs)
+            })
+            .map_err(Into::into)
+    }
+
+    /// Whether the job is queued and awaits extraction: it is neither
+    /// completed nor abandoned and holds no frozen plan, the condition under
+    /// which [`Self::begin_memory_capture_attempts`] records a dispatch.
+    pub fn memory_capture_awaits_extraction(
+        &self,
+        project: &str,
+        job: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(AWAITS_EXTRACTION_SQL)?
+                    .query_row(params![project, job], |row| row.get(0))
+            })
+            .map_err(Into::into)
+    }
+
+    /// The ids of the project's jobs for `harness` that are neither
+    /// completed nor abandoned, whenever their next attempt is due: at most
+    /// [`MAX_PENDING_CAPTURE_PER_PROJECT`].
+    pub fn queued_memory_capture_ids(
+        &self,
+        project: &str,
+        harness: &str,
+    ) -> Result<Vec<String>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(QUEUED_IDS_SQL)?
+                    .query_map(params![project, harness], |row| row.get(0))?
+                    .collect()
             })
             .map_err(Into::into)
     }
@@ -677,10 +712,34 @@ mod tests {
                 .unwrap()
         };
         let audited_at_enqueue = scan_batches(&store);
+        // A queued source awaits extraction whenever its next attempt is
+        // due, in its own project and harness.
+        assert!(
+            store
+                .memory_capture_awaits_extraction("/project", &id)
+                .unwrap()
+        );
+        assert!(
+            !store
+                .memory_capture_awaits_extraction("/other", &id)
+                .unwrap()
+        );
+        assert!(
+            store
+                .queued_memory_capture_ids("/project", "opencode")
+                .unwrap()
+                .is_empty()
+        );
         assert!(
             store
                 .begin_memory_capture_attempt("/project", &id, 100)
                 .unwrap()
+        );
+        assert!(
+            store
+                .memory_capture_awaits_extraction("/project", &id)
+                .unwrap(),
+            "a source in its backoff still awaits extraction"
         );
         assert_eq!(
             scan_batches(&store),
@@ -708,7 +767,23 @@ mod tests {
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].attempts, 1);
         assert_eq!(jobs[0].prepared.as_deref(), Some("[]"));
+        // A job with a frozen plan is queued and no longer awaits extraction.
+        assert!(
+            !store
+                .memory_capture_awaits_extraction("/project", &id)
+                .unwrap()
+        );
+        assert_eq!(
+            store.queued_memory_capture_ids("/project", "pi").unwrap(),
+            std::slice::from_ref(&id)
+        );
         assert!(store.complete_memory_capture("/project", &id, 7).unwrap());
+        assert!(
+            store
+                .queued_memory_capture_ids("/project", "pi")
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             store
                 .enqueue_memory_capture(source("Use staging port 4321."), 3)

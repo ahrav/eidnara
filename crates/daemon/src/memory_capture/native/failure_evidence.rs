@@ -463,6 +463,8 @@ mod tests {
             contests: Vec::new(),
             lifetime: None,
             speaker: Some(crate::memory_capture::Speaker::User),
+            stands_alone: false,
+            lead: None,
         }
     }
 

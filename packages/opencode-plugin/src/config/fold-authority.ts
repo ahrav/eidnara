@@ -75,8 +75,9 @@ function writtenTierRejections(written: unknown): string[] {
 }
 
 const CHAIN_KEYS: readonly string[] = [...CHAIN_MODEL_KEYS, ...CHAIN_FALLBACK_KEYS];
-// `model_reference` in `crates/daemon/src/config.rs` reads these keys from the written file and
-// ignores a value that holds a reference, so the loader leaves such a value unset as well.
+// `model_reference` in `crates/daemon/src/config.rs` reads these keys and
+// `memory.statement_reading.model` from the written file and ignores a value that holds a
+// reference, so the loader leaves such a value unset as well.
 const REVIEWER_MODEL_KEYS: readonly string[] = ["model", "stage1_model", "classifier"];
 
 interface ExcludedValue {
@@ -113,6 +114,19 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     offset,
                     length,
                     warning: `Ignoring a memory_reviewer.${String(key)} value: the key takes a literal provider/model reference without {env:} or {file:} references.`,
+                });
+            }
+            const readingModel =
+                block === "memory" &&
+                key === "statement_reading" &&
+                index === "model" &&
+                rest.length === 0;
+            if (readingModel && hasVariableReference(value)) {
+                spans.push({
+                    offset,
+                    length,
+                    warning:
+                        "Ignoring a memory.statement_reading.model value: the key takes a literal provider/model reference without {env:} or {file:} references.",
                 });
             }
         },

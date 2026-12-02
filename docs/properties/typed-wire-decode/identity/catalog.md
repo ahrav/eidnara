@@ -273,7 +273,7 @@ Check: `always` - Freeze old per-block UTF-8 lengths and estimator results, boun
 Fault/timing angle: Changed canonical lengths or tokenization cross an emergency reclaim, fold, or protected-tail threshold even though typed payloads compare equal.
 Required faults and enabling state: Plugin text/tool/media/opaque projections near byte-rounding, token-suffix, trigger-budget, and emergency-rearm boundaries; untagged and tagged items; fixed estimator/policy inputs; separately observed daemon-only byte changes without approving their semantic effects.
 Confidence: high - [evidence](evidence/block-byte-policy-outcomes-remain-stable.md). Boundary construction, original-token indexes, selection byte estimates, and publication-floor consumers are verified at HEAD; before/after outcomes are not measured.
-Existing check: `crates/daemon/src/lib.rs:18195`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
+Existing check: `crates/daemon/src/lib.rs:18202`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
 Impact: A decode optimization changes what is folded, dropped, or protected on an otherwise unchanged plugin turn.
 Open questions:
 

@@ -7194,6 +7194,13 @@ impl HandlerCore {
                     .lock()
                     .expect("capture memo mutex")
                     .remove_session(&session_id);
+                // The statements a reading named for the session's messages
+                // are released with them; an answer that arrives later finds
+                // its source gone from the queue and is dropped.
+                core.native_capture
+                    .lock()
+                    .expect("native capture leases mutex")
+                    .forget_session_readings(&session_id);
                 // The second advance fences a pass observed while this delete held the gate.
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
@@ -25213,6 +25220,651 @@ mod tests {
         );
     }
 
+    /// Drives capture for one bound route as a harness drain does: each
+    /// `next` is answered by `answer(system, prompt)` until the queue
+    /// reports `ready` or a submission is answered with a state other than
+    /// `processed`. Returns the system prompts of the work items in the
+    /// order they were issued.
+    async fn drain_capture(
+        handler: &HandlerCore,
+        answer: &dyn Fn(&str, &Value) -> Result<String, &'static str>,
+    ) -> Vec<String> {
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let mut issued = Vec::new();
+        for _ in 0..16 {
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            if work["state"] != "work" {
+                assert_eq!(work["state"], "ready");
+                return issued;
+            }
+            let system = work["system"].as_str().unwrap().to_owned();
+            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+            let mut submission =
+                json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"]});
+            match answer(&system, &prompt) {
+                Ok(output) => {
+                    submission["model"] = work["model"].clone();
+                    submission["output"] = json!(output);
+                }
+                Err(code) => submission["error"] = json!(code),
+            }
+            let state = tool_body(
+                handler
+                    .handle_native_capture_submit(test_route(7), &submission)
+                    .await,
+            );
+            issued.push(system);
+            if state["state"] != "processed" {
+                assert_eq!(state["state"], "pending");
+                return issued;
+            }
+        }
+        panic!("capture did not drain");
+    }
+
+    #[tokio::test]
+    async fn a_statement_reading_delivers_the_standing_words_of_a_message_the_extractor_left_out() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let delivered = || -> Vec<String> {
+            canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .iter()
+            .map(|row| row.content.clone())
+            .collect()
+        };
+        let delivered = || {
+            let mut rows = delivered();
+            rows.sort();
+            rows
+        };
+        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
+        // The extractor proposes nothing for any message here.
+        let nothing = |prompt: &Value| {
+            json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()})
+            .to_string()
+        };
+
+        // A request with house rules in a list: the reading names two items
+        // and the line that introduces them.
+        let first = "Please fix the retry test. House rules:\n- never push straight to main\n- squash before merging";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u1", first))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                assert_eq!(prompt, &json!({"message": first}));
+                Ok(json!({"statements":[
+                    {"quote":"never push straight to main","lead":"House rules:","holds":"lasting","speaker":"user","category":"PROJECT_RULES"},
+                    {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let rows = delivered();
+        assert_eq!(
+            rows,
+            [
+                "User stated: House rules: [\u{2026}] never push straight to main",
+                "User stated: squash before merging",
+            ],
+            "the stored statement is the quotation; the block shows its lead as a separate span"
+        );
+
+        // A reading whose model fails leaves the message to the extractor.
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u3", "thanks, ship it"))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == extraction {
+                Ok(nothing(prompt))
+            } else {
+                Err("model_failed")
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        assert_eq!(delivered().len(), 2);
+
+        // A statement the user repeats in a later message is delivered once.
+        let repeat = "also rename the helper. never push straight to main";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u4", repeat))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":"never push straight to main","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        assert_eq!(delivered(), rows);
+
+        // The same words under another lead are another statement; under
+        // the lead already stored they are delivered once.
+        let mut expected = rows.clone();
+        for (id, lead) in [("u5", "For the mirror:"), ("u6", "House rules:")] {
+            let text = format!("{lead}\n- never push straight to main");
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(7), &capture(id, &text))
+                        .await
+                )["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[
+                        {"quote":"never push straight to main","lead":lead,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, extraction]);
+            if id == "u5" {
+                expected.push(
+                    "User stated: For the mirror: [\u{2026}] never push straight to main"
+                        .to_owned(),
+                );
+                expected.sort();
+            }
+            assert_eq!(delivered(), expected, "{lead}");
+        }
+        let rows = expected;
+
+        // A sentence the extractor delivers and the reading names as well
+        // is one statement: the extractor's.
+        let sentence = "We always rebase before merging.";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u8", sentence))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":"We always rebase before merging","holds":"lasting","speaker":"user","category":"NAMING"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[
+                    {"category":"PROJECT_RULES","content":"Rebase before merging.","quote":sentence,"speaker":"user","lifetime":"lasting"}
+                ]}]})
+                .to_string())
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let rows = {
+            let mut rows = rows;
+            rows.push(format!("User stated: {sentence}"));
+            rows.sort();
+            rows
+        };
+        assert_eq!(delivered(), rows);
+
+        // The same holds with the closing mark on the read statement alone.
+        let marked = "Tag every release.";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u8b", marked))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[
+                    {"quote":marked,"holds":"lasting","speaker":"user","category":"NAMING"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[
+                    {"category":"PROJECT_RULES","content":"Releases are tagged.","quote":"Tag every release","speaker":"user","lifetime":"lasting"}
+                ]}]})
+                .to_string())
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, extraction]);
+        let rows = {
+            let mut rows = rows;
+            rows.push("User stated: Tag every release".to_owned());
+            rows.sort();
+            rows
+        };
+        assert_eq!(delivered(), rows);
+
+        // A reading that is cancelled is issued again; after its second
+        // issue the message is extracted with no reading.
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u9", "we target Go 1.22"))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        let cancelled = |system: &str, prompt: &Value| {
+            if system == reading {
+                Err("cancelled")
+            } else {
+                Ok(nothing(prompt))
+            }
+        };
+        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+        assert_eq!(drain_capture(&handler, &cancelled).await, [extraction]);
+        assert_eq!(delivered(), rows);
+    }
+
+    #[tokio::test]
+    async fn a_held_reading_names_its_model_and_applies_only_while_the_reading_is_on() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let bind = |reading: crate::config::StatementReadingConfig| {
+            handler.bind_route(
+                test_route(7),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_capture: true,
+                        statement_reading: reading,
+                        ..default_test_config()
+                    },
+                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+                },
+            );
+        };
+        bind(crate::config::StatementReadingConfig {
+            enabled: true,
+            model: Some("reader/model".to_owned()),
+        });
+        let text = "House rules:\n- squash before merging";
+        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"u1","role":"user","text":text}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            "accepted"
+        );
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(
+            work["system"],
+            memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        assert_eq!(work["model"], "reader/model");
+        assert_eq!(work["max_output_tokens"], 4096);
+        let answer = json!({"statements":[
+            {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+        ]})
+        .to_string();
+        let submitted = tool_body(
+            handler
+                .handle_native_capture_submit(
+                    test_route(7),
+                    &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":"reader/model","output":answer}),
+                )
+                .await,
+        );
+        assert_eq!(submitted["state"], "processed");
+
+        // The reading is switched off before the message is extracted: the
+        // held statement joins no proposal.
+        bind(crate::config::StatementReadingConfig::default());
+        let issued = drain_capture(&handler, &|_, prompt| {
+            Ok(json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()})
+            .to_string())
+        })
+        .await;
+        assert_eq!(issued, [memory_capture::CAPTURE_SYSTEM_PROMPT]);
+        assert!(
+            canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn each_user_message_of_a_batch_is_read_before_the_batch_is_extracted() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let texts = [
+            "Please fix the retry test. House rules:\n- squash before merging",
+            "also rename the helper. we target Go 1.22",
+        ];
+        let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+            {"id":"u1","role":"user","text":texts[0]},
+            {"id":"a1","role":"assistant","text":"Renamed the helper."},
+            {"id":"u2","role":"user","text":texts[1]},
+        ]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+            "accepted"
+        );
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let read = std::sync::Mutex::new(Vec::new());
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                let message = prompt["message"].as_str().unwrap().to_owned();
+                let quote = if message == texts[0] {
+                    "squash before merging"
+                } else {
+                    "we target Go 1.22"
+                };
+                read.lock().unwrap().push(message);
+                Ok(json!({"statements":[
+                    {"quote":quote,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+                ]})
+                .to_string())
+            } else {
+                Ok(json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                    "message_id":message["id"],"memories":[]
+                })).collect::<Vec<_>>()})
+                .to_string())
+            }
+        })
+        .await;
+        // One reading per user message, in queue order, and then one
+        // extraction of the three messages.
+        assert_eq!(
+            issued,
+            [reading, reading, memory_capture::CAPTURE_SYSTEM_PROMPT]
+        );
+        assert_eq!(*read.lock().unwrap(), texts);
+        let mut rows: Vec<String> = canonical_memory::read_project_memory(
+            &handler.kernel,
+            &kernel_routes::ProjectBinding::new(&project),
+            "a-later-session",
+            4000.0,
+        )
+        .rows()
+        .iter()
+        .map(|row| row.content.clone())
+        .collect();
+        rows.sort();
+        assert_eq!(
+            rows,
+            [
+                "User stated: squash before merging",
+                "User stated: we target Go 1.22"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_session_releases_the_readings_held_for_its_messages() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        for (route, session) in [(7, "ses"), (8, "other")] {
+            handler.bind_route(
+                test_route(route),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_capture: true,
+                        statement_reading: crate::config::StatementReadingConfig {
+                            enabled: true,
+                            ..Default::default()
+                        },
+                        ..default_test_config()
+                    },
+                    ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+                },
+            );
+        }
+        let held = || {
+            handler
+                .core
+                .native_capture
+                .lock()
+                .unwrap()
+                .held_readings_for_test()
+        };
+        // One message of each session waits in the project's queue.
+        for (route, session, id) in [(7, "ses", "u1"), (8, "other", "u2")] {
+            let capture = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":[
+                {"id":id,"role":"user","text":format!("House rules ({id}):\n- squash before merging")}
+            ]});
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &capture)
+                        .await
+                )["state"],
+                "accepted"
+            );
+        }
+        // Both readings are answered and held; neither message is
+        // extracted yet.
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        for _ in 0..2 {
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(
+                work["system"],
+                memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+            );
+            let answer = json!({"statements":[
+                {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+            ]})
+            .to_string();
+            let submitted = tool_body(
+                handler
+                    .handle_native_capture_submit(
+                        test_route(7),
+                        &json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":answer}),
+                    )
+                    .await,
+            );
+            assert_eq!(submitted["state"], "processed");
+        }
+        assert_eq!(held(), 2);
+        // Deleting one session releases its reading and keeps the other
+        // session's.
+        let deleted = handler
+            .core
+            .handle_session_delete_value(
+                test_route(7),
+                &json!({"method":"session.delete","session_id":"ses"}),
+            )
+            .await;
+        assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+        assert_eq!(held(), 1);
+    }
+
+    #[tokio::test]
+    async fn read_statements_join_the_memories_the_extractors_answer_settles_into() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    statement_reading: crate::config::StatementReadingConfig {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let delivered = || {
+            let mut rows: Vec<String> = canonical_memory::read_project_memory(
+                &handler.kernel,
+                &kernel_routes::ProjectBinding::new(&project),
+                "a-later-session",
+                4000.0,
+            )
+            .rows()
+            .iter()
+            .map(|row| row.content.clone())
+            .collect();
+            rows.sort();
+            rows
+        };
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
+        // The extractor's answer: one memory for the newest message.
+        let extracted = |prompt: &Value, memory: Value| {
+            json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[memory]
+            })).collect::<Vec<_>>()})
+            .to_string()
+        };
+        let read = |quote: &str| {
+            Ok(json!({"statements":[
+                {"quote":quote,"holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+            ]})
+            .to_string())
+        };
+
+        // The extractor quotes a list item as a request, which the
+        // sentence rule leaves on search. The reading names the same item:
+        // the one memory takes the judgement and the lasting class.
+        let first = "Please fix the retry test. House rules:\n- we deploy on Fridays";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u1", first))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                read("we deploy on Fridays")
+            } else {
+                Ok(extracted(
+                    prompt,
+                    json!({"category":"PROJECT_RULES","content":"Deploys happen on Fridays.","quote":"we deploy on Fridays","speaker":"user","lifetime":"request"}),
+                ))
+            }
+        })
+        .await;
+        assert_eq!(delivered(), ["User stated: we deploy on Fridays"]);
+
+        // The user changes the rule, and the extractor replaces the stored
+        // statement. The reading names the old rule's words, which the
+        // message repeats. They repeat the row this source replaces, so
+        // they add nothing and name no copy: the plan commits and the
+        // correction alone is delivered.
+        let second =
+            "We deploy on Thursdays now.\n\nFor the record, until today:\n- we deploy on Fridays";
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_memory_capture(test_route(7), &capture("u2", second))
+                    .await
+            )["state"],
+            "accepted"
+        );
+        drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                read("we deploy on Fridays")
+            } else {
+                let stored = prompt["existing_memories"][0]["id"].clone();
+                Ok(extracted(
+                    prompt,
+                    json!({"category":"PROJECT_RULES","content":"Deploys happen on Thursdays.","quote":"We deploy on Thursdays now.","speaker":"user","lifetime":"lasting","replaces":stored}),
+                ))
+            }
+        })
+        .await;
+        assert_eq!(delivered(), ["User stated: We deploy on Thursdays now."]);
+    }
+
     /// The frozen `head` of every job a submission prepared, read while a
     /// trigger refuses completion so the plans stay in the store.
     fn frozen_heads(store: &MemoryStore) -> Vec<Value> {
@@ -27155,6 +27807,7 @@ mod tests {
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
+            statement_reading: crate::config::StatementReadingConfig::default(),
             auto_search: crate::config::AutoSearchConfig::default(),
             terse_text_compression: crate::config::TerseTextCompressionConfig::default(),
             auto_promote: true,
