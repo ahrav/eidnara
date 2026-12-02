@@ -1756,20 +1756,14 @@ object and is no handle of `eidnara_memory`. A second selection that admits
 no file, no fact, and no work in progress delivers the block selected
 against the whole budget, which carries no element. A second selection
 that leaves out none of the other facts and no work in progress is
-delivered as selected and carries no element. That selection needs the
-smaller eighth to drop file lines, and with the last line the tags of
-`NAMED_FILES`, of a greater charge than the element's, and the room they
-free to hold every fact and all the work in progress under the smaller
-quarter. The element's lines enter the block's revision in their order,
-and the served set a use-outcome record names leaves them out. A block's
-revision therefore changes when the element enters it or its lines change,
-as it does when a row changes. An initialized session whose pass reads a
-revision other than the one its m0 was composed at composes m0 anew for
-that change, once: when the project first outgrows the budget, and on the
-first such pass under this build of a session whose earlier block left one
-of these rows out and whose block now holds the element or other rows. A
-block delivered as the first selection, with its rows as before and no
-element, keeps its revision. The note's statement about
+delivered as selected and carries no element; it arises only when the
+smaller eighth holds fewer file lines than the first selection's. The
+element's lines enter the block's revision in their order, and the served
+set a use-outcome record names leaves them out. A block that gains the
+element, loses it, or changes its lines is therefore a block of another
+revision, which the passes act on as on any other change of the block's
+revision; a block delivered as the first selection, with its rows as
+before and no element, keeps its revision. The note's statement about
 `eidnara_search` holds where the tool of that name searches the project's
 memory, as the tool of the Pi and OpenCode plugins does; the daemon's
 facade of that name searches history segments and notes. The summarizer's

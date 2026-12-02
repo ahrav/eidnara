@@ -1243,7 +1243,7 @@ async fn a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve() {
     );
 }
 
-/// The first row the budget leaves out adds the `ALSO_IN_MEMORY` element to the block and no object to the served set: the block's revision changes, the pass folds HARD, and its serve replays the record of the first fold.
+/// At a budget whose second selection keeps the delivered row, the first row the budget leaves out adds the `ALSO_IN_MEMORY` element to the block and no object to the served set: the block's revision changes, this pass folds HARD, and its serve, for the same project, session, harness, and role, replays the record the first fold wrote.
 #[tokio::test(flavor = "current_thread")]
 async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
     let producer = Arc::new(ProducerState::default());

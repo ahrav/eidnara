@@ -1335,8 +1335,7 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
 
 /// A summarizer read that no pass read serves sets aside no share of the budget for files:
 /// it holds no `NAMED_FILES` line, and it keeps the facts the `NAMED_FILES` element displaces
-/// from the pass's block. Both reads leave facts out and pay the charge of the
-/// `ALSO_IN_MEMORY` element.
+/// from the pass's block.
 #[tokio::test]
 async fn the_facts_only_read_holds_no_named_file_and_the_facts_its_share_displaces() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;

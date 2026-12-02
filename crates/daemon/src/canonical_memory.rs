@@ -979,10 +979,11 @@ fn injectable_snapshot(
         let (narrowed, narrowed_left_out) = trim(memory_budget_tokens - charge as f64);
         // A narrowed trim that admits a row replaces the first trim, and
         // the element's lines say what it leaves out. The smaller budget
-        // gives the `NAMED_FILES` element a smaller share, and the room a
-        // dropped file line frees can hold every fact and all the work:
-        // that block holds the narrowed rows and no line of the element.
-        // A narrowed trim that admits no row leaves the first trim's rows.
+        // gives the `NAMED_FILES` element a smaller share; when that share
+        // holds fewer file lines, every fact and all the work can fit the
+        // smaller budget, and that block holds the narrowed rows and no
+        // line of the element. A narrowed trim that admits no row leaves
+        // the first trim's rows.
         if !narrowed.is_empty() {
             rows = narrowed;
             rows.extend(also_in_memory_rows(
@@ -2446,6 +2447,38 @@ mod tests {
             let block = crate::memory_render::render_delivered_memory_block(snapshot.rows());
             assert!(!block.contains(ALSO_IN_MEMORY_SECTION), "{block}");
         }
+        // A listed file that the eighth of this budget cannot hold is left
+        // out with every fact and all the work delivered: the block is the
+        // whole-budget rows with no element. A second trim would change it,
+        // since the budget less the element's charge leaves a row out.
+        let file = CanonicalMemory {
+            object_id: "nfu_guide".to_string(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
+            content: "docs/guide.md (the agent used it in 1 earlier session, last on \
+                      2026-03-04; last changed 2026-03-01T09:30Z)"
+                .to_string(),
+        };
+        let (rows, decisions) = stored.iter().cloned().unzip();
+        let beside_a_file =
+            super::injectable_snapshot(response(rows, decisions), vec![file.clone()], fits);
+        assert_eq!(
+            trim_block_to_budget(
+                std::slice::from_ref(&file),
+                &whole[..3],
+                &whole[3..],
+                fits,
+                crate::token_cache::cached_estimate_tokens
+            ),
+            whole,
+            "the whole budget leaves the file out and no fact or work"
+        );
+        assert_eq!(beside_a_file.rows(), whole);
+        let reserved = plain_trim(&whole, fits - element_charge());
+        assert!(
+            !reserved.is_empty() && reserved.len() < whole.len(),
+            "a second trim at this budget would leave a row out: {}",
+            reserved.len()
+        );
         let cut = snapshot_of(&stored, fits - 1.0);
         let narrowed = plain_trim(&whole, fits - 1.0 - element_charge());
         assert!(narrowed.len() < whole.len() && narrowed[..3] == whole[..3]);
@@ -2698,8 +2731,9 @@ mod tests {
     /// is served and the element's lines are served as no object, and the
     /// rendered block fits the budget. The budgets cover a block that lists
     /// the file and leaves a statement out, a block the element's charge
-    /// takes the file from, and the block that charge frees room in for
-    /// every rule and all the work, which then holds no element.
+    /// takes the file from, and the block in which, with the file gone,
+    /// every rule and all the work fit the smaller budget, which then holds
+    /// no element.
     #[test]
     fn a_block_that_lists_a_file_says_which_kinds_its_budget_left_out() {
         let estimate = crate::token_cache::cached_estimate_tokens;
@@ -2817,7 +2851,7 @@ mod tests {
         );
         assert!(
             room_freed > 0,
-            "the file the charge takes frees room for every rule and all the work"
+            "with the file gone, every rule and all the work fit the smaller budget"
         );
     }
 
