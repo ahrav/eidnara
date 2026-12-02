@@ -183,6 +183,7 @@ type ControlCommand =
     | "typed-failure"
     | "counters"
     | "history-summarizer-live"
+    | "block-order-judging-live"
     | "script-cases"
     | "script-status"
     | "script-source"
@@ -817,10 +818,21 @@ class FixtureControlClient {
     }
 
     /** Whether a history_summarizer firing is still running for any session. */
-    async historySummarizerLive(): Promise<boolean> {
-        const object = record(await this.request("history-summarizer-live"));
+    historySummarizerLive(): Promise<boolean> {
+        return this.live("history-summarizer-live");
+    }
+
+    /** Whether a block-order judging run, which a drained capture queue starts, is still running for any project. */
+    blockOrderJudgingLive(): Promise<boolean> {
+        return this.live("block-order-judging-live");
+    }
+
+    private async live(
+        command: "history-summarizer-live" | "block-order-judging-live",
+    ): Promise<boolean> {
+        const object = record(await this.request(command));
         if (!object || !exactKeys(object, ["live"]) || typeof object.live !== "boolean") {
-            throw new Error("fixture control summarizer liveness was malformed");
+            throw new Error(`fixture control ${command} answered a malformed liveness`);
         }
         return object.live;
     }
@@ -1230,6 +1242,11 @@ export class HermeticHostStack {
 
     async historySummarizerLive(): Promise<boolean> {
         return this.requireControl().historySummarizerLive();
+    }
+
+    /** Whether the daemon still runs the judging a drained capture queue started; a driver that feeds sessions with capture on waits for it before it reads the next block. */
+    async blockOrderJudgingLive(): Promise<boolean> {
+        return this.requireControl().blockOrderJudgingLive();
     }
 
     /** Records one kernel admission event on an existing memory decision. */

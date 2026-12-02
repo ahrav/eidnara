@@ -14675,9 +14675,8 @@ impl HandlerCore {
             .settled_report(self.cancel.is_cancelled(), now_ms())
     }
 
-    /// Whether a history_summarizer firing or reattach is live for any session,
-    /// or a block-order judging run is live for any project: a driver that
-    /// must reach quiescence between mutations waits on this.
+    /// Whether a history_summarizer firing or reattach is live for any session:
+    /// a driver that must reach quiescence between mutations waits on this.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub fn history_summarizer_live_for_test(&self) -> bool {
         let firing = !self
@@ -14690,7 +14689,15 @@ impl HandlerCore {
             .lock()
             .expect("reattaching sessions mutex")
             .is_empty();
-        firing || reattaching || self.block_order.running()
+        firing || reattaching
+    }
+
+    /// Whether a block-order judging run is live for any project. A drained
+    /// capture queue starts the run behind the reply, so a driver that reads
+    /// the marks or the block they order waits on this first.
+    #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
+    pub fn block_order_judging_live_for_test(&self) -> bool {
+        self.block_order.running()
     }
 
     /// The Kernel project digest a bound route stages and reads review inputs under.

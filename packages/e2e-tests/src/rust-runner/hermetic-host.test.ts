@@ -406,6 +406,9 @@ describe("direct host fixture contract", () => {
                 expect(await rejection(stack.scriptSource("C1.V1"))).toContain("unknown_scenario");
                 expect(await rejection(stack.scriptCases([]))).toContain("empty_queue");
                 expect(await stack.userHintOutcome()).toBeNull();
+                // A fixture that has served no session runs neither kind of background model work.
+                expect(await stack.historySummarizerLive()).toBe(false);
+                expect(await stack.blockOrderJudgingLive()).toBe(false);
                 expect(
                     await waitFor(
                         () => rejection(stack.memoryAdmission("mem_missing", "quarantine")),

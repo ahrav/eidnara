@@ -428,6 +428,133 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
     }
 }
 
+/// A `memory.capture.next` call that finds the capture queue drained starts
+/// the judging of the project's lasting memories behind its reply, and the
+/// run's call reaches the host's model execution through the daemon's own
+/// client. While the backend holds that call the fixture's
+/// `block-order-judging-live` control answers true and its
+/// `history-summarizer-live` control answers false; once the call is
+/// released the run ends, with one backend call started. The backend's
+/// answer names no judgement, so the store holds no record of the
+/// `block-order` domain.
+#[tokio::test]
+async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
+    use daemon::kernel_route_fixtures::{commit_request, read_request};
+
+    let fixture = FixtureProcess::start();
+    let client = fixture.client().await;
+    let session = "block-order-judging";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let project = fixture.root().join("project");
+    let live = |id: u64, name: &str| {
+        let control = fixture.control(id, name);
+        assert_eq!(control["ok"], true, "{control}");
+        control["result"]["live"]
+            .as_bool()
+            .unwrap_or_else(|| panic!("the control answers with a boolean: {control}"))
+    };
+
+    let anchor = json!({
+        "decision_id": "anchor-decision",
+        "object_id": "anchor-object",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "A row that gives the project its scope.", "rationale": ""},
+        "source_id": "anchor-lineage",
+        "source_revision": 1,
+    });
+    let committed = request_json(
+        &client,
+        route,
+        commit_request(
+            &project,
+            session,
+            "anchor",
+            vec![json!({"op": "insert_decision", "spec": anchor})],
+            vec![],
+        ),
+    )
+    .await;
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    assert!(committed["receipt"]["commit_seq"].is_i64(), "{committed}");
+    let memory = format!("mem_{}", "0a".repeat(16));
+    let seeded = fixture.control_raw(
+        format!(
+            "{}\n",
+            json!({"id": 1, "command": {
+                "name": "memory-seed",
+                "anchor": "anchor-object",
+                "object_id": memory,
+                "category": "PROJECT_RULES",
+                "text": "Tag a release from the main branch only.",
+            }})
+        )
+        .as_bytes(),
+    );
+    assert_eq!(seeded["ok"], true, "{seeded}");
+
+    assert!(!live(2, "block-order-judging-live"));
+    assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
+    let reply = request_json(
+        &client,
+        route,
+        json!({"method": "memory.capture.next", "session_id": session, "model": "fixture/model"}),
+    )
+    .await;
+    assert_eq!(reply["state"], "ready", "{reply}");
+    assert_eq!(reply["pending"], 0, "{reply}");
+
+    let deadline = Instant::now() + BUDGET;
+    while fixture.counters(4)["blocked"] != 1 {
+        assert!(
+            Instant::now() < deadline,
+            "the judging call never reached the backend: {}",
+            fixture.counters(5)
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        live(6, "block-order-judging-live"),
+        "the held call is the judging run's"
+    );
+    assert!(
+        !live(7, "history-summarizer-live"),
+        "the summarizer's control reports the summarizer alone"
+    );
+
+    let released = fixture.control(8, "release-blocked-call");
+    assert_eq!(released["result"]["accepted"], true, "{released}");
+    while live(9, "block-order-judging-live") {
+        assert!(Instant::now() < deadline, "the judging run never ended");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let counters = fixture.counters(10);
+    assert_eq!(counters["started"], 1, "{counters}");
+
+    let read = request_json(
+        &client,
+        route,
+        read_request(&project, session, "explicit_search", None),
+    )
+    .await;
+    let rows = read["rows"].as_array().expect("the read answers rows");
+    assert!(
+        rows.iter()
+            .any(|row| row["object"]["object_id"] == memory.as_str()),
+        "the read serves the seeded memory: {read}"
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row["object"]["domain_id"] == "memory"),
+        "a reply that names no judgement records none: {read}"
+    );
+    drop(client);
+    fixture.shutdown();
+}
+
 #[tokio::test]
 async fn sigterm_releases_blocked_backend_and_cleans_runtime_state() {
     let mut fixture = FixtureProcess::start();
