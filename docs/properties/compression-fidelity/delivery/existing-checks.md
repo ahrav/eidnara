@@ -93,10 +93,10 @@ provenance assertion was found. Existing generic tests should be reused.
 
 | Location and check | What its assertions cover | Status |
 | --- | --- | --- |
-| [canonical_memory.rs:1565-1596](../../../../crates/daemon/src/canonical_memory.rs#L1565-L1596), `injectable_rows_are_visible_decisions_in_a_positive_category` | Drops negative category, labeled row, and nondecision row. | unaudited |
-| [canonical_memory.rs:1637-1693](../../../../crates/daemon/src/canonical_memory.rs#L1637-L1693) and [1848-1885](../../../../crates/daemon/src/canonical_memory.rs#L1871-L1908), revision tests | Digest follows rendered rows, not read timestamp, dropped rows, or edits past the render cap. | unaudited |
-| [canonical_memory.rs:1910-1959](../../../../crates/daemon/src/canonical_memory.rs#L1910-L1959), `rows_past_the_memory_budget_are_neither_injected_nor_digested` | Oversized row is absent and cannot move the revision. | unaudited |
-| [canonical_memory.rs:1961-1979](../../../../crates/daemon/src/canonical_memory.rs#L1961-L1979), `withheld_reads_record_the_verdict_and_inject_nothing` | Withheld and available-empty reads differ despite both having no rows. | unaudited |
+| [canonical_memory.rs:1578-1609](../../../../crates/daemon/src/canonical_memory.rs#L1578-L1609), `injectable_rows_are_visible_decisions_in_a_positive_category` | Drops negative category, labeled row, and nondecision row. | unaudited |
+| [canonical_memory.rs:1650-1706](../../../../crates/daemon/src/canonical_memory.rs#L1650-L1706) and [1848-1885](../../../../crates/daemon/src/canonical_memory.rs#L1884-L1921), revision tests | Digest follows rendered rows, not read timestamp, dropped rows, or edits past the render cap. | unaudited |
+| [canonical_memory.rs:1923-1972](../../../../crates/daemon/src/canonical_memory.rs#L1923-L1972), `rows_past_the_memory_budget_are_neither_injected_nor_digested` | Oversized row is absent and cannot move the revision. | unaudited |
+| [canonical_memory.rs:1974-1992](../../../../crates/daemon/src/canonical_memory.rs#L1974-L1992), `withheld_reads_record_the_verdict_and_inject_nothing` | Withheld and available-empty reads differ despite both having no rows. | unaudited |
 | [memory_render.rs:365-388,416-443](../../../../crates/daemon/src/memory_render.rs#L365-L443) | Nonpositive categories drop; UTF-8 truncation respects the 64 KiB content cap. | unaudited |
 | [m0_compose.rs:299-355](../../../../crates/daemon/src/m0_compose.rs#L299-L355), budget boundary and reference-model tests | Skip-and-continue selection matches the retained reference loop. | unaudited |
 | [crates/daemon/tests/transform_canonical_memory.rs:48-217](../../../../crates/daemon/tests/transform_canonical_memory.rs#L48-L217) | Candidate, retired, superseded, negative-category, wrong-project, and wrong-domain examples do not appear; quarantine changes the next pass; warm state remains stable. | unaudited |

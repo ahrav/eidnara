@@ -503,8 +503,8 @@ Read at HEAD. Corrections: callers `lib.rs:9014`, `:9150` are now `:9011`,
 `history_summarizer_chunk.rs:619-623` is `:908-912`;
 `history_summarizer.rs:1655-1657` is `:1840-1842`; the checks at
 `lib.rs:42058` and `:39354` are at `:41167` and `:37569`.
-Existing check: `crates/daemon/src/lib.rs:42326`
-`no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:38689`
+Existing check: `crates/daemon/src/lib.rs:42346`
+`no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:38709`
 `session_wrapup_no_models_is_terminal_and_retains_command`;
 `crates/daemon/src/fold_authority_handler_tests.rs:1062`
 `session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix`.
@@ -551,7 +551,7 @@ live chain beside the captured `memory_enabled` (`lib.rs:5640`).
 Corrections: `lib.rs:211-251` is now `:227-263`; `:5722` is `:5428`;
 `:5924-5925` is `:5640`; `config.rs:2158` is `:2350`.
 Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
-`:778`; `crates/daemon/src/lib.rs:42326`;
+`:778`; `crates/daemon/src/lib.rs:42346`;
 `crates/daemon/src/config.rs:2435`
 `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`.
 Impact: High. Route mode alone is not a session-wide authority fact, which
@@ -1589,7 +1589,7 @@ in `first_unit` (`:8899-8900`), and promotion before `finished()`
 (`:9247-9249`; `promote_derived_state` `:9252-9281`). The verification
 strategy's reference model `(epoch, accepted_version, derived_payload,
 lease)` is not built; the tests assert outcomes directly.
-Existing check: `crates/daemon/src/lib.rs:36272`
+Existing check: `crates/daemon/src/lib.rs:36292`
 `committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets`;
 `:35404` `a_pass_that_loses_every_compare_and_swap_publishes_nothing`;
 `:35442` `a_committed_pass_whose_boundary_read_fails_still_promotes`; `:35506`
@@ -1750,11 +1750,11 @@ that pass's decisions (`crates/daemon/src/transform.rs:4976-4986`), so
 first refresh.
 Existing check: `crates/daemon/src/tail_hygiene.rs:2278`
 `durable_scalars_join_retained_parts_by_generation` (#906);
-`crates/daemon/src/lib.rs:36821`
+`crates/daemon/src/lib.rs:36841`
 `status_reads_hygiene_validity_joined_with_the_retained_parts` (#906);
 `crates/daemon/src/derived_state.rs:122`
 `newer_epochs_and_versions_supersede_and_keys_select_by_epoch_and_generation`
-(#906); `crates/daemon/src/lib.rs:36272`
+(#906); `crates/daemon/src/lib.rs:36292`
 `committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets`
 (restart then non-bust stays invalid; a render-config `HARD` restores it;
 #906); `crates/daemon/tests/derived_state_crash_cut.rs:76` (#906).
@@ -1925,7 +1925,7 @@ Existing check: `crates/daemon/src/history_summarizer_chunk.rs:1960`
 (#859 PR C); all four run through `BudgetCase::assert_matches_oracle`
 (`:1887`), which also asserts the store reserves nothing (`:1875-1883`), and
 compare with the shared `identity_prefix_oracle` (`:1369-1376`);
-`crates/daemon/src/lib.rs:37382`
+`crates/daemon/src/lib.rs:37402`
 `an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing`;
 `:36318` `an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix`
 (#859 PR C).
@@ -1936,7 +1936,7 @@ Open questions:
 - Does any test reserve and publish a shrunk chunk with its exact selection?
   Resolved: yes, since #859 PR C,
   `an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix`
-  (`crates/daemon/src/lib.rs:37410`).
+  (`crates/daemon/src/lib.rs:37430`).
 
 ### fa-n14-module-meta-is-message-independent
 

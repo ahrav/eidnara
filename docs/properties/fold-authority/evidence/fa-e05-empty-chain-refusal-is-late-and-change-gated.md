@@ -50,7 +50,7 @@ At HEAD `0ff62b29a`:
 Checks at HEAD:
 
 - `no_fire_reason_is_durable_change_gated_and_cleared_by_fire`
-  (`crates/daemon/src/lib.rs:42326`). The binding carries
+  (`crates/daemon/src/lib.rs:42346`). The binding carries
   `default_test_config()` with a chain (`binding`, `:19700-19718`), while
   the handler's live configuration has an empty chain. The pass adopts
   Eidnara and then records `no_models`; a repeat leaves `row_version`

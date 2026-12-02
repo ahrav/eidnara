@@ -114,7 +114,7 @@ the lease budget count and bytes, and the reopened store's row version.
   invalid until a bust. Since `96aad0baf` (#906 on `main`), `promote_derived`
   keeps the replaced state's parts when the new state carries none and both
   share a revert epoch (`crates/daemon/src/lib.rs:2162-2171`);
-  `a_pass_refused_a_lease_keeps_the_retained_baseline_parts` (`:36352`) and
+  `a_pass_refused_a_lease_keeps_the_retained_baseline_parts` (`:36372`) and
   `a_promotion_without_parts_keeps_the_retained_parts_of_its_epoch_only`
   (`:35293`) witness it, and
   `an_emergency_pass_holds_a_derived_lease_only_inside_each_transform`

@@ -617,14 +617,14 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [idx-due]: ../../../../../crates/memory-store/baseline.sql#L507-L510
 [idx-order]: ../../../../../crates/memory-store/baseline.sql#L531-L535
 
-[t-no-fire]: ../../../../../crates/daemon/src/lib.rs#L37979
-[t-emergency]: ../../../../../crates/daemon/src/lib.rs#L37462
+[t-no-fire]: ../../../../../crates/daemon/src/lib.rs#L37999
+[t-emergency]: ../../../../../crates/daemon/src/lib.rs#L37482
 [t-cas]: ../../../../../crates/daemon/src/lib.rs#L23475
 [t-success]: ../../../../../crates/daemon/src/lib.rs#L24859
 [t-repeat]: ../../../../../crates/daemon/src/lib.rs#L24631
 [t-frozen]: ../../../../../crates/daemon/src/lib.rs#L24897
 [t-status]: ../../../../../crates/daemon/src/lib.rs#L24920
-[t-divergence]: ../../../../../crates/daemon/src/lib.rs#L34229
+[t-divergence]: ../../../../../crates/daemon/src/lib.rs#L34249
 [t-sched]: ../../../../../crates/daemon/src/transform.rs#L13548
 [t-counter]: ../../../../../crates/daemon/tests/boundary_counter_durability.rs#L12
 [t-snap-resist]: ../../../../../crates/memory-store/src/lib.rs#L18542

@@ -163,7 +163,7 @@ component report - not on the override itself.
 
 - Sources examined: `runtime.rs:981-983`, `:1129-1133`,
   `docs/host-wire-protocol.md:679-685`.
-- Findings: the comment at `:1272-1274` deliberately declines a deadline for
+- Findings: the comment at `:1274-1276` deliberately declines a deadline for
   activation, reasoning that post-publication budgets belong to the components.
   That justifies the *activation* being unbounded. It does not address the probe
   cadence that tracks it, and the specification says nothing about a probe

@@ -3176,8 +3176,8 @@ evaluation of this area and its disposition are recorded in
 [active-match]: ../../../../crates/daemon/src/transform.rs#L7429
 [t-collapsed]: ../../../../crates/daemon/src/transform.rs#L27958
 [synthetic-reference]: ../../../../crates/daemon/src/transform.rs#L27709
-[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26653
-[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L26936
+[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26673
+[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L26956
 [synthetic-lineage-rebase]: ../../../../crates/daemon/src/transform.rs#L28976
 [tag-baseline]: ../../../../crates/daemon/src/transform.rs#L3045-L3046
 [tag-protection]: ../../../../crates/daemon/src/transform.rs#L3707-L3720
@@ -3450,7 +3450,7 @@ evaluation of this area and its disposition are recorded in
 [trunc]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L744
 [boundary-view]: ../../../../crates/daemon/src/lib.rs#L17576-L17626
 [construction-corpus]: ../../../../crates/daemon/src/lib.rs#L18519
-[firing-capture]: ../../../../crates/daemon/src/lib.rs#L26653
+[firing-capture]: ../../../../crates/daemon/src/lib.rs#L26673
 [fp]: ../../../../crates/daemon/src/history_summarizer.rs#L166-L173
 [fp-field]: ../../../../crates/memory-store/src/lib.rs#L969
 [fp-verify]: ../../../../crates/daemon/src/history_summarizer.rs#L476-L487
@@ -3503,7 +3503,7 @@ evaluation of this area and its disposition are recorded in
 [backoff]: ../../../../crates/memory-store/src/lib.rs#L11744-L11748
 [fail-sc]: ../../../../crates/memory-store/src/lib.rs#L6325
 [daemon-cargo]: ../../../../crates/daemon/Cargo.toml#L97-L98
-[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L40004
+[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L40024
 [t-faults-sc]: ../../../../crates/memory-store/src/lib.rs#L20682
 [t-restart]: ../../../../crates/memory-store/src/lib.rs#L21058
 [sched-tick]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L327

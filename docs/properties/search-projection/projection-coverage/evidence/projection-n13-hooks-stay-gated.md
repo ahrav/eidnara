@@ -100,7 +100,7 @@ scheduler record rather than duplicating lease/receipt rules.
 [config]: ../../../../../crates/daemon/src/config.rs#L1965-L2013
 [keys]: ../../../../../crates/daemon/src/config.rs#L564-L658
 [facade]: ../../../../../crates/daemon/src/lib.rs#L10297-L10309
-[routes]: ../../../../../crates/daemon/src/lib.rs#L34054-L34094
+[routes]: ../../../../../crates/daemon/src/lib.rs#L34074-L34114
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L25-L36
 [bridge]: ../../../../../crates/daemon/src/lib.rs#L14075-L14140
 [acceptance]: ../catalog.md#projection-acceptance-situations-witnessed

@@ -459,12 +459,12 @@ above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
 [read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L383-L550
-[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1566
-[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1638
-[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1872
-[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1889
-[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L1911
-[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L1962
+[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1579
+[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1651
+[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1885
+[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1902
+[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L1924
+[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L1975
 [transform-memory-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L46
 [lag-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L242
 [disabled-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L349
@@ -616,7 +616,7 @@ that no related check exists anywhere in the repository.
 [resource-pragma-test]: ../../../crates/storage/src/lib.rs#L5233
 [eviction-probe]: ../../../crates/storage/src/lib.rs#L5277
 [profile-test]: ../../../crates/memory-store/src/lib.rs#L16020
-[pass-probe]: ../../../crates/daemon/src/lib.rs#L27112
+[pass-probe]: ../../../crates/daemon/src/lib.rs#L27132
 [t-host-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1956
 [t-secondary-work]: ../../../crates/host-runtime/src/handler.rs#L943
 [t-cooperative-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1542

@@ -85,7 +85,7 @@ and that both jobs publish (`crates/daemon/src/lib.rs:25124`).
 - Findings: a `HeadUnavailable` plan builds no anchor spec, every decision
   records `anchor: "head_unavailable"` with `anchor_id` empty, and
   `decisions_head_unavailable` counts each; `crates/daemon/src/source_capture_tests.rs:3700` checks a plain and
-  an unborn root, and `crates/daemon/src/lib.rs:26304` a plan without
+  an unborn root, and `crates/daemon/src/lib.rs:26324` a plan without
   `head`.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
