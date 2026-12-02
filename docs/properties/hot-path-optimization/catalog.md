@@ -183,15 +183,18 @@ that domain is no selected row and no served id, and the revision hashes
 none of its bytes; it places the lasting row it marks `episode` behind the
 other lasting rows in the order the budget admits them, which is also the
 order of the snapshot's lasting rows. The fixed baseline admits the lasting
-rows newest first, so the comparison of the ordered selected rows runs on a
+rows newest first, so the comparison with the fixed baseline runs on a
 store that holds no record of that domain. On a store that holds judgements,
-under a budget whose final selection admits every lasting row, the selected
-ids, the rendered bytes, the revision, and the served ids equal the
-baseline's, and the snapshot lists the `episode` rows after the others
+the comparator is the current read of the same pinned facts, files, session,
+and budget with the judgements left unapplied: under a budget whose final
+selection admits every lasting row in both reads, the selected ids, the
+rendered bytes, the revision, and the served ids of the two reads are equal,
+and the snapshot of the read that applies the judgements lists the `episode`
+rows after the others
 (`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order` and
 `a_row_marked_episode_is_admitted_after_the_other_lasting_rows` compare the
-delivered ids and the rendered block of the marked and the unmarked read
-under the current frame). Under a budget that leaves a lasting row out, a
+delivered ids and the rendered block of a read before and after judgements
+are written). Under a budget that leaves a lasting row out, a
 judgement can change which rows a read admits, and with them the rendered
 bytes and the revision. A session that injects memory and whose own read
 changes that way observes a changed revision, which requests a HARD fold;
@@ -203,12 +206,16 @@ compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
 [fixed baseline pipeline](#fixed-reference-identity) on a store that holds
 no record of the `named-files` or the `block-order` domain; every evaluated
-result must agree. On a store that holds judgements, under a budget whose
-final selection (the narrowed trim for `ALSO_IN_MEMORY` included) admits
-every lasting row, compare the selected ids, the rendered bytes under the
-common frame, the revision, the served ids, the truncation flag, the
-known-as-of value, and the outcome, and leave the order of the snapshot's
-lasting rows out. The oracle must not reuse candidate selection helpers.
+result must agree. On a store that holds judgements, compare the current
+read with the current read of the same pinned facts, files, session, and
+budget that leaves the judgements unapplied: under a budget whose final
+selection (the narrowed trim for `ALSO_IN_MEMORY` included) admits every
+lasting row in both, the selected ids, the rendered bytes, the revision, the
+served ids, the truncation flag, and the outcome must agree, each read's
+known-as-of value is its own tip, and the order of the snapshot's lasting
+rows is left out. This second comparison is between two current reads and
+is no check of the fixed baseline. The oracle must not reuse candidate
+selection helpers.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
@@ -269,8 +276,9 @@ they enter the selected rows, the served ids, and the revision, and their
 charge of up to an eighth of the budget can displace lasting facts. The
 pass's work on them runs in this order. It reads the project's records of the
 domain at the pass's tip: the Kernel query has no row limit and returns every
-served decision of the domain that its scope prefilter keeps for the project,
-and the daemon keeps the newest 8,192 of them within the read's payload budget
+served decision of the domain that its scope prefilter keeps, the daemon drops
+each of them whose scope does not name the project, and then keeps the newest
+8,192 within the read's payload budget
 and parses the rationale of each kept row the recorder wrote. A session writes
 one record for each path it records and the recorder retires none, so this
 read grows with the project's sessions, and past 8,192 records the older uses
@@ -306,8 +314,8 @@ whose scope does not name the project, and then keeps the newest 8,192 (by
 descending commit, then ascending id) within the read's payload budget and
 parses the rationale of each kept row that carries the judging's source
 kind. A read that these bounds cut short loses the older judgements and
-leaves the composition's truncation flag unset; a read that fails withholds
-the composition. A lasting memory gets
+leaves the composition's truncation flag as the reads of the facts and the
+named files set it; a read that fails withholds the composition. A lasting memory gets
 one judgement and the judging retires none, so this read grows with the
 project's lasting memories, replaced ones included, and past 8,192 rows of
 the domain the older ones leave the read: their memories take the place of
