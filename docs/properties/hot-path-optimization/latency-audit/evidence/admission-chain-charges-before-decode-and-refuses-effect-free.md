@@ -317,11 +317,11 @@ passed 7 including the ring test;
 `cargo test -p daemon --locked --features test-support --test parse_charge_covers_typed_decode`
 passed.
 
-[handle-live]: ../../../../../crates/daemon/src/lib.rs#L11932-L11950
-[dispatch-body]: ../../../../../crates/daemon/src/lib.rs#L12690-L12731
-[refusal-live]: ../../../../../crates/daemon/src/lib.rs#L15876-L15884
-[toolarge-live]: ../../../../../crates/daemon/src/lib.rs#L15905-L15910
-[queuefull-live]: ../../../../../crates/daemon/src/lib.rs#L15912-L15917
+[handle-live]: ../../../../../crates/daemon/src/lib.rs#L11939-L11957
+[dispatch-body]: ../../../../../crates/daemon/src/lib.rs#L12697-L12738
+[refusal-live]: ../../../../../crates/daemon/src/lib.rs#L15883-L15891
+[toolarge-live]: ../../../../../crates/daemon/src/lib.rs#L15912-L15917
+[queuefull-live]: ../../../../../crates/daemon/src/lib.rs#L15919-L15924
 [meter]: ../../../../../crates/daemon/src/metered_decode.rs#L135-L144
 [need]: ../../../../../crates/daemon/src/metered_decode.rs#L246-L306
 [release]: ../../../../../crates/daemon/src/metered_decode.rs#L211-L217
@@ -331,17 +331,17 @@ passed.
 [ignored]: ../../../../../crates/daemon/src/metered_decode.rs#L670-L676
 [constants]: ../../../../../crates/daemon/src/metered_decode.rs#L58
 [step]: ../../../../../crates/daemon/src/metered_decode.rs#L66
-[t-footprint]: ../../../../../crates/daemon/src/lib.rs#L20060-L20095
-[t-meter]: ../../../../../crates/daemon/src/lib.rs#L20101-L20134
-[t-small]: ../../../../../crates/daemon/src/lib.rs#L20138-L20155
-[t-acquire]: ../../../../../crates/daemon/src/lib.rs#L20160-L20188
+[t-footprint]: ../../../../../crates/daemon/src/lib.rs#L20067-L20102
+[t-meter]: ../../../../../crates/daemon/src/lib.rs#L20108-L20141
+[t-small]: ../../../../../crates/daemon/src/lib.rs#L20145-L20162
+[t-acquire]: ../../../../../crates/daemon/src/lib.rs#L20167-L20195
 [t-count]: ../../../../../crates/daemon/src/metered_decode.rs#L1063-L1091
 [t-floor]: ../../../../../crates/daemon/src/metered_decode.rs#L1116-L1154
-[t-floor-corpus]: ../../../../../crates/daemon/src/lib.rs#L20296-L20308
-[t-doomed]: ../../../../../crates/daemon/src/lib.rs#L20256-L20291
-[t-lanes]: ../../../../../crates/daemon/src/lib.rs#L19967-L20013
-[t-drain]: ../../../../../crates/daemon/src/lib.rs#L20194-L20251
-[t-effect]: ../../../../../crates/daemon/src/lib.rs#L20313-L20361
+[t-floor-corpus]: ../../../../../crates/daemon/src/lib.rs#L20303-L20315
+[t-doomed]: ../../../../../crates/daemon/src/lib.rs#L20263-L20298
+[t-lanes]: ../../../../../crates/daemon/src/lib.rs#L19974-L20020
+[t-drain]: ../../../../../crates/daemon/src/lib.rs#L20201-L20258
+[t-effect]: ../../../../../crates/daemon/src/lib.rs#L20320-L20368
 [t-ring]: ../../../../../crates/daemon/tests/direct_host.rs#L437-L558
 [t-peak]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L103-L163
 [preset]: ../../../../../crates/daemon/src/prompt_surface.rs#L108-L163
@@ -351,13 +351,13 @@ passed.
 [scratch]: ../../../../../crates/daemon/src/metered_decode.rs#L60-L61
 [escaped]: ../../../../../crates/daemon/src/metered_decode.rs#L815-L822
 [skipped-live]: ../../../../../crates/daemon/src/metered_decode.rs#L480-L609
-[bytecap-live]: ../../../../../crates/daemon/src/lib.rs#L15919-L15942
-[gate]: ../../../../../crates/daemon/src/lib.rs#L15534-L15546
+[bytecap-live]: ../../../../../crates/daemon/src/lib.rs#L15926-L15949
+[gate]: ../../../../../crates/daemon/src/lib.rs#L15541-L15553
 [t-probe-pool]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L310-L333
 [t-prefix]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L284-L308
-[admit]: ../../../../../crates/daemon/src/lib.rs#L15859-L15874
+[admit]: ../../../../../crates/daemon/src/lib.rs#L15866-L15881
 [t-held]: ../../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L237-L261
-[witness]: ../../../../../crates/daemon/src/lib.rs#L15527-L15532
+[witness]: ../../../../../crates/daemon/src/lib.rs#L15534-L15539
 
 [handle]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/lib.rs#L11805-L11827
 [bytecap]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/lib.rs#L15472-L15488

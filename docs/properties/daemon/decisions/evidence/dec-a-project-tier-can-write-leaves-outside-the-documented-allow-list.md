@@ -49,7 +49,7 @@ unprivileged key's class, needs an independent expected result to detect it.
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
 `cache_ttl` (`project-security.ts:386-391`) and
-`memory.injection_budget_tokens` (`:400-406`). The guidance path is resolved
+`memory.injection_budget_tokens` (`:400-412`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
 its `apply_key` arm intentionally does nothing (`:921-923`).
 

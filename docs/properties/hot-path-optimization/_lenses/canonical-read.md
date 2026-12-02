@@ -30,8 +30,8 @@ the baseline. Skipped corrupt-row error observability remains unresolved.
 [Existing indexes][indexes] are evidence of schema shape, not an EQP result or
 a performance claim. No query-plan experiment runs here.
 
-[pass]: ../../../../crates/daemon/src/lib.rs#L8203-L8283
-[retry]: ../../../../crates/daemon/src/lib.rs#L8350-L8454
+[pass]: ../../../../crates/daemon/src/lib.rs#L8210-L8290
+[retry]: ../../../../crates/daemon/src/lib.rs#L8357-L8461
 [sql]: ../../../../crates/kernel/src/admission.rs#L3818-L4078
 [read]: ../../../../crates/daemon/src/kernel_routes/read.rs#L383-L550
 [convert]: ../../../../crates/daemon/src/canonical_memory.rs#L184-L212
