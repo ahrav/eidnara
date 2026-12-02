@@ -37,8 +37,8 @@ Production guard: `recheck_before_spawn` at `aws_refresh.rs:612` re-applies
 | `a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner` | `model_execution_subprocess.rs:4266` | 49 runs, 26 refreshes, one external login, exact row sequence | unaudited |
 
 Test seams: `TEST_WAIT_BUDGET` and `TEST_WAIT_POLL` at
-`crates/daemon/src/lib.rs:37280`; `fire_and_settle` at `:42307`;
-`expire_history_summarizer_backoff` at `:41310`.
+`crates/daemon/src/lib.rs:37705`; `fire_and_settle` at `:42732`;
+`expire_history_summarizer_backoff` at `:41735`.
 
 ## Source health (N10)
 

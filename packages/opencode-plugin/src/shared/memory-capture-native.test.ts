@@ -20,8 +20,9 @@ const work = {
 
 describe("native capture exchange", () => {
     it("reaches the extraction of a full window in the flush that reads its sources", async () => {
-        // 32 sources, each read twice, then their one extraction.
-        const items = 32 * 2 + 1;
+        // 32 sources, each with a statement reading and a change reading issued twice, then
+        // their one extraction.
+        const items = 32 * 4 + 1;
         let issued = 0;
         let executed = 0;
         const result = await flushMemoryCapture(
