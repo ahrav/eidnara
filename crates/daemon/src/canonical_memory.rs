@@ -33,9 +33,9 @@ pub struct CanonicalMemory {
 
 /// The rows one kernel snapshot's block renders: the named files, most used
 /// first, the lasting rows newest first, then the work in progress newest
-/// first, and last the lines of the `ALSO_IN_MEMORY` element when the budget
-/// left a lasting row or work in progress out, with the revision of those
-/// rows computed once at construction.
+/// first, and last the lines of the `ALSO_IN_MEMORY` element that
+/// `injectable_snapshot` adds for the kinds of row its second trim left out,
+/// with the revision of those rows computed once at construction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
@@ -890,8 +890,12 @@ impl ReadReport {
 /// first recorded each statement, newest first, with ties in object-id
 /// order. A trim that leaves out a lasting row or a row of work in progress
 /// is run again against the budget less the charge of the `ALSO_IN_MEMORY`
-/// element, and the element's lines for what that second trim leaves out
-/// follow its rows. The snapshot holds only rows the block renders.
+/// element. A second trim that admits a row supplies the snapshot's rows,
+/// followed by the element's line for each kind it leaves out, which is no
+/// line when it leaves out neither. A second trim that admits no row keeps
+/// the rows of the first trim, with no line of the element. A file line the
+/// trim leaves out starts no second trim. The snapshot holds only rows the
+/// block renders.
 fn injectable_snapshot(
     response: ReadResponse,
     named_files: Vec<CanonicalMemory>,
@@ -961,31 +965,33 @@ fn injectable_snapshot(
         };
         (rows, left_out)
     };
-    let (whole, left_out) = trim(memory_budget_tokens);
-    if !(left_out.statements || left_out.work) {
-        return CanonicalMemorySnapshot::new(known_as_of, truncated, whole);
-    }
-    // A block that leaves a row out says so in its `ALSO_IN_MEMORY`
-    // element. The rows are trimmed again to the budget less that
+    let (mut rows, whole_left_out) = trim(memory_budget_tokens);
+    // A trim that leaves a lasting row or work out is run again with room
+    // set aside for the `ALSO_IN_MEMORY` element: the budget less that
     // element's charge with both of its lines, so the element is paid for
     // inside the budget whichever lines it then holds.
-    let charge = crate::m0_compose::section_cost(
-        &also_in_memory_rows(true, true),
-        ALSO_IN_MEMORY_SECTION,
-        estimate,
-    );
-    let (mut narrowed, left_out) = trim(memory_budget_tokens - charge as f64);
-    // A budget whose narrowed trim admits no row keeps the rows of the
-    // first trim and carries no element.
-    if narrowed.is_empty() {
-        return CanonicalMemorySnapshot::new(known_as_of, truncated, whole);
+    if whole_left_out.statements || whole_left_out.work {
+        let charge = crate::m0_compose::section_cost(
+            &also_in_memory_rows(true, true),
+            ALSO_IN_MEMORY_SECTION,
+            estimate,
+        );
+        let (narrowed, narrowed_left_out) = trim(memory_budget_tokens - charge as f64);
+        // A narrowed trim that admits a row replaces the first trim, and
+        // the element's lines say what it leaves out. The smaller budget
+        // gives the `NAMED_FILES` element a smaller share, and the room a
+        // dropped file line frees can hold every fact and all the work:
+        // that block holds the narrowed rows and no line of the element.
+        // A narrowed trim that admits no row leaves the first trim's rows.
+        if !narrowed.is_empty() {
+            rows = narrowed;
+            rows.extend(also_in_memory_rows(
+                narrowed_left_out.statements,
+                narrowed_left_out.work,
+            ));
+        }
     }
-    // The element's lines say what the narrowed trim leaves out. The
-    // smaller budget gives the `NAMED_FILES` element a smaller share, and a
-    // file line that share drops can free room for every fact and all the
-    // work: such a block holds the narrowed rows and no element.
-    narrowed.extend(also_in_memory_rows(left_out.statements, left_out.work));
-    CanonicalMemorySnapshot::new(known_as_of, truncated, narrowed)
+    CanonicalMemorySnapshot::new(known_as_of, truncated, rows)
 }
 
 #[cfg(test)]
@@ -2561,6 +2567,46 @@ mod tests {
         reworded[1].content.push_str(" in other sessions");
         let mut reversed = also_in_memory_rows(true, true);
         reversed.reverse();
+        // The element's lines among the rows of work in progress in the
+        // input, each section in its own order: the block and its revision
+        // are the ones of the lines supplied last.
+        let stored_rows = delivered_whole(&stored);
+        let (lines, (rules, work)): (Vec<_>, (Vec<_>, Vec<_>)) = (
+            also_in_memory_rows(true, true),
+            stored_rows
+                .iter()
+                .cloned()
+                .partition(|row| row.category != CURRENT_WORK_SECTION),
+        );
+        assert_eq!((lines.len(), work.len()), (2, 2));
+        let lines_last = CanonicalMemorySnapshot::new(
+            7,
+            false,
+            [rules.clone(), work.clone(), lines.clone()].concat(),
+        );
+        let lines_among_work = CanonicalMemorySnapshot::new(
+            7,
+            false,
+            [
+                rules,
+                vec![
+                    lines[0].clone(),
+                    work[0].clone(),
+                    lines[1].clone(),
+                    work[1].clone(),
+                ],
+            ]
+            .concat(),
+        );
+        assert_eq!(lines_among_work.revision(), lines_last.revision());
+        assert_eq!(
+            crate::memory_render::render_delivered_memory_block(lines_among_work.rows()),
+            crate::memory_render::render_delivered_memory_block(lines_last.rows())
+        );
+        assert_eq!(
+            lines_among_work.served_set_digest(),
+            lines_last.served_set_digest()
+        );
         let variants = [
             bare.clone(),
             with(also_in_memory_rows(true, false)),
@@ -2673,7 +2719,8 @@ mod tests {
         ) as f64;
         assert!(
             file_cost > element_charge(),
-            "the file's line costs more than the element: {file_cost}"
+            "the `NAMED_FILES` element with its one line costs more than the `ALSO_IN_MEMORY` \
+             element: {file_cost}"
         );
         let is_work = |row: &&CanonicalMemory| row.category == CURRENT_WORK_SECTION;
         let is_file =
@@ -2772,5 +2819,63 @@ mod tests {
             room_freed > 0,
             "the file the charge takes frees room for every rule and all the work"
         );
+    }
+
+    /// A listed file and one rule of more tokens than the whole budget, at
+    /// the first budget whose smaller eighth still holds the file's line:
+    /// the second trim admits the file alone, so the block is the file and
+    /// the element's line for the statement, the file's id is the one id
+    /// served, and the summarizer's block of the same rows is the element.
+    #[test]
+    fn a_second_trim_that_admits_a_file_alone_delivers_it_with_the_element() {
+        let estimate = crate::token_cache::cached_estimate_tokens;
+        let file = CanonicalMemory {
+            object_id: "nfu_guide".to_string(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
+            content: "docs/guide.md (the agent used it in 1 earlier session, last on \
+                      2026-03-04; last changed 2026-03-01T09:30Z)"
+                .to_string(),
+        };
+        let file_cost = crate::m0_compose::section_cost(
+            std::slice::from_ref(&file),
+            crate::memory_render::NAMED_FILES_SECTION,
+            estimate,
+        ) as f64;
+        let budget = 8.0 * file_cost + element_charge();
+        let (rows, decisions) = [rule("rule-long", &"x ".repeat(4_000))].into_iter().unzip();
+        let snapshot =
+            super::injectable_snapshot(response(rows, decisions), vec![file.clone()], budget);
+        assert_eq!(objects(&snapshot), [file]);
+        assert_eq!(element_lines(&snapshot), [STATEMENTS_LINE]);
+        assert_eq!(snapshot.served_ids(), ["nfu_guide"]);
+        assert!(
+            block_tokens(&snapshot) as f64 <= budget,
+            "{} tokens",
+            block_tokens(&snapshot)
+        );
+        let block = crate::memory_render::render_delivered_memory_block(snapshot.rows());
+        assert!(
+            block.contains("</NAMED_FILES>\n<ALSO_IN_MEMORY note=\""),
+            "{block}"
+        );
+        let summarizers = crate::history_summarizer_prompt::render_history_summarizer_memory_block(
+            snapshot.rows(),
+        );
+        assert!(
+            summarizers.starts_with("<project-memory>\n<ALSO_IN_MEMORY note=\"")
+                && summarizers.ends_with(&format!(
+                    "\">\n{STATEMENTS_LINE}\n</ALSO_IN_MEMORY>\n</project-memory>"
+                )),
+            "{summarizers}"
+        );
+        // One token less: the smaller eighth holds no file line, the second
+        // trim admits no row, and the block is the first trim's file alone.
+        let (rows, decisions) = [rule("rule-long", &"x ".repeat(4_000))].into_iter().unzip();
+        let below = super::injectable_snapshot(
+            response(rows, decisions),
+            vec![snapshot.rows()[0].clone()],
+            budget - 1.0,
+        );
+        assert_eq!(below.rows(), &snapshot.rows()[..1]);
     }
 }

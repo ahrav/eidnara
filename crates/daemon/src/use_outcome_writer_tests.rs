@@ -1242,3 +1242,63 @@ async fn a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve() {
         "the serve job's touch carries the committing pass's time"
     );
 }
+
+/// The first row the budget leaves out adds the `ALSO_IN_MEMORY` element to the block and no object to the served set: the block's revision changes, the pass folds HARD, and its serve replays the record of the first fold.
+#[tokio::test(flavor = "current_thread")]
+async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
+    let producer = Arc::new(ProducerState::default());
+    let config = DaemonConfig {
+        memory_budget_tokens: 500.0,
+        ..default_test_config()
+    };
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(producer, config.clone()).await;
+    handler.bind_route(
+        test_route(7),
+        SessionBinding {
+            config,
+            ..bound(&project)
+        },
+    );
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    // The served messages as JSON text, where a line break reads `\n`.
+    let block = |response: &Value| serde_json::to_string(&response["messages"]).unwrap();
+    const ELEMENT: &str = r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+
+    let first = call_transform(&handler, vec![ck("m1", 1, "hello")]).await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    assert!(block(&first).contains("mem-a: Rule a."), "{first}");
+    assert!(!block(&first).contains("ALSO_IN_MEMORY"), "{first}");
+    assert_eq!(counts(&handler), [("written", 1)]);
+
+    // A rule of more tokens than the budget: the delivered row stays, and the element says a statement was left out.
+    commit_verified_memory(
+        &kernel,
+        "mem-long",
+        "mem-long",
+        &bound(&project).kernel_project.scope_id(),
+        "PROJECT_RULES",
+        &"x ".repeat(2_000),
+    );
+    let second = call_transform(&handler, vec![ck("m1", 1, "hello"), ck("m2", 2, "again")]).await;
+    assert_eq!(second["action"], "HARD", "{second}");
+    assert_ne!(
+        second["project_memory"]["revision"], first["project_memory"]["revision"],
+        "{second}"
+    );
+    let served_block = block(&second);
+    assert!(served_block.contains("mem-a: Rule a."), "{second}");
+    assert!(served_block.contains(ELEMENT), "{second}");
+    assert!(!served_block.contains("mem-long"), "{second}");
+
+    let records = served(&handler, &project);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].decision_object_ids, ["mem-a"]);
+    assert_eq!(
+        records[0].serve.composition_revision,
+        first["project_memory"]["revision"].as_u64().unwrap(),
+        "the record keeps the revision of the fold that wrote it"
+    );
+    assert_eq!(counts(&handler), [("written", 1), ("replayed", 1)]);
+}

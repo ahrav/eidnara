@@ -93,7 +93,8 @@ const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user
 
 /// The element that says what the block leaves out for room: one line for
 /// the user's statements and one for the work the user left open, each
-/// present when the budget left out a row of that kind.
+/// present when the selection that made room for the element left out a
+/// row of that kind.
 pub(crate) const ALSO_IN_MEMORY_SECTION: &str = "ALSO_IN_MEMORY";
 
 const ALSO_IN_MEMORY_NOTE: &str =
