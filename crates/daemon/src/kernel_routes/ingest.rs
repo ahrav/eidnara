@@ -637,9 +637,8 @@ impl HandlerCore {
         // domains; an artifact under one would occupy a writer's id or pass
         // as its row.
         if super::is_writer_reserved_id(&artifact.object_id)
-            || artifact.domain_id == crate::named_files::DOMAIN_ID
+            || super::is_daemon_record_domain(&artifact.domain_id)
             || artifact.source_kind == crate::named_files::SOURCE_KIND
-            || artifact.domain_id == crate::block_order::DOMAIN_ID
             || artifact.source_kind == crate::block_order::SOURCE_KIND
             || artifact.source_kind == crate::attestation_verifier::classify::VERIFIER_SOURCE_KIND
         {

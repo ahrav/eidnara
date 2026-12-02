@@ -686,3 +686,12 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
 }
+
+/// Whether `domain_id` is a domain whose records the daemon alone writes
+/// and changes: the named-file recorder's or the block-order judging's.
+/// `kernel.commit` refuses a caller's row in one and a caller's change of
+/// one of its rows, artifact ingest refuses an artifact that names one, and
+/// the search projection publishes none of its rows.
+pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
+    domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
+}

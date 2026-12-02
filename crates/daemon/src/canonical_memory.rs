@@ -235,8 +235,13 @@ impl CanonicalMemoryRead {
 /// Reads the project's injectable memory at the kernel tip, trimmed to
 /// `memory_budget_tokens`: the facts, and the `NAMED_FILES` lines of
 /// [`crate::named_files::delivered`], read at the same tip, whose files
-/// exist when the read runs. A failed read of either withholds the
-/// composition.
+/// exist when the read runs. The judgements of the `block-order` domain,
+/// read at the same tip, order the lasting facts before the trim: they are
+/// an input of the selection and no row of the block. A failed read of the
+/// facts, the file lines, or the judgements withholds the composition; a
+/// read of the judgements that its row or byte bound cuts short leaves the
+/// older judgements out and leaves the composition's truncation flag as the
+/// other two reads set it.
 ///
 /// The visible-row read is bound to the tip captured first, so the rows a served read pins are the canonical rows at that commit.
 ///
@@ -261,7 +266,9 @@ pub(crate) fn read_project_memory(
 /// Reads the project's facts at the kernel tip, trimmed to
 /// `memory_budget_tokens`, as [`read_project_memory`] does, without the
 /// `NAMED_FILES` lines. The summarizer reads its block this way when no pass
-/// read serves it, so the facts take the share the files would hold.
+/// read serves it, so the facts take the share the files would hold. The
+/// judgements of the `block-order` domain order the facts here as well, and
+/// a failed read of them withholds this composition too.
 pub(crate) fn read_project_facts(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,

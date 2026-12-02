@@ -686,8 +686,7 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // that orders a block's lasting rows.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
-        || domain_id == crate::named_files::DOMAIN_ID
-        || domain_id == crate::block_order::DOMAIN_ID
+        || super::is_daemon_record_domain(domain_id)
     {
         return Err(KernelError::InvalidInput);
     }
@@ -704,9 +703,7 @@ fn caller_target(
     object_id: &str,
 ) -> Result<ObjectState, KernelError> {
     let state = scoped_object_state(envelope, filter, object_id)?;
-    if state.object.domain_id == crate::named_files::DOMAIN_ID
-        || state.object.domain_id == crate::block_order::DOMAIN_ID
-    {
+    if super::is_daemon_record_domain(&state.object.domain_id) {
         return Err(KernelError::InvalidInput);
     }
     Ok(state)
@@ -1569,9 +1566,8 @@ impl Operation {
     }
 
     /// Whether the operation writes a row under an id one of the daemon's own
-    /// writers derives ([`super::is_writer_reserved_id`]): an id under one of
-    /// the verifier's prefixes, or an id of the named-file recorder. A row a
-    /// caller placed under one would occupy the writer's id for good.
+    /// writers derives ([`super::is_writer_reserved_id`]). A row a caller
+    /// placed under one would occupy the writer's id for good.
     fn names_verifier_ids(&self) -> bool {
         let reserved = super::is_writer_reserved_id;
         match self {

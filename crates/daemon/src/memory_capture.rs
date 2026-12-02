@@ -62,7 +62,7 @@ pub const MAX_CAPTURE_MEMORY_BYTES: usize = 2048;
 const CAPTURE_FRAGMENT_BYTES: usize = 16 * 1024;
 const MAX_CAPTURE_WORKERS: usize = 16;
 /// Per worker: 4.5 read byte caps for [`select_existing_memories`] and 4 MiB for buffers and plans.
-const WORKER_RETAINED_BYTES: u64 =
+pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and the failure recorder's memo and
 /// checkpoints at their own bound.

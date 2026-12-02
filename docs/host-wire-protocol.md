@@ -980,33 +980,45 @@ daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain, or else the call's `model`; a call
 with no model known starts none. Each model call asks about up to 40 of the
-lasting memories a `<project-memory>` block serves: those whose judgement id
+lasting memories a `<project-memory>` block serves, under an id of a
+memory's form (`mem_` and 32 hexadecimal digits): those whose judgement id
 the registry holds no row for and that the daemon's set of asked memories
-does not hold, newest first, read after the call's connection stands, so a
-memory withdrawn while the call waits for its connection is in no prompt.
+does not hold, newest first. They are read after the producer's connection
+stands, so a memory withdrawn while the call waits for its connection is in
+no prompt; the session's route opens and the request is sent after that
+read, and a memory withdrawn after the read can still be in the prompt.
 The prompt is numbered lines `<n>. <statement>`, a statement being
 the memory's text as the Kernel stored it after redaction, with each run of
 control characters, U+2028, and U+2029 inside it shown as one space, the runs
 at its ends dropped, and the result cut to 600 characters. A call requests
-4,096 output tokens, waits 90 seconds from its connect to its reply, and runs
-in an execution session of its own that is deleted afterwards under the
-producer's request budget. A call is one model-execution run; the host's
-adapter may send it to the provider again after a refusal, inside the same
-wait. A reply line that holds a statement's number, an optional `.`, `:`, or
-`)`, and `standing` or `episode`, with white space around them, names a
-judgement. A number the prompt did not hold names none, a number the reply
-gives both words names none, and every other line is passed over; the other
-lines of the reply still count. The judgements of one reply are one Kernel
-commit, which waits up to five seconds for the Kernel's writer. A run
-continues with the next batch while its last call recorded a judgement, its
-session was deleted, and unjudged memories remain, for four batches at most;
-a failed, timed-out, or cut-off call and a reply that names no judgement
-record nothing and end it. One run per project and two per
-daemon run at a time, and a call that finds either bound reached starts
-none. The daemon asks about a memory once while its set of asked memories
-holds it; the set holds up to 8,192 and empties when a batch would pass that
-bound, and a memory asked about before then that holds no judgement is asked
-about again. The
+4,096 output tokens and waits 90 seconds from its connect to its reply. A
+call is one request to the host's model execution: the producer sends it
+once more when its answer is lost, which starts a second run when the host
+no longer holds the first, and the host's adapter may send a run to the
+provider again after a refusal, inside the same wait. Each call runs in an
+execution session of its own. After the call the daemon asks the host to
+delete that session, under the producer's request budget, and the run keeps
+its place among the running runs until the host answers; a deletion that
+fails ends the run, and the host may then still hold the execution. A call
+that ends because the daemon's token is cancelled sends no deletion, and in
+a shutdown of the host its model execution ends the runs and their sessions
+in its own drain. A reply line names a judgement when it holds a statement's
+number and then `standing` or `episode`, separated by one of `.`, `:`, or
+`)` directly after the number, with or without white space after it, or by
+white space alone; white space at the ends of the line is allowed and
+nothing else may follow the word. A number the prompt did not hold names
+none, a number the reply gives both words names none, and every other line
+is passed over; the other lines of the reply still count. The judgements of
+one reply are one Kernel commit, which waits up to five seconds for the
+Kernel's writer. A run continues with the next batch while its last call
+recorded a judgement, its session was deleted, and unjudged memories remain,
+for four batches at most; a failed, timed-out, or cut-off call and a reply
+that names no judgement record nothing and end it. One run per project and
+two per daemon run at a time, and a call that finds either bound reached
+starts none. The daemon asks about a memory once while its set of asked
+memories holds it; the set holds up to 8,192 and empties when a batch would
+pass that bound, and a memory asked about before then that holds no
+judgement is asked about again. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
 route whose `memory.enabled`, `memory.auto_promote`, and
 `memory.auto_capture` all hold, so those keys gate the judging calls, and
@@ -1525,11 +1537,15 @@ caller could write before the id was reserved, it takes the first of
 `bor_0` to `bor_7` that the registry holds no row for, live or invalidated.
 A store that holds no live row of the domain and a row under every one of
 the nine ids refuses each write of judgements, and the run that asked ends
-with nothing recorded. The daemon alone writes and changes
+with nothing recorded. So does a store that holds another decision under
+the decision id of a judgement, which a caller could store before the
+`bod_` prefix was reserved: it refuses the write of each reply that names
+that fact. The daemon alone writes and changes
 the domain: a `kernel.commit` operation that names `block-order`, that
 writes a new row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
 `domain:block-order`, or that replaces, retires, or marks one of the
-domain's rows, is refused as `invalid_input`, and so is a
+domain's rows in the bound project, is refused as `invalid_input` (a target
+in another project answers `not_found`, as an absent one does), and so is a
 `kernel.artifact.ingest.begin` whose artifact's object id is one of those
 ids, or whose artifact names the domain or the source kind
 `block_order_judge`. The search
@@ -1650,7 +1666,8 @@ that writes a row under the id prefixes `nfu_`, `dnf_`, or `nfd_`, the id
 `domain:named-files`, or an id under the attestation verifier's prefixes
 (`verattest:`, `verattestdec:`, `verwitness:`, `verwitnessobj:`), or that
 replaces, retires, or marks one of the
-domain's rows, is refused as `invalid_input`, and so is a
+domain's rows in the bound project, is refused as `invalid_input` (a target
+in another project answers `not_found`, as an absent one does), and so is a
 `kernel.artifact.ingest.begin` whose artifact's object id is one of those
 ids, or whose artifact names the
 domain, the source kind `named_file_recorder`, or the verifier's source

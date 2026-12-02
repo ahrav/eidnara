@@ -612,6 +612,11 @@ async fn a_project_has_one_run_at_a_time() {
     let reply = next(&handler, OTHER_HARNESS, "other").await;
     assert_eq!(reply["state"], "ready", "{reply}");
     assert_eq!(
+        handler.block_order.slots(),
+        1,
+        "the drain of another harness and session takes no second slot"
+    );
+    assert_eq!(
         connects(&producer),
         1,
         "the project's run is still under way"
@@ -768,23 +773,7 @@ async fn a_row_withdrawn_while_the_call_connects_is_in_no_prompt() {
     .await
     .expect("the run reaches its connect");
 
-    handler
-        .kernel
-        .kernel_store()
-        .unwrap()
-        .commit(kernel_route_fixtures::intent("withdraw"), |envelope| {
-            envelope.record_admission(kernel_route_fixtures::admission(
-                &convention_id(1),
-                kernel::EventKind::Quarantine,
-                None,
-                (
-                    kernel::SourceClass::TrustedLocalCode,
-                    kernel::TaintClass::CurrentCode,
-                ),
-            ))?;
-            Ok(String::new())
-        })
-        .unwrap();
+    withdraw(&handler, &convention_id(1));
     assert_eq!(
         delivered_ids(&handler, &project, UNBOUNDED),
         [convention_id(0)],
@@ -801,6 +790,55 @@ async fn a_row_withdrawn_while_the_call_connects_is_in_no_prompt() {
         stored_marks(&handler, &project),
         [(convention_id(0), Mark::Standing)].into()
     );
+
+    // The only row is withdrawn during the connect: the read after it finds no row, and the
+    // run ends with no call, no deletion, and no failure class.
+    let (handler, producer, _dir, project) = self::project().await;
+    seed(&handler, &project, 0..1);
+    producer.block_connect.store(true, Ordering::SeqCst);
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while connects(&producer) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the run reaches its connect");
+    withdraw(&handler, &convention_id(0));
+    assert!(delivered_ids(&handler, &project, UNBOUNDED).is_empty());
+    producer.block_connect.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    settle(&handler).await;
+    assert!(attempts(&producer).is_empty());
+    assert!(producer.purges.lock().unwrap().is_empty());
+    assert!(handler.block_order.failed().is_empty());
+    assert!(!handler.block_order.running());
+    assert!(stored_marks(&handler, &project).is_empty());
+}
+
+/// Withdraws a memory from the automatic surfaces, as a user's rejection does.
+fn withdraw(handler: &Handler, memory: &str) {
+    handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .commit(
+            kernel_route_fixtures::intent(&format!("withdraw-{memory}")),
+            |envelope| {
+                envelope.record_admission(kernel_route_fixtures::admission(
+                    memory,
+                    kernel::EventKind::Quarantine,
+                    None,
+                    (
+                        kernel::SourceClass::TrustedLocalCode,
+                        kernel::TaintClass::CurrentCode,
+                    ),
+                ))?;
+                Ok(String::new())
+            },
+        )
+        .unwrap();
 }
 
 #[tokio::test]
@@ -835,13 +873,23 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     assert_eq!(work["max_output_tokens"], 8192);
     settle(&handler).await;
     assert_eq!(connects(&producer), 0, "a source awaits extraction");
-    let leased = next(&handler, WRITER, "writer").await;
-    assert_eq!(leased, json!({"state": "pending"}));
+    // A route of another harness holds no lease and has no source of its own, so its claim
+    // finds no plan and answers by the project's count: one source pending, no run.
+    bind_as(
+        &handler,
+        OTHER_HARNESS,
+        &project,
+        ("opencode", "other"),
+        capture_config(),
+    );
+    let waiting = next(&handler, OTHER_HARNESS, "other").await;
+    assert_eq!(waiting["state"], "pending", "{waiting}");
+    assert_eq!(waiting["pending"], 1, "{waiting}");
     settle(&handler).await;
     assert_eq!(
         connects(&producer),
         0,
-        "a queue whose only source is leased is not drained"
+        "a queue that holds a pending source is not drained"
     );
 
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -1458,11 +1506,11 @@ async fn a_failed_run_ends_with_the_class_of_its_failure() {
     }
 }
 
-/// A run asks about the lasting rows a block serves, whatever the form of
-/// their ids, and no others: a row of another project, a row the Kernel
+/// A run asks about the lasting rows a block serves whose id has a
+/// memory's form, and no others: a row of another project, a row the Kernel
 /// classes above normal sensitivity, a row that awaits verification, a row
-/// of a category the block leaves out, and work in progress stay out of the
-/// prompt.
+/// of a category the block leaves out, work in progress, and a lasting row
+/// under an id of another form stay out of the prompt.
 #[tokio::test]
 async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
     let (handler, producer, dir, project) = project().await;
@@ -1549,27 +1597,17 @@ async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
 
     script(
         &producer,
-        "1 episode\n2 standing\n3 standing\n4 standing\n5 standing\n6 standing\n",
+        "1 standing\n2 standing\n3 standing\n4 standing\n5 standing\n6 standing\n",
     );
     drained_next(&handler).await;
     settle(&handler).await;
     let calls = attempts(&producer);
     assert_eq!(calls.len(), 1);
-    assert_eq!(
-        calls[0].prompt,
-        numbered(&[
-            "A lasting row whose id has another form than a memory's.".to_owned(),
-            convention(0),
-        ])
-    );
+    assert_eq!(calls[0].prompt, numbered(&[convention(0)]));
     assert_eq!(
         stored_marks(&handler, &project),
-        [
-            ("rule-of-another-id-form".to_owned(), Mark::Episode),
-            (convention_id(0), Mark::Standing),
-        ]
-        .into(),
-        "each row takes the mark of its own number, and a reply line for a number the prompt did not hold writes nothing"
+        [(convention_id(0), Mark::Standing)].into(),
+        "a reply line for a number the prompt did not hold writes nothing"
     );
     assert!(stored_marks(&handler, &other_root).is_empty());
 }
@@ -1764,4 +1802,240 @@ async fn a_row_of_another_writer_in_the_domain_names_no_mark() {
         newest_alone,
         "the older row is the one marked episode"
     );
+}
+
+/// The deletion of a call's session is judged by itself. A deletion that
+/// fails after a failed call is reported beside the call's class. A purge
+/// whose only failure is the close of the connection deleted the session,
+/// and the run goes on to its next batch. A deletion that fails once the
+/// daemon's token is cancelled is reported by no class.
+#[tokio::test]
+async fn a_failed_deletion_is_reported_by_itself_and_a_failed_close_is_no_failed_deletion() {
+    use HistorySummarizerProducerError as Failure;
+    let failed = || Failure::Protocol("scripted failure".to_owned());
+
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..1);
+    producer
+        .await_results
+        .lock()
+        .unwrap()
+        .push_back(Err(Failure::TimedOut));
+    producer.purge_errors.lock().unwrap().push_back(failed());
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(
+        handler.block_order.failed(),
+        ["session_not_deleted", "timed_out"]
+    );
+    assert!(stored_marks(&handler, &project).is_empty());
+
+    let (handler, producer, _dir, project) = self::project().await;
+    seed(&handler, &project, 0..41);
+    producer
+        .purge_errors
+        .lock()
+        .unwrap()
+        .push_back(Failure::CleanupFailed {
+            operation: "close",
+            primary: None,
+            cleanup: Box::new(failed()),
+        });
+    let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
+    script(&producer, &all);
+    script(&producer, "1 episode\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert!(handler.block_order.failed().is_empty());
+    assert_eq!(
+        attempts(&producer).len(),
+        2,
+        "the run goes on to its next batch"
+    );
+    assert_eq!(stored_marks(&handler, &project).len(), 41);
+
+    let (handler, producer, _dir, project) = self::project().await;
+    seed(&handler, &project, 0..1);
+    producer.block_purge.store(true, Ordering::SeqCst);
+    producer.purge_errors.lock().unwrap().push_back(failed());
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while producer.purges.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the run reaches the deletion");
+    handler.cancel.cancel();
+    producer.block_purge.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    handler.tasks.close();
+    tokio::time::timeout(Duration::from_secs(20), handler.tasks.wait())
+        .await
+        .unwrap();
+    assert!(
+        handler.block_order.failed().is_empty(),
+        "a deletion a cancelled daemon could not make is no failure of the run"
+    );
+    assert!(!handler.block_order.running());
+}
+
+/// A run keeps its slot while the deletion of its call's session is under
+/// way, here for three seconds: the judging reads as running, a drain of
+/// the same project starts no run, and the mark of the reply is recorded
+/// once the deletion is answered.
+#[tokio::test]
+async fn a_run_keeps_its_slot_through_the_deletion_of_its_session() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..1);
+    producer.block_purge.store(true, Ordering::SeqCst);
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while producer.purges.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the run reaches the deletion");
+
+    seed(&handler, &project, 1..2);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(handler.block_order.slots(), 1, "the deletion is still held");
+    drained_next(&handler).await;
+    assert_eq!(handler.block_order.slots(), 1);
+    assert_eq!(connects(&producer), 1, "the drain starts no run");
+
+    producer.block_purge.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    script(&producer, "1 episode\n");
+    settle(&handler).await;
+    assert!(handler.block_order.failed().is_empty());
+    assert!(!handler.block_order.running());
+    assert_eq!(
+        stored_marks(&handler, &project),
+        [
+            (convention_id(0), Mark::Standing),
+            (convention_id(1), Mark::Episode),
+        ]
+        .into(),
+        "the run records its reply and goes on to the row stored meanwhile"
+    );
+}
+
+/// The registry lookup works through the candidates 256 at a time: with the
+/// first 256 rows in serving order marked, the call asks about the row
+/// after them.
+#[tokio::test]
+async fn a_run_reaches_the_unmarked_row_behind_256_marked_rows() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..257);
+    let marked: Vec<(String, Mark)> = (0..256)
+        .map(|index| (convention_id(index), Mark::Standing))
+        .collect();
+    let store = handler.kernel.kernel_store().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    block_order::record(&store, &scope(&project), &marked, MODEL, deadline).unwrap();
+
+    script(&producer, "1 episode\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let calls = attempts(&producer);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].prompt, numbered(&[convention(256)]));
+    assert_eq!(stored_marks(&handler, &project).len(), 257);
+}
+
+/// A row whose mark has left the window the block's read of the domain
+/// holds, behind 8,192 newer records, is asked about by no call: the
+/// registry still holds the mark's id. The row beside it that holds no mark
+/// is asked about.
+#[tokio::test]
+async fn a_row_whose_mark_left_the_read_window_is_not_asked_about_again() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..2);
+    let store = handler.kernel.kernel_store().unwrap();
+    let deadline = || Instant::now() + Duration::from_secs(120);
+    let genuine = [(convention_id(0), Mark::Episode)];
+    block_order::record(&store, &scope(&project), &genuine, MODEL, deadline()).unwrap();
+    assert_eq!(stored_marks(&handler, &project), genuine.clone().into());
+
+    let newer: Vec<(String, Mark)> = (0..kernel_routes::read::MAX_READ_ROWS)
+        .map(|index| (convention_id(1_000_000 + index), Mark::Standing))
+        .collect();
+    block_order::record(&store, &scope(&project), &newer, MODEL, deadline()).unwrap();
+    let window = stored_marks(&handler, &project);
+    assert_eq!(window.len(), kernel_routes::read::MAX_READ_ROWS);
+    assert!(
+        !window.contains_key(&convention_id(0)),
+        "the older mark has left the window the read holds"
+    );
+
+    script(&producer, "1 standing\n2 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let calls = attempts(&producer);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].prompt, numbered(&[convention(1)]));
+}
+
+/// One wait covers a call's connect, its start, and its reply. A call held
+/// at its connect ends as `timed_out` 90 seconds after it began, with no
+/// model call. A call whose connect took 30 seconds waits 60 seconds for
+/// its reply.
+#[tokio::test]
+async fn a_calls_connect_start_and_reply_share_one_wait_of_90_seconds() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..1);
+    producer.block_connect.store(true, Ordering::SeqCst);
+    script(&producer, "1 standing\n");
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    drained_next(&handler).await;
+    while handler.block_order.failed().is_empty() {
+        assert!(
+            began.elapsed() < Duration::from_secs(120),
+            "the held connect ends at the call's wait"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let waited = began.elapsed();
+    assert_eq!(handler.block_order.failed(), ["timed_out"]);
+    assert!(
+        waited >= Duration::from_secs(90) && waited < Duration::from_secs(91),
+        "{waited:?}"
+    );
+    assert_eq!(connects(&producer), 1);
+    assert!(
+        attempts(&producer).is_empty(),
+        "a held connect makes no call"
+    );
+    assert!(!handler.block_order.running());
+    tokio::time::resume();
+    assert!(stored_marks(&handler, &project).is_empty());
+
+    let (handler, producer, _dir, project) = self::project().await;
+    seed(&handler, &project, 0..1);
+    producer.block_connect.store(true, Ordering::SeqCst);
+    script(&producer, "1 standing\n");
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    drained_next(&handler).await;
+    while connects(&producer) == 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep_until(began + Duration::from_secs(30)).await;
+    producer.block_connect.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    handler.tasks.close();
+    handler.tasks.wait().await;
+    tokio::time::resume();
+    let waits = producer.await_timeouts.lock().unwrap().clone();
+    assert_eq!(waits.len(), 1);
+    assert!(
+        waits[0] <= Duration::from_secs(60) && waits[0] > Duration::from_secs(59),
+        "the reply's wait is what a connect of 30 seconds left of 90: {waits:?}"
+    );
+    assert_eq!(stored_marks(&handler, &project).len(), 1);
 }

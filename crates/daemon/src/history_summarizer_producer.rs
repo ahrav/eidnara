@@ -1035,7 +1035,9 @@ impl HistorySummarizerProducer {
         // Release the old generation before reconnecting because both connections consume
         // a host permit. This ordering also completes cleanup if reconnecting fails.
         if let Err(error) = self.close_routes_and_connection().await {
-            eprintln!("daemon: history_summarizer replay cleanup failed: {error}");
+            host_runtime::stderr_line(format!(
+                "daemon: history_summarizer replay cleanup failed: {error}"
+            ));
         }
 
         // Cleanup, reconnect, and route opening do not observe cancellation.
@@ -1052,7 +1054,9 @@ impl HistorySummarizerProducer {
             Ok(reconnected) => reconnected,
             Err(error) => {
                 // Preserve the original `OutcomeUnknown`; the frozen request may have committed.
-                eprintln!("daemon: history_summarizer replay reconnect failed: {error}");
+                host_runtime::stderr_line(format!(
+                    "daemon: history_summarizer replay reconnect failed: {error}"
+                ));
                 return Err(ambiguous);
             }
         };
@@ -1153,7 +1157,9 @@ impl HistorySummarizerProducer {
                     biased;
                     () = cancellation.cancelled() => {
                         if let Err(error) = self.connection.close().await {
-                            eprintln!("daemon: history_summarizer cancelled route-open cleanup failed: {error}");
+                            host_runtime::stderr_line(format!(
+                                "daemon: history_summarizer cancelled route-open cleanup failed: {error}"
+                            ));
                         }
                         return Err(HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
                             HistorySummarizerSendOutcome::NotSent,

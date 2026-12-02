@@ -8,23 +8,25 @@ use tokio_util::sync::CancellationToken;
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::HistorySummarizerProducerError;
-use crate::kernel_routes::read::MAX_READ_ROW_BYTES;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
 /// Runs under way at once in the daemon. A run's calls share the host's
 /// model execution with the summarizer firings a session waits on, so the
-/// background judging waits on two calls of it at most, and a run keeps
-/// its slot until its call's execution session is deleted or the deletion
-/// failed. One of the two may be a given project's ([`Judging::admit`]):
-/// two runs of one project would ask about the same rows.
+/// background judging waits on two calls of it at most. A run keeps its
+/// slot until the producer has answered the deletion of its call's
+/// execution session; when that deletion fails, the run ends and its slot
+/// is freed while the host may still hold the execution. One of the two
+/// slots may be a given project's ([`Judging::admit`]): two runs of one
+/// project would ask about the same rows.
 const MAX_RUNS: usize = 2;
-/// Calls one run makes, each one model-execution run of the host; the
-/// host's adapter may send a run to the provider again after a refusal,
-/// inside the same [`CALL_WAIT`]. A drained queue therefore starts at most
-/// four calls about 160 rows, and a project with more unjudged rows (its
-/// first sessions after the daemon gains the judging) is worked through
-/// over the following drains, newest rows first.
+/// Batches one run asks about, one call each. A call is one request to the
+/// host's model execution; the producer sends it once more when its answer
+/// is lost, and the host's adapter may send a run to the provider again
+/// after a refusal, inside the same [`CALL_WAIT`]. A drained queue
+/// therefore starts at most four batches of 40 rows, and a project with
+/// more unjudged rows (its first sessions after the daemon gains the
+/// judging) is worked through over the following drains, newest rows first.
 const MAX_BATCHES: usize = 4;
 /// Output tokens one call requests. A reply is 40 lines of a number and a
 /// word, under 400 tokens; the rest is room for a model that reasons before
@@ -40,18 +42,19 @@ const CALL_WAIT: Duration = Duration::from_secs(90);
 const MAX_ASKED: usize = crate::kernel_routes::read::MAX_READ_ROWS;
 const SESSION_PREFIX: &str = "eidnara-block_order:";
 
-/// The bytes one run holds at its peak. While it reads the rows to ask
-/// about, the walk's response holds one read byte cap of lasting rows and a
-/// quarter cap of work in progress, and its page in flight one cap more.
-/// Across the model call it holds 40 statements of at most 600 characters,
-/// the prompt built from them, and the reply, inside the mebibyte beside
-/// the caps.
-const RUN_WORKING_BYTES: u64 = MAX_READ_ROW_BYTES as u64 * 9 / 4 + 1024 * 1024;
+/// The bytes one run reserves: a capture worker's. A run makes the read of
+/// the project's stored memories that a capture worker makes for its
+/// extraction, and holds less beside it: 40 statements of at most 600
+/// characters under ids of 36 bytes, the prompt built from them, and the
+/// reply. The reservation counts the read's payload bytes and buffers as
+/// the worker's does, and the project's serving-order list is outside it,
+/// as it is for every bounded read of the domain.
+const RUN_WORKING_BYTES: u64 = crate::memory_capture::WORKER_RETAINED_BYTES;
 
-/// The bytes the judging retains at its bounds: an entry of the asked set
-/// or the running set is a 36-byte mark id or a 64-byte project digest in a
-/// `String` in a hash set, counted as 128 bytes, and each of the
-/// [`MAX_RUNS`] runs holds [`RUN_WORKING_BYTES`].
+/// The bytes the judging declares: an entry of the asked set or the running
+/// set is a 36-byte mark id or a 64-byte project digest in a `String` in a
+/// hash set, counted as 128 bytes, and each of the [`MAX_RUNS`] runs
+/// reserves [`RUN_WORKING_BYTES`].
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
     (MAX_ASKED as u64 + MAX_RUNS as u64) * 128 + MAX_RUNS as u64 * RUN_WORKING_BYTES;
 
@@ -107,6 +110,20 @@ impl Judging {
         !self.state().running.is_empty()
     }
 
+    /// How many runs hold a slot.
+    #[cfg(test)]
+    pub(crate) fn slots(&self) -> usize {
+        self.state().running.len()
+    }
+
+    /// Reports a failure by its class: one line through the host's bounded
+    /// diagnostics queue, which drops a line that finds the queue full.
+    fn report(&self, class: &'static str) {
+        #[cfg(test)]
+        self.state().failed.push(class);
+        host_runtime::stderr_line(format!("daemon: block order judging ended: {class}"));
+    }
+
     /// The classes of the runs that failed, in the order they ended.
     #[cfg(test)]
     pub(crate) fn failed(&self) -> Vec<&'static str> {
@@ -117,7 +134,10 @@ impl Judging {
     /// one call whether the call answers, fails, or times out, for as long
     /// as the set holds it. The set holds [`MAX_ASKED`] mark ids and empties
     /// when a batch would pass that bound; a row asked about before then
-    /// that holds no mark is asked about again.
+    /// that holds no mark is asked about again. Rows whose marks were
+    /// recorded count toward the bound, so the set empties once per
+    /// [`MAX_ASKED`] rows asked about, which is when a row whose call failed
+    /// gets its next call.
     fn note_asked(&self, marks: Vec<String>) {
         let mut state = self.state();
         if state.asked.len() + marks.len() > MAX_ASKED {
@@ -164,30 +184,28 @@ impl Starter {
         let factory = Arc::clone(&self.factory);
         let _ = self.admission.spawn(async move {
             let failed = run.judge(&slot, factory.as_ref()).await;
-            #[cfg(test)]
-            slot.judging.state().failed.extend(failed);
+            let judging = Arc::clone(&slot.judging);
             drop(slot);
             if let Some(class) = failed {
-                // The line goes to the host's bounded diagnostics queue, so
-                // the run ends whether or not standard error takes it.
-                host_runtime::stderr_line(format!("daemon: block order judging ended: {class}"));
+                judging.report(class);
             }
         });
     }
 }
 
-/// Why a call returned no reply.
+/// Why a call returned no answer.
 enum Ended {
-    /// The daemon is shutting down.
+    /// The daemon's token was cancelled while the call waited.
     Cancelled,
-    /// The call failed with this class.
+    /// The call failed with this class before it asked about a row.
     Failed(&'static str),
 }
 
 /// One call's rows and what the model said about them.
 struct Answer {
     statements: Vec<Statement>,
-    reply: Result<String, Ended>,
+    /// The reply, or the class of the call's failure.
+    reply: Result<String, &'static str>,
     /// Whether the call's execution session was deleted.
     session_deleted: bool,
 }
@@ -195,8 +213,9 @@ struct Answer {
 impl Run {
     /// Judges the project's unjudged rows, a batch per call, and returns the
     /// class of the failure that ended the run. A run that ends because no
-    /// row is left to ask about, because its batches are spent, or because
-    /// the daemon is shutting down returns no class.
+    /// row is left to ask about, because its batches are spent, because its
+    /// call's session stayed undeleted (which the call reported), or
+    /// because the daemon's token was cancelled returns no class.
     async fn judge(
         &self,
         slot: &Slot,
@@ -220,8 +239,7 @@ impl Run {
             };
             let reply = match answer.reply {
                 Ok(reply) => reply,
-                Err(Ended::Cancelled) => return None,
-                Err(Ended::Failed(class)) => return Some(class),
+                Err(class) => return Some(class),
             };
             let marks: Vec<(String, Mark)> = super::parse(&reply, answer.statements.len())
                 .into_iter()
@@ -234,7 +252,7 @@ impl Run {
                 return Some("marks_not_recorded");
             }
             if !answer.session_deleted {
-                return Some("session_not_deleted");
+                return None;
             }
         }
         None
@@ -256,14 +274,27 @@ impl Run {
     }
 
     /// Makes one model call in an execution session of its own and deletes
-    /// the session. The rows the prompt shows are read after the connection
-    /// stands, so the wait for a connection lies before the read and a row
-    /// withdrawn during that wait is in no prompt; `None` when that read
-    /// finds no row. A row withdrawn after the read can still be in the
-    /// prompt. The wait for the connection, the start, and the reply ends
-    /// [`CALL_WAIT`] after the call began. A daemon that is shutting down
-    /// ends the call at once and sends no deletion: the host's model
-    /// execution ends its runs and their sessions in its own drain.
+    /// the session. The rows the prompt shows are read after the producer's
+    /// connection stands, so the wait for a connection lies before the read
+    /// and a row withdrawn during that wait is in no prompt; `None` when
+    /// that read finds no row. The session's route opens and the request is
+    /// sent after the read, so a row withdrawn after the read can still be
+    /// in the prompt. The wait for the connection, the start, and the reply
+    /// ends [`CALL_WAIT`] after the call began; the read between them runs
+    /// to its end, as every read of the project's memories does.
+    ///
+    /// The deletion runs under the producer's request budget, and the run
+    /// keeps its slot through it. A session the host acknowledged as
+    /// deleted counts as deleted when only the close of the connection
+    /// failed afterwards. A deletion that failed while the daemon's token
+    /// stands is reported as `session_not_deleted`, whatever the call's own
+    /// outcome, and ends the run.
+    ///
+    /// When the daemon's token is cancelled while the call waits, the call
+    /// ends at once and sends no deletion. In a shutdown of the whole host
+    /// the host settles the call's routes first: the call then ends as a
+    /// failed call, and the host's model execution ends its runs and their
+    /// sessions in its own drain.
     async fn ask(
         &self,
         judging: &Arc<Judging>,
@@ -303,9 +334,15 @@ impl Run {
         let reply = tokio::select! {
             biased;
             () = self.cancel.cancelled() => return Err(Ended::Cancelled),
-            reply = call => reply.map_err(Ended::Failed),
+            reply = call => reply,
         };
-        let session_deleted = producer.purge_session(&session).await.is_ok();
+        let session_deleted = matches!(
+            producer.purge_session(&session).await,
+            Ok(()) | Err(HistorySummarizerProducerError::CleanupFailed { primary: None, .. })
+        );
+        if !session_deleted && !self.cancel.is_cancelled() {
+            judging.report("session_not_deleted");
+        }
         Ok(Some(Answer {
             statements,
             reply,
@@ -413,21 +450,21 @@ mod tests {
         assert_eq!(judging.state().asked.len(), 40);
     }
 
-    /// While a run reads the rows to ask about, the walk's response holds
-    /// one read byte cap of lasting rows and one work byte cap, and its page
-    /// in flight one cap more. Across the call it holds 40 statements of 600
-    /// characters of up to four bytes with their ids, the prompt built from
-    /// them, and a reply of 4,096 tokens.
+    /// A run reserves a capture worker's bytes: it makes that worker's read
+    /// of the project's memories, and what it holds across its call (40
+    /// statements of 600 characters of up to four bytes under 36-byte ids,
+    /// the prompt built from them, and a reply of the requested tokens at
+    /// 16 bytes each) fits the four mebibytes the worker reserves beside
+    /// its read.
     #[test]
-    fn a_runs_working_bytes_cover_its_read_and_its_call() {
-        let cap = MAX_READ_ROW_BYTES as u64;
-        let work_cap = cap / crate::canonical_memory::WORK_READ_DIVISOR as u64;
-        let walk = cap + work_cap + cap;
-        let statements = 40 * (600 * 4 + 64);
-        let call = 2 * statements + 4096 * 16;
-        assert!(
-            RUN_WORKING_BYTES >= walk + call,
-            "a run reserves {RUN_WORKING_BYTES} bytes and holds {walk} of the walk and {call} of the call"
+    fn a_run_reserves_a_capture_workers_bytes_and_its_call_fits_beside_the_read() {
+        let statements =
+            (super::super::MAX_ROWS_PER_CALL * (super::super::MAX_STATEMENT_CHARS * 4 + 36)) as u64;
+        let call = 2 * statements + u64::from(MAX_OUTPUT_TOKENS) * 16;
+        assert!(call <= 4 * 1024 * 1024, "{call}");
+        assert_eq!(
+            RUN_WORKING_BYTES,
+            crate::memory_capture::WORKER_RETAINED_BYTES
         );
         assert_eq!(
             RETAINED_BYTES_BOUND,
