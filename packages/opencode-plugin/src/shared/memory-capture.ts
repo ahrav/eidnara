@@ -261,8 +261,10 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
-/** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the next flush resumes the rest. */
-const FLUSH_MAX_BATCHES = 32;
+/** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the
+ * next flush resumes the rest. A window holds at most 32 sources and a statement reading is
+ * issued at most twice per source, so a flush that starts a full window reaches its extraction. */
+const FLUSH_MAX_WORK_ITEMS = 96;
 /** An executor bounds its model call by `maxDurationMs`; the private session and instance
  * cleanup that follows a produced answer is bounded separately and must not discard it. */
 const EXECUTOR_CLEANUP_GRACE_MS = 30_000;
@@ -323,7 +325,7 @@ export async function flushMemoryCapture(
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
         ).then(stateOf, () => undefined);
-    for (let batch = 0; batch < FLUSH_MAX_BATCHES; batch++) {
+    for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
         const outcome = flushOutcome(stateOf(response));

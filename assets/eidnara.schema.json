@@ -899,7 +899,7 @@
               "type": "boolean"
             },
             "model": {
-              "description": "User-only: the provider/model a statement reading names, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+              "description": "User-only: the provider/model a statement reading names, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
               "type": "string",
               "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
             }

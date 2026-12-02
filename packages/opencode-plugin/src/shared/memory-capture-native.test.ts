@@ -19,6 +19,29 @@ const work = {
 };
 
 describe("native capture exchange", () => {
+    it("reaches the extraction of a full window in the flush that reads its sources", async () => {
+        // 32 sources, each read twice, then their one extraction.
+        const items = 32 * 2 + 1;
+        let issued = 0;
+        let executed = 0;
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    if ((body as Record<string, unknown>).method === "memory.capture.submit")
+                        return { state: "processed" };
+                    return issued++ < items ? work : { state: "ready" };
+                },
+            },
+            scope,
+            async (request) => {
+                executed++;
+                return { model: request.model, text: '{"version":1}' };
+            },
+        );
+        expect(result).toBe("ready");
+        expect(executed).toBe(items);
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];

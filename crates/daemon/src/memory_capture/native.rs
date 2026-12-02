@@ -1144,23 +1144,25 @@ impl CaptureWork {
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         let budget = Instant::now() + self.plan_commit_budget;
-        // The rows the sources so far change, in the order their plans
-        // commit: each row a memory replaces, retires, contests or names as
-        // its copy. Publication gives such a row a successor, so a later
-        // source's statement names none of them as its copy.
+        // The rows the plans frozen so far replace or retire, in the order
+        // they commit. Publication supersedes such a row, so a later
+        // source's statement that repeats it names no copy and adds
+        // nothing. A source whose plan the store did not freeze adds none.
+        // A row an earlier plan only contests or names as its copy may
+        // stay as it is, so a later statement still names it, and
+        // publication judges that link as it judges an extractor's.
         let mut changed: Vec<String> = Vec::new();
         for (((index, mut job), (quoted, _)), read) in accepted.into_iter().zip(settled).zip(reads)
         {
             // A statement a reading named adds nothing when the row that
-            // holds it word for word is one this source replaces, retires
-            // or contests, or one an earlier source changed: its words are
-            // the ones that change settles.
+            // holds it word for word is one this source or an earlier
+            // frozen plan replaces or retires: its words are the ones that
+            // replacement settles.
             let links = |memory: &CapturedMemory| {
                 memory
                     .replaces
                     .iter()
                     .chain(&memory.also_replaces)
-                    .chain(&memory.contests)
                     .cloned()
                     .collect::<Vec<_>>()
             };
@@ -1169,12 +1171,6 @@ impl CaptureWork {
                 .cloned()
                 .chain(quoted.iter().flat_map(links))
                 .collect();
-            changed.extend(quoted.iter().flat_map(links));
-            changed.extend(
-                quoted
-                    .iter()
-                    .filter_map(|memory| memory.duplicate_of.clone()),
-            );
             let mut memories = quoted.clone();
             failure_evidence::attach(&job.text, &mut memories);
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
@@ -1263,6 +1259,14 @@ impl CaptureWork {
                 Err(_) => return Err("store_failed"),
             };
             if let Some(frozen) = prepared {
+                // The rows the plan the store holds replaces or retires. The
+                // store returns the plan it froze, which on a replay is the
+                // one an earlier submission froze, so the ledger reads the
+                // returned plan.
+                let held = serde_json::from_str::<PreparedCapture>(&frozen)
+                    .map(|plan| plan.memories)
+                    .unwrap_or_default();
+                changed.extend(held.iter().flat_map(links));
                 job.prepared = Some(frozen);
                 // The plan's copy of the job predates the dispatch that
                 // produced this output; the backoff counts that dispatch.
@@ -1315,10 +1319,10 @@ impl CaptureWork {
 /// ([`class_copy`]), so a statement the user repeats is delivered once.
 /// `rows` holds the rows a copy is looked for among, in order: the
 /// reference rows, then the withheld rows. When that copy is one of
-/// `settled_rows`, the rows this source or an earlier source of the batch
-/// changes, the statement adds nothing and no memory takes its judgement:
-/// the words repeat a row whose change the batch settles, as a proposal
-/// that only duplicates a replaced row does ([`settle_links`]).
+/// `settled_rows`, the rows this source or an earlier frozen plan of the
+/// batch replaces or retires, the statement adds nothing and no memory
+/// takes its judgement: the words repeat a row the batch supersedes, as a
+/// proposal that only duplicates a replaced row does ([`settle_links`]).
 ///
 /// Returns the memories the source freezes.
 pub(super) fn join_read_statements(

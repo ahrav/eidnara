@@ -1308,6 +1308,24 @@ describe("fold-authority parity fixture", () => {
             {},
         ).config;
         expect(literal.memory.statement_reading?.model).toBe("provider/model");
+        // The daemon reads a reading model of at most 512 bytes without control characters.
+        const longest = `provider/${"m".repeat(503)}`;
+        for (const [model, kept] of [
+            [longest, true],
+            [`${longest}m`, false],
+            ["provider/mo\u0007del", false],
+        ] as const) {
+            const loaded = loadDetailedWithTierFiles(
+                {
+                    "eidnara.jsonc": JSON.stringify({
+                        memory: { statement_reading: { enabled: true, model } },
+                    }),
+                },
+                {},
+            ).config;
+            expect(loaded.memory.statement_reading?.enabled).toBe(true);
+            expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
         ).not.toBe(true);

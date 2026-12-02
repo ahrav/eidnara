@@ -32,6 +32,17 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
         "Use a literal provider/model reference; {env:} and {file:} references are not supported.",
 });
 
+/** A reading work item names this model, so it meets the bounds the daemon applies to every
+ * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
+ * without the whitespace around it. */
+const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
+    (value) => {
+        const model = value.trim();
+        return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
+    },
+    { message: "Use a provider/model reference of at most 512 bytes without control characters." },
+);
+
 /** The schema generator matches `LanguageCodeSchema` by identity and publishes the codes `isValidLanguageCode` accepts as a `pattern`. */
 export const LanguageCodeSchema = z
     .string()
@@ -810,8 +821,8 @@ export const EidnaraConfigSchema = z
                             .describe(
                                 "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
                             ),
-                        model: MemoryReviewerModelSchema.optional().describe(
-                            "User-only: the provider/model a statement reading names, as a literal; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+                        model: StatementReadingModelSchema.optional().describe(
+                            "User-only: the provider/model a statement reading names, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
                         ),
                     })
                     .default({ enabled: false })

@@ -1003,8 +1003,9 @@ source among the sources at the failure stage of the window's oldest source
 (that source alone after a failure) or, once each is read, an extraction of
 as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
-submitted an answer or an error; the drain's bound of 32 work items per
-invocation counts readings and extraction batches alike. A `cancelled` or
+submitted an answer or an error; the drain's bound of 96 work items per
+invocation counts readings and extraction batches alike, and holds the
+readings of a full window, each issued at most twice, and its extraction. A `cancelled` or
 `provider_unavailable` error is answered `pending` and leaves the reading to
 be issued again within that count. The answer is recorded when its source
 still awaits extraction at the submit; an answer for a source that has left
@@ -1079,11 +1080,13 @@ statement of the user. A memory that took the judgement, and a statement
 that froze as a memory of its own, names under `duplicate_of` the served
 row of its delivery class that holds its text word for word (below), looked
 for among the reference memories and then among the withheld rows. When
-that row is one a memory of the same source replaces, retires, or contests,
-or one a memory of an earlier source of the batch names under any link, the
+that row is one a memory of the same source, or the frozen plan of an
+earlier source of the batch, replaces or retires, the
 statement adds nothing and no memory takes its judgement: its words repeat a
-row whose change the batch settles, as a proposal that only duplicates a
-replaced row does (below). The same place rule decides which
+row the batch supersedes, as a proposal that only duplicates a
+replaced row does (below). A row an earlier plan only contests or names
+under `duplicate_of` stays a copy a later statement may name, and
+publication judges that link as it judges an extractor's. The same place rule decides which
 statements of one reading join (above). A read statement names no memory,
 so a correction the extractor quotes outside the sentence rule is released
 as on main. Failure lines (below) attach among the extractor's memories as
@@ -1313,7 +1316,7 @@ abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
-most 32 work items per invocation, readings and extraction batches alike. No model work runs in the daemon after a
+most 96 work items per invocation, readings and extraction batches alike. No model work runs in the daemon after a
 harness exits; unfinished sources await a later connected harness, and an
 abandoned lease may first need to expire.
 
