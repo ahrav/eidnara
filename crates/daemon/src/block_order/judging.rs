@@ -312,9 +312,9 @@ impl Run {
         factory: &dyn HistorySummarizerProducerFactory,
         batch: usize,
     ) -> Result<Option<Answer>, &'static str> {
-        // A call's session id is one no earlier call used. A system that
-        // gives no random bytes for it ends the run here, before the call
-        // connects or notes a row as asked.
+        // A call's session id is derived from eight random bytes drawn
+        // here. When the system's random source fails to fill them, the run
+        // ends before the call connects or notes a row as asked.
         let Some(session) = session_id(&self.project, batch) else {
             return Err("session_id_unavailable");
         };
@@ -423,9 +423,10 @@ impl Run {
 }
 
 /// The id of one call's execution session: the judging's prefix and 64
-/// bits of a digest over the project, the batch, and eight fresh random
-/// bytes, so each call runs in a session of its own. `None` when the system
-/// gives no random bytes.
+/// bits of a digest over the project, the batch, and eight random bytes
+/// drawn for the call, which makes a repeat of an earlier call's id
+/// unlikely. `None` when the system's random source fails to fill the
+/// bytes.
 fn session_id(project: &ProjectBinding, batch: usize) -> Option<String> {
     let mut nonce = [0_u8; 8];
     getrandom::getrandom(&mut nonce).ok()?;
