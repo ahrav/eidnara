@@ -287,19 +287,6 @@ pub(crate) struct Statement {
     pub(crate) text: String,
 }
 
-/// Whether `id` has the form every memory writer of the product gives a
-/// memory's object id: `mem_` and 32 lowercase hexadecimal digits. The
-/// judging asks about rows under such ids, so a mark's summary, which is
-/// the id, and a statement's key are 36 bytes.
-fn is_memory_id(id: &str) -> bool {
-    id.strip_prefix("mem_").is_some_and(|hex| {
-        hex.len() == 32
-            && hex
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
-}
-
 /// Whether a block delivers the row as a lasting row: a visible
 /// memory-domain row of a positive category that is no work in progress.
 fn is_lasting(row: &kernel::VisibleRow, decision: &kernel::DecisionRow) -> bool {
@@ -310,15 +297,28 @@ fn is_lasting(row: &kernel::VisibleRow, decision: &kernel::DecisionRow) -> bool 
 
 /// The lasting rows of the project a judging call asks about, in serving
 /// order, at most [`MAX_ROWS_PER_CALL`]: the rows a block delivers as
-/// lasting rows, under a memory's id form, whose mark id `asked` does not
-/// hold and the registry holds no row for. The registry lookup is the
-/// check [`record`] makes of the mark's object id before it writes, so a
-/// row that holds a mark, in or past the window [`marks`] reads, is asked
-/// about by no later call. A store that holds another decision under a
-/// mark's decision id, which a caller could store before the `bod_` prefix
-/// was reserved, passes this lookup and refuses the write of each reply
-/// that names the memory. The rows come from the bounded read a capture
-/// extraction makes of the stored memories, and each statement is the
+/// lasting rows, under an id of the form capture and the memory tool give
+/// ([`crate::memory_capture::is_memory_id`]), whose mark id `asked` does not
+/// hold and the registry holds no row for. A lasting row under an id of
+/// another form, such as an attestation of the verifier or a row a caller
+/// stored under an id of its own, is asked about by no call and keeps the
+/// place of an unjudged row; the form keeps a mark's summary, which is the
+/// id, and a statement's key at 36 bytes.
+///
+/// The rows come from the bounded read a capture extraction makes of the
+/// stored memories: the project's newest rows under the read's row and byte
+/// bounds, with no session's rows left out. The bounds apply before the
+/// filters here, so the calls of later drains work through that window and
+/// reach no row past it. A block read for a session leaves that session's
+/// own rows out before its bounds apply, so it can serve a row past this
+/// window, which then stays unjudged.
+///
+/// The registry lookup is the check [`record`] makes of the mark's object
+/// id before it writes, so a row that holds a mark, in or past the window
+/// [`marks`] reads, is asked about by no later call. A store that holds
+/// another decision under a mark's decision id, which a caller could store
+/// before the `bod_` prefix was reserved, passes this lookup and refuses
+/// the write of each reply that names the memory. Each statement is the
 /// stored summary through [`statement_text`], so a run holds the excerpts
 /// and none of the summaries across its model call.
 pub(crate) fn unjudged(
@@ -335,7 +335,7 @@ pub(crate) fn unjudged(
     )?;
     let mut candidates = response.rows.iter().filter_map(|row| {
         let decision = response.decisions.get(&row.object.object_id)?;
-        if !is_lasting(row, decision) || !is_memory_id(&decision.object_id) {
+        if !is_lasting(row, decision) || !crate::memory_capture::is_memory_id(&decision.object_id) {
             return None;
         }
         let mark = mark_id(project, &decision.object_id);
@@ -406,14 +406,13 @@ pub(crate) fn prompt(statements: &[Statement]) -> String {
 }
 
 /// The marks a reply to a prompt of `count` statements names, by the
-/// statement's number, ascending. A line names a mark when it holds a
-/// number and then `standing` or `episode`, separated in one of two ways:
-/// by one of `.`, `:`, or `)` directly after the number, with or without
-/// white space after it, or by white space alone. White space at the ends
-/// of the line is allowed, and nothing else may follow the word. A number
-/// outside `1..=count` names no statement, a number the reply gives both
-/// words names no mark, a number repeated with one word names it once, and
-/// every other line is passed over.
+/// statement's number, ascending. A line names a mark when, apart from
+/// white space at its ends, it is a number, a separator, and `standing` or
+/// `episode`. The separator is one of `.`, `:`, or `)` directly after the
+/// number, with or without white space after it, or white space alone. A
+/// number outside `1..=count` names no statement, a number the reply gives
+/// both words names no mark, a number repeated with one word names it
+/// once, and every other line is passed over.
 pub(crate) fn parse(output: &str, count: usize) -> Vec<(usize, Mark)> {
     let mut named: BTreeMap<usize, Option<Mark>> = BTreeMap::new();
     for line in output.lines() {
@@ -687,10 +686,6 @@ Reply with one line per statement and nothing else: the statement's number, a sp
         }
         for id in [memory.as_str(), "domain:memory", "block-order", "abom_1"] {
             assert!(!is_reserved_id(id), "{id}");
-        }
-        assert!(is_memory_id(&memory));
-        for id in ["mem_5", "mem_0A0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", &mark, ""] {
-            assert!(!is_memory_id(id), "{id}");
         }
     }
 }

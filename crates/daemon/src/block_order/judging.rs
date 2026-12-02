@@ -11,22 +11,28 @@ use crate::history_summarizer_producer::HistorySummarizerProducerError;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
-/// Runs under way at once in the daemon. A run's calls share the host's
-/// model execution with the summarizer firings a session waits on, so the
-/// background judging waits on two calls of it at most. A run keeps its
-/// slot until the producer has answered the deletion of its call's
-/// execution session; when that deletion fails, the run ends and its slot
-/// is freed while the host may still hold the execution. One of the two
-/// slots may be a given project's ([`Judging::admit`]): two runs of one
-/// project would ask about the same rows.
+/// Judging runs under way at once in the daemon. A run's calls share the
+/// host's model execution with the summarizer firings a session waits on,
+/// so the daemon waits on two judging calls at most. A run keeps its slot
+/// through the deletion it asks for after a call, until the producer's
+/// attempt ends inside its request budget; a deletion that fails, or that
+/// the producer gives up waiting for, ends the run and frees the slot. A
+/// freed slot says the daemon waits on that run no longer: the host may
+/// still hold an execution whose deletion was not confirmed, or whose send
+/// the host admits after it answered the deletion. One of the two slots may
+/// be a given project's ([`Judging::admit`]): two runs of one project would
+/// ask about the same rows.
 const MAX_RUNS: usize = 2;
 /// Batches one run asks about, one call each. A call is one request to the
-/// host's model execution; the producer sends it once more when its answer
-/// is lost, and the host's adapter may send a run to the provider again
-/// after a refusal, inside the same [`CALL_WAIT`]. A drained queue
-/// therefore starts at most four batches of 40 rows, and a project with
-/// more unjudged rows (its first sessions after the daemon gains the
-/// judging) is worked through over the following drains, newest rows first.
+/// host's model execution. When the answer to that request is lost, the
+/// producer may send it once more, after a reconnect to the same host; the
+/// host answers a resend with the first run while it holds the session and
+/// may admit a second run once it does not. The host's adapter may send a
+/// run to the provider again after a refusal. A drained queue therefore
+/// starts at most four batches of 40 rows, and a project with more unjudged
+/// rows in the window [`super::unjudged`] reads (its first sessions after
+/// the daemon gains the judging) is worked through over the following
+/// drains, newest rows first.
 const MAX_BATCHES: usize = 4;
 /// Output tokens one call requests. A reply is 40 lines of a number and a
 /// word, under 400 tokens; the rest is room for a model that reasons before
@@ -34,8 +40,7 @@ const MAX_BATCHES: usize = 4;
 const MAX_OUTPUT_TOKENS: u32 = 4096;
 /// How long a run waits for one call, from its connect to its reply: the
 /// time [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds,
-/// rounded up. No session waits on the call. The deletion of the call's
-/// execution session follows under the producer's own request budget.
+/// rounded up. No session waits on the call.
 const CALL_WAIT: Duration = Duration::from_secs(90);
 /// Mark ids the asked set holds: the most rows one project read returns
 /// ([`crate::kernel_routes::read::MAX_READ_ROWS`]).
@@ -46,9 +51,12 @@ const SESSION_PREFIX: &str = "eidnara-block_order:";
 /// the project's stored memories that a capture worker makes for its
 /// extraction, and holds less beside it: 40 statements of at most 600
 /// characters under ids of 36 bytes, the prompt built from them, and the
-/// reply. The reservation counts the read's payload bytes and buffers as
-/// the worker's does, and the project's serving-order list is outside it,
-/// as it is for every bounded read of the domain.
+/// reply. The reservation counts what the worker's counts: the payload
+/// bytes the read's byte bounds admit, and four mebibytes of buffers. The
+/// registry and decision fields of the rows the read returns, the registry
+/// states of the mark ids a lookup finds held, and the project's
+/// serving-order list are outside it, as they are for the worker and for
+/// every bounded read of the domain.
 const RUN_WORKING_BYTES: u64 = crate::memory_capture::WORKER_RETAINED_BYTES;
 
 /// The bytes the judging declares: an entry of the asked set or the running
@@ -193,19 +201,10 @@ impl Starter {
     }
 }
 
-/// Why a call returned no answer.
-enum Ended {
-    /// The daemon's token was cancelled while the call waited.
-    Cancelled,
-    /// The call failed with this class before it asked about a row.
-    Failed(&'static str),
-}
-
 /// One call's rows and what the model said about them.
 struct Answer {
     statements: Vec<Statement>,
-    /// The reply, or the class of the call's failure.
-    reply: Result<String, &'static str>,
+    reply: String,
     /// Whether the call's execution session was deleted.
     session_deleted: bool,
 }
@@ -215,7 +214,8 @@ impl Run {
     /// class of the failure that ended the run. A run that ends because no
     /// row is left to ask about, because its batches are spent, because its
     /// call's session stayed undeleted (which the call reported), or
-    /// because the daemon's token was cancelled returns no class.
+    /// because the daemon's token was cancelled while a call waited returns
+    /// no class.
     async fn judge(
         &self,
         slot: &Slot,
@@ -227,21 +227,15 @@ impl Run {
             }
             // This read tells whether the run has work. The rows a prompt
             // shows are read again once the call's connection stands.
-            match self.unjudged(&slot.judging).await {
-                Ok(rows) if rows.is_empty() => return None,
-                Ok(_) => {}
-                Err(class) => return Some(class),
+            if self.unjudged(&slot.judging).await.is_empty() {
+                return None;
             }
             let answer = match self.ask(&slot.judging, factory, batch).await {
                 Ok(Some(answer)) => answer,
-                Ok(None) | Err(Ended::Cancelled) => return None,
-                Err(Ended::Failed(class)) => return Some(class),
-            };
-            let reply = match answer.reply {
-                Ok(reply) => reply,
+                Ok(None) => return None,
                 Err(class) => return Some(class),
             };
-            let marks: Vec<(String, Mark)> = super::parse(&reply, answer.statements.len())
+            let marks: Vec<(String, Mark)> = super::parse(&answer.reply, answer.statements.len())
                 .into_iter()
                 .map(|(number, mark)| (answer.statements[number - 1].memory.clone(), mark))
                 .collect();
@@ -258,49 +252,59 @@ impl Run {
         None
     }
 
-    async fn unjudged(&self, judging: &Arc<Judging>) -> Result<Vec<Statement>, &'static str> {
+    /// The rows a call may ask about now, or none when the Kernel is
+    /// unavailable or the read of the project's memories fails: the run
+    /// then ends as it does with no row left, and the next drain reads
+    /// again.
+    async fn unjudged(&self, judging: &Arc<Judging>) -> Vec<Statement> {
         let kernel = Arc::clone(&self.kernel);
         let project = self.project.clone();
         let judging = Arc::clone(judging);
         kernel_routes::blocking(move || {
-            let Ok(store) = kernel.kernel_store() else {
-                return Ok(Vec::new());
-            };
-            super::unjudged(&store, &project, |mark| judging.asked(mark))
-                .map_err(|_| "rows_unreadable")
+            let store = kernel.kernel_store().ok()?;
+            super::unjudged(&store, &project, |mark| judging.asked(mark)).ok()
         })
         .await
-        .unwrap_or(Err("rows_unreadable"))
+        .ok()
+        .flatten()
+        .unwrap_or_default()
     }
 
-    /// Makes one model call in an execution session of its own and deletes
-    /// the session. The rows the prompt shows are read after the producer's
-    /// connection stands, so the wait for a connection lies before the read
-    /// and a row withdrawn during that wait is in no prompt; `None` when
-    /// that read finds no row. The session's route opens and the request is
-    /// sent after the read, so a row withdrawn after the read can still be
-    /// in the prompt. The wait for the connection, the start, and the reply
-    /// ends [`CALL_WAIT`] after the call began; the read between them runs
-    /// to its end, as every read of the project's memories does.
+    /// Makes one model call in an execution session of its own and asks the
+    /// host to delete the session. `None` is a call that asked about no
+    /// row: the read after the connect found none, or the daemon's token
+    /// was cancelled while the call waited. An error is the class of the
+    /// call's failure.
+    ///
+    /// The rows the prompt shows are read after the producer's connection
+    /// stands, so the wait for a connection lies before the read and a row
+    /// withdrawn during that wait is in no prompt. The session's route
+    /// opens and the request is sent after the read, so a row withdrawn
+    /// after the read can still be in the prompt. The wait for the
+    /// connection, the start, and the reply ends [`CALL_WAIT`] after the
+    /// call began; the read between them runs to its end, as every read of
+    /// the project's memories does.
     ///
     /// The deletion runs under the producer's request budget, and the run
-    /// keeps its slot through it. A session the host acknowledged as
-    /// deleted counts as deleted when only the close of the connection
-    /// failed afterwards. A deletion that failed while the daemon's token
-    /// stands is reported as `session_not_deleted`, whatever the call's own
-    /// outcome, and ends the run.
+    /// keeps its slot through it. The session counts as deleted when the
+    /// producer's purge returned inside that budget with no failure, or
+    /// with the close of the connection as its only failure. Any other
+    /// outcome while the daemon's token stands is reported as
+    /// `session_not_deleted`, whatever the call's own outcome, and ends the
+    /// run.
     ///
-    /// When the daemon's token is cancelled while the call waits, the call
-    /// ends at once and sends no deletion. In a shutdown of the whole host
-    /// the host settles the call's routes first: the call then ends as a
-    /// failed call, and the host's model execution ends its runs and their
-    /// sessions in its own drain.
+    /// When the daemon's token is cancelled while the call waits for its
+    /// connection or its reply, the call ends at once and asks for no
+    /// deletion. In a shutdown of the whole host the host settles the
+    /// call's routes first: the call then ends as a failed call, and the
+    /// host's model execution ends its runs and their sessions in its own
+    /// drain.
     async fn ask(
         &self,
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
         batch: usize,
-    ) -> Result<Option<Answer>, Ended> {
+    ) -> Result<Option<Answer>, &'static str> {
         let deadline = tokio::time::Instant::now() + CALL_WAIT;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let connect = factory.connect(
@@ -310,18 +314,17 @@ impl Run {
         );
         let mut producer = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => return Err(Ended::Cancelled),
+            () = self.cancel.cancelled() => return Ok(None),
             connected = tokio::time::timeout(remaining(), connect) => match connected {
                 Ok(Ok(producer)) => producer,
-                Ok(Err(_)) => return Err(Ended::Failed("connect_failed")),
-                Err(_) => return Err(Ended::Failed("timed_out")),
+                Ok(Err(_)) => return Err("connect_failed"),
+                Err(_) => return Err("timed_out"),
             },
         };
-        let statements = match self.unjudged(judging).await {
-            Ok(statements) if statements.is_empty() => return Ok(None),
-            Ok(statements) => statements,
-            Err(class) => return Err(Ended::Failed(class)),
-        };
+        let statements = self.unjudged(judging).await;
+        if statements.is_empty() {
+            return Ok(None);
+        }
         judging.note_asked(
             statements
                 .iter()
@@ -333,7 +336,7 @@ impl Run {
         let call = self.call(producer.as_mut(), &session, &prompt, remaining);
         let reply = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => return Err(Ended::Cancelled),
+            () = self.cancel.cancelled() => return Ok(None),
             reply = call => reply,
         };
         let session_deleted = matches!(
@@ -345,7 +348,7 @@ impl Run {
         }
         Ok(Some(Answer {
             statements,
-            reply,
+            reply: reply?,
             session_deleted,
         }))
     }
@@ -450,21 +453,23 @@ mod tests {
         assert_eq!(judging.state().asked.len(), 40);
     }
 
-    /// A run reserves a capture worker's bytes: it makes that worker's read
-    /// of the project's memories, and what it holds across its call (40
-    /// statements of 600 characters of up to four bytes under 36-byte ids,
-    /// the prompt built from them, and a reply of the requested tokens at
-    /// 16 bytes each) fits the four mebibytes the worker reserves beside
-    /// its read.
+    /// A run's reservation covers the payload bytes of its read and what it
+    /// holds across its call. The read's response holds one read byte cap
+    /// of lasting rows and one work byte cap, and its page in flight one
+    /// cap more. The call holds 40 statements of 600 characters of up to
+    /// four bytes under 36-byte ids, the prompt built from them, and a
+    /// reply of the requested tokens at 16 bytes each.
     #[test]
-    fn a_run_reserves_a_capture_workers_bytes_and_its_call_fits_beside_the_read() {
+    fn a_runs_reservation_covers_its_reads_payloads_and_its_call() {
+        let cap = crate::kernel_routes::read::MAX_READ_ROW_BYTES as u64;
+        let work_cap = cap / crate::canonical_memory::WORK_READ_DIVISOR as u64;
+        let walk = cap + work_cap + cap;
         let statements =
             (super::super::MAX_ROWS_PER_CALL * (super::super::MAX_STATEMENT_CHARS * 4 + 36)) as u64;
         let call = 2 * statements + u64::from(MAX_OUTPUT_TOKENS) * 16;
-        assert!(call <= 4 * 1024 * 1024, "{call}");
-        assert_eq!(
-            RUN_WORKING_BYTES,
-            crate::memory_capture::WORKER_RETAINED_BYTES
+        assert!(
+            RUN_WORKING_BYTES >= walk + call,
+            "a run reserves {RUN_WORKING_BYTES} bytes and holds {walk} of the walk and {call} of the call"
         );
         assert_eq!(
             RETAINED_BYTES_BOUND,
