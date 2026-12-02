@@ -776,6 +776,39 @@ pub(crate) fn ensure_domain(
     Ok(())
 }
 
+/// How many ids under a writer's row prefix [`ensure_writer_domain`] tries.
+/// Before a release reserved them, the alternates were as open to a caller
+/// as `domain:<domain>` was, so a write walks eight of them: a bounded
+/// number of registry lookups that a store with a few such rows passes.
+pub(crate) const WRITER_DOMAIN_ROW_IDS: usize = 8;
+
+/// Registers `domain_id`, a domain one of the daemon's own writers owns,
+/// when no live row holds it. The domain's row takes the id
+/// `domain:<domain_id>`. In a store where another row holds that id, which
+/// a caller could write before the id was reserved, it takes the first of
+/// the [`WRITER_DOMAIN_ROW_IDS`] ids `<row_prefix>0`, `<row_prefix>1`, ...
+/// that the registry holds no row for, live or invalidated, and the row
+/// that holds an id stays as it is. The writer's records name the domain by
+/// `domain_id`, whichever id its row has. A store that holds a row under
+/// every one of those ids refuses the write with a conflict.
+pub(crate) fn ensure_writer_domain(
+    envelope: &mut Envelope<'_>,
+    domain_id: &str,
+    row_prefix: &str,
+) -> Result<(), KernelError> {
+    if envelope.domain_exists(domain_id)? {
+        return Ok(());
+    }
+    let preferred = format!("{DOMAIN_OBJECT_PREFIX}{domain_id}");
+    let alternates = (0..WRITER_DOMAIN_ROW_IDS).map(|index| format!("{row_prefix}{index}"));
+    for candidate in std::iter::once(preferred).chain(alternates) {
+        if envelope.object_state(&candidate)?.is_none() {
+            return envelope.insert_domain(domain_spec(domain_id, candidate));
+        }
+    }
+    Err(KernelError::Conflict)
+}
+
 /// The row of the domain `domain_id` under `object_id`, which is also the
 /// row's source id.
 pub(crate) fn domain_spec(domain_id: &str, object_id: String) -> DomainSpec {

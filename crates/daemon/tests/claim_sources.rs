@@ -1621,6 +1621,12 @@ fn a_statement_record_publishes_no_units_and_its_memory_publishes_all_three() {
     let named_file = units("nfu-1", "named-files", "named_file_use");
     assert!(named_file.units.is_empty(), "{:?}", named_file.units);
     assert_eq!(named_file.exclusions, [ClaimExclusion::OutsideMemoryDomain]);
+    let standing_mark = units("bom-1", "block-order", "standing_mark");
+    assert!(standing_mark.units.is_empty(), "{:?}", standing_mark.units);
+    assert_eq!(
+        standing_mark.exclusions,
+        [ClaimExclusion::OutsideMemoryDomain]
+    );
     let memory = units("mem-1", MEMORY, "PROJECT_RULES");
     assert_eq!(memory.units.len(), 3);
     assert!(memory.exclusions.is_empty());

@@ -37,6 +37,9 @@ use crate::memory_render::is_positive_memory_category;
 pub(crate) const DOMAIN_ID: &str = "block-order";
 /// The prefixes of a mark's object id and decision id.
 const ID_PREFIXES: [&str; 2] = ["bom_", "bod_"];
+/// The prefix of the ids the domain's own row takes when another row holds
+/// `domain:block-order` ([`kernel_routes::commit::ensure_writer_domain`]).
+const DOMAIN_ROW_PREFIX: &str = "bor_";
 const SOURCE_ID: &str = "block_order";
 /// The source kind of a mark. `kernel.commit` derives a caller's classes
 /// from a closed list of source kinds that holds no such value, and
@@ -44,10 +47,22 @@ const SOURCE_ID: &str = "block_order";
 pub(crate) const SOURCE_KIND: &str = "block_order_judge";
 const DECISION_KIND: &str = "standing_mark";
 
-/// Rows one judging call asks about.
+/// Rows one judging call asks about. With [`MAX_STATEMENT_CHARS`] it bounds
+/// a prompt at 24,000 characters of statements, about 6,000 tokens, and a
+/// call that fails or times out leaves at most 40 rows unjudged until the
+/// daemon restarts.
 pub(crate) const MAX_ROWS_PER_CALL: usize = 40;
-/// Characters of one statement a judging prompt shows.
+/// Characters of one statement a judging prompt shows. Capture stores a
+/// statement of up to 2,048 bytes; whether it sets a rule or remarks on one
+/// piece of work shows in its first sentences, and 600 characters hold
+/// several.
 const MAX_STATEMENT_CHARS: usize = 600;
+/// The characters that end a line. A prompt shows one statement per line,
+/// so each run of them inside a statement becomes one space and a statement
+/// forms no numbered line of its own.
+const LINE_BREAKS: [char; 7] = [
+    '\n', '\r', '\u{0B}', '\u{0C}', '\u{85}', '\u{2028}', '\u{2029}',
+];
 
 /// The instructions of a judging call. The prompt beside them is
 /// [`prompt`], and the reply is read by [`parse`].
@@ -93,10 +108,12 @@ impl Mark {
 }
 
 /// Whether `id` is an id this module derives: a mark's object id or
-/// decision id, or the object id of the domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one.
+/// decision id, or an object id of the domain's row. `kernel.commit` and
+/// artifact ingest refuse a caller's row under one, which would keep this
+/// module's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
     id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
+        || id.starts_with(DOMAIN_ROW_PREFIX)
         || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
@@ -162,7 +179,7 @@ pub(crate) fn record(
         let mut domains = HashSet::new();
         let mut ready = false;
         let mut refusal = None;
-        kernel_routes::commit::ensure_domain(envelope, DOMAIN_ID, &mut domains)?;
+        kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
         kernel_routes::commit::ensure_scope(
             envelope,
             project,
@@ -312,14 +329,15 @@ pub(crate) fn unjudged(
 
 /// The prompt of a judging call: one line `<n>. <statement>` for each of the
 /// first [`MAX_ROWS_PER_CALL`] rows, numbered from 1. A statement is the
-/// row's text with each run of line breaks folded to one space, cut to
-/// [`MAX_STATEMENT_CHARS`] characters.
+/// row's text with each run of [`LINE_BREAKS`] folded to one space, cut to
+/// [`MAX_STATEMENT_CHARS`] characters. The text is the row's summary as the
+/// Kernel stored it, which the Kernel redacted at the write.
 pub(crate) fn prompt(rows: &[CanonicalMemory]) -> String {
     let mut prompt = String::new();
     for (index, row) in rows.iter().take(MAX_ROWS_PER_CALL).enumerate() {
         let folded = row
             .content
-            .split(['\n', '\r'])
+            .split(LINE_BREAKS)
             .filter(|piece| !piece.is_empty())
             .collect::<Vec<_>>()
             .join(" ");

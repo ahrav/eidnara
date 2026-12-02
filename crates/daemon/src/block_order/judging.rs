@@ -11,16 +11,40 @@ use crate::history_summarizer_producer::HistorySummarizerProducerError;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
+/// Runs under way at once in the daemon. A run's calls share the host's
+/// model execution with the summarizer firings a session waits on, so the
+/// background judging holds two calls of it at most. One of them may be a
+/// given project's ([`Judging::admit`]): two runs of one project would ask
+/// about the same rows.
 const MAX_RUNS: usize = 2;
+/// Calls one run makes. A drained queue therefore starts at most four model
+/// calls about 160 rows, and a project with more unjudged rows (its first
+/// sessions after the daemon gains the judging) is worked through over the
+/// following drains, newest rows first.
 const MAX_BATCHES: usize = 4;
+/// Output tokens of one call. A reply is 40 lines of a number and a word,
+/// under 400 tokens; the rest is room for a model that reasons before it
+/// answers, since a reply that reaches the bound is discarded whole.
 const MAX_OUTPUT_TOKENS: u32 = 4096;
-/// Each memory-judging model call has a 90-second wait limit.
+/// How long one call may take from its connect to its reply: the time
+/// [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds, rounded up.
+/// No session waits on the call.
 const CALL_WAIT: Duration = Duration::from_secs(90);
+/// How long the deletion of a call's execution session may take. The
+/// deletion follows a call that may have spent [`CALL_WAIT`], and at
+/// shutdown it runs inside the daemon's drain.
 const PURGE_WAIT: Duration = Duration::from_secs(2);
+/// How often a write of marks looks at the capture publication gate while
+/// it waits for it.
 const GATE_POLL: Duration = Duration::from_millis(5);
-const MAX_ASKED: usize = 8_192;
+/// Mark ids the asked set holds: the most rows one project read returns
+/// ([`crate::kernel_routes::read::MAX_READ_ROWS`]).
+const MAX_ASKED: usize = crate::kernel_routes::read::MAX_READ_ROWS;
 const SESSION_PREFIX: &str = "eidnara-block_order:";
 
+/// The bytes the asked set and the running set retain at their bounds: an
+/// entry is a 36-byte mark id or a 64-byte project digest in a `String` in
+/// a hash set, counted as 128 bytes.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_ASKED as u64 + MAX_RUNS as u64) * 128;
 
 #[derive(Default)]
@@ -33,6 +57,9 @@ pub(crate) struct Judging {
 struct State {
     asked: HashSet<String>,
     running: HashSet<String>,
+    /// The classes of the runs that failed, in the order they ended.
+    #[cfg(test)]
+    failed: Vec<&'static str>,
 }
 
 struct Slot {
@@ -72,6 +99,14 @@ impl Judging {
         !self.state().running.is_empty()
     }
 
+    /// The classes of the runs that failed, in the order they ended.
+    #[cfg(test)]
+    pub(crate) fn failed(&self) -> Vec<&'static str> {
+        self.state().failed.clone()
+    }
+
+    /// Notes rows as asked about before their call starts, so a row costs
+    /// one call per process whether the call answers, fails, or times out.
     fn note_asked(&self, marks: Vec<String>) {
         let mut state = self.state();
         if state.asked.len() + marks.len() > MAX_ASKED {
@@ -117,22 +152,38 @@ impl Starter {
             return;
         };
         let factory = Arc::clone(&self.factory);
-        let _ = self
-            .admission
-            .spawn(async move { run.judge(&slot, factory.as_ref()).await });
+        let _ = self.admission.spawn(async move {
+            let failed = run.judge(&slot, factory.as_ref()).await;
+            #[cfg(test)]
+            slot.judging.state().failed.extend(failed);
+            // The run's slots are free before its failure is reported, so a
+            // standard error that blocks holds up no other run.
+            drop(slot);
+            if let Some(class) = failed {
+                report(class).await;
+            }
+        });
     }
 }
 
 impl Run {
-    async fn judge(&self, slot: &Slot, factory: &dyn HistorySummarizerProducerFactory) {
+    /// Judges the project's unjudged rows, a batch per call, and returns the
+    /// class of the failure that ended the run. A run that ends because no
+    /// row is left to ask about, because its batches are spent, or because
+    /// the daemon is shutting down returns no class.
+    async fn judge(
+        &self,
+        slot: &Slot,
+        factory: &dyn HistorySummarizerProducerFactory,
+    ) -> Option<&'static str> {
         for batch in 0..MAX_BATCHES {
             if self.cancel.is_cancelled() {
-                return;
+                return None;
             }
             let rows = match self.unjudged(&slot.judging).await {
-                Ok(rows) if rows.is_empty() => return,
+                Ok(rows) if rows.is_empty() => return None,
                 Ok(rows) => rows,
-                Err(class) => return ended(class),
+                Err(class) => return Some(class),
             };
             slot.judging.note_asked(
                 rows.iter()
@@ -141,20 +192,21 @@ impl Run {
             );
             let reply = match self.ask(factory, &rows, batch).await {
                 Ok(reply) => reply,
-                Err("cancelled") => return,
-                Err(class) => return ended(class),
+                Err("cancelled") => return None,
+                Err(class) => return Some(class),
             };
             let marks: Vec<(String, Mark)> = super::parse(&reply, rows.len())
                 .into_iter()
                 .map(|(number, mark)| (rows[number - 1].object_id.clone(), mark))
                 .collect();
             if marks.is_empty() {
-                return;
+                return Some("reply_unreadable");
             }
             if !self.record(marks).await {
-                return ended("marks_not_recorded");
+                return Some("marks_not_recorded");
             }
         }
+        None
     }
 
     async fn unjudged(&self, judging: &Arc<Judging>) -> Result<Vec<CanonicalMemory>, &'static str> {
@@ -250,8 +302,18 @@ impl Run {
     }
 }
 
-fn ended(class: &str) {
-    eprintln!("daemon: block order judging ended: {class}");
+/// Writes the class of a failed run to standard error. The write runs on
+/// the blocking pool, where a standard error that blocks holds no async
+/// worker, and a write that fails loses the line.
+async fn report(class: &'static str) {
+    let _ = tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "daemon: block order judging ended: {class}"
+        );
+    })
+    .await;
 }
 
 fn session_id(project: &ProjectBinding, batch: usize) -> String {

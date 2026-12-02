@@ -980,7 +980,9 @@ first entry of the configured model chain, or else the call's `model`; a call
 with no model known starts none. Each model call asks about up to 40 memories
 that carry no judgement and that the daemon process has not asked about
 before, newest first, as numbered lines `<n>. <statement>`, a statement being
-the memory's stored text with its line breaks folded to single spaces and cut
+the memory's text as the Kernel stored it after redaction, with each run of
+line-ending characters (line feed, carriage return, vertical tab, form feed,
+U+0085, U+2028, U+2029) folded to one space and cut
 to 600 characters, with 4,096 output tokens and a 90-second wait, in an
 execution session of its own that is deleted afterwards. A reply line
 `<n> standing` or `<n> episode`, where `.`, `:`, or `)` may follow the number,
@@ -992,7 +994,10 @@ cut-off call records nothing and ends it. One run per project and two per
 daemon run at a time, and a call that finds either bound reached starts
 none. The daemon asks about a memory once per process, holding up to 8,192
 asked memories and emptying that set when a batch would pass the bound. The
-run's outcome changes no reply of these methods.
+run's outcome changes no reply of these methods. `ready` is an answer of a
+route whose `memory.enabled`, `memory.auto_promote`, and
+`memory.auto_capture` all hold, so those keys gate the judging calls, and
+`memory.auto_capture` is the user's consent to them.
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
@@ -1491,11 +1496,18 @@ in the Kernel domain `block-order`, scoped to the project, with source kind
 holds `source` (`block_order`), `mark` (`standing` or `episode`), and
 `model`. Its id is `bom_` and 32 hexadecimal digits derived from the project
 and the fact's id, its decision id has the prefix `bod_`, and it is no
-handle of `eidnara_memory`. A pass reads the newest judgements under the
+handle of `eidnara_memory`. A judgement is written once: a fact that holds
+one keeps it, and a fact that replaces another is judged anew. A pass reads
+the newest judgements under the
 read's row and byte bounds at the commit it reads the facts at, and a failed
-read of them withholds the composition. The daemon alone writes and changes
+read of them withholds the composition. The domain's own row takes the id
+`domain:block-order`. In a store where another row holds that id, which a
+caller could write before the id was reserved, it takes the first of
+`bor_0` to `bor_7` that the registry holds no row for, live or invalidated;
+a store that holds a row under every one of the nine ids refuses each write
+of judgements. The daemon alone writes and changes
 the domain: a `kernel.commit` operation that names `block-order`, that
-writes a row under the id prefixes `bom_` or `bod_` or the id
+writes a row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
 `domain:block-order`, or that replaces, retires, or marks one of the
 domain's rows, is refused as `invalid_input`, and so is a
 `kernel.artifact.ingest.begin` whose artifact's object id is one of those
