@@ -558,10 +558,12 @@ struct MessageDecision {
 pub struct CapturedMessage {
     pub source_id: String,
     pub memories: Vec<CapturedMemory>,
-    /// The quotations of the message that a reading attributed to another
-    /// source, and the read statements dropped for sharing words with one:
-    /// speaker evidence for the widening of the source's cut quotations.
-    /// They are stored nowhere.
+    /// The quotations of the message that are settled as another source's
+    /// or as nobody's and are no memory: the words a reading attributed to
+    /// another source, the read statements dropped for sharing words with
+    /// one, and the memories a last attempt dropped. They are speaker
+    /// evidence for the widening of the source's cut quotations and are
+    /// stored nowhere.
     pub evidence: Vec<CapturedMemory>,
 }
 
@@ -670,13 +672,16 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 /// [`MAX_CAPTURE_MEMORIES`] proposals, and join its memories at acceptance
 /// ([`native::join_read_statements`]); the words it attributes to another
 /// source stand among the proposals as speaker evidence while speakers
-/// are settled and runs are joined.
+/// are settled and runs are joined. `last_attempt(index)` tells that the
+/// batch is the last attempt of `messages[index]` before its pause or its
+/// abandonment.
 fn parse_capture_batch(
     text: &str,
     messages: &[CaptureMessage],
     existing: &[ExistingCaptureMemory],
     states: &dyn Fn(usize, &CapturedMemory) -> bool,
     read: &dyn Fn(usize) -> Vec<CapturedMemory>,
+    last_attempt: &dyn Fn(usize) -> bool,
 ) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
     validate_capture_messages(messages)?;
     let document: CaptureDocument = serde_json::from_str(capture_json_text(text)?)
@@ -741,6 +746,84 @@ fn parse_capture_batch(
             }
             let mut decision = MessageDecision::deserialize(&row)
                 .map_err(|_| "capture output does not match the JSON schema")?;
+            // Each memory's category is checked, and the memories are told
+            // apart, as the extractor wrote them: joining gives the members
+            // of a run one quotation and one category, and a last attempt
+            // drops memories only from an answer that passes this check.
+            let distinct_in_category = |memories: &[CapturedMemory]| {
+                let mut distinct = BTreeSet::new();
+                for memory in memories {
+                    if !MEMORY_CATEGORY_ORDER.contains(&memory.category.as_str()) {
+                        return Err(
+                            "capture category must be PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, or NAMING",
+                        );
+                    }
+                    if !distinct.insert((memory.category.as_str(), memory.content.as_str())) {
+                        return Err("capture output repeats a memory in one source");
+                    }
+                }
+                Ok(())
+            };
+            // A source's last attempt keeps the memories that quote the
+            // message exactly within the size bound and drops the others,
+            // so one misquoted fact costs the source that fact alone.
+            // Earlier attempts refuse the source, and the extractor is
+            // asked again. An answer with no exact quotation left is
+            // refused on the last attempt too: the source then pauses after
+            // its third recorded failure, or is abandoned at its dispatch
+            // bound.
+            let mut misquoted: Vec<CapturedMemory> = Vec::new();
+            if last_attempt(index) {
+                distinct_in_category(&decision.memories)?;
+                let exact = |memory: &CapturedMemory| {
+                    !memory.quote.trim().is_empty()
+                        && memory.quote.len() <= MAX_CAPTURE_MEMORY_BYTES
+                        && message.text.contains(&memory.quote)
+                };
+                let kept = decision.memories.iter().filter(|memory| exact(memory)).count();
+                // In a user message held whole, a memory of another source,
+                // or of nobody, whose words the message does not hold
+                // names no place for its dissent. An answer with one is
+                // refused, as on the earlier attempts, so no kept quotation
+                // is delivered against it. A blank quotation has no words
+                // and dissents from nothing, and the memories of any other
+                // source carry no speaker that decides delivery.
+                let unplaced_dissent = message.role == CaptureRole::User
+                    && message.own_id
+                    && decision.memories.iter().any(|memory| {
+                        let words = memory.quote.trim();
+                        !speaks_for_user(memory)
+                            && !words.is_empty()
+                            && !message.text.contains(words)
+                    });
+                if kept > 0 && kept < decision.memories.len() && !unplaced_dissent {
+                    let (exact, dropped): (Vec<_>, Vec<_>) =
+                        decision.memories.drain(..).partition(|memory| exact(memory));
+                    decision.memories = exact;
+                    eprintln!(
+                        "daemon: native memory capture dropped {} memories that misquote their source",
+                        dropped.len()
+                    );
+                    // The words of a dropped memory stay among the
+                    // proposals where the message holds them while speakers
+                    // are settled, so a chain of quotations that share
+                    // stretches is the user's together or not at all, as it
+                    // is when no memory is dropped. Those settled as
+                    // another source's, or as nobody's, then stay speaker
+                    // evidence, so a kept quotation over them is no
+                    // statement of the user.
+                    misquoted = dropped
+                        .into_iter()
+                        .filter_map(|mut memory| {
+                            let words = memory.quote.trim().to_owned();
+                            (!words.is_empty() && message.text.contains(&words)).then(|| {
+                                memory.quote = words;
+                                memory
+                            })
+                        })
+                        .collect();
+                }
+            }
             // The size bound holds before any link of the decision is read.
             if decision
                 .memories
@@ -749,20 +832,7 @@ fn parse_capture_batch(
             {
                 return Err("capture memory must quote its source exactly in at most 2048 bytes");
             }
-            // Joining gives the members of a run one quotation and one
-            // category, so each memory's category is checked, and the
-            // memories are told apart, as the extractor wrote them.
-            let mut distinct = BTreeSet::new();
-            for memory in &decision.memories {
-                if !MEMORY_CATEGORY_ORDER.contains(&memory.category.as_str()) {
-                    return Err(
-                        "capture category must be PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, or NAMING",
-                    );
-                }
-                if !distinct.insert((memory.category.as_str(), memory.content.as_str())) {
-                    return Err("capture output repeats a memory in one source");
-                }
-            }
+            distinct_in_category(&decision.memories)?;
             // The words a reading attributes to another source are speaker
             // evidence: they stand among the proposals while speakers are
             // settled and runs are joined, and are stored nowhere.
@@ -775,11 +845,14 @@ fn parse_capture_batch(
                 (Vec::new(), Vec::new())
             };
             let proposed = decision.memories.len();
-            let mut evidence = proposed..proposed + relayed.len();
             // For each read statement that joins, whether a change reading
             // named it as the replacement of a delivered statement.
             let mut replacing: Vec<bool> = Vec::new();
+            // The reading's words of another source and the words of the
+            // memories a last attempt dropped stand after the proposals
+            // while speakers are settled.
             decision.memories.extend(relayed);
+            decision.memories.extend(misquoted);
             // Proposals that quote a common stretch are the user's together
             // or not at all before anything reads a speaker.
             settle_speakers(&message.text, &mut decision.memories);
@@ -808,10 +881,19 @@ fn parse_capture_batch(
                     statement.replaces = None;
                     statement.contests.clear();
                     decision.memories.push(statement);
-                    evidence.end += 1;
                 }
                 settle_speakers(&message.text, &mut decision.memories);
             }
+            // A dropped memory that is still the user's once every round is
+            // settled has passed on what the chains it stands in decided,
+            // and is no evidence.
+            let mut at = 0;
+            decision.memories.retain(|memory| {
+                let dropped = at >= proposed;
+                at += 1;
+                !(dropped && speaks_for_user(memory))
+            });
+            let evidence = proposed..decision.memories.len();
             // Sentences quoted one by one are joined before any link is
             // judged, so each link is judged for the statement that is stored.
             let runs = if reads {
@@ -1125,8 +1207,9 @@ fn widened_statements<'t>(prose: &Prose<'t>, proposed: &[CapturedMemory]) -> Vec
 }
 
 /// [`widened_statements`] with the relayed text read from `proposed` and
-/// from `evidence`, the quotations a reading attributed to another source
-/// or to none ([`CapturedMessage::evidence`]). A cut quotation therefore
+/// from `evidence`, the quotations of the message settled as another
+/// source's or as nobody's that are no memory
+/// ([`CapturedMessage::evidence`]). A cut quotation therefore
 /// widens to no sentence that holds such words, whether or not a proposal
 /// of the source still quotes them.
 fn widened_with_evidence<'t>(
@@ -5371,7 +5454,9 @@ mod tests {
         existing: &[ExistingCaptureMemory],
         states: &dyn Fn(usize, &CapturedMemory) -> bool,
     ) -> Result<Vec<Result<CapturedMessage, &'static str>>, &'static str> {
-        parse_capture_batch(text, messages, existing, states, &|_| Vec::new())
+        parse_capture_batch(text, messages, existing, states, &|_| Vec::new(), &|_| {
+            false
+        })
     }
 
     fn parse_batch(
@@ -14524,7 +14609,10 @@ mod tests {
             )
             .unwrap()
         };
-        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &read)
+        let parsed =
+            parse_capture_batch(&output.to_string(), &messages, &[], &states, &read, &|_| {
+                false
+            })
             .unwrap()
             .remove(0)
             .unwrap();
@@ -14562,10 +14650,17 @@ mod tests {
             )
             .unwrap()
         };
-        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &dissent)
-            .unwrap()
-            .remove(0)
-            .unwrap();
+        let parsed = parse_capture_batch(
+            &output.to_string(),
+            &messages,
+            &[],
+            &states,
+            &dissent,
+            &|_| false,
+        )
+        .unwrap()
+        .remove(0)
+        .unwrap();
         assert_eq!(parsed.memories.len(), 1);
         assert_eq!(parsed.memories[0].speaker, Some(Speaker::Other));
         let alone = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
@@ -14666,7 +14761,10 @@ mod tests {
         type Read<'a> = &'a dyn Fn(usize) -> Vec<CapturedMemory>;
         let readings: [(Read<'_>, usize); 2] = [(&named, 4), (&none, 3)];
         for (read, count) in readings {
-            let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, read)
+            let parsed =
+                parse_capture_batch(&output.to_string(), &messages, &[], &states, read, &|_| {
+                    false
+                })
                 .unwrap()
                 .remove(0)
                 .unwrap();
@@ -14713,7 +14811,10 @@ mod tests {
             )
             .unwrap()
         };
-        let parsed = parse_capture_batch(&output.to_string(), &messages, &[], &states, &read)
+        let parsed =
+            parse_capture_batch(&output.to_string(), &messages, &[], &states, &read, &|_| {
+                false
+            })
             .unwrap()
             .remove(0)
             .unwrap();
@@ -14756,14 +14857,16 @@ mod tests {
                 reading::parse_reading(&json!({ "statements": statements }).to_string(), text)
                     .unwrap()
             };
-            parse_capture_batch(&output.to_string(), &messages, &[], &states, &read)
-                .unwrap()
-                .remove(0)
-                .unwrap()
-                .memories
-                .into_iter()
-                .map(|memory| memory.quote)
-                .collect()
+            parse_capture_batch(&output.to_string(), &messages, &[], &states, &read, &|_| {
+                false
+            })
+            .unwrap()
+            .remove(0)
+            .unwrap()
+            .memories
+            .into_iter()
+            .map(|memory| memory.quote)
+            .collect()
         };
         let relayed =
             json!({"quote":"Per the vendor: ship on Fridays.","holds":"lasting","speaker":"other"});
@@ -14787,11 +14890,17 @@ mod tests {
                 reading::parse_reading(&json!({ "statements": statements }).to_string(), text)
                     .unwrap()
             };
-            let parsed =
-                parse_capture_batch(&extracted.to_string(), &messages, &[], &states, &read)
-                    .unwrap()
-                    .remove(0)
-                    .unwrap();
+            let parsed = parse_capture_batch(
+                &extracted.to_string(),
+                &messages,
+                &[],
+                &states,
+                &read,
+                &|_| false,
+            )
+            .unwrap()
+            .remove(0)
+            .unwrap();
             assert_eq!(parsed.memories.len(), 1);
             parsed.memories[0].speaker
         };
@@ -14832,8 +14941,15 @@ mod tests {
                 .collect();
             reading::parse_reading(&json!({"statements":named}).to_string(), &texts[index]).unwrap()
         };
-        let parsed =
-            parse_capture_batch(&output.to_string(), &messages, &[], &|_, _| false, &read).unwrap();
+        let parsed = parse_capture_batch(
+            &output.to_string(),
+            &messages,
+            &[],
+            &|_, _| false,
+            &read,
+            &|_| false,
+        )
+        .unwrap();
         let counts: Vec<usize> = parsed
             .iter()
             .map(|message| message.as_ref().unwrap().memories.len())
@@ -14925,6 +15041,264 @@ mod tests {
     }
 
     #[test]
+    fn a_sources_last_attempt_keeps_its_exact_quotations_and_drops_a_misquoted_one() {
+        let long = "y".repeat(MAX_CAPTURE_MEMORY_BYTES + 1);
+        // Two spaces follow the first sentence, so a quotation of two
+        // spaces is an exact substring and only its blankness drops it.
+        let text =
+            format!("Use port 4321 for staging.  Deploys run from the release branch. {long}");
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: text.clone(),
+            own_id: true,
+        }];
+        let exact = json!({"category":"CONFIG_VALUES","content":"Staging uses port 4321.","quote":"Use port 4321 for staging.","speaker":"user"});
+        // A misquotation, a quotation of the message past the size bound,
+        // and a blank one.
+        let unusable = [
+            json!({"category":"PROJECT_RULES","content":"Deploys come from the release branch.","quote":"Deploys run from release branch.","speaker":"user"}),
+            json!({"category":"PROJECT_RULES","content":"An oversize quotation.","quote":long,"speaker":"user"}),
+            json!({"category":"PROJECT_RULES","content":"A blank quotation.","quote":"  ","speaker":"user"}),
+        ];
+        let parse = |memories: Vec<Value>, last_attempt: bool| {
+            let output = json!({"version":1,"decisions":[{"message_id":"m","memories":memories}]})
+                .to_string();
+            parse_capture_batch(
+                &output,
+                &messages,
+                &[],
+                &|_, _| true,
+                &|_| Vec::new(),
+                &|_| last_attempt,
+            )
+            .unwrap()
+            .remove(0)
+        };
+        for defect in &unusable {
+            let memories = vec![exact.clone(), defect.clone()];
+            assert!(
+                parse(memories.clone(), false).is_err(),
+                "an earlier attempt refuses the source, so the extractor is asked again: {defect}"
+            );
+            let kept = parse(memories, true).unwrap();
+            assert_eq!(
+                kept.memories
+                    .iter()
+                    .map(|memory| memory.quote.as_str())
+                    .collect::<Vec<_>>(),
+                ["Use port 4321 for staging."],
+                "{defect}"
+            );
+        }
+        // Words a dropped memory attributes to another source stay speaker
+        // evidence: the kept quotation of the same words is that source's.
+        let relayed = json!({"category":"CONFIG_VALUES","content":"The vendor uses port 4321.","quote":"Use port 4321 for staging.\n\n","speaker":"other"});
+        let own = json!({"category":"PROJECT_RULES","content":"Deploys come from the release branch.","quote":"Deploys run from the release branch.","speaker":"user"});
+        let kept = parse(vec![exact.clone(), relayed, own.clone()], true).unwrap();
+        assert_eq!(
+            kept.memories
+                .iter()
+                .map(|memory| (memory.quote.as_str(), memory.speaker))
+                .collect::<Vec<_>>(),
+            [
+                ("Use port 4321 for staging.", Some(Speaker::Other)),
+                ("Deploys run from the release branch.", Some(Speaker::User)),
+            ]
+        );
+        // A dropped memory that names no speaker, and an oversize one that
+        // names another source, are evidence the same way: the kept
+        // quotation inside their words is no statement of the user.
+        let nobody = json!({"category":"CONFIG_VALUES","content":"A port.","quote":" Use port 4321 for staging. "});
+        let pasted = json!({"category":"PROJECT_RULES","content":"A pasted block.","quote":format!("Deploys run from the release branch. {long}"),"speaker":"other"});
+        for (dropped, speakers) in [
+            (nobody, [Some(Speaker::Other), Some(Speaker::User)]),
+            (pasted, [Some(Speaker::User), Some(Speaker::Other)]),
+        ] {
+            let kept = parse(vec![exact.clone(), own.clone(), dropped], true).unwrap();
+            assert_eq!(
+                kept.memories
+                    .iter()
+                    .map(|memory| (memory.quote.as_str(), memory.speaker))
+                    .collect::<Vec<_>>(),
+                [
+                    ("Use port 4321 for staging.", speakers[0]),
+                    ("Deploys run from the release branch.", speakers[1]),
+                ]
+            );
+            // The dropped words are returned as evidence for the widening
+            // of cut quotations, with a speaker that is not the user.
+            assert_eq!(kept.evidence.len(), 1);
+            assert_ne!(kept.evidence[0].speaker, Some(Speaker::User));
+        }
+        // A dropped quotation of the user passes dissent along a chain: it
+        // shares words with a quotation of another source and with a kept
+        // quotation of the user, which is then no statement of the user.
+        // A dropped quotation the chain turned into another source's stays
+        // evidence, and a kept quotation apart from the chain stays the
+        // user's.
+        let bridge = json!({"category":"PROJECT_RULES","content":"An oversize bridge.","quote":format!("Deploys run from the release branch. {long}"),"speaker":"user"});
+        let vendor = json!({"category":"PROJECT_RULES","content":"A vendor line.","quote":long.clone(),"speaker":"other"});
+        let chained = parse(vec![own.clone(), bridge.clone(), vendor.clone()], true);
+        // The vendor's quotation is oversize too, so both are dropped and
+        // the chain still reaches the kept sentence.
+        let chained = chained.unwrap();
+        assert_eq!(
+            chained
+                .memories
+                .iter()
+                .map(|memory| (memory.quote.as_str(), memory.speaker))
+                .collect::<Vec<_>>(),
+            [("Deploys run from the release branch.", Some(Speaker::Other))]
+        );
+        // Both dropped quotations are evidence here: the bridge took the
+        // vendor's speaker through the chain.
+        assert_eq!(chained.evidence.len(), 2);
+        let apart = parse(vec![exact.clone(), bridge.clone(), vendor], true).unwrap();
+        assert_eq!(
+            apart
+                .memories
+                .iter()
+                .map(|memory| (memory.quote.as_str(), memory.speaker))
+                .collect::<Vec<_>>(),
+            [("Use port 4321 for staging.", Some(Speaker::User))]
+        );
+        // A dropped quotation of the user that no chain reaches is no
+        // evidence: it is gone once speakers are settled.
+        let alone = parse(vec![exact.clone(), bridge], true).unwrap();
+        assert!(alone.evidence.is_empty());
+        // A quotation of exactly the size bound is kept, in bytes of UTF-8.
+        let fits = "é".repeat(MAX_CAPTURE_MEMORY_BYTES / 2);
+        let wide = format!("Use port 4321 for staging. {fits} {fits}é");
+        let wide_messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: wide.clone(),
+            own_id: true,
+        }];
+        let sized = |quote: String| json!({"category":"PROJECT_RULES","content":format!("A quotation of {} bytes.", quote.len()),"quote":quote,"speaker":"user"});
+        let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+            exact.clone(), sized(fits.clone()), sized(format!("{fits}é"))
+        ]}]})
+        .to_string();
+        let kept = parse_capture_batch(
+            &output,
+            &wide_messages,
+            &[],
+            &|_, _| true,
+            &|_| Vec::new(),
+            &|_| true,
+        )
+        .unwrap()
+        .remove(0)
+        .unwrap();
+        assert_eq!(
+            kept.memories
+                .iter()
+                .map(|memory| memory.quote.len())
+                .collect::<Vec<_>>(),
+            ["Use port 4321 for staging.".len(), MAX_CAPTURE_MEMORY_BYTES]
+        );
+        // A dropped memory of another source, or of nobody, whose words
+        // the message does not hold has no place for its dissent: the
+        // answer is refused on the last attempt as on the earlier ones. A
+        // blank quotation has no words, so it is dropped alone whoever it
+        // names.
+        for speaker in [json!("other"), Value::Null] {
+            let mut unplaced = unusable[0].clone();
+            unplaced["speaker"] = speaker.clone();
+            assert!(
+                parse(vec![exact.clone(), unplaced], true).is_err(),
+                "{speaker}"
+            );
+            let mut blank = unusable[2].clone();
+            blank["speaker"] = speaker.clone();
+            let kept = parse(vec![exact.clone(), blank], true).unwrap();
+            assert_eq!(kept.memories.len(), 1, "{speaker}");
+            assert_eq!(kept.memories[0].speaker, Some(Speaker::User));
+        }
+        // The memories of an assistant source name no speaker, and no
+        // speaker decides their delivery: a misquoted one is dropped alone.
+        let reported = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::Assistant,
+            text: text.clone(),
+            own_id: true,
+        }];
+        let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
+            {"category":"CONFIG_VALUES","content":"Staging uses port 4321.","quote":"Use port 4321 for staging."},
+            {"category":"PROJECT_RULES","content":"Deploys come from the release branch.","quote":"Deploys run from release branch."}
+        ]}]})
+        .to_string();
+        let kept = parse_capture_batch(
+            &output,
+            &reported,
+            &[],
+            &|_, _| true,
+            &|_| Vec::new(),
+            &|_| true,
+        )
+        .unwrap()
+        .remove(0)
+        .unwrap();
+        assert_eq!(
+            kept.memories
+                .iter()
+                .map(|memory| memory.quote.as_str())
+                .collect::<Vec<_>>(),
+            ["Use port 4321 for staging."]
+        );
+        // The answer's categories and repeats are checked as written: a
+        // memory the last attempt would drop still refuses the source when
+        // its category is unknown or it repeats another memory.
+        let mut unknown = unusable[0].clone();
+        unknown["category"] = json!("NOT_A_CATEGORY");
+        assert!(parse(vec![exact.clone(), unknown], true).is_err());
+        let mut repeat = unusable[0].clone();
+        repeat["category"] = exact["category"].clone();
+        repeat["content"] = exact["content"].clone();
+        assert!(parse(vec![exact.clone(), repeat], true).is_err());
+        // With no exact quotation left, the last attempt refuses the source
+        // as the earlier ones do.
+        assert!(parse(unusable.to_vec(), true).is_err());
+        assert!(parse(vec![exact], true).is_ok());
+    }
+
+    #[test]
+    fn a_sources_last_attempt_is_the_dispatch_before_its_pause_or_its_abandonment() {
+        use memory_store::memory_capture::{MAX_CAPTURE_ATTEMPTS, MAX_CAPTURE_FAILURES};
+        let counted = |failures, attempts| CaptureJob {
+            failures,
+            attempts,
+            ..job("m")
+        };
+        // Two recorded failures: the next failure pauses the source.
+        assert!(!native::is_last_attempt(&counted(0, 0)));
+        assert!(!native::is_last_attempt(&counted(
+            MAX_CAPTURE_FAILURES - 2,
+            1
+        )));
+        assert!(native::is_last_attempt(&counted(
+            MAX_CAPTURE_FAILURES - 1,
+            2
+        )));
+        // A failure at the ninth dispatch or a later one abandons the
+        // source, whatever its recorded failures.
+        assert!(!native::is_last_attempt(&counted(
+            0,
+            MAX_CAPTURE_ATTEMPTS - 2
+        )));
+        assert!(native::is_last_attempt(&counted(
+            0,
+            MAX_CAPTURE_ATTEMPTS - 1
+        )));
+        assert!(native::is_last_attempt(&counted(0, MAX_CAPTURE_ATTEMPTS)));
+        // A count at its largest value is past both bounds.
+        assert!(native::is_last_attempt(&counted(u32::MAX, 0)));
+        assert!(native::is_last_attempt(&counted(0, u32::MAX)));
+    }
+
+    #[test]
     fn a_change_readings_link_meets_the_checks_an_extractors_link_meets() {
         let text = "we ship on Mondays now";
         let messages = [CaptureMessage {
@@ -14960,9 +15334,14 @@ mod tests {
             .unwrap()
         };
         let parse = |output: &str, read: Option<Vec<CapturedMemory>>| {
-            let mut memories = parse_capture_batch(output, &messages, &existing, &states, &|_| {
-                read.clone().unwrap_or_default()
-            })
+            let mut memories = parse_capture_batch(
+                output,
+                &messages,
+                &existing,
+                &states,
+                &|_| read.clone().unwrap_or_default(),
+                &|_| false,
+            )
             .unwrap()
             .remove(0)
             .unwrap()
@@ -15022,14 +15401,18 @@ mod tests {
                 &existing,
             )
             .unwrap();
-            let mut memories =
-                parse_capture_batch(&nothing, &messages, &existing, &states, &|_| {
-                    changes.clone()
-                })
-                .unwrap()
-                .remove(0)
-                .unwrap()
-                .memories;
+            let mut memories = parse_capture_batch(
+                &nothing,
+                &messages,
+                &existing,
+                &states,
+                &|_| changes.clone(),
+                &|_| false,
+            )
+            .unwrap()
+            .remove(0)
+            .unwrap()
+            .memories;
             let memory = memories.remove(0);
             (memory.replaces, memory.contests, memory.lifetime)
         };
