@@ -1440,9 +1440,9 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records_marks() {
     assert_eq!(full.block_order.failed(), ["marks_not_recorded"]);
 }
 
-/// A failed call, an unreadable reply, a failed write of marks, and a
-/// failed deletion each end a run with a class of their own. A run that
-/// ends with nothing left to ask about has none.
+/// A failed call, an unreadable reply, and a failed deletion each end a
+/// run with a class of their own. A run that ends with nothing left to ask
+/// about has none.
 #[tokio::test]
 async fn a_failed_run_ends_with_the_class_of_its_failure() {
     use HistorySummarizerProducerError as Failure;

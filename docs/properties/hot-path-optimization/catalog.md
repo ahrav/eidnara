@@ -185,10 +185,11 @@ other lasting rows in the order the budget admits them, which is also the
 order of the snapshot's lasting rows. The fixed baseline admits the lasting
 rows newest first, so the comparison with the fixed baseline runs on a
 store that holds no record of that domain, and a store that holds
-judgements is outside this record's comparison. On such a store a judgement
-reorders the snapshot's lasting rows, and under a budget that leaves a
-lasting row out it can change which rows a read admits, and with them the
-rendered bytes and the revision
+judgements is outside this record's comparison. On such a store an
+`episode` judgement the read returns can move its row behind other lasting
+rows of the snapshot, and under a budget that leaves a lasting row out it
+can change which rows a read admits, and with them the rendered bytes and
+the revision
 (`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order`
 asserts the delivered ids under a tight and an unbounded budget, and
 `a_row_marked_episode_is_admitted_after_the_other_lasting_rows` the

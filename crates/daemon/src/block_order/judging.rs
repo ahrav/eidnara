@@ -14,12 +14,13 @@ use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 /// Judging runs under way at once in the daemon. A run's calls share the
 /// host's model execution with the summarizer firings a session waits on,
 /// so the daemon waits on two judging calls at most. A run keeps its slot
-/// through the deletion it asks for after a call, until the producer's
-/// attempt ends inside its request budget; a deletion that fails, or that
-/// the producer gives up waiting for, ends the run and frees the slot. A
-/// freed slot says the daemon waits on that run no longer: the host may
-/// still hold an execution whose deletion was not confirmed, or whose send
-/// the host admits after it answered the deletion. One of the two slots may
+/// until it returns: through the purge its call asks for, which ends inside
+/// the producer's request budget, and through the recording of that call's
+/// reply. A purge that does not count as a deletion ([`Run::ask`]) lets the
+/// run record the reply and start no further batch. A freed slot says the
+/// daemon waits on that run no longer: the host may still hold an execution
+/// whose deletion was not confirmed, or whose send the host admits after it
+/// answered the deletion. One of the two slots may
 /// be a given project's ([`Judging::admit`]): two runs of one project would
 /// ask about the same rows.
 const MAX_RUNS: usize = 2;
@@ -42,8 +43,9 @@ const MAX_OUTPUT_TOKENS: u32 = 4096;
 /// time [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds,
 /// rounded up. No session waits on the call.
 const CALL_WAIT: Duration = Duration::from_secs(90);
-/// Mark ids the asked set holds: the most rows one project read returns
-/// ([`crate::kernel_routes::read::MAX_READ_ROWS`]).
+/// Mark ids the asked set holds: the row bound of the facts one project
+/// read returns ([`crate::kernel_routes::read::MAX_READ_ROWS`]), from which
+/// the rows a run asks about come.
 const MAX_ASKED: usize = crate::kernel_routes::read::MAX_READ_ROWS;
 const SESSION_PREFIX: &str = "eidnara-block_order:";
 
@@ -143,9 +145,8 @@ impl Judging {
     /// as the set holds it. The set holds [`MAX_ASKED`] mark ids and empties
     /// when a batch would pass that bound; a row asked about before then
     /// that holds no mark can be asked about again, when a later call's
-    /// read still reaches it. Rows whose marks were recorded count toward
-    /// the bound, so the set empties once per [`MAX_ASKED`] rows asked
-    /// about.
+    /// read still reaches it and selects it. Rows whose marks were recorded
+    /// count toward the bound.
     fn note_asked(&self, marks: Vec<String>) {
         let mut state = self.state();
         if state.asked.len() + marks.len() > MAX_ASKED {
@@ -205,7 +206,9 @@ impl Starter {
 struct Answer {
     statements: Vec<Statement>,
     reply: String,
-    /// Whether the call's execution session was deleted.
+    /// Whether the purge of the call's execution session counted as a
+    /// deletion ([`Run::ask`]). A run whose purge did not starts no further
+    /// batch.
     session_deleted: bool,
 }
 
@@ -213,10 +216,10 @@ impl Run {
     /// Judges the project's unjudged rows, a batch per call, and returns the
     /// class of the failure that ended the run. A run returns no class when
     /// it ends because no row is left to ask about or the read of the rows
-    /// failed, because its batches are spent, because its call's session
-    /// stayed undeleted (which the call reported while the daemon's token
-    /// stood), or because the daemon's token was cancelled while a call
-    /// waited.
+    /// failed, because its batches are spent, because the purge of its
+    /// call's session did not count as a deletion (which the call reported
+    /// while the daemon's token stood), or because [`Run::ask`] saw the
+    /// daemon's token cancelled while a call waited.
     async fn judge(
         &self,
         slot: &Slot,
@@ -274,9 +277,10 @@ impl Run {
     /// Makes one model call in an execution session of its own and asks the
     /// host to delete the session. `None` is a call that leaves no reply to
     /// record and no class to report: the read after the connect found no
-    /// row, or the daemon's token was cancelled while the call waited for
-    /// its connection or, with its rows noted as asked and its request
-    /// sent, for its reply. An error is the class of the call's failure.
+    /// row, or this function saw the daemon's token cancelled while the
+    /// call waited for its connection, its start, or its reply. From the
+    /// read on the rows are noted as asked, whether or not the request left
+    /// the daemon. An error is the class of the call's failure.
     ///
     /// The rows the prompt shows are read after the producer's connection
     /// stands, so the wait for a connection lies before the read and a row
@@ -296,11 +300,12 @@ impl Run {
     /// run.
     ///
     /// When this function sees the daemon's token cancelled while the call
-    /// waits for its connection or its reply, the call ends at once and
-    /// asks for no deletion. A cancellation the producer sees first, and a
-    /// shutdown of the whole host, which settles the call's routes first,
-    /// end the call as a failed call with its class; the host's model
-    /// execution ends its runs and their sessions in its own drain.
+    /// waits for its connection, its start, or its reply, the call ends at
+    /// once and asks for no deletion. When the producer returns an error
+    /// first, as it can at a cancellation or at a shutdown of the host that
+    /// settles the call's routes, the call ends as a failed call: the purge
+    /// is attempted and the class returned. The host's model execution ends
+    /// its runs and their sessions in its own drain.
     async fn ask(
         &self,
         judging: &Arc<Judging>,
@@ -462,7 +467,7 @@ mod tests {
     /// four bytes under 36-byte ids, the prompt built from them, and the
     /// reply, counted at a nominal 16 bytes for each requested token.
     #[test]
-    fn a_runs_reservation_covers_its_reads_payloads_and_its_call() {
+    fn a_runs_reservation_covers_its_reads_payloads_and_its_calls_texts() {
         let cap = crate::kernel_routes::read::MAX_READ_ROW_BYTES as u64;
         let work_cap = cap / crate::canonical_memory::WORK_READ_DIVISOR as u64;
         let walk = cap + work_cap + cap;

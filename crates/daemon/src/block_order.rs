@@ -308,14 +308,14 @@ fn is_lasting(row: &kernel::VisibleRow, decision: &kernel::DecisionRow) -> bool 
 ///
 /// The rows come from the bounded read a capture extraction makes of the
 /// stored memories, with no session's rows left out: the project's newest
-/// lasting rows under the read's bounds of 8,192 rows and its payload
-/// bytes, beside which work in progress has an allowance of its own, in a
-/// walk that stops after eight payload pages. The bounds apply before the
-/// filters here, so the calls of later drains work through that window,
-/// and no call asks about a row while it lies past it. A block read for a
-/// session leaves that session's own rows out before its bounds apply, so
-/// it can serve a row past this window; a judgement such a row already
-/// holds still orders it.
+/// rows other than work in progress, of every category, under the read's
+/// bounds of 8,192 rows and its payload bytes, beside which work in
+/// progress has an allowance of its own, in a walk that stops after eight
+/// payload pages. The bounds apply before the filters here, so the calls
+/// of later drains work through that window, and no call asks about a row
+/// while it lies past it. A block read for a session leaves that session's
+/// own rows out before its bounds apply, so it can serve a row past this
+/// window.
 ///
 /// The registry lookup is the check [`record`] makes of the mark's object
 /// id before it writes, so a row that holds a mark, in or past the window

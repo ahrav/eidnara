@@ -988,11 +988,12 @@ under an id of another form, such as an attestation of the verifier or a row
 a caller stored under an id of its own, is asked about by no call and keeps
 the place of an unjudged memory. The candidates come from the plain delivery
 read of the project, with no session's memories left out: its newest
-lasting memories under the read's bounds of 8,192 rows and its payload
-bytes, beside which work in progress has an allowance of its own and enters
-no prompt, in a walk that stops after eight payload pages. The bounds apply
-first, so later drains work through that window, and no call asks about a
-memory while it lies past it. They are read after
+memories other than work in progress, of every category, under the read's
+bounds of 8,192 rows and its payload bytes, beside which work in progress
+has an allowance of its own and enters no prompt, in a walk that stops after
+eight payload pages. The bounds apply first and the judging's own
+conditions after them, so later drains work through that window, and no
+call asks about a memory while it lies past it. They are read after
 the producer's connection stands, so a memory withdrawn while the call waits
 for its connection is in no prompt; the session's route opens and the
 request is sent after that read, and a memory withdrawn after the read can
@@ -1011,10 +1012,11 @@ execution session of its own. After the call the daemon's producer asks the
 host to delete that session and closes its connection, inside one request
 budget, and the run keeps its place among the running runs until that
 attempt ends. The attempt counts as a deletion when it ends inside the
-budget with no failure, or with the close as its only failure. Any other
-end of it ends the run and frees its place. A freed place says the daemon
-waits on the run no longer: the host may still hold an execution of the
-call. A call
+budget with no failure, or with the close as its only failure. After any
+other end of it the run records what the call's reply judged and starts no
+further batch. A run's place is freed when the run ends, which says the
+daemon waits on the run no longer: the host may still hold an execution of
+the call. A call
 that ends because the daemon's token is cancelled while it waits asks for no
 deletion, and in a shutdown of the host its model execution ends the runs
 and their sessions in its own drain. A reply line names a judgement when,
@@ -1033,8 +1035,8 @@ that names no judgement record nothing and end it. One run per project and
 two per daemon run at a time, and a call that finds either bound reached
 starts none. The daemon asks about a memory once while its set of asked
 memories holds it; the set holds up to 8,192 and empties when a batch would
-pass that bound, and a memory asked about before then that holds no
-judgement and is still in the window is asked about again. The
+pass that bound; a memory asked about before then that holds no judgement
+can be asked about again by a later call whose read still reaches it. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
 route whose `memory.enabled`, `memory.auto_promote`, and
 `memory.auto_capture` all hold, so those keys gate the judging calls, and
