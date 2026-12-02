@@ -190,16 +190,25 @@ ids, the rendered bytes, the revision, and the served ids equal the
 baseline's, and the snapshot lists the `episode` rows after the others
 (`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order` and
 `a_row_marked_episode_is_admitted_after_the_other_lasting_rows` compare the
-delivered ids and the rendered block). Under a budget that leaves a lasting
-row out, a judgement can change which rows are admitted, and with them the
-rendered bytes and the revision, so a session's next pass after such a
-judgement is written composes its block anew although no memory row changed.
+delivered ids and the rendered block of the marked and the unmarked read
+under the current frame). Under a budget that leaves a lasting row out, a
+judgement can change which rows a read admits, and with them the rendered
+bytes and the revision. A session that injects memory and whose own read
+changes that way observes a changed revision, which requests a HARD fold;
+the block is composed anew on the pass that materializes, and a pass
+deferred for a reconciliation serves the frozen block until then.
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
-[fixed baseline pipeline](#fixed-reference-identity); every evaluated result
-must agree. The oracle must not reuse candidate selection helpers.
+[fixed baseline pipeline](#fixed-reference-identity) on a store that holds
+no record of the `named-files` or the `block-order` domain; every evaluated
+result must agree. On a store that holds judgements, under a budget whose
+final selection (the narrowed trim for `ALSO_IN_MEMORY` included) admits
+every lasting row, compare the selected ids, the rendered bytes under the
+common frame, the revision, the served ids, the truncation flag, the
+known-as-of value, and the outcome, and leave the order of the snapshot's
+lasting rows out. The oracle must not reuse candidate selection helpers.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
@@ -291,17 +300,21 @@ and the history reader's answer within the wait, or compares each
 Rows of the `block-order` domain are selected by the pass as well and are no
 noise: they set the order in which the budget admits the lasting rows. The
 pass reads the project's judgements at its tip as it reads the named-file
-records: the Kernel query returns every served decision of the domain that
-its scope prefilter keeps for the project, and the daemon keeps the newest
-8,192 of them within the read's payload budget and parses the rationale of
-each kept row that carries the judging's source kind. A lasting memory gets
+records: the Kernel query has no row limit and returns every served decision
+of the domain that its scope prefilter keeps, the daemon drops each of them
+whose scope does not name the project, and then keeps the newest 8,192 (by
+descending commit, then ascending id) within the read's payload budget and
+parses the rationale of each kept row that carries the judging's source
+kind. A read that these bounds cut short loses the older judgements and
+leaves the composition's truncation flag unset; a read that fails withholds
+the composition. A lasting memory gets
 one judgement and the judging retires none, so this read grows with the
 project's lasting memories, replaced ones included, and past 8,192 rows of
 the domain the older ones leave the read: their memories take the place of
 unjudged rows, among the rows that are not marked `episode`. A row of the
-domain that carries another source kind, which a caller could store before
-the domain was reserved, counts against the same row and byte bounds before
-its source kind is read. A paired-store comparison that includes the order
+domain whose scope names the project and that carries another source kind,
+which a caller could store before the domain was reserved, counts against
+the same row and byte bounds before its source kind is read. A paired-store comparison that includes the order
 of the lasting rows, or runs under a budget that leaves a lasting row out,
 therefore holds every row of the domain equal.
 Compare snapshot metadata to each store's own pinned tip, not across tips.
@@ -448,7 +461,7 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:485-491](../../../crates/daemon/src/kernel_routes/mod.rs#L485-L491))
+  ([mod.rs:501-509](../../../crates/daemon/src/kernel_routes/mod.rs#L501-L509))
   is a bare `spawn_blocking` whose result an aborted handler drops unread, so
   route-gone can run while a kernel-route worker is still live and its panics
   reach the default hook. Does it move onto `RequestCtx::run_blocking`, or is
@@ -861,8 +874,8 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9810-L9819
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L234-L519
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9811-L9820
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L527
 [memory-default]: ../../../crates/daemon/src/config.rs#L247
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
