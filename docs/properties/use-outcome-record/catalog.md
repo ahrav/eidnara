@@ -20,12 +20,12 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run. The `canonical_memory.rs` lines of
-`uo-composition-revision-digests-exactly-the-rendered-rows` and
-`uo-p-served-ids-equal-frozen-composition` are the exception: they were read
-at the tree that holds
-`the_element_is_served_as_no_object_and_enters_the_revision`, a test a
-later change added and the #1157 gate run does not cover.
+gate run. The `canonical_memory.rs` lines this catalog cites, in
+`uo-composition-revision-digests-exactly-the-rendered-rows`,
+`uo-p-served-ids-equal-frozen-composition`, and
+`uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
+were read at `41c24fcd8`. The tests of that file that later changes added,
+which `existing-checks.md` lists, are outside the #1157 gate run.
 
 Every existing check is `unaudited` (see `existing-checks.md`). Adequacy
 verdicts belong to `/testing:invariant-test-review`.
@@ -178,23 +178,23 @@ read at `crates/daemon/src/canonical_memory.rs:59-88`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:1747`);
+(`crates/daemon/src/canonical_memory.rs:1753`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2072`);
+(`crates/daemon/src/canonical_memory.rs:2078`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2089`);
+(`crates/daemon/src/canonical_memory.rs:2095`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2110-2111`);
+(`crates/daemon/src/canonical_memory.rs:2116-2117`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2038`);
+(`crates/daemon/src/canonical_memory.rs:2044`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:1977`);
+(`crates/daemon/src/canonical_memory.rs:1983`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2192`);
+(`crates/daemon/src/canonical_memory.rs:2198`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2239`);
+(`crates/daemon/src/canonical_memory.rs:2245`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2540`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2546`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -1130,11 +1130,11 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:1709`);
+(`crates/daemon/src/canonical_memory.rs:1715`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2110-2111`);
+(`crates/daemon/src/canonical_memory.rs:2116-2117`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2540`);
+(`crates/daemon/src/canonical_memory.rs:2546`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`

@@ -13,8 +13,7 @@ References are verified at the #1157 branch tip, the commit that carries this
 revision, except the last five tests named under Existing check and the
 `canonical_memory.rs` line of every reference: later changes added those
 tests, the #1157 gate run covers none of them, and they and those lines
-were read at the tree that holds
-`the_element_is_served_as_no_object_and_enters_the_revision`.
+were read at `41c24fcd8`.
 
 - `CanonicalMemorySnapshot::new` seeds the hasher with
   `eidnara-project-memory-revision-v1` and hashes category plus rendered line
@@ -26,7 +25,7 @@ were read at the tree that holds
   the supplied order (`crates/daemon/src/canonical_memory.rs:59-88`).
 - The rows come from the injectable snapshot, trimmed to the memory budget
   before rendering (`injectable_snapshot`
-  (`crates/daemon/src/canonical_memory.rs:895`)).
+  (`crates/daemon/src/canonical_memory.rs:899`)).
 - The spec cited the `fn` lines of the first four tests named under Existing
   check, and the production code was not cited. The fifth covers the order
   of the `CURRENT_WORK` rows, the sixth the `NAMED_FILES` rows and how
@@ -43,23 +42,23 @@ were read at the tree that holds
   the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-  (`crates/daemon/src/canonical_memory.rs:1747`);
+  (`crates/daemon/src/canonical_memory.rs:1753`);
   `rows_the_renderer_drops_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2072`);
+  (`crates/daemon/src/canonical_memory.rs:2078`);
   `bytes_past_the_render_cap_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2089`);
+  (`crates/daemon/src/canonical_memory.rs:2095`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:2110-2111`);
+  (`crates/daemon/src/canonical_memory.rs:2116-2117`);
   `the_revision_reads_the_current_work_section_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:2038`);
+  (`crates/daemon/src/canonical_memory.rs:2044`);
   `the_revision_reads_the_named_files_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:1977`);
+  (`crates/daemon/src/canonical_memory.rs:1983`);
   `the_revision_leaves_out_a_named_files_last_change`
-  (`crates/daemon/src/canonical_memory.rs:2192`);
+  (`crates/daemon/src/canonical_memory.rs:2198`);
   `rows_of_one_id_enter_the_revision_in_category_order`
-  (`crates/daemon/src/canonical_memory.rs:2239`);
+  (`crates/daemon/src/canonical_memory.rs:2245`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2540`). Status: unaudited.
+  (`crates/daemon/src/canonical_memory.rs:2546`). Status: unaudited.
 
 ## Failure scenario
 
