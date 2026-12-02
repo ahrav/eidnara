@@ -154,7 +154,8 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 
 /// The sections that render before the facts, and the ones that render after them. Their rows
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
-/// them by use or by recency.
+/// the files by use and the work by recency, and supplies the `ALSO_IN_MEMORY` lines in the
+/// order of [`also_in_memory_rows`].
 pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[NAMED_FILES_SECTION];
 pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[CURRENT_WORK_SECTION, ALSO_IN_MEMORY_SECTION];
 
@@ -252,8 +253,9 @@ pub fn render_memory_line(memory: &CanonicalMemory) -> String {
 }
 
 /// Renders the rows of the categories that rank: the `NAMED_FILES` rows first, in the supplied
-/// order, the positive memories grouped in deterministic category and object-id order, and the
-/// `CURRENT_WORK` rows last, in the supplied order.
+/// order, the positive memories grouped in deterministic category and object-id order, then the
+/// `CURRENT_WORK` rows, and the `ALSO_IN_MEMORY` lines as the last element, each in the supplied
+/// order.
 ///
 /// Native surfaces filter non-positive categories because callers can construct
 /// [`CanonicalMemory`] directly and native surfaces lack a warning renderer.

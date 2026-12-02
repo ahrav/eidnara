@@ -381,7 +381,9 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
 /// The reader trims injectable rows to the configured memory budget before
 /// pinning them, so a row the budget cannot admit is neither rendered nor
 /// digested into the revision, and the block's `ALSO_IN_MEMORY` element says
-/// that a statement was left out.
+/// that a statement was left out. The first row the budget leaves out adds
+/// the element, which is a new revision and one HARD fold; a further row
+/// left out changes no rendered byte and folds nothing.
 #[tokio::test]
 async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     const CHILD: &str = "EIDNARA_TEST_CANONICAL_MEMORY_USER_CONFIG";
@@ -421,15 +423,8 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         .unwrap()
         .to_string();
     let store = daemon.store();
-    let long_summary = "x ".repeat(2_000);
-    commit_verified_memory(
-        &store,
-        "long",
-        "mem-long",
-        &scope_id,
-        "PROJECT_RULES",
-        &long_summary,
-    );
+    const SHORT: &str = "mem-short: Keep the public contract.";
+    const ELEMENT: &str = r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
     commit_verified_memory(
         &store,
         "short",
@@ -439,18 +434,41 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         "Keep the public contract.",
     );
 
+    // The budget holds the one row: the block leaves nothing out and
+    // carries no element.
+    let whole = daemon.call(transform_request()).await;
+    assert_eq!(whole["status"], "ok", "{whole}");
+    let text = served_text(&whole);
+    assert!(text.contains(SHORT), "{text}");
+    assert!(!text.contains("ALSO_IN_MEMORY"), "{text}");
+
+    // A row the budget cannot admit: the delivered row is the same, the
+    // element says a statement was left out, and the new revision folds
+    // the session's m0 once.
+    let long_summary = "x ".repeat(2_000);
+    commit_verified_memory(
+        &store,
+        "long",
+        "mem-long",
+        &scope_id,
+        "PROJECT_RULES",
+        &long_summary,
+    );
     let first = daemon.call(transform_request()).await;
     assert_eq!(first["status"], "ok", "{first}");
+    assert_eq!(first["action"], "HARD", "{first}");
+    assert_eq!(
+        first["materialize_reason"], "project_memory_epoch",
+        "{first}"
+    );
+    assert_ne!(
+        first["project_memory"]["revision"], whole["project_memory"]["revision"],
+        "{first}"
+    );
     let text = served_text(&first);
-    assert!(
-        text.contains("mem-short: Keep the public contract."),
-        "{text}"
-    );
+    assert!(text.contains(SHORT), "{text}");
     assert!(!text.contains("mem-long"), "{text}");
-    assert!(
-        text.contains(r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n"),
-        "{text}"
-    );
+    assert!(text.contains(ELEMENT), "{text}");
     assert_eq!(first["project_memory"]["kind"], "canonical", "{first}");
 
     // A second row the budget excludes changes no rendered byte, so the

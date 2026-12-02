@@ -1225,13 +1225,21 @@ async fn a_row_with_the_recorders_fields_and_another_rationale_is_no_record() {
 
 /// A summarizer firing composes its prompt's block from the project's facts, whether the
 /// pass read a block for its messages or the firing reads its own: the prompt holds the
-/// project's rule and no named file, while the pass's own read lists the file.
+/// project's rule and no named file, while the pass's own read lists the file. The budget
+/// leaves one fact out of either read, so the prompt's block ends with the `ALSO_IN_MEMORY`
+/// element that read composed.
 #[tokio::test(flavor = "current_thread")]
 async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
+    // An eighth of the budget holds the `NAMED_FILES` note and one line.
+    let config = || DaemonConfig {
+        memory_budget_tokens: 2_000.0,
+        ..default_test_config()
+    };
+    const ELEMENT: &str = "\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
     for auto_inject in [false, true] {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+            handler_with_store_and_kernel(Arc::clone(&producer), config()).await;
         std::fs::create_dir_all(project.join("docs")).unwrap();
         std::fs::write(project.join(NOTES), BODY).unwrap();
         let kernel = handler.kernel.kernel_store().unwrap();
@@ -1253,23 +1261,37 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             "PROJECT_RULES",
             "Keep the public contract.",
         );
+        // A fact of more tokens than the whole budget: either read leaves it out.
+        kernel_route_fixtures::commit_verified_memory(
+            &kernel,
+            "long",
+            "mem-long",
+            &session.kernel_project.scope_id(),
+            "PROJECT_RULES",
+            &"x ".repeat(3_000),
+        );
         assert_eq!(delivered_paths(&handler, &project, "ses"), [NOTES]);
         handler.bind_route(
             test_route(7),
             SessionBinding {
                 config: DaemonConfig {
                     memory_auto_inject: auto_inject,
-                    ..default_test_config()
+                    ..config()
                 },
                 ..session
             },
         );
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        // The served messages as JSON text, where a line break reads `\n`.
+        let served = serde_json::to_string(&response["messages"]).unwrap();
         assert_eq!(
-            serde_json::to_string(&response["messages"])
-                .unwrap()
-                .contains("<NAMED_FILES note="),
+            served.contains("<NAMED_FILES note="),
+            auto_inject,
+            "{response}"
+        );
+        assert_eq!(
+            served.contains(&ELEMENT.replace('\n', "\\n")),
             auto_inject,
             "{response}"
         );
@@ -1280,7 +1302,14 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             "{prompt}"
         );
         assert!(
-            !prompt.contains("NAMED_FILES") && !prompt.contains(NOTES),
+            prompt.contains("<ALSO_IN_MEMORY note=\"")
+                && prompt.contains(&format!("{ELEMENT}</project-memory>")),
+            "{auto_inject}: {prompt}"
+        );
+        assert!(
+            !prompt.contains("NAMED_FILES")
+                && !prompt.contains(NOTES)
+                && !prompt.contains("mem-long"),
             "{auto_inject}: {prompt}"
         );
     }

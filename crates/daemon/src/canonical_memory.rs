@@ -17,7 +17,7 @@ use crate::m0_compose::trim_block_to_budget;
 use crate::memory_render::{
     ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, SECTIONS_AFTER_FACTS, SECTIONS_BEFORE_FACTS,
     also_in_memory_rows, delivers_an_object, is_positive_memory_category, keeps_supplied_order,
-    render_memory_line, renders_in_block,
+    render_memory_line,
 };
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
@@ -32,9 +32,10 @@ pub struct CanonicalMemory {
 }
 
 /// The rows one kernel snapshot's block renders: the named files, most used
-/// first, the lasting rows newest first, and then the work in progress
-/// newest first, with the revision of those rows computed once at
-/// construction.
+/// first, the lasting rows newest first, then the work in progress newest
+/// first, and last the lines of the `ALSO_IN_MEMORY` element when the budget
+/// left a lasting row or work in progress out, with the revision of those
+/// rows computed once at construction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
@@ -53,7 +54,7 @@ impl CanonicalMemorySnapshot {
     /// last-change clause. Edits past the renderer's content cap, changes
     /// to `truncated`, and a file's last change preserve the digest.
     pub fn new(known_as_of: i64, truncated: bool, rows: Vec<CanonicalMemory>) -> Self {
-        let rendered = rendered_rows(&rows);
+        let objects = object_rows(&rows);
         let mut hasher = DefaultHasher::new();
         "eidnara-project-memory-revision-v1".hash(&mut hasher);
         // The digest's own order: the sections the block renders before the
@@ -69,7 +70,7 @@ impl CanonicalMemorySnapshot {
                 supplied.iter().filter(move |row| row.category == *section)
             })
         };
-        let lasting = rendered
+        let lasting = objects
             .iter()
             .copied()
             .filter(|row| !keeps_supplied_order(&row.category));
@@ -88,7 +89,7 @@ impl CanonicalMemorySnapshot {
             }
         }
         let served_set_digest =
-            kernel::served_set_digest(rendered.iter().map(|row| row.object_id.as_str()));
+            kernel::served_set_digest(objects.iter().map(|row| row.object_id.as_str()));
         Self {
             known_as_of,
             truncated,
@@ -98,9 +99,11 @@ impl CanonicalMemorySnapshot {
         }
     }
 
-    /// The decision object ids the block renders, ascending and distinct.
+    /// The ids of the stored objects the block renders, ascending and
+    /// distinct. The lines of the `ALSO_IN_MEMORY` element name no stored
+    /// object and add no id.
     pub fn served_ids(&self) -> Vec<&str> {
-        let mut ids: Vec<&str> = rendered_rows(&self.rows)
+        let mut ids: Vec<&str> = object_rows(&self.rows)
             .into_iter()
             .map(|row| row.object_id.as_str())
             .collect();
@@ -173,8 +176,8 @@ impl ServedSet {
     }
 }
 
-/// The rendered rows that deliver a stored object, in object-id order, rows of one id in category order. The served-set digest derives from them, and the revision reads them with the `NAMED_FILES` and `CURRENT_WORK` rows in the supplied order.
-fn rendered_rows(rows: &[CanonicalMemory]) -> Vec<&CanonicalMemory> {
+/// The rendered rows that deliver a stored object, in object-id order, rows of one id in category order. The served-set digest derives from them. The revision reads the facts among them in this order, and reads the `NAMED_FILES` rows, the `CURRENT_WORK` rows, and the lines of the `ALSO_IN_MEMORY` element from the supplied rows in the supplied order.
+fn object_rows(rows: &[CanonicalMemory]) -> Vec<&CanonicalMemory> {
     let mut rendered: Vec<&CanonicalMemory> = rows
         .iter()
         .filter(|row| delivers_an_object(&row.category))
@@ -256,7 +259,7 @@ pub(crate) fn read_project_memory(
 /// Reads the project's facts at the kernel tip, trimmed to
 /// `memory_budget_tokens`, as [`read_project_memory`] does, without the
 /// `NAMED_FILES` lines. The summarizer reads its block this way when no pass
-/// read serves it, so the facts take the whole budget.
+/// read serves it, so the facts take the share the files would hold.
 pub(crate) fn read_project_facts(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -885,7 +888,10 @@ impl ReadReport {
 /// named-files domain supplied, in their order, then the lasting rows in
 /// serving order, then the work in progress ordered by the commit that
 /// first recorded each statement, newest first, with ties in object-id
-/// order. The snapshot holds only rows the block renders.
+/// order. A trim that leaves out a lasting row or a row of work in progress
+/// is run again against the budget less the charge of the `ALSO_IN_MEMORY`
+/// element, and the element's lines for what that second trim leaves out
+/// follow its rows. The snapshot holds only rows the block renders.
 fn injectable_snapshot(
     response: ReadResponse,
     named_files: Vec<CanonicalMemory>,
@@ -934,39 +940,52 @@ fn injectable_snapshot(
     let current_work: Vec<CanonicalMemory> =
         current_work.into_iter().map(|(_, memory)| memory).collect();
     let estimate = crate::token_cache::cached_estimate_tokens;
+    /// The kinds of row a trim left out of the block.
+    struct LeftOut {
+        statements: bool,
+        work: bool,
+    }
     let trim = |budget: f64| {
         let rows = trim_block_to_budget(&named_files, &lasting, &current_work, budget, estimate);
-        let work = rows
+        let kept_work = rows
             .iter()
             .filter(|row| row.category == CURRENT_WORK_SECTION)
             .count();
-        let statements = rows
+        let kept_statements = rows
             .iter()
             .filter(|row| is_positive_memory_category(&row.category))
             .count();
-        let left_out = (statements < lasting.len(), work < current_work.len());
+        let left_out = LeftOut {
+            statements: kept_statements < lasting.len(),
+            work: kept_work < current_work.len(),
+        };
         (rows, left_out)
     };
-    let (mut rows, (statements, work)) = trim(memory_budget_tokens);
+    let (whole, left_out) = trim(memory_budget_tokens);
+    if !(left_out.statements || left_out.work) {
+        return CanonicalMemorySnapshot::new(known_as_of, truncated, whole);
+    }
     // A block that leaves a row out says so in its `ALSO_IN_MEMORY`
     // element. The rows are trimmed again to the budget less that
-    // element's charge with both of its lines, so the block with the
-    // element stays within the budget.
-    if statements || work {
-        let charge = crate::m0_compose::section_cost(
-            &also_in_memory_rows(true, true),
-            ALSO_IN_MEMORY_SECTION,
-            estimate,
-        );
-        let (narrowed, (statements, work)) = trim(memory_budget_tokens - charge as f64);
-        // A budget whose narrowed trim admits no row keeps the rows of the
-        // first trim and carries no element.
-        if narrowed.iter().any(|row| renders_in_block(&row.category)) {
-            rows = narrowed;
-            rows.extend(also_in_memory_rows(statements, work));
-        }
+    // element's charge with both of its lines, so the element is paid for
+    // inside the budget whichever lines it then holds.
+    let charge = crate::m0_compose::section_cost(
+        &also_in_memory_rows(true, true),
+        ALSO_IN_MEMORY_SECTION,
+        estimate,
+    );
+    let (mut narrowed, left_out) = trim(memory_budget_tokens - charge as f64);
+    // A budget whose narrowed trim admits no row keeps the rows of the
+    // first trim and carries no element.
+    if narrowed.is_empty() {
+        return CanonicalMemorySnapshot::new(known_as_of, truncated, whole);
     }
-    CanonicalMemorySnapshot::new(known_as_of, truncated, rows)
+    // The element's lines say what the narrowed trim leaves out. The
+    // smaller budget gives the `NAMED_FILES` element a smaller share, and a
+    // file line that share drops can free room for every fact and all the
+    // work: such a block holds the narrowed rows and no element.
+    narrowed.extend(also_in_memory_rows(left_out.statements, left_out.work));
+    CanonicalMemorySnapshot::new(known_as_of, truncated, narrowed)
 }
 
 #[cfg(test)]
@@ -2540,12 +2559,15 @@ mod tests {
         assert_eq!(cut, with(also_in_memory_rows(true, true)));
         let mut reworded = also_in_memory_rows(true, true);
         reworded[1].content.push_str(" in other sessions");
+        let mut reversed = also_in_memory_rows(true, true);
+        reversed.reverse();
         let variants = [
             bare.clone(),
             with(also_in_memory_rows(true, false)),
             with(also_in_memory_rows(false, true)),
             cut.clone(),
             with(reworded),
+            with(reversed),
         ];
         for (index, variant) in variants.iter().enumerate() {
             assert_eq!(
@@ -2554,6 +2576,11 @@ mod tests {
                 "variant {index} serves the same objects"
             );
             assert_eq!(variant.served_ids(), ids, "variant {index}");
+            assert_eq!(
+                variant.served_set().revision(),
+                variant.revision(),
+                "variant {index}: a serve carries the revision of its block"
+            );
             for (other_index, other) in variants.iter().enumerate().skip(index + 1) {
                 assert_ne!(
                     variant.revision(),
@@ -2607,5 +2634,143 @@ mod tests {
             "the rows are the ones the budget less the element's charge admits"
         );
         assert_eq!(element_lines(&first), [STATEMENTS_LINE, WORK_LINE]);
+        // The charge the budget pays is what the element adds to the
+        // rendered block of the same rows, counted on the two blocks.
+        let without_element = CanonicalMemorySnapshot::new(7, false, objects(&first));
+        assert_eq!(
+            (block_tokens(&first) - block_tokens(&without_element)) as f64,
+            element_charge(),
+            "the element adds its charge to the rendered block"
+        );
+    }
+
+    /// One listed file beside rules and open work, for stores of 48, 54, and
+    /// 60 rules, over the budgets from below the first whose eighth holds the
+    /// file's line to the first that admits every row. Each block is judged
+    /// on its own rows: a line of the element stands for a kind exactly when
+    /// the block holds fewer rows of that kind than the store, the file's id
+    /// is served and the element's lines are served as no object, and the
+    /// rendered block fits the budget. The budgets cover a block that lists
+    /// the file and leaves a statement out, a block the element's charge
+    /// takes the file from, and the block that charge frees room in for
+    /// every rule and all the work, which then holds no element.
+    #[test]
+    fn a_block_that_lists_a_file_says_which_kinds_its_budget_left_out() {
+        let estimate = crate::token_cache::cached_estimate_tokens;
+        let file = CanonicalMemory {
+            object_id: "nfu_guide".to_string(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
+            content: "docs/operations/release-checklist-for-the-billing-service.md (the agent \
+                      used it in 3 earlier sessions, last on 2026-03-04; last changed \
+                      2026-03-01T09:30Z)"
+                .to_string(),
+        };
+        let files = std::slice::from_ref(&file);
+        let file_cost = crate::m0_compose::section_cost(
+            files,
+            crate::memory_render::NAMED_FILES_SECTION,
+            estimate,
+        ) as f64;
+        assert!(
+            file_cost > element_charge(),
+            "the file's line costs more than the element: {file_cost}"
+        );
+        let is_work = |row: &&CanonicalMemory| row.category == CURRENT_WORK_SECTION;
+        let is_file =
+            |row: &&CanonicalMemory| row.category == crate::memory_render::NAMED_FILES_SECTION;
+        let (mut listed_and_cut, mut file_taken, mut room_freed) = (0, 0, 0);
+        for rules in [48, 54, 60] {
+            let mut stored: Vec<_> = (0..rules)
+                .map(|index| {
+                    rule(
+                        &format!("rule-{index:02}"),
+                        &format!(
+                            "User stated: Service number {index} keeps its own changelog file, \
+                             and every release of it adds one dated entry that names the change."
+                        ),
+                    )
+                })
+                .collect();
+            stored.push(open_work(
+                "work",
+                70,
+                "User stated: I am porting the importer to the new parser.",
+            ));
+            let whole = delivered_whole(&stored);
+            let (lasting, work): (Vec<_>, Vec<_>) = whole
+                .iter()
+                .cloned()
+                .partition(|row| row.category != CURRENT_WORK_SECTION);
+            let trimmed =
+                |budget: f64| trim_block_to_budget(files, &lasting, &work, budget, estimate);
+            let mut budget = 8.0 * file_cost - 300.0;
+            loop {
+                let (rows, decisions) = stored.iter().cloned().unzip();
+                let snapshot =
+                    super::injectable_snapshot(response(rows, decisions), files.to_vec(), budget);
+                let delivered = objects(&snapshot);
+                let kept_work = delivered.iter().filter(is_work).count();
+                let kept_files = delivered.iter().filter(is_file).count();
+                let kept_rules = delivered.len() - kept_work - kept_files;
+                let mut left_out = Vec::new();
+                if kept_rules < lasting.len() {
+                    left_out.push(STATEMENTS_LINE);
+                }
+                if kept_work < work.len() {
+                    left_out.push(WORK_LINE);
+                }
+                let lines = element_lines(&snapshot);
+                assert_eq!(lines, left_out, "rules {rules}, budget {budget}");
+                let mut ids: Vec<&str> =
+                    delivered.iter().map(|row| row.object_id.as_str()).collect();
+                ids.sort_unstable();
+                assert_eq!(snapshot.served_ids(), ids, "rules {rules}, budget {budget}");
+                assert!(
+                    block_tokens(&snapshot) as f64 <= budget,
+                    "rules {rules}, budget {budget}: {} tokens",
+                    block_tokens(&snapshot)
+                );
+                let at_whole_budget = trimmed(budget);
+                let listed_at_whole_budget = at_whole_budget.iter().filter(is_file).count();
+                listed_and_cut += usize::from(kept_files == 1 && lines.contains(&STATEMENTS_LINE));
+                if kept_files < listed_at_whole_budget {
+                    file_taken += usize::from(!lines.is_empty());
+                    if lines.is_empty() {
+                        assert_eq!(
+                            delivered,
+                            trimmed(budget - element_charge()),
+                            "rules {rules}, budget {budget}"
+                        );
+                        assert!(
+                            at_whole_budget.len() <= whole.len(),
+                            "rules {rules}, budget {budget}: the whole budget left a row out"
+                        );
+                        room_freed += 1;
+                    }
+                }
+                if at_whole_budget.len() == whole.len() + 1 {
+                    assert_eq!(
+                        snapshot.rows(),
+                        at_whole_budget,
+                        "rules {rules}, budget {budget}"
+                    );
+                    break;
+                }
+                budget += 1.0;
+                assert!(budget < 4_000.0, "rules {rules}: a budget admits every row");
+            }
+        }
+        assert!(
+            listed_and_cut > 0,
+            "a block lists the file and says a statement was left out"
+        );
+        assert!(
+            file_taken > 0,
+            "the element's charge takes the file from a block that holds the element"
+        );
+        assert!(
+            room_freed > 0,
+            "the file the charge takes frees room for every rule and all the work"
+        );
     }
 }
