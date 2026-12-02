@@ -312,6 +312,12 @@ impl Run {
         factory: &dyn HistorySummarizerProducerFactory,
         batch: usize,
     ) -> Result<Option<Answer>, &'static str> {
+        // A call's session id is one no earlier call used. A system that
+        // gives no random bytes for it ends the run here, before the call
+        // connects or notes a row as asked.
+        let Some(session) = session_id(&self.project, batch) else {
+            return Err("session_id_unavailable");
+        };
         let deadline = tokio::time::Instant::now() + CALL_WAIT;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let connect = factory.connect(
@@ -338,7 +344,6 @@ impl Run {
                 .map(|statement| super::mark_id(&self.project, &statement.memory))
                 .collect(),
         );
-        let session = session_id(&self.project, batch);
         let prompt = super::prompt(&statements);
         let call = self.call(producer.as_mut(), &session, &prompt, remaining);
         let reply = tokio::select! {
@@ -417,12 +422,16 @@ impl Run {
     }
 }
 
-fn session_id(project: &ProjectBinding, batch: usize) -> String {
+/// The id of one call's execution session: the judging's prefix and 64
+/// bits of a digest over the project, the batch, and eight fresh random
+/// bytes, so each call runs in a session of its own. `None` when the system
+/// gives no random bytes.
+fn session_id(project: &ProjectBinding, batch: usize) -> Option<String> {
     let mut nonce = [0_u8; 8];
-    let _ = getrandom::getrandom(&mut nonce);
+    getrandom::getrandom(&mut nonce).ok()?;
     let nonce: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
     let digest = super::digest(&[project.digest(), &nonce, &batch.to_string()]);
-    format!("{SESSION_PREFIX}{}", &digest[..16])
+    Some(format!("{SESSION_PREFIX}{}", &digest[..16]))
 }
 
 #[cfg(test)]
@@ -488,7 +497,8 @@ mod tests {
     #[test]
     fn each_call_runs_in_a_session_of_its_own_under_the_modules_prefix() {
         let project = ProjectBinding::new(std::path::Path::new("/workspace/project"));
-        let (first, second) = (session_id(&project, 0), session_id(&project, 0));
+        let first = session_id(&project, 0).expect("the system gives random bytes");
+        let second = session_id(&project, 0).expect("the system gives random bytes");
         assert!(
             first.starts_with("eidnara-block_order:") && first.len() == 36,
             "{first}"
