@@ -892,7 +892,10 @@ fn delivered_ids(handler: &Handler, project: &Path, budget: f64) -> Vec<String> 
 #[tokio::test]
 async fn the_budget_admits_unmarked_standing_and_episode_rows_in_that_order() {
     use Mark::{Episode, Standing};
-    let cases: [(&str, &[(usize, Mark)], [usize; 4]); 7] = [
+    /// A case's name, the rows it marks, and the order the budget admits
+    /// the four rows in.
+    type Case = (&'static str, &'static [(usize, Mark)], [usize; 4]);
+    let cases: [Case; 7] = [
         ("no mark", &[], [3, 2, 1, 0]),
         (
             "every row standing",
@@ -1195,10 +1198,11 @@ async fn a_failed_run_ends_with_the_class_of_its_failure() {
     }
 }
 
-/// A run asks about the rows a block could deliver as lasting rows and no
-/// others: a row of another project, a row the Kernel classes above normal
-/// sensitivity, a row that awaits verification, and work in progress stay
-/// out of the prompt.
+/// A run asks about the lasting rows a block serves whose id has a
+/// memory's form, and no others: a row of another project, a row the Kernel
+/// classes above normal sensitivity, a row that awaits verification, a row
+/// of a category the block leaves out, work in progress, and a lasting row
+/// under an id of another form stay out of the prompt.
 #[tokio::test]
 async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
     let (handler, producer, dir, project) = project().await;
@@ -1216,8 +1220,12 @@ async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
     std::fs::create_dir_all(&other_root).unwrap();
     let here = scope(&project);
     let elsewhere = scope(&other_root);
-    let (sensitive, unverified, foreign) =
-        (convention_id(10), convention_id(11), convention_id(12));
+    let (sensitive, unverified, foreign, note) = (
+        convention_id(10),
+        convention_id(11),
+        convention_id(12),
+        convention_id(13),
+    );
     handler
         .kernel
         .kernel_store()
@@ -1255,6 +1263,17 @@ async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
             ))?;
             envelope.insert_decision(spec(&foreign, &elsewhere, "A rule of another project."))?;
             kernel_route_fixtures::verify_decision(envelope, &foreign)?;
+            envelope.insert_decision(kernel::DecisionSpec {
+                decision_kind: "NOTES".to_owned(),
+                ..spec(&note, &here, "A row of a category the block leaves out.")
+            })?;
+            kernel_route_fixtures::verify_decision(envelope, &note)?;
+            envelope.insert_decision(spec(
+                "rule-of-another-id-form",
+                &here,
+                "A lasting row whose id has another form than a memory's.",
+            ))?;
+            kernel_route_fixtures::verify_decision(envelope, "rule-of-another-id-form")?;
             Ok(String::new())
         })
         .unwrap();
@@ -1264,8 +1283,8 @@ async fn a_run_asks_about_the_lasting_rows_the_block_serves_and_no_others() {
         .collect();
     assert_eq!(
         served.len(),
-        2,
-        "the block serves the convention and the open work: {served:?}"
+        3,
+        "the block serves the two lasting rows and the open work: {served:?}"
     );
 
     script(
@@ -1376,4 +1395,51 @@ async fn a_statement_reaches_the_model_redacted_and_on_one_line() {
         1,
         "the reply marked the one row it named"
     );
+}
+
+/// A row of the domain that another writer stored, which a caller could do
+/// before the domain was reserved, names no mark: the block keeps the
+/// order it has with no mark. A record of the judging beside it is read.
+#[tokio::test]
+async fn a_row_of_another_writer_in_the_domain_names_no_mark() {
+    let (handler, _producer, _dir, project) = project().await;
+    seed_in_order(&handler, &project, 0..2);
+    let bound = scope(&project);
+    handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .commit(kernel_route_fixtures::intent("squat"), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, "block-order")?;
+            let mut forged = kernel_route_fixtures::decision_spec_in_domain(
+                "forged-mark",
+                &bound.scope_id(),
+                "block-order",
+                "standing_mark",
+                &convention_id(1),
+            );
+            forged.payload.rationale =
+                r#"{"source":"block_order","mark":"episode","model":"a/b"}"#.to_owned();
+            forged.source_id = "block_order".to_owned();
+            envelope.insert_decision(forged)?;
+            kernel_route_fixtures::verify_decision(envelope, "forged-mark")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let records = kernel_routes::read::read_visible(
+        &handler.kernel.kernel_store().unwrap(),
+        &bound,
+        kernel::Surface::ExplicitSearch,
+        None,
+        kernel_routes::read::RowSelection::DomainDecisions("block-order"),
+    )
+    .unwrap();
+    assert_eq!(records.rows.len(), 1, "the read serves the forged row");
+    assert!(stored_marks(&handler, &project).is_empty());
+
+    let store = handler.kernel.kernel_store().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let judged = [(convention_id(0), Mark::Episode)];
+    block_order::record(&store, &bound, &judged, MODEL, deadline).unwrap();
+    assert_eq!(stored_marks(&handler, &project), judged.into());
 }

@@ -227,8 +227,10 @@ pub(crate) fn record(
 
 /// The marks of the project's memories at `tip`, by the memory's object id:
 /// the newest records of the domain under the read's row and byte bounds
-/// that this module wrote. A record whose rationale names no mark, or whose
-/// summary is no memory's object id, is skipped.
+/// that carry [`SOURCE_KIND`]. No caller can write that source kind, so a
+/// row that carries it is a record [`record`] wrote, and any other row of
+/// the domain, which a caller could write before the domain was reserved,
+/// names no mark.
 pub(crate) fn marks(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -236,7 +238,6 @@ pub(crate) fn marks(
 ) -> Result<HashMap<String, Mark>, KernelError> {
     #[derive(Deserialize)]
     struct Judged {
-        source: String,
         mark: Mark,
     }
     let read = kernel_routes::read::read_visible_within(
@@ -249,25 +250,17 @@ pub(crate) fn marks(
     )?;
     let mut marks = HashMap::new();
     for row in &read.rows {
-        if row.visibility == SurfaceVisibility::Hidden
-            || row.object.sensitivity != kernel::Sensitivity::Normal
-            || row.object.source_id != SOURCE_ID
-            || row.object.source_kind != SOURCE_KIND
-        {
+        if row.object.source_kind != SOURCE_KIND {
             continue;
         }
-        let Some(decision) = read.decisions.get(&row.object.object_id) else {
-            continue;
-        };
-        if decision.decision_kind != DECISION_KIND || !is_memory_id(&decision.payload.summary) {
-            continue;
-        }
-        let Ok(judged) = serde_json::from_str::<Judged>(&decision.payload.rationale) else {
-            continue;
-        };
-        if judged.source == SOURCE_ID {
-            marks.insert(decision.payload.summary.clone(), judged.mark);
-        }
+        let judged = read
+            .decisions
+            .get(&row.object.object_id)
+            .and_then(|decision| {
+                let judged = serde_json::from_str::<Judged>(&decision.payload.rationale).ok()?;
+                Some((decision.payload.summary.clone(), judged.mark))
+            });
+        marks.extend(judged);
     }
     Ok(marks)
 }

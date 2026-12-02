@@ -178,7 +178,15 @@ so the comparison with the fixed baseline, which holds no such element and no
 closing sentence, runs on a store that holds no record of that domain and
 compares the selected rows under one frame charge; the delivered block's
 closing sentence and its charge are pinned by the renderer's and the packer's
-tests.
+tests. The pass's read also selects the `block-order` domain. A judgement of
+that domain enters no selected row, no served id, and no revision; it places
+the lasting row it marks `episode` behind the other lasting rows in the order
+the budget admits them. The fixed baseline admits the lasting rows newest
+first, so the comparison runs on a store that holds no record of that domain,
+or under a budget that admits every lasting row, where the selected rows are
+equal with and without judgements
+(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order`,
+`a_row_marked_episode_is_admitted_after_the_other_lasting_rows`).
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
@@ -204,8 +212,13 @@ Open questions:
 - Resolved (#443, owner decision): a corrupt row outside the memory and
   `named-files` domains no longer withholds the memory read, because the
   pushed-down queries never read it; reads that serve that row still decode
-  it and fail on it. A failed or corrupt read of either selected domain,
-  one the Kernel returns an error for, withholds the composition. A
+  it and fail on it. A failed or corrupt read of a selected domain
+  (`memory`, `named-files`, or `block-order`), one the Kernel returns an
+  error for, withholds the composition. A `block-order` decision that
+  carries another source kind than the judging's, which a caller could
+  store before the domain was reserved, names no judgement, and the
+  composition stays available
+  (`a_row_of_another_writer_in_the_domain_names_no_mark`). A
   `named-files` decision that the Kernel decodes and that is no record of
   the recorder (another source kind, source id, or decision kind, or a
   rationale without `session` and `used_ms`) is left out of the `NAMED_FILES`
@@ -267,6 +280,19 @@ log's times of the served statements, and either holds equal the listed
 files' bytes and modification times, the repository's HEAD and history,
 and the history reader's answer within the wait, or compares each
 `NAMED_FILES` line up to its last-change clause.
+Rows of the `block-order` domain are selected by the pass as well and are no
+noise: they set the order in which the budget admits the lasting rows. The
+pass reads the project's judgements at its tip as it reads the named-file
+records: the Kernel query returns every served decision of the domain that
+its scope prefilter keeps for the project, and the daemon keeps the newest
+8,192 of them within the read's payload budget and parses the rationale of
+each kept row that carries the judging's source kind. A lasting memory gets
+one judgement and the judging retires none, so this read grows with the
+project's lasting memories, replaced ones included, and past 8,192
+judgements the older ones leave the read: their memories take the place of
+unjudged rows, among the rows that are not marked `episode`. A paired-store
+comparison under a budget that leaves a lasting row out therefore holds the
+judgements equal.
 Compare snapshot metadata to each store's own pinned tip, not across tips.
 Fault/timing angle: An early SQL limit or changed predicate admits noise into
 the bounded set or removes candidates the baseline keeps.
@@ -824,8 +850,8 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9742-L9746
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L229-L508
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9747-L9751
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L231-L516
 [memory-default]: ../../../crates/daemon/src/config.rs#L125
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
