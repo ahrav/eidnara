@@ -986,10 +986,13 @@ digits): those whose judgement id the registry holds no row for and that the
 daemon's set of asked memories does not hold, newest first. A lasting memory
 under an id of another form, such as an attestation of the verifier or a row
 a caller stored under an id of its own, is asked about by no call and keeps
-the place of an unjudged memory. The candidates are the project's newest
-memories under the read's bounds of 8,192 rows and its payload bytes, with
-no session's memories left out; the bounds apply first, so later drains
-work through that window and reach no memory past it. They are read after
+the place of an unjudged memory. The candidates come from the plain delivery
+read of the project, with no session's memories left out: its newest
+lasting memories under the read's bounds of 8,192 rows and its payload
+bytes, beside which work in progress has an allowance of its own and enters
+no prompt, in a walk that stops after eight payload pages. The bounds apply
+first, so later drains work through that window, and no call asks about a
+memory while it lies past it. They are read after
 the producer's connection stands, so a memory withdrawn while the call waits
 for its connection is in no prompt; the session's route opens and the
 request is sent after that read, and a memory withdrawn after the read can
@@ -1004,11 +1007,14 @@ request is lost, the producer may send it once more after a reconnect to the
 same host; the host answers a resend with the first run while it holds the
 session and may admit a second run once it does not. The host's adapter may
 send a run to the provider again after a refusal. Each call runs in an
-execution session of its own. After the call the daemon asks the host to
-delete that session, and the run keeps its place among the running runs
-until the producer's attempt ends inside its request budget. A deletion
-that fails, or whose answer the producer gives up waiting for, ends the run
-and frees its place, and the host may then still hold the execution. A call
+execution session of its own. After the call the daemon's producer asks the
+host to delete that session and closes its connection, inside one request
+budget, and the run keeps its place among the running runs until that
+attempt ends. The attempt counts as a deletion when it ends inside the
+budget with no failure, or with the close as its only failure. Any other
+end of it ends the run and frees its place. A freed place says the daemon
+waits on the run no longer: the host may still hold an execution of the
+call. A call
 that ends because the daemon's token is cancelled while it waits asks for no
 deletion, and in a shutdown of the host its model execution ends the runs
 and their sessions in its own drain. A reply line names a judgement when,
@@ -1020,7 +1026,8 @@ none, a number the reply gives both words names none, and every other line
 is passed over; the other lines of the reply still count. The judgements of
 one reply are one Kernel commit, which waits up to five seconds for the
 Kernel's writer. A run continues with the next batch while its last call
-recorded a judgement, its session was deleted, and unjudged memories remain,
+recorded a judgement, the attempt to delete its session counted as a
+deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
 that names no judgement record nothing and end it. One run per project and
 two per daemon run at a time, and a call that finds either bound reached
@@ -1536,7 +1543,8 @@ holds `source` (`block_order`), `mark` (`standing` or `episode`), and
 `model`. Its id is `bom_` and 32 hexadecimal digits derived from the project
 and the fact's id, its decision id has the prefix `bod_`, and it is no
 handle of `eidnara_memory`. A judgement is written once: a fact that holds
-one keeps it, and a fact that replaces another is judged anew. A pass reads
+one keeps it, and a fact that replaces another inherits none and is asked
+about under the rules of the capture section. A pass reads
 the newest rows of the domain under the
 read's row and byte bounds at the commit it reads the facts at, takes a
 judgement from each that carries the source kind `block_order_judge`, and a

@@ -142,10 +142,10 @@ impl Judging {
     /// one call whether the call answers, fails, or times out, for as long
     /// as the set holds it. The set holds [`MAX_ASKED`] mark ids and empties
     /// when a batch would pass that bound; a row asked about before then
-    /// that holds no mark is asked about again. Rows whose marks were
-    /// recorded count toward the bound, so the set empties once per
-    /// [`MAX_ASKED`] rows asked about, which is when a row whose call failed
-    /// gets its next call.
+    /// that holds no mark can be asked about again, when a later call's
+    /// read still reaches it. Rows whose marks were recorded count toward
+    /// the bound, so the set empties once per [`MAX_ASKED`] rows asked
+    /// about.
     fn note_asked(&self, marks: Vec<String>) {
         let mut state = self.state();
         if state.asked.len() + marks.len() > MAX_ASKED {
@@ -211,11 +211,12 @@ struct Answer {
 
 impl Run {
     /// Judges the project's unjudged rows, a batch per call, and returns the
-    /// class of the failure that ended the run. A run that ends because no
-    /// row is left to ask about, because its batches are spent, because its
-    /// call's session stayed undeleted (which the call reported), or
-    /// because the daemon's token was cancelled while a call waited returns
-    /// no class.
+    /// class of the failure that ended the run. A run returns no class when
+    /// it ends because no row is left to ask about or the read of the rows
+    /// failed, because its batches are spent, because its call's session
+    /// stayed undeleted (which the call reported while the daemon's token
+    /// stood), or because the daemon's token was cancelled while a call
+    /// waited.
     async fn judge(
         &self,
         slot: &Slot,
@@ -271,10 +272,11 @@ impl Run {
     }
 
     /// Makes one model call in an execution session of its own and asks the
-    /// host to delete the session. `None` is a call that asked about no
-    /// row: the read after the connect found none, or the daemon's token
-    /// was cancelled while the call waited. An error is the class of the
-    /// call's failure.
+    /// host to delete the session. `None` is a call that leaves no reply to
+    /// record and no class to report: the read after the connect found no
+    /// row, or the daemon's token was cancelled while the call waited for
+    /// its connection or, with its rows noted as asked and its request
+    /// sent, for its reply. An error is the class of the call's failure.
     ///
     /// The rows the prompt shows are read after the producer's connection
     /// stands, so the wait for a connection lies before the read and a row
@@ -293,12 +295,12 @@ impl Run {
     /// `session_not_deleted`, whatever the call's own outcome, and ends the
     /// run.
     ///
-    /// When the daemon's token is cancelled while the call waits for its
-    /// connection or its reply, the call ends at once and asks for no
-    /// deletion. In a shutdown of the whole host the host settles the
-    /// call's routes first: the call then ends as a failed call, and the
-    /// host's model execution ends its runs and their sessions in its own
-    /// drain.
+    /// When this function sees the daemon's token cancelled while the call
+    /// waits for its connection or its reply, the call ends at once and
+    /// asks for no deletion. A cancellation the producer sees first, and a
+    /// shutdown of the whole host, which settles the call's routes first,
+    /// end the call as a failed call with its class; the host's model
+    /// execution ends its runs and their sessions in its own drain.
     async fn ask(
         &self,
         judging: &Arc<Judging>,
@@ -453,12 +455,12 @@ mod tests {
         assert_eq!(judging.state().asked.len(), 40);
     }
 
-    /// A run's reservation covers the payload bytes of its read and what it
-    /// holds across its call. The read's response holds one read byte cap
-    /// of lasting rows and one work byte cap, and its page in flight one
-    /// cap more. The call holds 40 statements of 600 characters of up to
-    /// four bytes under 36-byte ids, the prompt built from them, and a
-    /// reply of the requested tokens at 16 bytes each.
+    /// A run's reservation covers the payload bytes of its read and the
+    /// texts of its call. The read's response holds one read byte cap of
+    /// lasting rows and one work byte cap, and its page in flight one cap
+    /// more. The call's texts are 40 statements of 600 characters of up to
+    /// four bytes under 36-byte ids, the prompt built from them, and the
+    /// reply, counted at a nominal 16 bytes for each requested token.
     #[test]
     fn a_runs_reservation_covers_its_reads_payloads_and_its_call() {
         let cap = crate::kernel_routes::read::MAX_READ_ROW_BYTES as u64;

@@ -500,12 +500,24 @@ async fn a_failed_capped_or_timed_out_call_records_nothing() {
         length_capped: true,
         model: None,
     };
-    for case in ["connect", "start", "run", "timeout", "capped"] {
+    for (case, class) in [
+        ("connect", "connect_failed"),
+        ("start", "model_failed"),
+        ("start-timeout", "timed_out"),
+        ("run", "model_failed"),
+        ("timeout", "timed_out"),
+        ("capped", "output_capped"),
+    ] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..1);
         let failed = || Failure::Protocol("scripted failure".to_owned());
         match case {
             "connect" => producer.connect_errors.lock().unwrap().push_back(failed()),
+            "start-timeout" => producer
+                .start_errors
+                .lock()
+                .unwrap()
+                .push_back(Err(Failure::TimedOut)),
             "start" => producer
                 .start_errors
                 .lock()
@@ -530,6 +542,7 @@ async fn a_failed_capped_or_timed_out_call_records_nothing() {
         drained_next(&handler).await;
         settle(&handler).await;
         assert_eq!(connects(&producer), 1, "{case}");
+        assert_eq!(handler.block_order.failed(), [class], "{case}");
         assert!(stored_marks(&handler, &project).is_empty(), "{case}");
         assert!(mark_records(&handler, &project).is_empty(), "{case}");
         let purged = producer.purges.lock().unwrap().len();
@@ -651,16 +664,26 @@ async fn a_project_has_one_run_at_a_time() {
 }
 
 /// A daemon whose token is cancelled while a call waits ends the run at
-/// once, whether the call waits for its connection or for its reply. The
-/// run records nothing, ends with no failure class, frees its slot, and
-/// asks for no deletion.
+/// once, whether the call waits for its connection, for its start, or for
+/// its reply. The run records nothing, ends with no failure class, frees
+/// its slot, and asks for no deletion.
 #[tokio::test]
 async fn a_cancelled_daemon_ends_the_run_and_sends_no_deletion() {
-    for held in ["connect", "reply"] {
+    for held in ["connect", "start", "reply"] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..1);
         script(&producer, "1 standing\n");
-        if held == "connect" {
+        if held == "start" {
+            producer.block_start.store(true, Ordering::SeqCst);
+            drained_next(&handler).await;
+            tokio::time::timeout(Duration::from_secs(20), async {
+                while attempts(&producer).is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the run reaches its start");
+        } else if held == "connect" {
             producer.block_connect.store(true, Ordering::SeqCst);
             drained_next(&handler).await;
             tokio::time::timeout(Duration::from_secs(20), async {
@@ -691,6 +714,11 @@ async fn a_cancelled_daemon_ends_the_run_and_sends_no_deletion() {
             .unwrap_or_else(|_| panic!("{held}: the run ends well inside its 90-second wait"));
         assert_eq!(
             attempts(&producer).len(),
+            usize::from(held != "connect"),
+            "{held}"
+        );
+        assert_eq!(
+            producer.await_timeouts.lock().unwrap().len(),
             usize::from(held == "reply"),
             "{held}"
         );
@@ -1412,8 +1440,9 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records_marks() {
     assert_eq!(full.block_order.failed(), ["marks_not_recorded"]);
 }
 
-/// Each failure that ends a run has a class of its own, and a run that ends
-/// with nothing left to ask about has none.
+/// A failed call, an unreadable reply, a failed write of marks, and a
+/// failed deletion each end a run with a class of their own. A run that
+/// ends with nothing left to ask about has none.
 #[tokio::test]
 async fn a_failed_run_ends_with_the_class_of_its_failure() {
     use HistorySummarizerProducerError as Failure;
@@ -1436,15 +1465,14 @@ async fn a_failed_run_ends_with_the_class_of_its_failure() {
         match class {
             "session_not_deleted" => {
                 // The deletion was refused and the close failed after it.
-                producer
-                    .purge_errors
-                    .lock()
-                    .unwrap()
-                    .push_back(Failure::CleanupFailed {
-                        operation: "close",
-                        primary: Some(Box::new(failed())),
-                        cleanup: Box::new(failed()),
-                    });
+                producer.purge_errors.lock().unwrap().push_back(
+                    crate::history_summarizer_producer::with_cleanup::<()>(
+                        Err(failed()),
+                        Err(failed()),
+                        "close",
+                    )
+                    .unwrap_err(),
+                );
                 let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
                 producer
                     .await_results
@@ -1851,15 +1879,11 @@ async fn a_failed_deletion_is_reported_by_itself_and_a_failed_close_is_no_failed
 
     let (handler, producer, _dir, project) = self::project().await;
     seed(&handler, &project, 0..41);
-    producer
-        .purge_errors
-        .lock()
-        .unwrap()
-        .push_back(Failure::CleanupFailed {
-            operation: "close",
-            primary: None,
-            cleanup: Box::new(failed()),
-        });
+    // The error the producer's purge builds for an answered deletion and a failed close.
+    producer.purge_errors.lock().unwrap().push_back(
+        crate::history_summarizer_producer::with_cleanup::<()>(Ok(()), Err(failed()), "close")
+            .unwrap_err(),
+    );
     let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
     script(&producer, &all);
     script(&producer, "1 episode\n");
@@ -1901,10 +1925,10 @@ async fn a_failed_deletion_is_reported_by_itself_and_a_failed_close_is_no_failed
 }
 
 /// A run keeps its slot while the deletion of its call's session is under
-/// way, here for 45 seconds of the paused clock, past any wait the run
-/// itself could put on it: the judging reads as running, a drain of the
-/// same project starts no run, and the mark of the reply is recorded once
-/// the deletion is answered.
+/// way, here for 95 seconds of the paused clock, past the call's own wait
+/// of 90 seconds: the judging reads as running, a drain of the same project
+/// starts no run, and the mark of the reply is recorded once the deletion
+/// is answered.
 #[tokio::test]
 async fn a_run_keeps_its_slot_through_the_deletion_of_its_session() {
     let (handler, producer, _dir, project) = project().await;
@@ -1922,7 +1946,7 @@ async fn a_run_keeps_its_slot_through_the_deletion_of_its_session() {
 
     seed(&handler, &project, 1..2);
     tokio::time::pause();
-    tokio::time::sleep(Duration::from_secs(45)).await;
+    tokio::time::sleep(Duration::from_secs(95)).await;
     tokio::time::resume();
     assert_eq!(handler.block_order.slots(), 1, "the deletion is still held");
     drained_next(&handler).await;
@@ -1994,6 +2018,20 @@ async fn a_row_whose_mark_left_the_read_window_is_not_asked_about_again() {
         "the older mark has left the window the read holds"
     );
 
+    let read = canonical_memory::read_project_memory(
+        &handler.kernel,
+        &scope(&project),
+        "reader",
+        UNBOUNDED,
+    );
+    let canonical_memory::CanonicalMemoryRead::Available(snapshot) = read else {
+        panic!("the composition is available beside a cut read of the judgements");
+    };
+    assert!(
+        !snapshot.truncated(),
+        "the cut read of the judgements leaves the flag as the reads of the facts set it"
+    );
+
     script(&producer, "1 standing\n2 standing\n");
     drained_next(&handler).await;
     settle(&handler).await;
@@ -2004,9 +2042,9 @@ async fn a_row_whose_mark_left_the_read_window_is_not_asked_about_again() {
 
 /// One wait covers a call's connect, its start, and its reply. A call held
 /// at its connect ends as `timed_out` 90 seconds after it began, with no
-/// model call. A call whose connect took 30 seconds waits 60 seconds for
-/// its reply, and one whose start then stays pending ends as `timed_out`
-/// 90 seconds after it began.
+/// model call. A call whose connect took 30 seconds and whose start took
+/// 20 waits 40 seconds for its reply, and one whose start stays pending
+/// ends as `timed_out` 90 seconds after it began.
 #[tokio::test]
 async fn a_calls_connect_start_and_reply_share_one_wait_of_90_seconds() {
     let (handler, producer, _dir, project) = project().await;
@@ -2041,6 +2079,7 @@ async fn a_calls_connect_start_and_reply_share_one_wait_of_90_seconds() {
     let (handler, producer, _dir, project) = self::project().await;
     seed(&handler, &project, 0..1);
     producer.block_connect.store(true, Ordering::SeqCst);
+    producer.block_start.store(true, Ordering::SeqCst);
     script(&producer, "1 standing\n");
     tokio::time::pause();
     let began = tokio::time::Instant::now();
@@ -2055,6 +2094,16 @@ async fn a_calls_connect_start_and_reply_share_one_wait_of_90_seconds() {
     tokio::time::sleep_until(began + Duration::from_secs(30)).await;
     producer.block_connect.store(false, Ordering::SeqCst);
     producer.notify.notify_waiters();
+    while attempts(&producer).is_empty() {
+        assert!(
+            began.elapsed() < Duration::from_secs(45),
+            "the run reaches its start"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep_until(began + Duration::from_secs(50)).await;
+    producer.block_start.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
     handler.tasks.close();
     tokio::time::timeout(Duration::from_secs(120), handler.tasks.wait())
         .await
@@ -2063,8 +2112,8 @@ async fn a_calls_connect_start_and_reply_share_one_wait_of_90_seconds() {
     let waits = producer.await_timeouts.lock().unwrap().clone();
     assert_eq!(waits.len(), 1);
     assert!(
-        waits[0] <= Duration::from_secs(60) && waits[0] > Duration::from_secs(59),
-        "the reply's wait is what a connect of 30 seconds left of 90: {waits:?}"
+        waits[0] <= Duration::from_secs(40) && waits[0] > Duration::from_secs(39),
+        "the reply's wait is what a connect of 30 seconds and a start of 20 left of 90: {waits:?}"
     );
     assert_eq!(stored_marks(&handler, &project).len(), 1);
 

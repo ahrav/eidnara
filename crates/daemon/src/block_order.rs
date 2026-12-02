@@ -1,9 +1,10 @@
 //! The order the lasting rows of a project take in the `<project-memory>`
 //! block when the budget admits only some of them.
 //!
-//! A model judges each lasting row as `standing`, a statement that holds
-//! for any task of the project, or `episode`, a statement that belongs to
-//! the piece of work under way when it was made. The judgement is a record
+//! A model judges lasting rows ([`unjudged`] says which) as `standing`, a
+//! statement that holds for any task of the project, or `episode`, a
+//! statement that belongs to the piece of work under way when it was made.
+//! The judgement is a record
 //! of the `block-order` domain beside the memory, and the block admits the
 //! rows judged `episode` after every other lasting row. A row the budget
 //! leaves out stays in the store and on search, and a row with no record
@@ -306,12 +307,15 @@ fn is_lasting(row: &kernel::VisibleRow, decision: &kernel::DecisionRow) -> bool 
 /// id, and a statement's key at 36 bytes.
 ///
 /// The rows come from the bounded read a capture extraction makes of the
-/// stored memories: the project's newest rows under the read's row and byte
-/// bounds, with no session's rows left out. The bounds apply before the
-/// filters here, so the calls of later drains work through that window and
-/// reach no row past it. A block read for a session leaves that session's
-/// own rows out before its bounds apply, so it can serve a row past this
-/// window, which then stays unjudged.
+/// stored memories, with no session's rows left out: the project's newest
+/// lasting rows under the read's bounds of 8,192 rows and its payload
+/// bytes, beside which work in progress has an allowance of its own, in a
+/// walk that stops after eight payload pages. The bounds apply before the
+/// filters here, so the calls of later drains work through that window,
+/// and no call asks about a row while it lies past it. A block read for a
+/// session leaves that session's own rows out before its bounds apply, so
+/// it can serve a row past this window; a judgement such a row already
+/// holds still orders it.
 ///
 /// The registry lookup is the check [`record`] makes of the mark's object
 /// id before it writes, so a row that holds a mark, in or past the window

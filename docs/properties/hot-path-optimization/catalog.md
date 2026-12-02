@@ -184,38 +184,27 @@ none of its bytes; it places the lasting row it marks `episode` behind the
 other lasting rows in the order the budget admits them, which is also the
 order of the snapshot's lasting rows. The fixed baseline admits the lasting
 rows newest first, so the comparison with the fixed baseline runs on a
-store that holds no record of that domain. On a store that holds judgements,
-the comparator is the current read of the same pinned facts, files, session,
-and budget with the judgements left unapplied: under a budget whose final
-selection admits every lasting row in both reads, the selected ids, the
-rendered bytes, the revision, and the served ids of the two reads are equal,
-and the snapshot of the read that applies the judgements lists the `episode`
-rows after the others
-(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order` and
-`a_row_marked_episode_is_admitted_after_the_other_lasting_rows` compare the
-delivered ids and the rendered block of a read before and after judgements
-are written). Under a budget that leaves a lasting row out, a
-judgement can change which rows a read admits, and with them the rendered
-bytes and the revision. A session that injects memory and whose own read
-changes that way observes a changed revision, which requests a HARD fold;
-the block is composed anew on the pass that materializes, and a pass
-deferred for a reconciliation serves the frozen block until then.
+store that holds no record of that domain, and a store that holds
+judgements is outside this record's comparison. On such a store a judgement
+reorders the snapshot's lasting rows, and under a budget that leaves a
+lasting row out it can change which rows a read admits, and with them the
+rendered bytes and the revision
+(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order`
+asserts the delivered ids under a tight and an unbounded budget, and
+`a_row_marked_episode_is_admitted_after_the_other_lasting_rows` the
+delivered statements under a tight budget and the rendered block of an
+unbounded read before and after judgements are written). A session that
+injects memory and whose own read changes that way observes a changed
+revision, which requests a HARD fold; the block is composed anew on the
+pass that materializes, and a pass deferred for a reconciliation serves the
+frozen block until then.
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
 [fixed baseline pipeline](#fixed-reference-identity) on a store that holds
 no record of the `named-files` or the `block-order` domain; every evaluated
-result must agree. On a store that holds judgements, compare the current
-read with the current read of the same pinned facts, files, session, and
-budget that leaves the judgements unapplied: under a budget whose final
-selection (the narrowed trim for `ALSO_IN_MEMORY` included) admits every
-lasting row in both, the selected ids, the rendered bytes, the revision, the
-served ids, the truncation flag, and the outcome must agree, each read's
-known-as-of value is its own tip, and the order of the snapshot's lasting
-rows is left out. This second comparison is between two current reads and
-is no check of the fixed baseline. The oracle must not reuse candidate
-selection helpers.
+result must agree. The oracle must not reuse candidate selection helpers.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
@@ -315,9 +304,10 @@ descending commit, then ascending id) within the read's payload budget and
 parses the rationale of each kept row that carries the judging's source
 kind. A read that these bounds cut short loses the older judgements and
 leaves the composition's truncation flag as the reads of the facts and the
-named files set it; a read that fails withholds the composition. A lasting memory gets
-one judgement and the judging retires none, so this read grows with the
-project's lasting memories, replaced ones included, and past 8,192 rows of
+named files set it; a read that fails withholds the composition. A lasting
+memory gets at most one judgement and the judging retires none, so this read
+grows with the judgements written, those of replaced memories included, and
+past 8,192 rows of
 the domain the older ones leave the read: their memories take the place of
 unjudged rows, among the rows that are not marked `episode`. A row of the
 domain whose scope names the project and that carries another source kind,
