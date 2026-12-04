@@ -982,8 +982,9 @@ first entry of the configured model chain, or else the call's `model`; a call
 with no model known starts none. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
-digits): those whose judgement id the registry holds no row for and that the
-daemon's set of asked memories does not hold, newest first. A lasting memory
+digits): those whose judgement id the registry holds no row for and, in a
+batch's call, that the daemon's set of asked memories does not hold, newest
+first. A lasting memory
 under an id of another form, such as an attestation of the verifier or a row
 a caller stored under an id of its own, is asked about by no call and keeps
 the place of an unjudged memory. The candidates come from the plain delivery
@@ -1031,17 +1032,22 @@ Kernel's writer. A run continues with the next batch while its last call
 recorded a judgement, the attempt to delete its session counted as a
 deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
-that names no judgement record nothing and end it. A call whose model run
-started and ended with a failure that the host classes neither as
-`transient` nor as `auth_required` is the form in which a provider's refusal
-of a request's content arrives. After such a call the run asks about the
+that names no judgement record nothing and end it, with one exception. A
+call whose model run started and then ended with a failure can depend on the
+request's content: a provider's content filter ends a run that way for one
+statement of a prompt. When the host classes such a failure neither as
+`transient` nor as `auth_required`, gives it no credential source's scope,
+and the deletion of the call's session counted, the run asks about the
 call's memories again, half of them in each call, and halves each part whose
-run ends the same way, in twelve such calls at most. Each of these calls
-reads its memories after its connection stands, as a batch's call does. The
-run records the judgements of every part that answers and then ends. A
-memory refused in a call of its own holds no judgement and stays in the set
-of asked memories, as do the memories of parts the twelve calls did not
-reach. One run per project and
+call ends the same way, in twelve such calls at most. Each of these calls
+reads its part after its connection stands and asks about the part's
+memories that still serve and hold no judgement; a part with none left makes
+no model call. The run records the judgements of each part that answers,
+each reply in a commit of its own, and then ends. The halving ends early at
+a part's call that ends any other way, and at an answered part whose
+session's deletion did not count. A memory refused in a call of its own
+holds no judgement and stays in the set of asked memories, as do the
+memories of parts the calls did not reach. One run per project and
 two per daemon run at a time, and a call that finds either bound reached
 starts none. The daemon asks about a memory in one batch while its set of
 asked memories holds it, and after that only in the parts of that batch when

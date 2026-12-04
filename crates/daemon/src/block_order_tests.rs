@@ -2206,10 +2206,14 @@ async fn a_call_takes_its_40_rows_across_two_registry_lookups() {
 /// Scripts a model run that started and ended with a failure, under the
 /// host's `class` when it gave one.
 fn fail_run(state: &ProducerState, class: Option<ErrorClass>) {
-    let classification = class.map(|class| ErrorClassification {
+    fail_run_in(state, class.map(|class| (class, ErrorScope::Model)));
+}
+
+fn fail_run_in(state: &ProducerState, class: Option<(ErrorClass, ErrorScope)>) {
+    let classification = class.map(|(class, scope)| ErrorClassification {
         class,
         retry_after_secs: None,
-        scope: ErrorScope::Model,
+        scope,
     });
     state
         .await_results
@@ -2286,25 +2290,75 @@ async fn a_refused_batch_is_asked_again_in_halves_down_to_the_refused_statement(
     assert_eq!(stored_marks(&handler, &project).len(), 7);
 }
 
-/// A model run the host classes as transient or as a credential's failure,
-/// and a call that fails before its run starts, are asked about no second
-/// time. A failure of another class among the halves ends the run with
-/// that class.
+/// A model run the host classes as transient, as needing authorization, or
+/// as a credential source's failure, a run that ends with another error,
+/// and a call whose start fails are each asked about in that one call.
 #[tokio::test]
 async fn a_run_that_failed_for_the_provider_or_a_credential_is_not_asked_again() {
-    for class in [ErrorClass::Transient, ErrorClass::AuthRequired] {
+    use HistorySummarizerProducerError as Failure;
+    for case in [
+        "transient",
+        "auth",
+        "credential-source",
+        "stream-end",
+        "start",
+    ] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..4);
-        fail_run(&producer, Some(class));
+        match case {
+            "transient" => fail_run(&producer, Some(ErrorClass::Transient)),
+            "auth" => fail_run(&producer, Some(ErrorClass::AuthRequired)),
+            "credential-source" => fail_run_in(
+                &producer,
+                Some((ErrorClass::Permanent, ErrorScope::CredentialSource)),
+            ),
+            "stream-end" => producer
+                .await_results
+                .lock()
+                .unwrap()
+                .push_back(Err(Failure::UnexpectedStreamEnd)),
+            _ => producer
+                .start_errors
+                .lock()
+                .unwrap()
+                .push_back(Err(Failure::Protocol("scripted failure".to_owned()))),
+        }
         script(&producer, "1 standing\n2 standing\n");
         drained_next(&handler).await;
         settle(&handler).await;
-        assert_eq!(attempts(&producer).len(), 1, "{class:?}");
-        assert!(stored_marks(&handler, &project).is_empty(), "{class:?}");
-        assert_eq!(handler.block_order.failed(), ["model_failed"], "{class:?}");
+        assert_eq!(attempts(&producer).len(), 1, "{case}");
+        assert!(stored_marks(&handler, &project).is_empty(), "{case}");
+        assert_eq!(handler.block_order.failed(), ["model_failed"], "{case}");
+        let unread = producer.await_results.lock().unwrap().len();
+        assert_eq!(unread, 1, "{case}: the scripted reply stays unread");
     }
+}
 
+/// A part's call that fails for a reason other than a refusal ends the
+/// run with that class, and the parts behind it are asked about no more.
+/// The marks of the parts that answered before it stay.
+#[tokio::test]
+async fn a_failure_among_the_halves_ends_the_run_with_its_class() {
+    use HistorySummarizerProducerError as Failure;
+    // The first half times out: the second half's reply stays unread.
     let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..4);
+    fail_run(&producer, None);
+    producer
+        .await_results
+        .lock()
+        .unwrap()
+        .push_back(Err(Failure::TimedOut));
+    script(&producer, "1 standing\n2 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 2);
+    assert!(stored_marks(&handler, &project).is_empty());
+    assert_eq!(handler.block_order.failed(), ["timed_out"]);
+    assert_eq!(producer.await_results.lock().unwrap().len(), 1);
+
+    // The second half times out: the first half's marks stay.
+    let (handler, producer, _dir, project) = self::project().await;
     seed(&handler, &project, 0..4);
     fail_run(&producer, None);
     script(&producer, "1 standing\n2 standing\n");
@@ -2312,12 +2366,126 @@ async fn a_run_that_failed_for_the_provider_or_a_credential_is_not_asked_again()
         .await_results
         .lock()
         .unwrap()
-        .push_back(Err(HistorySummarizerProducerError::TimedOut));
+        .push_back(Err(Failure::TimedOut));
     drained_next(&handler).await;
     settle(&handler).await;
     assert_eq!(attempts(&producer).len(), 3);
     assert_eq!(stored_marks(&handler, &project).len(), 2);
     assert_eq!(handler.block_order.failed(), ["timed_out"]);
+}
+
+/// A refused call whose session was not deleted is asked about in no
+/// part, and a part whose session was not deleted is the run's last call.
+#[tokio::test]
+async fn a_session_that_was_not_deleted_ends_the_halving() {
+    use HistorySummarizerProducerError as Failure;
+    let not_deleted = || {
+        crate::history_summarizer_producer::with_cleanup::<()>(
+            Err(Failure::Protocol("scripted failure".to_owned())),
+            Err(Failure::Protocol("scripted failure".to_owned())),
+            "close",
+        )
+        .unwrap_err()
+    };
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..4);
+    producer
+        .purge_errors
+        .lock()
+        .unwrap()
+        .push_back(not_deleted());
+    fail_run(&producer, None);
+    script(&producer, "1 standing\n2 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1);
+    assert!(stored_marks(&handler, &project).is_empty());
+    assert_eq!(
+        handler.block_order.failed(),
+        ["session_not_deleted", "model_failed"]
+    );
+    assert_eq!(producer.await_results.lock().unwrap().len(), 1);
+
+    // The first half answers and its session stays: its marks are recorded and the
+    // second half's reply stays unread.
+    let (handler, producer, _dir, project) = self::project().await;
+    seed(&handler, &project, 0..4);
+    fail_run(&producer, None);
+    script(&producer, "1 standing\n2 standing\n");
+    script(&producer, "1 standing\n2 standing\n");
+    // The refused call's purge ends with a failed close alone, which counts as a deletion;
+    // the purge after it does not count.
+    producer.purge_errors.lock().unwrap().extend([
+        Failure::CleanupFailed {
+            operation: "close",
+            primary: None,
+            cleanup: Box::new(Failure::Protocol("scripted close failure".to_owned())),
+        },
+        not_deleted(),
+    ]);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 2);
+    assert_eq!(stored_marks(&handler, &project).len(), 2);
+    assert_eq!(
+        handler.block_order.failed(),
+        ["session_not_deleted", "model_failed"]
+    );
+    assert_eq!(producer.await_results.lock().unwrap().len(), 1);
+}
+
+/// Twelve calls reach one refused statement anywhere in a full batch: the
+/// statement on the longest path of halves is refused alone on the twelfth
+/// call, and the other 39 rows of the batch hold marks.
+#[tokio::test]
+async fn twelve_calls_reach_a_refused_statement_anywhere_in_a_full_batch() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..41);
+    let standing =
+        |count: usize| -> String { (1..=count).map(|n| format!("{n} standing\n")).collect() };
+    // The provider refuses every request that holds convention 38. The parts are asked
+    // about in the order they were queued.
+    fail_run(&producer, None);
+    for answered in [20, 10, 5, 2, 1] {
+        script(&producer, &standing(answered));
+        fail_run(&producer, None);
+    }
+    fail_run(&producer, None);
+    script(&producer, &standing(1));
+    drained_next(&handler).await;
+    settle(&handler).await;
+
+    let prompts: Vec<String> = attempts(&producer)
+        .into_iter()
+        .map(|call| call.prompt)
+        .collect();
+    let rows = |range: std::ops::Range<usize>| numbered(&range.map(convention).collect::<Vec<_>>());
+    assert_eq!(
+        prompts,
+        [
+            rows(0..40),
+            rows(0..20),
+            rows(20..40),
+            rows(20..30),
+            rows(30..40),
+            rows(30..35),
+            rows(35..40),
+            rows(35..37),
+            rows(37..40),
+            rows(37..38),
+            rows(38..40),
+            rows(38..39),
+            rows(39..40),
+        ]
+    );
+    let marks = stored_marks(&handler, &project);
+    assert_eq!(marks.len(), 39);
+    assert!(!marks.contains_key(&convention_id(38)));
+    assert!(
+        !marks.contains_key(&convention_id(40)),
+        "the next drain's row"
+    );
+    assert_eq!(handler.block_order.failed(), ["model_failed"]);
 }
 
 /// A run asks about the rows of a refused batch in twelve calls at most.
