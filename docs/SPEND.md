@@ -33,9 +33,10 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | Date | Item | USD |
 |---|---|---|
 | 2026-12-04 | Evaluator A short split, combined build with readings on, one feed | 13.06 |
-| 2026-12-04 | Evaluator A long split, combined build, three feeds per arm (planned: about 75 a feed) | 450 planned |
-| 2026-12-04 | Evaluator D short split, combined build, two feeds per arm (planned: about 52 a feed) | 210 planned |
-| 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 70 planned |
+| 2026-12-04 | Evaluator A long split, combined build, three feeds per arm | 590.34 |
+| 2026-12-04 | Evaluator D short split, combined build | 0 (not run, D11) |
+| 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 37.52 |
+| 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
 
 Review-panel rounds are unpriced: the panel records no token totals.
 
@@ -47,4 +48,4 @@ Review-panel rounds are unpriced: the panel records no token totals.
 | 2026-12-04 | Build input mirror | 1 |
 | 2026-12-04 | Capture readings on `main`, combined | 1 |
 
-**Recorded total of the recorded runs, with planned rows counted in full: about 16,800 USD.**
+**Recorded total of the recorded runs: about 16,700 USD.**

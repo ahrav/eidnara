@@ -24,8 +24,8 @@ Three project records are tracked in `docs/`:
   issue tracker.
 
 The maintaining session (Ownership, below) keeps them current. It reads them at the start of a run. It records a
-decision when it is made, a run's spend when the run starts and when it ends, and the roadmap when an item's
-status or the order changes. A pull request that changes only these three files is exempt from the review gate
+decision when it is made, paid work in the spend ledger when the work starts and when it ends, and the roadmap
+when an item's status or the order changes. A pull request that changes only these three files is exempt from the review gate
 (`REVIEW.md`, Sub-agents).
 
 ## Ownership
@@ -36,7 +36,7 @@ Two limits bind every session, whatever its role:
   or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
   part of the work.
 - Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
-  What is provisioned and what it costs is tracked in `docs/SPEND.md`, so the total is always known.
+  What is provisioned and what it costs is tracked in `docs/SPEND.md`.
 
 The rest of this section applies to the maintaining session: the top-level session the owner starts to maintain the
 project in an autonomous run. A sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and

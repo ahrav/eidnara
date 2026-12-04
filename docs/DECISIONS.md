@@ -44,8 +44,9 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 - State: pending on branch `memory/judging-split-refused`.
 - Choice: when the provider refuses a judging call (a Pi run that the provider ended without an answer, or an
   OpenCode run answered with status 400, 413, or 422) and the call's session was deleted, the run asks about the
-  call's rows again in halves, for at most 12 parts. The valid marks of each reply are one commit. A reply with
-  no valid mark or a failed commit ends the halving, and the marks of earlier parts stay.
+  call's rows again in halves, for at most 12 parts. The valid marks of each reply are one commit, and the marks
+  of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` on the pending branch lists
+  every way the halving ends.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
   feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
   daemon's asked set, and a batch's call passes over the rows that set holds.
@@ -55,7 +56,7 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D4. Incident cases use the npm cache of the parent's HOME
 
-- State: pending in #1259.
+- State: merged in #1259. In its CI run the two wrappers took 15.6 and 13.9 seconds.
 - Choice: `buildCaseEnv` sets an isolated incident case's `npm_config_cache` to the default cache directory of the
   parent's `HOME`.
 - Reason: OpenCode installs its plugin package and peers at start through npm's cache under `HOME`. A case runs with
@@ -65,16 +66,16 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D5. The capture readings (#1252, #1253, #1256) and the session review (#1251) wait for a combined measurement
 
-- State: measuring. The branch `eval/w15-wip` (dda98651a) holds `main` with the three capture pull requests merged
-  in. The session review is in no combined build yet.
+- State: the readings are measured and decided in D11; the session review is decided in D12.
 - Choice: neither stack merges until it is measured on a build that also holds D1's changes.
 - Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77%
   held out (build 3f3996ae4, which holds #1252, #1253, #1256, and #1255), and they breach five guards. The most
   serious is rules followed in long histories: 0.65 and 0.63 against 0.69 and 0.71, two runs per arm, on build
-  d0e9ba76d without #1255 (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
+  d0e9ba76d without #1255 (`w2/cap/REPORT.md`, sections 1, 6, and 8). That breach appears where the block is at its budget, which is what
   D1's marks act on.
 - The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 on
-  one feed and at 0.69 and 0.71 on another, so a difference of 0.06 between two feeds decides nothing.
+  one feed (`w2/lp/REPORT.md`, part f) and at 0.69 and 0.71 on another (`w2/cap/REPORT.md`, section 6), so a
+  difference of 0.06 between two feeds decides nothing.
 
 ### D6. Project records live in `docs/` and are exempt from the review gate
 
@@ -115,3 +116,33 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   check, and the README on branch `docs/readme` documents the build and the tarballs.
 - Reason: no npm account or organisation for the `@eidnara` scope exists on the maintainer's host, and creating one
   needs the owner. The long-horizon comparison installs from a pinned commit.
+
+### D11. The capture readings stay off, and their stack stays out of `main` for the MVP
+
+- State: in force. The stack lives on the branch `eval/w15-wip` (dda98651a): `main` with #1252, #1253, and #1256
+  merged in.
+- Choice: `memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of
+  the work, and the long-horizon comparison may run the branch as an exploratory arm.
+- Rule, written before the result was read: the readings could default to on only if rules followed in long
+  histories with them on stayed within 0.03 of the value with them off, over three feeds per arm of the combined
+  build.
+- Result (`w2/mvp/NOTES.md`): with the readings off, 0.727, 0.773, and 0.714 of 154 typed instructions were
+  followed (mean 0.738); with them on, 0.669, 0.643, and 0.675 (mean 0.662). Every feed with the readings on is
+  under every feed with them off. The instructions are in the block about as often in both arms (0.80 to 0.83).
+  They are followed less often when they are there, beside about 95 more delivered rows a run. The marks of D1 do
+  not repair this, because the loss is not rows left out of the block.
+- A review round over the combined stack confirmed 12 high findings in the readings' join, link, and lead code
+  (`w2/mvp/NOTES.md` names the run). They are the entry list for the next capture loop, with the measured
+  alternative that showed the extractor the read spans as a hint (`w2/cap/REPORT.md`, section 4, n=19).
+- Evaluator D was not run for this decision: its frozen-code check refuses the harness patches the combined build
+  needs, and the rule had already failed.
+
+### D12. The session review (#1251) waits until after the MVP
+
+- State: in force.
+- Choice: #1251 stays open and is not merged for the MVP.
+- Reason: the reviewer is off by default, so the MVP's default configuration does not depend on it. Its gate record
+  does not cover its head, five commits follow its last review round, and its own report has statements in force
+  lost at 11 against a bound of 1 (`w2/rv5/STATUS.md`). It is a candidate for the changed-statement work in the
+  roadmap.
+
