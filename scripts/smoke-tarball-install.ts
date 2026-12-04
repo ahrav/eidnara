@@ -662,6 +662,18 @@ function main(): void {
             cliEntry.startsWith("#!/usr/bin/env node"),
             "@eidnara/cli dist/index.js starts with a node shebang",
         );
+        const notice = readFileSync(
+            join(extractedDir, PAYLOAD_PACKAGE.slice("@eidnara/".length), "package", "NOTICE"),
+            "utf8",
+        );
+        for (const text of [
+            "Copyright (c) Microsoft Corporation",
+            "The above copyright notice and this permission notice shall be included in all",
+            "Apache License",
+            "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+        ]) {
+            assert(notice.includes(text), `packed NOTICE holds the license text: ${text}`);
+        }
         const tokenHits = scanPredecessorTokens(extractedDir, LOCKED_THIRD_PARTY);
         assert(
             tokenHits.length === 0,
