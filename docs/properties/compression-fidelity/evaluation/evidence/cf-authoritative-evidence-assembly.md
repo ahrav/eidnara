@@ -37,15 +37,15 @@ evaluation artifacts outside production serving. Exercise: not yet.
   writes JSON to a random temporary path, using mode 0644 unless supplied, then
   renames it. U4 must pass explicit `{ mode: 0o600 }` for private JSON; this
   integration is not implemented. The helper does not sync file or directory.
-- [DiagnosticSink](../../../../../packages/e2e-tests/src/incident-pool/support/case-workspace.ts#L143-L173)
+- [DiagnosticSink](../../../../../packages/e2e-tests/src/incident-pool/support/case-workspace.ts#L144-L174)
   opens exclusively with mode 0600, caps diagnostic writes, and reports
   truncation. It is existing bounded/private prior art, not a secret filter or
   a complete semantic-capture writer. Its tests at
-  [runner.test.ts:955-1009](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L955-L1009)
+  [runner.test.ts:959-1013](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L959-L1013)
   are `unaudited`. Reuse it where applicable before inventing another limiter.
-- [Publication test](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1069-L1084)
+- [Publication test](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1073-L1088)
   manually creates an orphan temporary file, checks no final file exists, then
-  publishes normally. [Tamper tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1104-L1124)
+  publishes normally. [Tamper tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1108-L1128)
   check metadata consistency. Both are `unaudited`; neither is a power-loss test.
 
 ## Failure scenario
@@ -100,8 +100,8 @@ from the incident runner and preserves its offline guards.
   requirement without inventing another evidence schema or storage service.
 
 ### Q: Does the shared publisher guarantee private, crash-durable artifacts?
-- Sources examined: `atomic-publish.ts:5-16`, `runner.test.ts:955-1009,1069-1084`,
-  and `support/case-workspace.ts:143-173`.
+- Sources examined: `atomic-publish.ts:5-16`, `runner.test.ts:959-1013,1073-1088`,
+  and `support/case-workspace.ts:144-174`.
 - Findings: It defaults to 0644 and uses write-plus-rename without sync. The test
   does not kill a writer. The plan requires private artifacts, not a new
   crash-durability protocol.

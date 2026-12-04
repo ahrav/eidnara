@@ -26,7 +26,7 @@ to build another framework.
 | E9 | Wrong selected model, mismatched response, missing tool result | `RustTestHarness.create({ forward })` runs OpenCode on `forward.model`; the forwarder refuses a request naming another model, stops on a response naming another model or none, and reports an unanswered `tool_use` as incomplete. |
 | E10 | Provider error/timeout, output/call/time/spend exhaustion | The mock can emit errors/delay and tool calls. Whole-run real-provider accounting and immutable evaluation limits are missing. |
 | E11 | Constant verdicts, missing controls, altered expected labels | U4 scenario 2 supplies known-bad and positive-control obligations. Sealed-label/verdict comparison is missing. |
-| E12 | Missing usage identity, omitted attempts/cost, pooled cold/warm results, hidden raw leakage | Mock usage and normalized size helpers exist, but complete fidelity cost observations do not. `DiagnosticSink` at `incident-pool/support/case-workspace.ts:143-173` bounds private diagnostic output, not provider spend. |
+| E12 | Missing usage identity, omitted attempts/cost, pooled cold/warm results, hidden raw leakage | Mock usage and normalized size helpers exist, but complete fidelity cost observations do not. `DiagnosticSink` at `incident-pool/support/case-workspace.ts:144-174` bounds private diagnostic output, not provider spend. |
 
 Source paths in this table are under `packages/e2e-tests/src/` except the Rust
 fixture under `crates/daemon/examples/`. Full anchors appear in the

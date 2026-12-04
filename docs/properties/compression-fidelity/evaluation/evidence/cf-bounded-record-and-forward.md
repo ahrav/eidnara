@@ -95,7 +95,7 @@ inspection.
   [atomic publisher](../../../../../packages/e2e-tests/src/atomic-publish.ts#L5-L16)
   with an explicit `mode: 0o600`, and the incident runner's loopback and
   secret guards
-  ([tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L830-L911)),
+  ([tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L834-L915)),
   which the forwarding path leaves as they were.
 
 ## Failure scenario
