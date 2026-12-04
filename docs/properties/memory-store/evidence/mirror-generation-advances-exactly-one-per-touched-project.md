@@ -85,7 +85,7 @@ accompanying vector (`claim_mirror.rs:332-347`), so a payload cannot present a r
 whose stamps disagree with the vector it arrives under.
 
 Production reachability is `claim.mirror.apply` at
-`crates/daemon/src/lib.rs:10072` calling `:10345`, outside any test module.
+`crates/daemon/src/lib.rs:10078` calling `:10351`, outside any test module.
 
 ## Failure scenario
 

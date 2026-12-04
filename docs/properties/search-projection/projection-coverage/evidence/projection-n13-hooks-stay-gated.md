@@ -95,12 +95,12 @@ scheduler record rather than duplicating lease/receipt rules.
 
 [n1]: ../../../../../../commons/docs/plans/2026-09-08-1614-feat-eidnara-rust-product-state-ownership-plan.md#L156-L169
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
-[handler]: ../../../../../crates/daemon/src/lib.rs#L11939-L11957
-[dispatch]: ../../../../../crates/daemon/src/lib.rs#L12627-L12698
+[handler]: ../../../../../crates/daemon/src/lib.rs#L11945-L11963
+[dispatch]: ../../../../../crates/daemon/src/lib.rs#L12633-L12704
 [config]: ../../../../../crates/daemon/src/config.rs#L1965-L2013
 [keys]: ../../../../../crates/daemon/src/config.rs#L564-L658
-[facade]: ../../../../../crates/daemon/src/lib.rs#L10297-L10309
-[routes]: ../../../../../crates/daemon/src/lib.rs#L34054-L34094
+[facade]: ../../../../../crates/daemon/src/lib.rs#L10303-L10315
+[routes]: ../../../../../crates/daemon/src/lib.rs#L34102-L34142
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L25-L36
-[bridge]: ../../../../../crates/daemon/src/lib.rs#L14075-L14140
+[bridge]: ../../../../../crates/daemon/src/lib.rs#L14081-L14146
 [acceptance]: ../catalog.md#projection-acceptance-situations-witnessed

@@ -3,8 +3,8 @@
 ## Discovery trigger
 
 `note_evaluation_body`'s allow list for `register` includes `policy_version`
-(`crates/daemon/src/lib.rs:10910`), and the closed schema rejects any key
-outside it (`:13914-13920`), so `policy_version` is a required part of the
+(`crates/daemon/src/lib.rs:10916`), and the closed schema rejects any key
+outside it (`:13920-13926`), so `policy_version` is a required part of the
 registration contract. The handler validates it with a range check. I traced the
 value to see what behaviour it selects and found no consumer.
 

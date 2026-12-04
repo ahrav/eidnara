@@ -26,7 +26,7 @@ private-input-release context. Neither issue is execution evidence.
   original condition, so newly decoded shells can share immediately.
 - `crates/daemon/src/wire.rs:1796-1814` checks Send plus static and malformed
   decode parity. `:1749-1792` checks repeated retention and owner drop.
-- `crates/daemon/src/lib.rs:22906-23024` tests native-prefix independence
+- `crates/daemon/src/lib.rs:22922-23040` tests native-prefix independence
   and ready-snapshot fallback after cache eviction.
 
 The owning retention and expansion paths are default-production. The new
@@ -51,7 +51,7 @@ Compare synthetic-status equality and inequality, because the latter must
 create a pass-local shell instead of mutating a cached one.
 
 HEAD Handler::handle holds RequestCtx through settlement
-(`crates/daemon/src/lib.rs:12172-12189`). The output ownership property does
+(`crates/daemon/src/lib.rs:12178-12195`). The output ownership property does
 not claim early production release of the private body or transport lease.
 
 ## What a test must construct

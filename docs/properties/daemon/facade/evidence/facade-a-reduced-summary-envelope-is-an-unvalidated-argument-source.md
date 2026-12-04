@@ -10,7 +10,7 @@ validation question.
 
 ## Evidence trail
 
-`crates/daemon/src/lib.rs:14436-14455`
+`crates/daemon/src/lib.rs:14442-14461`
 
     /// Recover the intended argument object when a model repeats the reduced-call
     /// envelope it saw in context. Only unwrap when no real primary field is present,

@@ -186,7 +186,7 @@ branch tip, so this part labels it `test-only`.
 ### p6-degraded-witness-event-denies-without-error
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14414`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14061`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14420`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14067`
 Status: active
 Exercised: yes - Kernel admission tests submit witness events with an unvalidated, foreign, other-revision, and invalidated trigger; the verifier write-set test rewrites its witness's kind at insert and the admission returns below `Verified` with no error
 Guarantee: A `CodeObserved` or `ConfigObserved` event whose trigger id is well-formed but fails validation is evaluated as `Other` and admitted with outcome `Deny` and no error; a malformed trigger id is refused by `identity` before validation.
@@ -201,7 +201,7 @@ Open questions: None.
 ### p6-witness-cannot-lift-an-inference-class-subject
 
 Type: safety
-Reachability: test-only - the daemon emitters of `CodeObserved` are `observe_code` (`crates/daemon/src/lib.rs:14414`), inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14061`, and the verifier write set (`crates/daemon/src/attestation_verifier/attest.rs:455`), which submits it only on its own subject under `(TrustedLocalCode, CurrentCode|CurrentConfig)`, so no production caller submits a witness event on an inference-class subject
+Reachability: test-only - the daemon emitters of `CodeObserved` are `observe_code` (`crates/daemon/src/lib.rs:14420`), inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14067`, and the verifier write set (`crates/daemon/src/attestation_verifier/attest.rs:455`), which submits it only on its own subject under `(TrustedLocalCode, CurrentCode|CurrentConfig)`, so no production caller submits a witness event on an inference-class subject
 Status: active
 Exercised: yes - admission unit tests evaluate every legal source and taint pair against its ceiling
 Guarantee: A subject admitted under `(ModelInference, AssistantInference)` has an automatic ceiling of `Candidate`: a witness event that raises support above that ceiling requires valid approval, and an admission whose classes differ from the subject's prior admission is refused.
@@ -216,7 +216,7 @@ Open questions: None.
 ### p6-trigger-must-match-subject-source-triple
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14414`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14061`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14420`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14067`
 Status: active
 Exercised: yes - Kernel admission tests submit triggers from another source, at another revision, of the other kind, invalidated, and with retired evidence; a verifier fixture admits one attestation identity's subject through another identity's witness and it stays at `Candidate`
 Guarantee: Under trusted classes whose ceiling admits `Verified`, a witness event promotes only when its trigger observation is live, of the event's kind, carries the subject's exact `(source_kind, source_id, source_revision)`, and has live backing evidence when it cites any.
@@ -232,7 +232,7 @@ Open questions:
 ### p6-trigger-sensitivity-composes-into-admission
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14414`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14061`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14420`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14067`
 Status: active
 Exercised: yes - Kernel admission tests admit objects through triggers of a stricter class and through triggers backed by stricter evidence
 Guarantee: An object admitted through a validated trigger serves at least as restrictively as the trigger observation and the trigger's backing evidence.
@@ -247,15 +247,15 @@ Open questions: None.
 ### p6-validated-witness-under-trusted-classes-promotes
 
 Type: reachability
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14414`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14061`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:173`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs:14420`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:14067`
 Status: active
 Exercised: yes - the `observe_code` fixture and the route tests that build a verified decision through the sibling `code_observation` fixture; the verifier write set admits an attestation at `Verified` through its `code_present` witness
 Guarantee: A fixture campaign constructs at least one subject under `(TrustedLocalCode, CurrentCode)` that a validated `CodeObserved` trigger promotes to `Verified`, the positive witness the S1 `always` records depend on.
 Check: `sometimes` - a coverage floor for fixtures, reworded by refinement R7: at least one committed admission with event `code_observed`, a validated non-null trigger, outcome `admit` or `promote`, effective maturity `verified`, and disposition `active`; a subject's first admission records `admit` (`crates/kernel/src/admission.rs:381`)
 Fault/timing angle: none
 Required faults and enabling state: a trusted-class subject and a matching `code_present` observation in one envelope
-Confidence: high - [evidence](evidence/p6-validated-witness-under-trusted-classes-promotes.md). Read `observe_code` (`crates/daemon/src/lib.rs:14414`) and the route test at `crates/daemon/tests/kernel_routes.rs:1875`, whose observation comes from `code_observation` (`:887`), a sibling fixture in the test file (reference correction 3)
-Existing check: `crates/daemon/src/lib.rs:14414` fixture; `crates/daemon/tests/kernel_routes.rs:1875`, `:5120` through `code_observation` at `:887`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
+Confidence: high - [evidence](evidence/p6-validated-witness-under-trusted-classes-promotes.md). Read `observe_code` (`crates/daemon/src/lib.rs:14420`) and the route test at `crates/daemon/tests/kernel_routes.rs:1877`, whose observation comes from `code_observation` (`:887`), a sibling fixture in the test file (reference correction 3)
+Existing check: `crates/daemon/src/lib.rs:14420` fixture; `crates/daemon/tests/kernel_routes.rs:1877`, `:5122` through `code_observation` at `:887`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
 Impact: without the positive witness the S1 `always` records pass vacuously
 Open questions: None.
 
@@ -264,7 +264,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - `record_admission` runs `validate_provenance` on every admission
 Status: active
-Exercised: partial - object-subject admissions under `(TrustedLocalCode, CurrentCode)` in `crates/daemon/tests/kernel_routes.rs:1875`, `:5120`, the `observe_code` fixture (`crates/daemon/src/lib.rs:14414`), and the verifier write set (`crates/daemon/tests/attestation_verifier_attest.rs:431`) pass `validate_provenance` with `None` provenance, and the verifier's configuration test (`crates/daemon/tests/attestation_verifier_attest.rs:1092`) passes it under `(TrustedLocalCode, CurrentConfig)`; no test covers the other legal class pairs
+Exercised: partial - object-subject admissions under `(TrustedLocalCode, CurrentCode)` in `crates/daemon/tests/kernel_routes.rs:1877`, `:5122`, the `observe_code` fixture (`crates/daemon/src/lib.rs:14420`), and the verifier write set (`crates/daemon/tests/attestation_verifier_attest.rs:431`) pass `validate_provenance` with `None` provenance, and the verifier's configuration test (`crates/daemon/tests/attestation_verifier_attest.rs:1092`) passes it under `(TrustedLocalCode, CurrentConfig)`; no test covers the other legal class pairs
 Guarantee: `validate_provenance` refuses `TrustedLocalCode` only for `unclassified` provenance, which only staging candidates carry, so an object subject with no provenance passes under trusted classes (N2, OQ6-2).
 Check: `always` - for every admission of a subject whose provenance kind is `None`, `validate_provenance` returns `Ok` for every legal class pair
 Fault/timing angle: none
@@ -521,7 +521,7 @@ Open questions:
 ### p6-kernel-checkout-open-has-no-allocation-limit-and-honors-replacements
 
 Type: safety
-Reachability: test-only - this label covers the Kernel opener and the verifier clauses: the applicability engine has no production caller, no production code builds an `ApplicabilityCandidate`, and `read_selection` has no production caller; `attestation_verifier::verify` runs from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:748-749`) only while `verifier.enabled` is on. The shared daemon opener is default-production through `memory_capture::head::observe_head` (`crates/daemon/src/memory_capture/head.rs:32`), called after native capture output parses (`crates/daemon/src/memory_capture/native.rs:1334`), as `p2-git-open-is-isolated-and-allocation-bounded` records
+Reachability: test-only - this label covers the Kernel opener and the verifier clauses: the applicability engine has no production caller, no production code builds an `ApplicabilityCandidate`, and `read_selection` has no production caller; `attestation_verifier::verify` runs from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:748-749`) only while `verifier.enabled` is on. The shared daemon opener is default-production through `memory_capture::head::observe_head` (`crates/daemon/src/memory_capture/head.rs:32`), called after native capture output parses (`crates/daemon/src/memory_capture/native.rs:1341`), as `p2-git-open-is-isolated-and-allocation-bounded` records
 Status: active
 Exercised: partial - the daemon opener's allocation limit is exercised by delta-base tests; no test reads a delta base or a replacement ref through the Kernel opener
 Guarantee: The Kernel checkout open is `Options::isolated()` with command configuration stripped, no `gitoxide.objects.allocLimit`, and replacement refs left to the repository's configuration; under gix 0.87.1 `refs/replace` loads only when the repository sets `core.useReplaceRefs = false`, so an entry alone substitutes nothing. `git_sources::open` and `git_sources::open_with_slots` install the limit after the repository's configuration and ignore replacements.

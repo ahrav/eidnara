@@ -162,7 +162,7 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 [fire-early]: ../../../../../crates/daemon/src/lib.rs#L5474-L5561
 [call-fire]: ../../../../../crates/daemon/src/lib.rs#L5562
 [call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L5968
-[call-bind]: ../../../../../crates/daemon/src/lib.rs#L13092-L13093
+[call-bind]: ../../../../../crates/daemon/src/lib.rs#L13098-L13099
 [tier-struct]: ../../../../../crates/daemon/src/config.rs#L274-L284
 [cache-struct]: ../../../../../crates/daemon/src/config.rs#L287-L293
 [eff-proj]: ../../../../../crates/daemon/src/config.rs#L490-L500

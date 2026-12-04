@@ -169,10 +169,10 @@ tests, not actual runtime-stop or route-closing races.
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13
 [env]: ../../../../crates/daemon/src/lib.rs#L3583-L3622
 [take]: ../../../../crates/daemon/src/metered_decode.rs#L211-L245
-[admit]: ../../../../crates/daemon/src/lib.rs#L8441-L8568
-[admit-pass]: ../../../../crates/daemon/src/lib.rs#L8496
-[hold-bound]: ../../../../crates/daemon/src/lib.rs#L12438
-[page-accept]: ../../../../crates/daemon/src/lib.rs#L10019-L10088
+[admit]: ../../../../crates/daemon/src/lib.rs#L8447-L8574
+[admit-pass]: ../../../../crates/daemon/src/lib.rs#L8502
+[hold-bound]: ../../../../crates/daemon/src/lib.rs#L12444
+[page-accept]: ../../../../crates/daemon/src/lib.rs#L10025-L10094
 [holds]: ../../../../crates/daemon/src/transform_unit.rs#L89-L167
 [release]: ../../../../crates/daemon/src/lib.rs#L1439-L1459
 [stage]: ../../../../crates/daemon/src/lib.rs#L1551-L1563
@@ -215,6 +215,6 @@ charges restores the exact pool capacity. The [rebased receipt][rebased-receipt]
 reports five meter passes, eleven blocking passes, and a final Bun pass. The
 earlier full workspace still has three failures; no workspace pass is claimed.
 
-[body-admission]: ../../../../crates/daemon/src/lib.rs#L16386
-[direct-gate]: ../../../../crates/daemon/src/lib.rs#L16060
+[body-admission]: ../../../../crates/daemon/src/lib.rs#L16400
+[direct-gate]: ../../../../crates/daemon/src/lib.rs#L16074
 [rebased-receipt]: ../existing-checks.md#rebased-working-tree-verification-2026-09-13

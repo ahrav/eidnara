@@ -459,12 +459,12 @@ above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
 [read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L383-L550
-[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1566
-[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1638
-[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1872
-[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1889
-[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L1911
-[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L1962
+[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1637
+[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1709
+[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1945
+[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1962
+[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L2001
+[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L2062
 [transform-memory-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L46
 [lag-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L242
 [disabled-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L349
@@ -527,7 +527,7 @@ that no related check exists anywhere in the repository.
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308
 [render-vocabulary]: ../../../crates/daemon/src/memory_render.rs#L352
 [render-order]: ../../../crates/daemon/src/memory_render.rs#L375
-[parse-admission]: ../../../crates/daemon/src/lib.rs#L16386-L16399
+[parse-admission]: ../../../crates/daemon/src/lib.rs#L16400-L16413
 [byte-charge]: ../../../crates/host-runtime/src/wire.rs#L430-L481
 [decode-admission]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L406-L425
 [route-overlap]: ../../../crates/host-runtime/tests/dispatch.rs#L1135
@@ -544,10 +544,10 @@ that no related check exists anywhere in the repository.
 [egress-exhaustion]: ../../../crates/host-runtime/tests/dispatch.rs#L1034
 [reserved-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1262
 [general-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1384
-[request-cap]: ../../../crates/daemon/src/lib.rs#L19905
-[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20637-L20643
-[parse-copies]: ../../../crates/daemon/src/lib.rs#L20644-L20653
-[parse-dense]: ../../../crates/daemon/src/lib.rs#L20654-L20665
+[request-cap]: ../../../crates/daemon/src/lib.rs#L19921
+[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20653-L20659
+[parse-copies]: ../../../crates/daemon/src/lib.rs#L20660-L20669
+[parse-dense]: ../../../crates/daemon/src/lib.rs#L20670-L20681
 [upload-restore]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1130
 [upload-begin]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1203
 [upload-replace]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1258
@@ -616,7 +616,7 @@ that no related check exists anywhere in the repository.
 [resource-pragma-test]: ../../../crates/storage/src/lib.rs#L5233
 [eviction-probe]: ../../../crates/storage/src/lib.rs#L5277
 [profile-test]: ../../../crates/memory-store/src/lib.rs#L16020
-[pass-probe]: ../../../crates/daemon/src/lib.rs#L27112
+[pass-probe]: ../../../crates/daemon/src/lib.rs#L27160
 [t-host-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1956
 [t-secondary-work]: ../../../crates/host-runtime/src/handler.rs#L943
 [t-cooperative-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1542

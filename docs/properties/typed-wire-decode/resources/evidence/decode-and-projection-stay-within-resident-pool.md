@@ -14,7 +14,7 @@ messages bytes. That historical report is not a simultaneous full-path bound.
 
 1. `crates/host-runtime/src/handler.rs:549-565` requires reservation before
    request allocation and retention while the bytes remain resident.
-2. `crates/daemon/src/lib.rs:12172-12189` runs the byte cap before meter
+2. `crates/daemon/src/lib.rs:12178-12195` runs the byte cap before meter
    creation, then holds the meter through dispatch and response settlement.
 3. `:16144-16161` probes bodies larger than the facade cap before that meter.
    `:15837-15860` deserializes probe keys through serde string handling.
@@ -82,7 +82,7 @@ local alias accounting; introduce no new global deduplication or RSS policy.
 
 ### Q: Is above-cap probe ordering inconsistent with A1?
 
-- Sources examined: `crates/daemon/src/lib.rs:12172-12185,15857-15880,16164-16181`.
+- Sources examined: `crates/daemon/src/lib.rs:12178-12191,15871-15894,16178-16195`.
 - Findings: The larger-body probe precedes the meter, contrary to A1's
   charge-before-probe claim. Not retaining a key does not establish scratch size.
 - Missing evidence: Allocation amount and existing covering charge on this path.
