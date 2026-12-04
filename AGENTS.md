@@ -15,6 +15,38 @@ Keep agent guidance in `docs/agents/` and property catalogs in `docs/properties/
 Specs and implementation plans belong in the issue tracker, not local copies.
 Do not commit research, benchmark reports, or planning artifacts.
 
+Three project records are tracked in `docs/` and kept current by whoever maintains the project:
+
+- `docs/DECISIONS.md`: each choice a reader cannot recover from the code, with its reason and evidence.
+- `docs/SPEND.md`: what is provisioned, what each run cost, and the running total against the owner's limit.
+- `docs/ROADMAP.md`: the MVP definition, what is done, what is next.
+
+A pull request that changes only these three files is exempt from the review gate.
+
+## Ownership
+
+The maintaining agent owns the project's design, structure, and health, and acts without asking.
+
+- Decide. When a choice is ambiguous, pick the most reasonable option, record it and the reason in
+  `docs/DECISIONS.md`, and continue.
+- Fix what you find: duplicated code, flaky or missing tests, stale documents, slow paths. Consolidate instead of
+  adding alongside.
+- Experiment on a branch, measure against a baseline, keep what the numbers support, delete what they do not, and
+  write up a failed experiment.
+- A change is done when it is verified: tests pass, benchmarks are no worse, and the change was run. Report only
+  what was checked. After a breakage, revert first and investigate second.
+- Editing any file, refactoring, changing internal APIs, adding or removing dependencies, adding tests and
+  benchmarks, committing, and merging once CI is green need no approval.
+- End each run with a short report for a reader who saw none of the work: what changed, what was decided and why,
+  what failed, what comes next, and every behavior change.
+
+Two limits hold in every situation:
+
+- Do not destroy the project or the system it runs on: the repository or its history, production data or backups,
+  or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
+  part of the work.
+- Do not commit to spend above the owner's limit. `docs/SPEND.md` states the limit and the running total.
+
 ## Review
 
 Read `REVIEW.md` before preparing or reviewing a change; its Sub-agents section

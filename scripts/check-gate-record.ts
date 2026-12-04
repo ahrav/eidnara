@@ -17,12 +17,19 @@ export function lastRound(body: string): Round | undefined {
     return last;
 }
 
+// The project records: decisions with their reasons, spend, and the roadmap.
+// They hold the maintainer's log and state no contract, property, or
+// test-evidence claim.
+const RECORDS = new Set(["docs/DECISIONS.md", "docs/SPEND.md", "docs/ROADMAP.md"]);
+
 // REVIEW.md gates production code and the Markdown contract, property, and
-// test-evidence claims. Markdown is gated by default: `docs/` holds the claims
-// and `docs/agents/` holds guidance; outside `docs/`, README, AGENTS, and REVIEW
-// files are guidance, and the gate treats all other Markdown as a fixture or claim.
+// test-evidence claims. Markdown is gated by default: `docs/` holds the claims,
+// `docs/agents/` holds guidance, and the project records are a log; outside
+// `docs/`, README, AGENTS, and REVIEW files are guidance, and the gate treats
+// all other Markdown as a fixture or claim.
 export function needsGate(path: string): boolean {
     if (!path.endsWith(".md")) return true;
+    if (RECORDS.has(path)) return false;
     if (path.startsWith("docs/")) return !path.startsWith("docs/agents/");
     return !/(^|\/)(README|AGENTS|REVIEW)\.md$/.test(path);
 }
