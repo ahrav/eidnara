@@ -1040,9 +1040,10 @@ run whose provider answered with status 400, 413, or 422. A provider's
 content filter refuses a prompt for one statement in it. When the deletion
 of a refused call's session counted, the run asks about the call's memories
 again, half of them in each call, and halves each part whose call is refused
-in turn, in twelve such calls at most. Each of these calls reads its part
-after its connection stands and asks about the part's memories that still
-serve and hold no judgement; a part with none left makes no model call. A
+in turn, for twelve parts at most. Each part's call reads its part after
+its connection stands and asks about the part's memories that still serve
+and hold no judgement; a part with none left makes no model call and counts
+among the twelve. A
 part's reply that names a judgement is one Kernel commit of its own. The
 halving ends early at a part's call that fails another way, at a reply that
 names no judgement, at a commit that fails, at a failed read of the

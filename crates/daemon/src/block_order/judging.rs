@@ -353,11 +353,12 @@ impl Run {
     /// a part whose reply names a mark are written in a commit of that
     /// reply's own, so a statement the provider refuses leaves the rows
     /// asked about beside it their marks. A row refused alone stays
-    /// unjudged and in the asked set. The run makes [`MAX_SPLIT_CALLS`]
-    /// such calls at most and ends after them; rows of parts it did not
-    /// reach stay in the asked set.
+    /// unjudged and in the asked set. The run takes [`MAX_SPLIT_CALLS`]
+    /// parts from the queue at most, a part with no row left among them,
+    /// and ends after them; rows of parts it did not reach stay in the
+    /// asked set.
     ///
-    /// Returns the class the run ends with: `refused`, the class of the
+    /// Returns the class the run ends with: `batch_class`, the class of the
     /// refused batch, when the parts are worked through, the calls are
     /// spent, a part's session was not deleted, or a part's read of the
     /// project's memories failed; the class of a part's failure other than
@@ -369,7 +370,7 @@ impl Run {
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
         rows: Vec<Statement>,
-        refused: &'static str,
+        batch_class: &'static str,
     ) -> Option<&'static str> {
         let mut parts = VecDeque::new();
         let halve = |parts: &mut VecDeque<Vec<Statement>>, mut rows: Vec<Statement>| {
@@ -394,11 +395,11 @@ impl Run {
             match asked.await {
                 Ok(Asked::Reply(answer)) => {
                     if let ControlFlow::Break(ended) = self.keep(answer).await {
-                        return ended.or(Some(refused));
+                        return ended.or(Some(batch_class));
                     }
                 }
                 Ok(Asked::NoRows) => {}
-                Ok(Asked::ReadFailed) => return Some(refused),
+                Ok(Asked::ReadFailed) => return Some(batch_class),
                 Ok(Asked::Cancelled) => return None,
                 Err(Failed {
                     refused: Some(rows),
@@ -407,7 +408,7 @@ impl Run {
                 Err(failed) => return Some(failed.class),
             }
         }
-        Some(refused)
+        Some(batch_class)
     }
 
     /// The rows a call may ask about now, or `None` when the Kernel is
