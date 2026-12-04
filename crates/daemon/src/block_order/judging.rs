@@ -265,7 +265,8 @@ enum CallFailure {
 /// one statement among the 40 a prompt holds. Every other failed run, among
 /// them a transient failure, a credential's, one the host gave no class,
 /// and one the host raised while it prepared or supervised the harness,
-/// recurs whatever the request holds.
+/// tells the daemon nothing about the request's content, so the run asks
+/// about its rows in that one call.
 fn may_refuse(error: &HistorySummarizerProducerError) -> bool {
     let HistorySummarizerProducerError::RunFailed { detail, .. } = error else {
         return false;

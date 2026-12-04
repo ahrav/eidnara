@@ -2375,7 +2375,9 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
         "transient-stop",
         "auth",
         "auth-rejected",
+        "transient-rejected",
         "credential-source",
+        "credential-source-rejected",
         "credential-source-overflow",
         "host",
         "unclassed",
@@ -2390,7 +2392,11 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
             "transient-stop" => run_failure(&producer, stop, model(ErrorClass::Transient)),
             "auth" => run_failure(&producer, "sign in", model(ErrorClass::AuthRequired)),
             "auth-rejected" => run_failure(&producer, rejected, model(ErrorClass::AuthRequired)),
+            "transient-rejected" => run_failure(&producer, rejected, model(ErrorClass::Transient)),
             "credential-source" => run_failure(&producer, stop, source(ErrorClass::Permanent)),
+            "credential-source-rejected" => {
+                run_failure(&producer, rejected, source(ErrorClass::Permanent));
+            }
             "credential-source-overflow" => run_failure(
                 &producer,
                 "the credential source failed",
@@ -2408,11 +2414,12 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
                 .lock()
                 .unwrap()
                 .push_back(Err(Failure::UnexpectedStreamEnd)),
-            _ => producer
+            "start" => producer
                 .start_errors
                 .lock()
                 .unwrap()
                 .push_back(Err(Failure::Protocol(stop.to_owned()))),
+            other => panic!("no fixture for the case {other}"),
         }
         script(&producer, "1 standing\n2 standing\n");
         drained_next(&handler).await;

@@ -1034,9 +1034,13 @@ deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
 that names no judgement record nothing and end it, with one exception. A
 call whose model run started and that the provider then ended or rejected
-for what the request holds is a refused call: a Pi run whose provider
-completed the response under a stop such as a content filter, or an OpenCode
-run whose provider answered with status 400, 413, or 422. A provider's
+for what the request holds is a refused call. The run's failure carries the
+model's scope, and the host classes it as `context_overflow`, or as
+`permanent` with the message of a Pi run whose provider completed the
+response under a stop such as a content filter or of an OpenCode run whose
+provider answered with status 400, 413, or 422. A failure under a
+credential source's scope, one classed `transient` or `auth_required`, and
+one the host gave no class end the run after that one call. A provider's
 content filter refuses a prompt for one statement in it. When the deletion
 of a refused call's session counted, the run asks about the call's memories
 again, half of them in each call, and halves each part whose call is refused
