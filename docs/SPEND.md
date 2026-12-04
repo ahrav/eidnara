@@ -1,8 +1,9 @@
 # Spend
 
-What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit. Amounts are model calls at
-list prices unless a line says otherwise. Add a ledger row before paid work starts, correct it when the work ends,
-and bring the recorded total up to date in the same edit.
+What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit and the test a commitment
+must pass. Amounts are model calls at list prices unless a line says otherwise. The maintaining session adds a
+ledger row before paid work starts, corrects it when the work ends, and brings the recorded total up to date in the
+same edit.
 
 The recorded total is a lower bound. The lines below name what each figure leaves out.
 
@@ -21,8 +22,8 @@ No dedicated infrastructure, credential, or subscription has been provisioned fo
 
 | Run | Dates | USD | Source of the figure, and what it leaves out |
 |---|---|---|---|
-| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | its report: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
-| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | its report; the first loop leg, design, harness work, and review-panel calls are unpriced |
+| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | `w2/cap/REPORT.md`, section 11: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
+| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | `w2/lp/REPORT.md`, part g; the first loop leg, design, harness work, and review-panel calls are unpriced |
 | MVP run | 2026-12-04 onward | ledger below | this file |
 
 Runs before 2026-11-29 have no total in the sources read for this file.

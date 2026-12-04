@@ -2,9 +2,10 @@
 
 The maintainer's log of choices that a reader of the code or the pull requests cannot recover on their own. Each
 entry states the choice, its state, the reason, and where the evidence is. Newest entries are at the end. An entry
-is a log line and not review evidence: the measurements a merge relied on are in the pull request it names. The
-State line is updated when the change lands or is dropped. Reports named by a path under `w2/` are kept outside
-the repository, on the evaluation host.
+is a log line and not review evidence. The State line is updated whenever the entry's state changes: a measurement
+finishes, the change lands or is dropped, or a later entry supersedes it; the choice, reason, and evidence stay as
+written. A figure cited to a report under `w2/` is held by that report alone. The reports are outside the
+repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ## 2026-12-04
 
@@ -12,7 +13,8 @@ the repository, on the evaluation host.
 
 - State: merged. `main` at 6c88a300a has the tree of the branch `eval/w14` (739306f6a).
 - Choice: merge both with merge commits, #1257 first.
-- Evidence, as the bodies of #1257 and #1258 state it. The held-out numbers are of the build before review
+- Evidence, from the bodies of #1257 and #1258 except where a report is named. The held-out numbers are of the
+  build before review
   (e3a130817 on 10b8780d7): on 54 projects and 2,659 probes, the share of standing statements, open work, and named
   documents handled correctly rose from 76.0 to 80.1 at the default budget, a paired difference of +4.0 points (95%
   interval +2.2 to +5.9), and from 65.0 to 76.6 at a 1,350-token budget. The merged head was measured on the four
@@ -40,19 +42,19 @@ the repository, on the evaluation host.
 ### D3. A refused judging request is asked again in halves
 
 - State: pending on branch `memory/judging-split-refused`.
-- Choice: when a judging call's model run starts and then fails with a class other than `transient` or
-  `auth_required`, the run asks about the call's rows again in halves, at most 12 more calls, and records every part
-  that answers.
+- Choice: when the provider refuses a judging call (a Pi run that the provider ended without an answer, or an
+  OpenCode run answered with status 400, 413, or 422) and the call's session was deleted, the run asks about the
+  call's rows again in halves, for at most 12 parts, and writes the marks each answering part names.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
   feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
-  daemon's asked set, and the daemon asks about a row in one batch while that set holds it.
+  daemon's asked set, and a batch's call passes over the rows that set holds.
 - Alternatives considered: one call per statement costs 40 calls for one refused statement among 40, where halving
   costs about 12. Recording a mark for a refused statement was rejected because the failure class does not prove a
   content refusal.
 
 ### D4. Incident cases use the npm cache of the parent's HOME
 
-- State: pending on branch `ci/incident-case-npm-cache`.
+- State: pending in #1259.
 - Choice: `buildCaseEnv` sets an isolated incident case's `npm_config_cache` to the default cache directory of the
   parent's `HOME`.
 - Reason: OpenCode installs its plugin package and peers at start through npm's cache under `HOME`. A case runs with
@@ -66,8 +68,8 @@ the repository, on the evaluation host.
   in. The session review is in no combined build yet.
 - Choice: neither stack merges until it is measured on a build that also holds D1's changes.
 - Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77%
-  held out, and they breach five guards, the most serious being rules followed in long histories (0.64 against
-  0.70) (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
+  held out (build 3f3996ae4 of #1252, #1253, and #1256), and they breach five guards, the most serious being rules
+  followed in long histories (0.64 against 0.70) (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
   D1's marks act on.
 - The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 on
   one feed and at 0.69 and 0.71 on another, so a difference of 0.06 between two feeds decides nothing.

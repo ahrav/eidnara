@@ -23,11 +23,12 @@ Three project records are tracked in `docs/`:
 - `docs/ROADMAP.md`: the MVP definition, what is done, and what is next. The plan of a single change stays in the
   issue tracker.
 
-The maintaining session (Ownership, below) keeps them. It reads all three at the start of a run and reads the
-decisions again before a merge, since an entry can hold a change back. It adds a decision when the decision is made
-and updates the entry's State line when the change lands or is dropped. It updates the spend ledger and its total
-before paid work starts and when it ends, and the roadmap when an item lands or the order changes. A pull request
-that changes only these three files is exempt from the review gate (`REVIEW.md`, Sub-agents).
+The maintaining session (Ownership, below) keeps them. It reads all three on `main` at the start of a run, reads
+the roadmap again before it picks the next item, and reads the decisions again before a merge, since an entry can
+hold a change back. It adds a decision when the decision is made and updates the entry's State line when its state
+changes. It writes the spend ledger and its total before paid work starts and when it ends, and the roadmap when an
+item lands or the order changes. A pull request that changes only these three files is exempt from the review gate
+(`REVIEW.md`, Sub-agents).
 
 ## Ownership
 
@@ -37,8 +38,11 @@ Two limits bind every session, whatever its role:
   or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
   part of the work.
 - Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
-  `docs/SPEND.md` holds the ledger; its total is a lower bound. Before a commitment, add its planned cost to the
-  ledger, and stop when the recorded total with the plan would pass the limit.
+  `docs/SPEND.md` holds the ledger, and its total is a lower bound: it lists cost classes it does not price. A
+  commitment goes ahead only when the recorded total, the commitment at its highest estimate, and an allowance
+  equal to the recorded total for the unpriced classes stay under the limit together. A commitment with no
+  estimate does not go ahead. A session that is not the maintaining session reports its planned cost to whoever
+  started it.
 
 The rest of this section applies to the maintaining session: the top-level session the owner starts to maintain the
 project in an autonomous run. A sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and
@@ -55,9 +59,11 @@ The maintaining session owns the project's design, structure, and health, and ac
   evaluators the change can affect are no worse, and the changed behavior was run. Report only what was checked.
   After a breakage, revert first and investigate second.
 - Editing any file, refactoring, changing internal APIs, adding or removing dependencies, adding tests and
-  benchmarks, and committing need no approval. A merge needs green CI and the `REVIEW.md` gate at the head. For
-  tracker writes the maintaining session is the approver `docs/agents/issue-tracker.md` names, and it keeps that
-  file's preview and readback steps.
+  benchmarks, and committing need no approval. A merge needs green CI, the `REVIEW.md` gate at the head, and no
+  decision entry that holds the change back. For tracker writes the maintaining session gives the approval
+  `docs/agents/issue-tracker.md` asks of the user and keeps that file's preview and readback steps. Where that
+  file asks a person to choose, as between duplicate marker hits, the session leaves the item as it is and lists
+  it in its final report.
 - End each run with a report in the session's final message, for a reader who saw none of the work: what changed,
   what was decided and why, what failed, what comes next, and every behavior change.
 

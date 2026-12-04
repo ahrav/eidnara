@@ -30,7 +30,7 @@ const RECORDS = new Set(["docs/DECISIONS.md", "docs/SPEND.md", "docs/ROADMAP.md"
 // are guidance, and the gate treats all other Markdown as a fixture or claim.
 export function needsGate(path: string): boolean {
     if (!path.endsWith(".md")) return true;
-    if (path === "REVIEW.md" || /(^|\/)AGENTS\.md$/.test(path)) return true;
+    if (/(^|\/)AGENTS\.md$/.test(path)) return true;
     if (RECORDS.has(path)) return false;
     if (path.startsWith("docs/")) return !path.startsWith("docs/agents/");
     return !/(^|\/)README\.md$/.test(path);
@@ -125,5 +125,5 @@ if (import.meta.main) {
         for (const finding of findings) console.error(finding);
         process.exit(1);
     }
-    console.log("gate record: no gated file changed after the last recorded round");
+    console.log("gate record: passed");
 }

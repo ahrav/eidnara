@@ -5,10 +5,6 @@
 GitHub Issues in `ahrav/eidnara`. Every command below carries
 `-R ahrav/eidnara`.
 
-Approval of a preview comes from the person directing the session. In an
-autonomous run the maintaining session (`AGENTS.md`, Ownership) is the
-approver, and it keeps the preview and readback steps below.
-
 ## Read Operations
 
 Read a specification or ticket, including comments:
