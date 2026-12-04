@@ -39,7 +39,6 @@ import {
     unexpectedIncompleteResults,
 } from "./report";
 import {
-    assertSafeExtraEnv,
     buildRunSnapshot,
     type RunCaseOptions,
     type RunSnapshot,
@@ -775,8 +774,6 @@ describe("case isolation", () => {
         expect(env.CARGO_HOME).toBe(join(workspace.home, ".cargo"));
         // A parent without `RUSTUP_HOME` gets one only when its default directory exists; `/real/home` has none.
         expect(env.RUSTUP_HOME).toBeUndefined();
-        // The parent's npm cache is forwarded by path, so a case's OpenCode start reuses fetched tarballs.
-        expect(env.npm_config_cache).toBe("/real/home/.npm");
         const relocated = ["HOME", "TMPDIR", "TMP", "TEMP", "CARGO_HOME", "npm_config_cache"];
         expect(
             Object.keys(env).every(
@@ -804,20 +801,20 @@ describe("case isolation", () => {
         destroyCaseWorkspace(workspace);
     });
 
-    it("forwards the parent's npm cache and keeps a parent's explicit cache path", () => {
+    it("sets the case's npm cache to the default cache of the parent's HOME", () => {
         const workspace = createCaseWorkspace(testRoot, "var-npm-cache-check", snapshot.runNonce);
-        const derived = buildCaseEnv(workspace, { PATH: "/usr/bin", HOME: "/real/home" });
-        expect(derived.npm_config_cache).toBe("/real/home/.npm");
-        const explicit = buildCaseEnv(workspace, {
+        const env = buildCaseEnv(workspace, {
             PATH: "/usr/bin",
             HOME: "/real/home",
-            npm_config_cache: "/var/cache/npm",
+            npm_config_cache: "relative/cache",
+            NPM_CONFIG_CACHE: "/other/cache",
         });
-        expect(explicit.npm_config_cache).toBe("/var/cache/npm");
+        // The parent's own npm settings stay with the parent: one key, derived from HOME.
+        expect(env.npm_config_cache).toBe("/real/home/.npm");
+        expect(Object.keys(env).filter((key) => /^npm_config_cache$/i.test(key))).toEqual([
+            "npm_config_cache",
+        ]);
         expect(buildCaseEnv(workspace, { PATH: "/usr/bin" }).npm_config_cache).toBeUndefined();
-        expect(() => assertSafeExtraEnv({ npm_config_cache: "/elsewhere" })).toThrow(
-            "unsafe incident case extraEnv key npm_config_cache",
-        );
         destroyCaseWorkspace(workspace);
     });
 
@@ -828,6 +825,7 @@ if (env.AWS_SECRET_ACCESS_KEY !== undefined) leaks.push("credential");
 if (env.HTTP_PROXY !== undefined || env.HTTPS_PROXY !== undefined) leaks.push("proxy");
 if (!env.HOME || !env.HOME.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) leaks.push("home");
 if (!env.TMPDIR || !env.TMPDIR.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) leaks.push("tmp");
+if (env.npm_config_cache !== "/real/ambient/home/.npm") leaks.push("npm cache " + env.npm_config_cache);
 if (leaks.length > 0) { console.error("leaked: " + leaks.join(",")); process.exit(9); }
 sendEnvelope();`;
         const { result } = await runFakeChild(snapshot, green, body, {
@@ -891,6 +889,8 @@ sendEnvelope();`;
             "OPENAI_API_KEY",
             "SSH_AUTH_SOCK",
             "HTTPS_PROXY",
+            "npm_config_cache",
+            "NPM_CONFIG_CACHE",
         ]) {
             await expect(
                 runFakeChild(snapshot, green, "sendEnvelope();", {

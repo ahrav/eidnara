@@ -694,9 +694,12 @@ const ISOLATION_ENV_KEYS = new Set([
     // `buildCaseEnv` sets `CARGO_HOME` to the workspace before applying `extraEnv`; callers must not restore the developer's `CARGO_HOME`.
     "CARGO_HOME",
     "RUSTUP_HOME",
-    // `buildCaseEnv` forwards the parent's npm cache; a caller keeps that one cache for every case.
-    "npm_config_cache",
 ]);
+
+/** npm reads a configuration variable in any letter case; `buildCaseEnv` sets the one cache every case uses. */
+function isNpmCacheKey(key: string): boolean {
+    return key.toLowerCase() === "npm_config_cache";
+}
 
 export function assertSafeExtraEnv(extraEnv: Record<string, string>): void {
     for (const key of Object.keys(extraEnv)) {
@@ -704,6 +707,7 @@ export function assertSafeExtraEnv(extraEnv: Record<string, string>): void {
             key.startsWith("EIDNARA_INCIDENT_") ||
             key.startsWith("XDG_") ||
             ISOLATION_ENV_KEYS.has(key) ||
+            isNpmCacheKey(key) ||
             /PROXY/i.test(key) ||
             isSensitiveEnvKey(key);
         if (unsafe) {

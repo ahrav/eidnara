@@ -96,13 +96,11 @@ export function buildCaseEnv(
         if (existsSync(defaultRustupHome)) env.RUSTUP_HOME = defaultRustupHome;
     }
     // OpenCode installs `@opencode-ai/plugin` and its peers into each config directory at start
-    // through npm's content cache, which defaults to `$HOME/.npm`. The case is forwarded the
-    // parent's cache directory, so a case reuses the tarballs earlier OpenCode starts fetched.
-    // The cache holds package tarballs and registry metadata; `.npmrc` stays in the parent's HOME.
-    const npmCache =
-        baseEnv.npm_config_cache ??
-        (typeof baseEnv.HOME === "string" ? join(baseEnv.HOME, ".npm") : undefined);
-    if (npmCache !== undefined) env.npm_config_cache = npmCache;
+    // through npm's content cache. The case's cache is the default cache directory of the
+    // parent's HOME, the one an OpenCode start outside a case fills, so a case reuses the
+    // tarballs fetched there. The cache holds package tarballs and registry metadata; `.npmrc`
+    // stays in the parent's HOME.
+    if (typeof baseEnv.HOME === "string") env.npm_config_cache = join(baseEnv.HOME, ".npm");
     return env;
 }
 
