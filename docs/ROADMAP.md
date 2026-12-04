@@ -25,17 +25,17 @@ these hold on `main`:
   applied a rule the first had stated (`w2/mvp/STATUS.md`).
 - The project records and their gate rule (D6).
 - The capture readings are measured on the combined build and stay off (D11).
-
-## In progress
-
-- Judging: a refused request asked again in halves (D3).
-- Build inputs: the ONNX Runtime archive from the project's mirror, and the license texts in the payload (D8).
-- README with the install path from tarballs (D10).
+- 2026-12-04: a refused judging request is asked again in halves (D3).
+- 2026-12-04: the ONNX Runtime archive comes from the project's mirror, and the payload carries its license texts
+  (D8).
+- 2026-12-04: the README states the install path from tarballs (D10).
+- 2026-12-04: the evaluation pins `eval/w15` and `eval/w15r` and their handoff note exist (D13).
 
 ## Next, in order
 
-1. Cut the evaluation pin and its handoff note once the three changes above are on `main`.
-2. Run the long-horizon comparison: Pi alone against Pi with Eidnara at the pin.
+1. Run the long-horizon comparison: Pi alone against Pi with Eidnara at `eval/w15`, with `eval/w15r` as an
+   exploratory arm.
+2. Take the first item of the list below.
 
 ## After the MVP
 
@@ -71,5 +71,9 @@ unsized.
 - The plugin log under the temporary directory grows without a bound.
 - `eidnara daemon start` reports `harness_unavailable` without the reason when the credential source does not
   resolve.
+- One end-to-end case of the `native addon package` job failed once on #1260 with `connection file snapshot
+  deadline expired` while the runner ran the delivery campaign's cases in parallel. It passed on the next run.
+- The test `a_cancelled_submission_keeps_its_reservation_until_its_work_finishes` keeps two short fixed waits
+  before its commit gate opens (30 ms and 100 ms against a 400 ms hold); no CI run has failed on them.
 - A review flagged the HTTP client of the pinned Bun 1.3.14, which `scripts/host-inputs.ts` downloads with; the
   claim is unverified, and every download is checked against the locked SHA-256.
