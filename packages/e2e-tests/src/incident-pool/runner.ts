@@ -694,6 +694,8 @@ const ISOLATION_ENV_KEYS = new Set([
     // `buildCaseEnv` sets `CARGO_HOME` to the workspace before applying `extraEnv`; callers must not restore the developer's `CARGO_HOME`.
     "CARGO_HOME",
     "RUSTUP_HOME",
+    // `buildCaseEnv` forwards the parent's npm cache; a caller keeps that one cache for every case.
+    "npm_config_cache",
 ]);
 
 export function assertSafeExtraEnv(extraEnv: Record<string, string>): void {

@@ -39,6 +39,7 @@ import {
     unexpectedIncompleteResults,
 } from "./report";
 import {
+    assertSafeExtraEnv,
     buildRunSnapshot,
     type RunCaseOptions,
     type RunSnapshot,
@@ -774,7 +775,9 @@ describe("case isolation", () => {
         expect(env.CARGO_HOME).toBe(join(workspace.home, ".cargo"));
         // A parent without `RUSTUP_HOME` gets one only when its default directory exists; `/real/home` has none.
         expect(env.RUSTUP_HOME).toBeUndefined();
-        const relocated = ["HOME", "TMPDIR", "TMP", "TEMP", "CARGO_HOME"];
+        // The parent's npm cache is forwarded by path, so a case's OpenCode start reuses fetched tarballs.
+        expect(env.npm_config_cache).toBe("/real/home/.npm");
+        const relocated = ["HOME", "TMPDIR", "TMP", "TEMP", "CARGO_HOME", "npm_config_cache"];
         expect(
             Object.keys(env).every(
                 (key) =>
@@ -798,6 +801,23 @@ describe("case isolation", () => {
             RUSTUP_HOME: "/opt/rustup",
         });
         expect(explicit.RUSTUP_HOME).toBe("/opt/rustup");
+        destroyCaseWorkspace(workspace);
+    });
+
+    it("forwards the parent's npm cache and keeps a parent's explicit cache path", () => {
+        const workspace = createCaseWorkspace(testRoot, "var-npm-cache-check", snapshot.runNonce);
+        const derived = buildCaseEnv(workspace, { PATH: "/usr/bin", HOME: "/real/home" });
+        expect(derived.npm_config_cache).toBe("/real/home/.npm");
+        const explicit = buildCaseEnv(workspace, {
+            PATH: "/usr/bin",
+            HOME: "/real/home",
+            npm_config_cache: "/var/cache/npm",
+        });
+        expect(explicit.npm_config_cache).toBe("/var/cache/npm");
+        expect(buildCaseEnv(workspace, { PATH: "/usr/bin" }).npm_config_cache).toBeUndefined();
+        expect(() => assertSafeExtraEnv({ npm_config_cache: "/elsewhere" })).toThrow(
+            "unsafe incident case extraEnv key npm_config_cache",
+        );
         destroyCaseWorkspace(workspace);
     });
 
