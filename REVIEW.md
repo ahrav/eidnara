@@ -138,6 +138,11 @@ The ticket's Pre-PR Gate names the review set for a change. Every PR that
 changes a file other than Markdown, or Markdown contract, property, or
 test-evidence claims, or this file or an `AGENTS.md`, records a gate, including
 fixes outside the ticket flow.
+The project records `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md`
+are the maintainer's log, and a PR that changes only them records no gate. A
+record entry is not review evidence: a guard result, an accepted breach, or an
+unavailable bot review that a merge relies on is stated in the gated PR that
+lands the change, and the record cites that PR.
 This file sets no count. Always run `ponytail-review` and
 `/code-quality:reduce-complexity`. Run `/testing:test-strategy` for Rust changes;
 for other languages, run the testing-approach owner the router names. Run the
