@@ -1,40 +1,49 @@
 # Spend
 
-What the project has provisioned and what it costs. The owner's limit for committed spend is 1,000,000 USD in total.
-Amounts are model calls priced at list prices unless a line says otherwise. Update the table when a run ends or a
-resource is provisioned.
+What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit. Amounts are model calls at
+list prices unless a line says otherwise. Add a ledger row before paid work starts, correct it when the work ends,
+and bring the recorded total up to date in the same edit.
+
+The recorded total is a lower bound. The lines below name what each figure leaves out.
 
 ## Standing resources
 
-| Resource | Cost | Since | Notes |
-|---|---|---|---|
-| GitHub Actions on `ahrav/eidnara` | 0 USD (public repository) | | CI and the review-gate check |
-| Bedrock model access (profile `bw-bedrock`, `us-west-2`) | pay per call | | Every evaluator and review-panel call goes through it |
-| Evaluation host (shared development machine) | not billed to the project | | No dedicated infrastructure is provisioned |
+| Resource | Cost | Notes |
+|---|---|---|
+| GitHub Actions on `ahrav/eidnara` | 0 USD (public repository) | CI and the review-gate check |
+| GitHub release `host-inputs-1` | 0 USD | an 8 MB mirror of one locked build input (D8) |
+| Bedrock model access (profile `bw-bedrock`, `us-west-2`) | pay per call | every evaluator and review-panel call goes through it |
+| Evaluation host (shared development machine) | not billed to the project | no dedicated infrastructure is provisioned |
 
 No dedicated infrastructure, credential, or subscription has been provisioned for the project.
 
 ## Runs
 
-| Run | Dates | USD | Source of the figure |
+| Run | Dates | USD | Source of the figure, and what it leaves out |
 |---|---|---|---|
-| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | its report: 3,400 through the measurement server, 640 for agent runs; review-panel calls and two agent evaluators are outside the sum |
-| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | its report; loop leg 1, design, harness, and review-panel calls are outside the sum |
-| MVP run | 2026-12-04 onward | see below | this file |
+| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | its report: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
+| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | its report; the first loop leg, design, harness work, and review-panel calls are unpriced |
+| MVP run | 2026-12-04 onward | ledger below | this file |
 
-Runs before 2026-11-29 have no recorded total in the sources read for this file.
+Runs before 2026-11-29 have no total in the sources read for this file.
 
 ## MVP run ledger
 
 | Date | Item | USD |
 |---|---|---|
 | 2026-12-04 | Evaluator A short split, combined build with readings on, one feed | 13.06 |
+| 2026-12-04 | Evaluator A long split, combined build, three feeds per arm (planned: about 75 a feed) | 450 planned |
+| 2026-12-04 | Evaluator D short split, combined build, two feeds per arm (planned: about 52 a feed) | 210 planned |
+| 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 70 planned |
 
-Review-panel rounds are counted here and are unpriced: the panel records no token totals.
+Review-panel rounds are unpriced: the panel records no token totals.
 
 | Date | Change | Rounds |
 |---|---|---|
-| 2026-12-04 | Incident-case npm cache | 1 |
+| 2026-12-04 | Incident-case npm cache | 2 |
 | 2026-12-04 | Judging halves for a refused batch | 1 |
+| 2026-12-04 | Project records | 1 |
+| 2026-12-04 | Build input mirror | 1 |
+| 2026-12-04 | Capture readings on `main`, combined | 1 |
 
-**Recorded total, all runs: about 16,050 USD.**
+**Recorded total of the recorded runs, with planned rows counted in full: about 16,800 USD.**

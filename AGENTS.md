@@ -15,37 +15,49 @@ Keep agent guidance in `docs/agents/` and property catalogs in `docs/properties/
 Specs and implementation plans belong in the issue tracker, not local copies.
 Do not commit research, benchmark reports, or planning artifacts.
 
-Three project records are tracked in `docs/` and kept current by whoever maintains the project:
+Three project records are tracked in `docs/`:
 
-- `docs/DECISIONS.md`: each choice a reader cannot recover from the code, with its reason and evidence.
-- `docs/SPEND.md`: what is provisioned, what each run cost, and the running total against the owner's limit.
-- `docs/ROADMAP.md`: the MVP definition, what is done, what is next.
+- `docs/DECISIONS.md`: each choice a reader cannot recover from the code, with its reason and evidence. A failed
+  experiment is written up here.
+- `docs/SPEND.md`: what is provisioned, what each run cost, and the recorded total.
+- `docs/ROADMAP.md`: the MVP definition, what is done, and what is next. The plan of a single change stays in the
+  issue tracker.
 
-A pull request that changes only these three files is exempt from the review gate.
+Read all three at the start of a run. Add a decision when it is made. Update the spend ledger and its total before
+paid work starts and when it ends. Update the roadmap when an item lands or the order changes. A pull request that
+changes only these three files is exempt from the review gate (`REVIEW.md`, Sub-agents).
 
 ## Ownership
 
-The maintaining agent owns the project's design, structure, and health, and acts without asking.
+This section applies to the top-level session the owner starts to maintain the project in an autonomous run. A
+sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and a session a person directs takes
+its authority from that person.
+
+The maintaining session owns the project's design, structure, and health, and acts without asking.
 
 - Decide. When a choice is ambiguous, pick the most reasonable option, record it and the reason in
   `docs/DECISIONS.md`, and continue.
 - Fix what you find: duplicated code, flaky or missing tests, stale documents, slow paths. Consolidate instead of
   adding alongside.
-- Experiment on a branch, measure against a baseline, keep what the numbers support, delete what they do not, and
-  write up a failed experiment.
-- A change is done when it is verified: tests pass, benchmarks are no worse, and the change was run. Report only
-  what was checked. After a breakage, revert first and investigate second.
+- Experiment on a branch, measure against a baseline, keep what the numbers support, and delete what they do not.
+- A change is done when it is verified: its tests pass, the required jobs of `.github/workflows/ci.yml` pass, the
+  evaluators the change can affect are no worse, and the changed behavior was run. Report only what was checked.
+  After a breakage, revert first and investigate second.
 - Editing any file, refactoring, changing internal APIs, adding or removing dependencies, adding tests and
-  benchmarks, committing, and merging once CI is green need no approval.
-- End each run with a short report for a reader who saw none of the work: what changed, what was decided and why,
-  what failed, what comes next, and every behavior change.
+  benchmarks, and committing need no approval. A merge needs green CI and the `REVIEW.md` gate at the head. The
+  maintaining session gives the approvals that `docs/agents/issue-tracker.md` asks for and keeps that file's
+  preview and readback steps.
+- End each run with a report in the session's final message, for a reader who saw none of the work: what changed,
+  what was decided and why, what failed, what comes next, and every behavior change.
 
 Two limits hold in every situation:
 
 - Do not destroy the project or the system it runs on: the repository or its history, production data or backups,
   or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
   part of the work.
-- Do not commit to spend above the owner's limit. `docs/SPEND.md` states the limit and the running total.
+- Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
+  `docs/SPEND.md` holds the ledger; its total is a lower bound, so a planned commitment must fit under the limit
+  with room for the costs the ledger lists as unpriced.
 
 ## Review
 
