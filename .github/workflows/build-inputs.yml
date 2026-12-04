@@ -36,15 +36,18 @@ jobs:
               or ($pin.size_bytes | type) != "number" then
               error("\($key): the lock holds no digest or size")
             else
-              [.source, $pin.sha256, ($pin.size_bytes | tostring)] | @tsv
+              [.source, $pin.sha256, ($pin.size_bytes | tostring)] | join("\t")
             end' "$lock")
-          test -n "$rows"
+          if [ -z "$rows" ]; then
+            echo "the lock names no https source"
+            exit 1
+          fi
           while IFS=$'\t' read -r url sha size; do
             echo "fetching $url"
             rm -f input
             status=$(curl --silent --show-error --location --globoff \
-              --proto '=https' --max-time 600 --output input \
-              --write-out '%{http_code}' "$url")
+              --proto '=https' --max-time 600 --max-filesize "$size" \
+              --output input --write-out '%{http_code}' "$url")
             case "$status" in
               2??) ;;
               *) echo "$url answered HTTP $status"; exit 1 ;;
