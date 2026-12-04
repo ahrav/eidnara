@@ -36,7 +36,7 @@ not an executing semantic judge or a new control schema.
   fidelity control labels.
 - [Incident completeness checks](../../../../../packages/e2e-tests/src/incident-pool/report.ts#L396-L448)
   reject missing or duplicate selected rows. Their
-  [tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1015-L1037)
+  [tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1040-L1062)
   are `unaudited` prior art for set completeness, not semantic discrimination.
 - [Package scripts](../../../../../packages/e2e-tests/package.json#L6-L26) and
   filesystem inspection show no fidelity evaluator or sealed-control comparator.
@@ -85,7 +85,7 @@ mandatory acceptance condition under the settled plan.
 
 ### Q: Does existing report completeness establish control discrimination?
 - Sources examined: Plan line 238, `report.ts:207-302,396-448`, and
-  `runner.test.ts:1015-1037`.
+  `runner.test.ts:1040-1062`.
 - Findings: Existing checks establish incident row/outcome consistency. They
   neither contain the fidelity controls nor compare their semantic labels.
 - Missing evidence: An implemented fidelity comparator and recorded control set.
