@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import {
     ADJUDICATION_EVENT_SCHEMA,
     type AdjudicationEvent,
@@ -798,15 +798,6 @@ describe("case isolation", () => {
             RUSTUP_HOME: "/opt/rustup",
         });
         expect(explicit.RUSTUP_HOME).toBe("/opt/rustup");
-        // A relative path would name a directory under the case's working directory.
-        for (const rustupHome of ["", "relative/rustup"]) {
-            const dropped = buildCaseEnv(workspace, { PATH: "/usr/bin", RUSTUP_HOME: rustupHome });
-            expect(dropped.RUSTUP_HOME).toBeUndefined();
-        }
-        const relativeHome = relative(process.cwd(), parentHome);
-        expect(
-            buildCaseEnv(workspace, { PATH: "/usr/bin", HOME: relativeHome }).RUSTUP_HOME,
-        ).toBeUndefined();
         destroyCaseWorkspace(workspace);
     });
 

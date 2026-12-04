@@ -88,27 +88,22 @@ export function buildCaseEnv(
     env.XDG_STATE_HOME = join(workspace.home, ".local", "state");
     env.XDG_CACHE_HOME = join(workspace.home, ".cache");
     env.CARGO_HOME = join(workspace.home, ".cargo");
-    // The case runs in its own working directory, so only absolute parent paths name the same
-    // directory there: a relative `RUSTUP_HOME` is dropped, and the two defaults below are
-    // derived from an absolute parent HOME alone.
-    if (env.RUSTUP_HOME !== undefined && !isAbsolute(env.RUSTUP_HOME)) delete env.RUSTUP_HOME;
-    const parentHome =
-        typeof baseEnv.HOME === "string" && isAbsolute(baseEnv.HOME) ? baseEnv.HOME : undefined;
-    if (parentHome !== undefined) {
-        // The rustup proxies resolve toolchains from `RUSTUP_HOME`, defaulting to `$HOME/.rustup`.
-        // The relocated HOME has no toolchains, so a parent that relies on the default (CI
-        // runners do) is forwarded the real path explicitly; the directory holds no credentials.
-        const defaultRustupHome = join(parentHome, ".rustup");
-        if (env.RUSTUP_HOME === undefined && existsSync(defaultRustupHome)) {
-            env.RUSTUP_HOME = defaultRustupHome;
-        }
-        // OpenCode installs `@opencode-ai/plugin` and its peers into each config directory at
-        // start through npm's content cache. The case's cache is the default cache directory
-        // of the parent's HOME, which an OpenCode start outside a case fills while the parent
-        // keeps npm's default cache; the case then reuses the tarballs fetched there. The
-        // parent's own npm settings stay with the parent. The cache holds package tarballs and
-        // registry metadata; `.npmrc` stays in the parent's HOME.
-        env.npm_config_cache = join(parentHome, ".npm");
+    // The rustup proxies resolve toolchains from `RUSTUP_HOME`, defaulting to `$HOME/.rustup`.
+    // The relocated HOME has no toolchains, so a parent that relies on the default (CI runners
+    // do) is forwarded the real path explicitly; the directory holds no credentials.
+    if (env.RUSTUP_HOME === undefined && typeof baseEnv.HOME === "string") {
+        const defaultRustupHome = join(baseEnv.HOME, ".rustup");
+        if (existsSync(defaultRustupHome)) env.RUSTUP_HOME = defaultRustupHome;
+    }
+    // OpenCode installs `@opencode-ai/plugin` and its peers into each config directory at start
+    // through npm's content cache. The case's cache is the default cache directory of the
+    // parent's HOME, which an OpenCode start outside a case fills while the parent keeps npm's
+    // default cache; the case then reuses the tarballs fetched there. The parent's own npm
+    // settings stay with the parent. The cache holds package tarballs and registry metadata;
+    // `.npmrc` stays in the parent's HOME. An absolute HOME names the same directory from the
+    // case's working directory.
+    if (typeof baseEnv.HOME === "string" && isAbsolute(baseEnv.HOME)) {
+        env.npm_config_cache = join(baseEnv.HOME, ".npm");
     }
     return env;
 }
