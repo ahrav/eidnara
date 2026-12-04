@@ -36,6 +36,8 @@ pub struct CanonicalMemory {
 /// first, and last the lines of the `ALSO_IN_MEMORY` element that
 /// `injectable_snapshot` adds for the kinds of row its second trim left out,
 /// with the revision of those rows computed once at construction.
+/// Among the lasting rows, those judged `episode` follow the others
+/// (`block_order::order`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
@@ -233,8 +235,13 @@ impl CanonicalMemoryRead {
 /// Reads the project's injectable memory at the kernel tip, trimmed to
 /// `memory_budget_tokens`: the facts, and the `NAMED_FILES` lines of
 /// [`crate::named_files::delivered`], read at the same tip, whose files
-/// exist when the read runs. A failed read of either withholds the
-/// composition.
+/// exist when the read runs. The judgements of the `block-order` domain,
+/// read at the same tip, order the lasting facts before the trim: they are
+/// an input of the selection and no row of the block. A failed read of the
+/// facts, the file lines, or the judgements withholds the composition; a
+/// read of the judgements that its row or byte bound cuts short leaves the
+/// older judgements out and leaves the composition's truncation flag as the
+/// other two reads set it.
 ///
 /// The visible-row read is bound to the tip captured first, so the rows a served read pins are the canonical rows at that commit.
 ///
@@ -259,7 +266,9 @@ pub(crate) fn read_project_memory(
 /// Reads the project's facts at the kernel tip, trimmed to
 /// `memory_budget_tokens`, as [`read_project_memory`] does, without the
 /// `NAMED_FILES` lines. The summarizer reads its block this way when no pass
-/// read serves it, so the facts take the share the files would hold.
+/// read serves it, so the facts take the share the files would hold. The
+/// judgements of the `block-order` domain order the facts here as well, and
+/// a failed read of them withholds this composition too.
 pub(crate) fn read_project_facts(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -328,7 +337,13 @@ fn read_at_tip(
         }
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
-        Ok(injectable_snapshot(response, files, memory_budget_tokens))
+        let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
+        Ok(injectable_snapshot(
+            response,
+            files,
+            &marks,
+            memory_budget_tokens,
+        ))
     };
     match read() {
         Ok(snapshot) => CanonicalMemoryRead::Available(snapshot),
@@ -886,9 +901,10 @@ impl ReadReport {
 /// renderer. The rows are then trimmed to `memory_budget_tokens` by
 /// [`trim_block_to_budget`]: `named_files`, the rows the read of the
 /// named-files domain supplied, in their order, then the lasting rows in
-/// serving order, then the work in progress ordered by the commit that
-/// first recorded each statement, newest first, with ties in object-id
-/// order. A trim that leaves out a lasting row or a row of work in progress
+/// the order of [`crate::block_order::order`], then the work in progress
+/// ordered by the commit that first recorded each statement, newest first,
+/// with ties in object-id order. A trim that leaves out a lasting row or a
+/// row of work in progress
 /// is run again against the budget less the charge of the `ALSO_IN_MEMORY`
 /// element. A second trim that admits a row supplies the snapshot's rows,
 /// followed by the element's line for each kind it leaves out, which is no
@@ -899,6 +915,7 @@ impl ReadReport {
 fn injectable_snapshot(
     response: ReadResponse,
     named_files: Vec<CanonicalMemory>,
+    marks: &std::collections::HashMap<String, crate::block_order::Mark>,
     memory_budget_tokens: f64,
 ) -> CanonicalMemorySnapshot {
     let ReadResponse {
@@ -943,6 +960,7 @@ fn injectable_snapshot(
     });
     let current_work: Vec<CanonicalMemory> =
         current_work.into_iter().map(|(_, memory)| memory).collect();
+    let lasting = crate::block_order::order(lasting, marks);
     let estimate = crate::token_cache::cached_estimate_tokens;
     /// The kinds of row a trim left out of the block.
     struct LeftOut {
@@ -1005,7 +1023,7 @@ mod tests {
     use crate::kernel_routes::UnavailableReason;
 
     fn injectable_snapshot(response: ReadResponse, budget: f64) -> CanonicalMemorySnapshot {
-        super::injectable_snapshot(response, Vec::new(), budget)
+        super::injectable_snapshot(response, Vec::new(), &HashMap::new(), budget)
     }
 
     fn lagging(lag_positions: i64) -> Observed {
@@ -2459,8 +2477,12 @@ mod tests {
                 .to_string(),
         };
         let (rows, decisions) = stored.iter().cloned().unzip();
-        let beside_a_file =
-            super::injectable_snapshot(response(rows, decisions), vec![file.clone()], fits);
+        let beside_a_file = super::injectable_snapshot(
+            response(rows, decisions),
+            vec![file.clone()],
+            &HashMap::new(),
+            fits,
+        );
         assert_eq!(
             trim_block_to_budget(
                 std::slice::from_ref(&file),
@@ -2787,8 +2809,12 @@ mod tests {
             let mut budget = 8.0 * file_cost - 300.0;
             loop {
                 let (rows, decisions) = stored.iter().cloned().unzip();
-                let snapshot =
-                    super::injectable_snapshot(response(rows, decisions), files.to_vec(), budget);
+                let snapshot = super::injectable_snapshot(
+                    response(rows, decisions),
+                    files.to_vec(),
+                    &HashMap::new(),
+                    budget,
+                );
                 let delivered = objects(&snapshot);
                 let kept_work = delivered.iter().filter(is_work).count();
                 let kept_files = delivered.iter().filter(is_file).count();
@@ -2877,8 +2903,12 @@ mod tests {
         ) as f64;
         let budget = 8.0 * file_cost + element_charge();
         let (rows, decisions) = [rule("rule-long", &"x ".repeat(4_000))].into_iter().unzip();
-        let snapshot =
-            super::injectable_snapshot(response(rows, decisions), vec![file.clone()], budget);
+        let snapshot = super::injectable_snapshot(
+            response(rows, decisions),
+            vec![file.clone()],
+            &HashMap::new(),
+            budget,
+        );
         assert_eq!(objects(&snapshot), [file]);
         assert_eq!(element_lines(&snapshot), [STATEMENTS_LINE]);
         assert_eq!(snapshot.served_ids(), ["nfu_guide"]);
@@ -2908,6 +2938,7 @@ mod tests {
         let below = super::injectable_snapshot(
             response(rows, decisions),
             vec![snapshot.rows()[0].clone()],
+            &HashMap::new(),
             budget - 1.0,
         );
         assert_eq!(below.rows(), &snapshot.rows()[..1]);
