@@ -1033,21 +1033,23 @@ recorded a judgement, the attempt to delete its session counted as a
 deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
 that names no judgement record nothing and end it, with one exception. A
-call whose model run started and then ended with a failure can depend on the
-request's content: a provider's content filter ends a run that way for one
-statement of a prompt. When the host classes such a failure neither as
-`transient` nor as `auth_required`, gives it no credential source's scope,
-and the deletion of the call's session counted, the run asks about the
-call's memories again, half of them in each call, and halves each part whose
-call ends the same way, in twelve such calls at most. Each of these calls
-reads its part after its connection stands and asks about the part's
-memories that still serve and hold no judgement; a part with none left makes
-no model call. The run records the judgements of each part that answers,
-each reply in a commit of its own, and then ends. The halving ends early at
-a part's call that ends any other way, and at an answered part whose
-session's deletion did not count. A memory refused in a call of its own
-holds no judgement and stays in the set of asked memories, as do the
-memories of parts the calls did not reach. One run per project and
+call whose model run started and that the provider then ended or rejected
+for what the request holds is a refused call: a Pi run whose provider
+completed the response under a stop such as a content filter, or an OpenCode
+run whose provider answered with status 400, 413, or 422. A provider's
+content filter refuses a prompt for one statement in it. When the deletion
+of a refused call's session counted, the run asks about the call's memories
+again, half of them in each call, and halves each part whose call is refused
+in turn, in twelve such calls at most. Each of these calls reads its part
+after its connection stands and asks about the part's memories that still
+serve and hold no judgement; a part with none left makes no model call. A
+part's reply that names a judgement is one Kernel commit of its own. The
+halving ends early at a part's call that fails another way, at a reply that
+names no judgement, at a commit that fails, at a failed read of the
+project's memories, and at a part whose session's deletion did not count. A
+memory refused in a call of its own holds no judgement and stays in the set
+of asked memories, as do the memories of parts the calls did not reach.
+One run per project and
 two per daemon run at a time, and a call that finds either bound reached
 starts none. The daemon asks about a memory in one batch while its set of
 asked memories holds it, and after that only in the parts of that batch when

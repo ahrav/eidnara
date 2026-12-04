@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use host_runtime::model_execution::protocol::ErrorScope;
+use host_runtime::model_execution::backend;
 use tokio_util::sync::CancellationToken;
 
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
-use crate::history_summarizer_producer::{ErrorClass, HistorySummarizerProducerError};
+use crate::history_summarizer_producer::HistorySummarizerProducerError;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
@@ -43,8 +43,8 @@ const MAX_BATCHES: usize = 4;
 /// through to that statement.
 const MAX_SPLIT_CALLS: usize = 12;
 const _: () = {
-    // Halving a full batch reaches one row after as many steps as the
-    // batch size has bits above its lowest.
+    // The bit length of the batch size less one: the halvings that take a
+    // full batch down to one row.
     let halvings = (usize::BITS - (super::MAX_ROWS_PER_CALL - 1).leading_zeros()) as usize;
     assert!(MAX_SPLIT_CALLS >= 2 * halvings);
 };
@@ -222,18 +222,18 @@ enum Asked {
     Reply(Answer),
     /// The read after the connect found no row to ask about.
     NoRows,
-    /// The call left nothing to record and the run ends with no class: this
-    /// function saw the daemon's token cancelled while the call waited, or
-    /// the read of the project's memories failed.
-    Ended,
+    /// The read of the project's memories after the connect failed.
+    ReadFailed,
+    /// This function saw the daemon's token cancelled while the call waited
+    /// for its connection, its start, or its reply.
+    Cancelled,
 }
 
 /// A call that left no reply to record.
 struct Failed {
     class: &'static str,
-    /// The call's rows, when its model run started and ended with a failure
-    /// that [`may_refuse`] reads as a possible refusal of the request, and
-    /// the call's session was deleted.
+    /// The call's rows, when the provider refused the request
+    /// ([`may_refuse`]) and the call's session was deleted.
     refused: Option<Vec<Statement>>,
 }
 
@@ -246,24 +246,29 @@ impl Failed {
     }
 }
 
-/// Whether a failed model run can depend on the request's content: the run
-/// started and ended with a failure that the host classes neither as
-/// transient nor as a credential's, and whose scope is the model. A
-/// provider's content filter ends a run this way for one statement among
-/// the 40 a prompt holds. The class does not name the cause, so a run that
-/// failed for another reason the host leaves unclassed is asked about again
-/// as well, inside the bound of [`MAX_SPLIT_CALLS`].
+/// Why a model call left no reply.
+enum CallFailure {
+    Class(&'static str),
+    /// The provider refused the request ([`may_refuse`]). The run reports
+    /// it as `model_failed`.
+    Refused,
+}
+
+/// Whether a failed model run says the provider ended or rejected this
+/// request for what it holds: a Pi run whose provider completed the
+/// response under a stop such as a content filter, or an OpenCode run whose
+/// provider answered with a status that rejects the request as sent. The
+/// same request meets the same end again, and a provider's content filter
+/// ends a run this way for one statement among the 40 a prompt holds. Every
+/// other failed run, among them a transient failure, a credential's, and a
+/// failure the host raised while it prepared or supervised the harness,
+/// recurs whatever the request holds.
 fn may_refuse(error: &HistorySummarizerProducerError) -> bool {
-    if !matches!(error, HistorySummarizerProducerError::RunFailed { .. }) {
-        return false;
-    }
-    error.classification().is_none_or(|found| {
-        found.scope != ErrorScope::CredentialSource
-            && !matches!(
-                found.class,
-                ErrorClass::Transient | ErrorClass::AuthRequired
-            )
-    })
+    matches!(
+        error,
+        HistorySummarizerProducerError::RunFailed { detail, .. }
+            if backend::is_provider_stop(detail) || backend::is_provider_reported_failure(detail)
+    )
 }
 
 /// One call's rows and what the model said about them.
@@ -305,7 +310,7 @@ impl Run {
             }
             let answer = match self.ask(&slot.judging, factory, batch, None).await {
                 Ok(Asked::Reply(answer)) => answer,
-                Ok(Asked::NoRows | Asked::Ended) => return None,
+                Ok(Asked::NoRows | Asked::ReadFailed | Asked::Cancelled) => return None,
                 Err(Failed {
                     class,
                     refused: Some(rows),
@@ -345,18 +350,20 @@ impl Run {
     /// Each part's call reads its rows after its connection stands, so a
     /// part holds the rows of the refused batch that still serve and hold no
     /// mark, and a part with no such row makes no model call. The marks of
-    /// every part that answers are recorded, so a statement the provider
-    /// refuses leaves the rows asked about beside it their marks. A row
-    /// refused alone stays unjudged and in the asked set. The run makes
-    /// [`MAX_SPLIT_CALLS`] such calls at most and ends after them; rows of
-    /// parts it did not reach stay in the asked set.
+    /// a part whose reply names a mark are written in a commit of that
+    /// reply's own, so a statement the provider refuses leaves the rows
+    /// asked about beside it their marks. A row refused alone stays
+    /// unjudged and in the asked set. The run makes [`MAX_SPLIT_CALLS`]
+    /// such calls at most and ends after them; rows of parts it did not
+    /// reach stay in the asked set.
     ///
     /// Returns the class the run ends with: `refused`, the class of the
     /// refused batch, when the parts are worked through, the calls are
-    /// spent, or a part's session was not deleted; the class of a part's
-    /// failure other than a refusal, at which the calls end; and none when
-    /// the daemon's token was cancelled or a read of the project's memories
-    /// failed.
+    /// spent, a part's session was not deleted, or a part's read of the
+    /// project's memories failed; the class of a part's failure other than
+    /// a refusal, among them a reply that names no mark and a commit that
+    /// fails, at which the calls end; and none when the daemon's token was
+    /// cancelled.
     async fn isolate(
         &self,
         judging: &Arc<Judging>,
@@ -391,7 +398,8 @@ impl Run {
                     }
                 }
                 Ok(Asked::NoRows) => {}
-                Ok(Asked::Ended) => return None,
+                Ok(Asked::ReadFailed) => return Some(refused),
+                Ok(Asked::Cancelled) => return None,
                 Err(Failed {
                     refused: Some(rows),
                     ..
@@ -431,11 +439,12 @@ impl Run {
     }
 
     /// Makes one model call in an execution session of its own and asks the
-    /// host to delete the session. [`Asked::NoRows`] and [`Asked::Ended`]
-    /// are calls that leave no reply to record and no class to report: the
-    /// read after the connect found no row or failed, or this function saw
-    /// the daemon's token cancelled while the call waited for its
-    /// connection, its start, or its reply. From the read on a batch's rows
+    /// host to delete the session. [`Asked::NoRows`], [`Asked::ReadFailed`],
+    /// and [`Asked::Cancelled`] are calls that leave no reply to record and
+    /// no class to report: the read after the connect found no row or
+    /// failed, or this function saw the daemon's token cancelled while the
+    /// call waited for its connection, its start, or its reply. From the
+    /// read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon. An
     /// error holds the class of the call's failure, and the call's rows
     /// when [`Run::isolate`] can ask about them again. With `only`, the
@@ -488,7 +497,7 @@ impl Run {
         );
         let mut producer = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => return Ok(Asked::Ended),
+            () = self.cancel.cancelled() => return Ok(Asked::Cancelled),
             connected = tokio::time::timeout(remaining(), connect) => match connected {
                 Ok(Ok(producer)) => producer,
                 Ok(Err(_)) => return Err(Failed::class("connect_failed")),
@@ -496,7 +505,7 @@ impl Run {
             },
         };
         let Some(statements) = self.unjudged(judging, only).await else {
-            return Ok(Asked::Ended);
+            return Ok(Asked::ReadFailed);
         };
         if statements.is_empty() {
             return Ok(Asked::NoRows);
@@ -513,7 +522,7 @@ impl Run {
         let call = self.call(producer.as_mut(), &session, &prompt, remaining);
         let reply = tokio::select! {
             biased;
-            () = self.cancel.cancelled() => return Ok(Asked::Ended),
+            () = self.cancel.cancelled() => return Ok(Asked::Cancelled),
             reply = call => reply,
         };
         let session_deleted = matches!(
@@ -529,24 +538,23 @@ impl Run {
                 reply,
                 session_deleted,
             })),
-            Err((class, refused)) => Err(Failed {
-                class,
-                refused: (refused && session_deleted).then_some(statements),
+            Err(CallFailure::Class(class)) => Err(Failed::class(class)),
+            Err(CallFailure::Refused) => Err(Failed {
+                class: "model_failed",
+                refused: session_deleted.then_some(statements),
             }),
         }
     }
 
     /// Starts the call in `session` and waits for its reply, each for what
-    /// `remaining` leaves of the call's wait. A failure is its class and
-    /// whether [`may_refuse`] reads the model run's end as a possible
-    /// refusal.
+    /// `remaining` leaves of the call's wait.
     async fn call(
         &self,
         producer: &mut (dyn HistorySummarizerProducerDriver + Send),
         session: &str,
         prompt: &str,
         remaining: impl Fn() -> Duration,
-    ) -> Result<String, (&'static str, bool)> {
+    ) -> Result<String, CallFailure> {
         let started = tokio::time::timeout(
             remaining(),
             producer.start_with_generation(
@@ -562,18 +570,19 @@ impl Run {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
-                return Err(("timed_out", false));
+                return Err(CallFailure::Class("timed_out"));
             }
-            Ok(Err(_)) => return Err(("model_failed", false)),
+            Ok(Err(_)) => return Err(CallFailure::Class("model_failed")),
         };
         match producer
             .await_output_with_timeout(&handle.run_id, remaining())
             .await
         {
-            Ok(output) if output.length_capped => Err(("output_capped", false)),
+            Ok(output) if output.length_capped => Err(CallFailure::Class("output_capped")),
             Ok(output) => Ok(output.text),
-            Err(HistorySummarizerProducerError::TimedOut) => Err(("timed_out", false)),
-            Err(error) => Err(("model_failed", may_refuse(&error))),
+            Err(HistorySummarizerProducerError::TimedOut) => Err(CallFailure::Class("timed_out")),
+            Err(error) if may_refuse(&error) => Err(CallFailure::Refused),
+            Err(_) => Err(CallFailure::Class("model_failed")),
         }
     }
 
