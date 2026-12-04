@@ -155,7 +155,7 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   narrowed a null window above half the cap to its newest suffix. #1060's
   property catalog directs a correction.
 - Wire: `docs/host-wire-protocol.md:984` (the `boundary` row), `:1012` (the
-  window rules), and `:1025` (the cold-import rule) state that the half-cap
+  window rules), and `:1025-1025` (the cold-import rule) state that the half-cap
   suffix applies while the consumer's configuration lets Eidnara fold and
   that a consumer whose configuration withdraws fold authority submits its
   whole array.
@@ -214,7 +214,7 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
 
 - Sources examined: `pi-transform.ts:280`;
   `transform-session-client.ts:860-913`; `docs/host-wire-protocol.md:984`,
-  `:1011`.
+  `:1011-1011`.
 - Findings: No when lead slots exist. A leading Pi compaction summary is one
   lead slot, served ahead of the pinned suffix. The wire text describes only
   the suffix.
