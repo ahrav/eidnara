@@ -2320,46 +2320,81 @@ async fn a_provider_status_that_rejects_the_request_is_asked_again_in_halves() {
         drained_next(&handler).await;
         settle(&handler).await;
         assert_eq!(attempts(&producer).len(), calls, "{status}");
-        let marked = if calls == 3 { 4 } else { 0 };
-        assert_eq!(stored_marks(&handler, &project).len(), marked, "{status}");
+        let marked: HashMap<String, Mark> = (0..if calls == 3 { 4 } else { 0 })
+            .map(|index| (convention_id(index), Mark::Standing))
+            .collect();
+        assert_eq!(stored_marks(&handler, &project), marked, "{status}");
         assert_eq!(handler.block_order.failed(), ["model_failed"], "{status}");
     }
+}
+
+/// A model run the host classes as a context overflow under the model's
+/// scope is asked about again in halves.
+#[tokio::test]
+async fn a_context_overflow_is_asked_again_in_halves() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..4);
+    run_failure(
+        &producer,
+        "pi assistant stopped with reason \"error\"",
+        Some((ErrorClass::ContextOverflow, ErrorScope::Model)),
+    );
+    script(&producer, "1 standing\n2 standing\n");
+    script(&producer, "1 episode\n2 episode\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 3);
+    let expected: HashMap<String, Mark> = [
+        (0, Mark::Standing),
+        (1, Mark::Standing),
+        (2, Mark::Episode),
+        (3, Mark::Episode),
+    ]
+    .map(|(index, mark)| (convention_id(index), mark))
+    .into();
+    assert_eq!(stored_marks(&handler, &project), expected);
+    assert_eq!(handler.block_order.failed(), ["model_failed"]);
 }
 
 /// A model run that failed for a reason the request's content does not
 /// decide is asked about in that one call: a transient failure, a
 /// credential's, a failure of the host or of the configuration, a run the
 /// host gave no class, a run that ended with another error, and a call
-/// whose start failed.
+/// whose start failed. The text of a provider stop or of a rejecting
+/// status decides nothing under a class other than permanent or under a
+/// credential source's scope.
 #[tokio::test]
 async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
     use HistorySummarizerProducerError as Failure;
     let model = |class| Some((class, ErrorScope::Model));
+    let source = |class| Some((class, ErrorScope::CredentialSource));
+    let stop = host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
+    let rejected = "opencode provider reported an error (status 400)";
     for case in [
         "transient",
+        "transient-stop",
         "auth",
-        "overflow",
+        "auth-rejected",
         "credential-source",
+        "credential-source-overflow",
         "host",
         "unclassed",
+        "unclassed-stop",
         "stream-end",
         "start",
     ] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..4);
-        let stop = host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
         match case {
             "transient" => run_failure(&producer, "rate limited", model(ErrorClass::Transient)),
+            "transient-stop" => run_failure(&producer, stop, model(ErrorClass::Transient)),
             "auth" => run_failure(&producer, "sign in", model(ErrorClass::AuthRequired)),
-            "overflow" => run_failure(
-                &producer,
-                "prompt too long",
-                model(ErrorClass::ContextOverflow),
-            ),
-            "credential-source" => run_failure(
+            "auth-rejected" => run_failure(&producer, rejected, model(ErrorClass::AuthRequired)),
+            "credential-source" => run_failure(&producer, stop, source(ErrorClass::Permanent)),
+            "credential-source-overflow" => run_failure(
                 &producer,
                 "the credential source failed",
-                Some((ErrorClass::Permanent, ErrorScope::CredentialSource)),
+                source(ErrorClass::ContextOverflow),
             ),
             "host" => run_failure(
                 &producer,
@@ -2367,6 +2402,7 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
                 model(ErrorClass::Permanent),
             ),
             "unclassed" => run_failure(&producer, "run failed", None),
+            "unclassed-stop" => run_failure(&producer, stop, None),
             "stream-end" => producer
                 .await_results
                 .lock()
@@ -2488,7 +2524,7 @@ async fn a_session_that_was_not_deleted_ends_the_halving() {
     );
     assert_eq!(unread(&producer), 1);
 
-    for (first_half, marks) in [("answers", 2), ("refused", 0)] {
+    for (first_half, marked) in [("answers", 2), ("refused", 0)] {
         let (handler, producer, _dir, project) = self::project().await;
         seed(&handler, &project, 0..4);
         producer
@@ -2507,11 +2543,10 @@ async fn a_session_that_was_not_deleted_ends_the_halving() {
         settle(&handler).await;
         assert_eq!(attempts(&producer).len(), 2, "{first_half}");
         assert_eq!(producer.purges.lock().unwrap().len(), 2, "{first_half}");
-        assert_eq!(
-            stored_marks(&handler, &project).len(),
-            marks,
-            "{first_half}"
-        );
+        let marks: HashMap<String, Mark> = (0..marked)
+            .map(|index| (convention_id(index), Mark::Standing))
+            .collect();
+        assert_eq!(stored_marks(&handler, &project), marks, "{first_half}");
         assert_eq!(
             handler.block_order.failed(),
             ["session_not_deleted", "model_failed"],
@@ -2675,6 +2710,13 @@ async fn a_row_withdrawn_after_a_refused_call_is_in_no_later_prompt() {
         3,
         "the half whose rows were withdrawn connected and made no call"
     );
-    assert_eq!(stored_marks(&handler, &project).len(), 2);
+    assert_eq!(
+        stored_marks(&handler, &project),
+        [
+            (convention_id(2), Mark::Standing),
+            (convention_id(3), Mark::Standing)
+        ]
+        .into()
+    );
     assert_eq!(handler.block_order.failed(), ["model_failed"]);
 }

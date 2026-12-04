@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use host_runtime::model_execution::backend;
+use host_runtime::model_execution::protocol::ErrorScope;
 use tokio_util::sync::CancellationToken;
 
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
-use crate::history_summarizer_producer::HistorySummarizerProducerError;
+use crate::history_summarizer_producer::{ErrorClass, HistorySummarizerProducerError};
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
@@ -37,10 +38,10 @@ const MAX_RUNS: usize = 2;
 /// the daemon gains the judging) is worked through over the following
 /// drains, newest rows first.
 const MAX_BATCHES: usize = 4;
-/// Calls a run makes about the rows of a batch whose model run was refused
-/// ([`Run::isolate`]): two for each halving of a full batch down to one
-/// row, so a batch that holds one statement the provider refuses is worked
-/// through to that statement.
+/// Parts a run takes from the queue of a batch the provider refused
+/// ([`Run::isolate`]), a part with no row left among them: two for each
+/// halving of a full batch down to one row, so a batch that holds one
+/// statement the provider refuses is worked through to that statement.
 const MAX_SPLIT_CALLS: usize = 12;
 const _: () = {
     // The bit length of the batch size less one: the halvings that take a
@@ -255,20 +256,33 @@ enum CallFailure {
 }
 
 /// Whether a failed model run says the provider ended or rejected this
-/// request for what it holds: a Pi run whose provider completed the
-/// response under a stop such as a content filter, or an OpenCode run whose
-/// provider answered with a status that rejects the request as sent. The
-/// same request meets the same end again, and a provider's content filter
-/// ends a run this way for one statement among the 40 a prompt holds. Every
-/// other failed run, among them a transient failure, a credential's, and a
-/// failure the host raised while it prepared or supervised the harness,
+/// request for what it holds. The run's failure is the model's and the
+/// host classes it as a context overflow, or as permanent with the text of
+/// a Pi run whose provider completed the response under a stop such as a
+/// content filter, or of an OpenCode run whose provider answered with a
+/// status that rejects the request as sent. The same request meets the
+/// same end again, and a provider's content filter ends a run this way for
+/// one statement among the 40 a prompt holds. Every other failed run, among
+/// them a transient failure, a credential's, one the host gave no class,
+/// and one the host raised while it prepared or supervised the harness,
 /// recurs whatever the request holds.
 fn may_refuse(error: &HistorySummarizerProducerError) -> bool {
-    matches!(
-        error,
-        HistorySummarizerProducerError::RunFailed { detail, .. }
-            if backend::is_provider_stop(detail) || backend::is_provider_reported_failure(detail)
-    )
+    let HistorySummarizerProducerError::RunFailed { detail, .. } = error else {
+        return false;
+    };
+    let Some(found) = error.classification() else {
+        return false;
+    };
+    if found.scope == ErrorScope::CredentialSource {
+        return false;
+    }
+    match found.class {
+        ErrorClass::ContextOverflow => true,
+        ErrorClass::Permanent => {
+            backend::is_provider_stop(detail) || backend::is_provider_reported_failure(detail)
+        }
+        ErrorClass::Transient | ErrorClass::AuthRequired => false,
+    }
 }
 
 /// One call's rows and what the model said about them.
@@ -359,8 +373,8 @@ impl Run {
     /// asked set.
     ///
     /// Returns the class the run ends with: `batch_class`, the class of the
-    /// refused batch, when the parts are worked through, the calls are
-    /// spent, a part's session was not deleted, or a part's read of the
+    /// refused batch, when the parts are worked through, the bound is
+    /// reached, a part's session was not deleted, or a part's read of the
     /// project's memories failed; the class of a part's failure other than
     /// a refusal, among them a reply that names no mark and a commit that
     /// fails, at which the calls end; and none when the daemon's token was
@@ -412,8 +426,7 @@ impl Run {
     }
 
     /// The rows a call may ask about now, or `None` when the Kernel is
-    /// unavailable or the read of the project's memories fails: the run
-    /// then ends with no class, and the next drain reads again. With
+    /// unavailable or the read of the project's memories fails. With
     /// `only`, the rows are those of the project's unjudged rows whose mark
     /// ids `only` holds, which is how a call of [`Run::isolate`] reads the
     /// part of a refused batch it asks about.
@@ -442,10 +455,10 @@ impl Run {
     /// Makes one model call in an execution session of its own and asks the
     /// host to delete the session. [`Asked::NoRows`], [`Asked::ReadFailed`],
     /// and [`Asked::Cancelled`] are calls that leave no reply to record and
-    /// no class to report: the read after the connect found no row or
-    /// failed, or this function saw the daemon's token cancelled while the
-    /// call waited for its connection, its start, or its reply. From the
-    /// read on a batch's rows
+    /// carry no class, and the caller decides how the run ends: the read
+    /// after the connect found no row or failed, or this function saw the
+    /// daemon's token cancelled while the call waited for its connection,
+    /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon. An
     /// error holds the class of the call's failure, and the call's rows
     /// when [`Run::isolate`] can ask about them again. With `only`, the

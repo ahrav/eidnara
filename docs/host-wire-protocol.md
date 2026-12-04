@@ -1047,9 +1047,10 @@ among the twelve. A
 part's reply that names a judgement is one Kernel commit of its own. The
 halving ends early at a part's call that fails another way, at a reply that
 names no judgement, at a commit that fails, at a failed read of the
-project's memories, and at a part whose session's deletion did not count. A
-memory refused in a call of its own holds no judgement and stays in the set
-of asked memories, as do the memories of parts the calls did not reach.
+project's memories, and at a part whose session's deletion did not count.
+The run starts no further batch after the halving. A memory refused in a
+call of its own holds no judgement and stays in the set of asked memories,
+as do the memories of parts the halving did not reach.
 One run per project and
 two per daemon run at a time, and a call that finds either bound reached
 starts none. The daemon asks about a memory in one batch while its set of
@@ -1576,10 +1577,11 @@ caller could write before the id was reserved, it takes the first of
 `bor_0` to `bor_7` that the registry holds no row for, live or invalidated.
 A store that holds no live row of the domain and a row under every one of
 the nine ids refuses each write of judgements, and the run that asked ends
-with nothing recorded. So does a store that holds another decision under
-the decision id of a judgement, which a caller could store before the
-`bod_` prefix was reserved: it refuses the write of each reply that names
-that fact. The daemon alone writes and changes
+with nothing recorded. A store that holds another decision under the
+decision id of a judgement, which a caller could store before the `bod_`
+prefix was reserved, refuses the write of each reply that names that fact:
+the run ends at that reply, and the writes of its earlier replies stay. The
+daemon alone writes and changes
 the domain: a `kernel.commit` operation that names `block-order`, that
 writes a new row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
 `domain:block-order`, or that replaces, retires, or marks one of the
