@@ -4,7 +4,9 @@ Third-party notices for @eidnara/host-linux-x64-gnu
 - eidnara-host and the shm-native addon (this repository) — MIT. See LICENSE.
 - ONNX Runtime (CPU shared library, payload/ort/) — MIT.
   Copyright (c) Microsoft Corporation.
-  https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+  License text: the LICENSE file inside the release archive that
+  release/production-inputs.lock.json locks, mirrored at
+  https://github.com/ahrav/eidnara/releases/tag/host-inputs-1
 - gte-modernbert-base f32 ONNX model, tokenizer, and configuration files
   (payload/model/gte-modernbert-base-f32/) — Apache-2.0.
   https://huggingface.co/Alibaba-NLP/gte-modernbert-base
