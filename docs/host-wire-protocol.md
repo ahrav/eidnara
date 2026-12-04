@@ -1703,7 +1703,7 @@ serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it
 holds the facts that read selected beside the element, and a summarizer
 read that no pass read serves, the wrapup's among them, selects the facts
-against the whole budget. Live work in
+with no share of the budget set aside for files. Live work in
 progress renders after the categories in one element,
 `<CURRENT_WORK note="...">`, whose `note` states that its lines are work the
 user left open in earlier sessions that no later statement of the user ended,
@@ -1739,7 +1739,38 @@ of the default 4,000 tokens holds less than that one statement. And work in
 progress is short-lived text that a later session may find finished, so it
 is held to a minor part of the block however little else the block holds: a
 half would let it reach 2,000 tokens of every request at the default
-budget. The extractor's reference memories are ranked from two bounded reads
+budget. A selection that leaves out one of the other
+facts or live work in progress is made again against the budget less the
+charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both
+of its lines, each charged as the selection charges a line. The files, the
+other facts, and the work in progress are selected against that smaller
+budget by the rules above, the eighth and the quarter taken of it, and the
+element follows them as the last element of the block, so the element is
+paid for inside `memory.injection_budget_tokens`. Its `note` states that
+the memory holds entries the block leaves out for room and that
+`eidnara_search` returns them. The element holds the line `further
+statements of the user` when the second selection left out one of the other
+facts and the line `further work the user left open` when it left out work
+in progress, in that order. A line of it carries no id: it names no stored
+object and is no handle of `eidnara_memory`. A second selection that admits
+no file, no fact, and no work in progress delivers the block selected
+against the whole budget, which carries no element. A second selection
+that leaves out none of the other facts and no work in progress is
+delivered as selected and carries no element; it arises only when the
+smaller eighth holds fewer file lines than the first selection's. The
+element's lines enter the block's revision in their order, and the served
+set a use-outcome record names leaves them out. A block that gains the
+element, loses it, or changes its lines is therefore a block of another
+revision, which the passes act on as on any other change of the block's
+revision; a block delivered as the first selection, with its rows as
+before and no element, keeps its revision. The note's statement about
+`eidnara_search` holds where the tool of that name searches the project's
+memory, as the tool of the Pi and OpenCode plugins does; the daemon's
+facade of that name searches history segments and notes. The summarizer's
+block carries the element its read composed, as its last element or its
+only one. A block that leaves out none of the other facts and no work in
+progress holds no such element.
+The extractor's reference memories are ranked from two bounded reads
 at one snapshot: the newest facts on `explicit_search`, and the facts served
 on `auto_inject` in the plain newest window and in the delivery of each
 session whose messages the batch holds; a fact older than every window is

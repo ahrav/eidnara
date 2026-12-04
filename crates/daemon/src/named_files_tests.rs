@@ -1225,13 +1225,22 @@ async fn a_row_with_the_recorders_fields_and_another_rationale_is_no_record() {
 
 /// A summarizer firing composes its prompt's block from the project's facts, whether the
 /// pass read a block for its messages or the firing reads its own: the prompt holds the
-/// project's rule and no named file, while the pass's own read lists the file.
+/// project's rule and no named file, while the pass's own read lists the file. The budget
+/// leaves one fact out of either read, so the prompt's block ends with the `ALSO_IN_MEMORY`
+/// element that read composed.
 #[tokio::test(flavor = "current_thread")]
 async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
+    // An eighth of the budget holds the `NAMED_FILES` note and one line.
+    let config = || DaemonConfig {
+        memory_budget_tokens: 2_000.0,
+        ..default_test_config()
+    };
+    const ELEMENT: &str = "\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+    let (mut pinned_revision, mut facts_only_revision) = (None, None);
     for auto_inject in [false, true] {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+            handler_with_store_and_kernel(Arc::clone(&producer), config()).await;
         std::fs::create_dir_all(project.join("docs")).unwrap();
         std::fs::write(project.join(NOTES), BODY).unwrap();
         let kernel = handler.kernel.kernel_store().unwrap();
@@ -1253,26 +1262,53 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             "PROJECT_RULES",
             "Keep the public contract.",
         );
+        // A fact of more tokens than the whole budget: either read leaves it out.
+        kernel_route_fixtures::commit_verified_memory(
+            &kernel,
+            "long",
+            "mem-long",
+            &session.kernel_project.scope_id(),
+            "PROJECT_RULES",
+            &"x ".repeat(3_000),
+        );
         assert_eq!(delivered_paths(&handler, &project, "ses"), [NOTES]);
         handler.bind_route(
             test_route(7),
             SessionBinding {
                 config: DaemonConfig {
                     memory_auto_inject: auto_inject,
-                    ..default_test_config()
+                    ..config()
                 },
                 ..session
             },
         );
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        // The served messages as JSON text, where a line break reads `\n`.
+        let served = serde_json::to_string(&response["messages"]).unwrap();
         assert_eq!(
-            serde_json::to_string(&response["messages"])
-                .unwrap()
-                .contains("<NAMED_FILES note="),
+            served.contains("<NAMED_FILES note="),
             auto_inject,
             "{response}"
         );
+        assert_eq!(
+            served.contains(&ELEMENT.replace('\n', "\\n")),
+            auto_inject,
+            "{response}"
+        );
+        // The firing reports the read its prompt's block came from. With a pass read it is
+        // that read, whose revision holds the file's line; without one it is the firing's own.
+        let summarizers = &response["history_summarizer"]["project_memory"];
+        assert_eq!(summarizers["kind"], "canonical", "{response}");
+        if auto_inject {
+            assert_eq!(
+                summarizers["revision"], response["project_memory"]["revision"],
+                "{response}"
+            );
+            pinned_revision = Some(summarizers["revision"].clone());
+        } else {
+            facts_only_revision = Some(summarizers["revision"].clone());
+        }
         wait_for_count(&producer.starts, 1).await;
         let prompt = producer.prompts.lock().unwrap()[0].clone();
         assert!(
@@ -1280,17 +1316,28 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             "{prompt}"
         );
         assert!(
-            !prompt.contains("NAMED_FILES") && !prompt.contains(NOTES),
+            prompt.contains("<ALSO_IN_MEMORY note=\"")
+                && prompt.contains(&format!("{ELEMENT}</project-memory>")),
+            "{auto_inject}: {prompt}"
+        );
+        assert!(
+            !prompt.contains("NAMED_FILES")
+                && !prompt.contains(NOTES)
+                && !prompt.contains("mem-long"),
             "{auto_inject}: {prompt}"
         );
     }
+    assert!(
+        pinned_revision.is_some() && pinned_revision != facts_only_revision,
+        "the pass's read lists the file, so its revision differs from the facts-only read's"
+    );
 }
 
-/// A summarizer read that no pass read serves selects the facts against the whole budget:
-/// it holds no `NAMED_FILES` line, and it keeps the facts the element displaces from the
-/// pass's block.
+/// A summarizer read that no pass read serves sets aside no share of the budget for files:
+/// it holds no `NAMED_FILES` line, and it keeps the facts the `NAMED_FILES` element displaces
+/// from the pass's block.
 #[tokio::test]
-async fn the_facts_only_read_holds_no_named_file_and_the_whole_budget_of_facts() {
+async fn the_facts_only_read_holds_no_named_file_and_the_facts_its_share_displaces() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     let store = handler.kernel.kernel_store().unwrap();
     let binding = session_binding(&project, "reader");
@@ -1313,7 +1360,7 @@ async fn the_facts_only_read_holds_no_named_file_and_the_whole_budget_of_facts()
             &format!("Rule {index:02}: every handler of the service logs its request id once."),
         );
     }
-    // An eighth of the budget holds the element's note and one line.
+    // An eighth of the budget holds the `NAMED_FILES` note and one line.
     let budget = 2_000.0;
     let rows_of = |read: canonical_memory::CanonicalMemoryRead| -> (usize, Vec<String>) {
         let rows = read.rows();
@@ -1327,7 +1374,7 @@ async fn the_facts_only_read_holds_no_named_file_and_the_whole_budget_of_facts()
                 .collect(),
         )
     };
-    let (files, beside_the_element) = rows_of(canonical_memory::read_project_memory(
+    let (files, beside_the_file) = rows_of(canonical_memory::read_project_memory(
         &handler.kernel,
         &binding.kernel_project,
         "reader",
@@ -1341,12 +1388,12 @@ async fn the_facts_only_read_holds_no_named_file_and_the_whole_budget_of_facts()
     ));
     assert_eq!((files, no_files), (1, 0));
     assert!(
-        beside_the_element.len() < alone.len() && alone.len() < 200,
-        "the element displaces a fact the facts-only read keeps: {} against {}",
-        beside_the_element.len(),
+        beside_the_file.len() < alone.len() && alone.len() < 200,
+        "the `NAMED_FILES` element displaces a fact the facts-only read keeps: {} against {}",
+        beside_the_file.len(),
         alone.len()
     );
-    assert!(beside_the_element.iter().all(|id| alone.contains(id)));
+    assert!(beside_the_file.iter().all(|id| alone.contains(id)));
 }
 
 const WRITER: u16 = 31;

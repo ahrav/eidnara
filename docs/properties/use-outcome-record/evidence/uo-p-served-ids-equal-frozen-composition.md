@@ -9,27 +9,40 @@ Record kind: new obligation activated by #1155.
 ## Evidence trail
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision.
+revision, except the `canonical_memory.rs` and `transform.rs` lines of this
+trail and the test
+`the_element_is_served_as_no_object_and_enters_the_revision`: a later
+change added that test, the #1157 gate run does not cover it, and it and
+those lines were read at `70f28772b`. That run held
+`rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
+body of that tip, which predates the `ALSO_IN_MEMORY` element.
 
-- Ids: the rendered rows of `CanonicalMemorySnapshot::new`, ascending
-  (`served_ids` (`crates/daemon/src/canonical_memory.rs:75`)).
+- Ids: the rendered rows of `CanonicalMemorySnapshot::new` that deliver a
+  stored object, ascending
+  (`served_ids` (`crates/daemon/src/canonical_memory.rs:105`)). The lines of
+  the `ALSO_IN_MEMORY` element name a kind of entry and no stored object, so
+  `object_rows` leaves them out.
 - Freeze marker: every freeze site calls `freeze_project_memory`
   (`freeze_project_memory` (`crates/daemon/src/transform.rs:630`)), which
   assigns the composition and reports the freeze
-  (`crates/daemon/src/transform.rs:3143`, `crates/daemon/src/transform.rs:4768`,
-  `crates/daemon/src/transform.rs:4923`).
+  (`crates/daemon/src/transform.rs:3150`, `crates/daemon/src/transform.rs:4779`,
+  `crates/daemon/src/transform.rs:4934`).
 
 - Guarantee under test: The stored decision set equals, as a set, the object ids
-  of the snapshot rows whose composition the same fold persisted.
+  of the snapshot rows that deliver a stored object, which are the rendered
+  rows outside the `ALSO_IN_MEMORY` element, of the composition the same fold
+  persisted.
 - Existing check:
   `a_hard_fold_records_its_frozen_composition_once_per_served_set`
   (`crates/daemon/src/use_outcome_writer_tests.rs:70`);
   `a_dispute_between_folds_records_the_next_served_set_without_it`
   (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
   `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-  (`crates/daemon/src/canonical_memory.rs:1577`);
+  (`crates/daemon/src/canonical_memory.rs:1716`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:1888`);
+  (`crates/daemon/src/canonical_memory.rs:2117-2118`);
+  `the_element_is_served_as_no_object_and_enters_the_revision`
+  (`crates/daemon/src/canonical_memory.rs:2579`);
   `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
   (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
   `duplicate_and_malformed_serves_are_refused_without_rows`
@@ -57,6 +70,7 @@ retry.
 ### Q: Does any open question remain for this record?
 
 - Sources examined: the specification catalog entry, the code and tests cited above.
-- Findings: the cited code and tests agree with the guarantee at this tip.
+- Findings: the cited code and tests agree with the guarantee at the trees
+  the Evidence trail names.
 - Missing evidence: none for the guarantee as stated.
 - Conclusion: resolved with answer - no open question.
