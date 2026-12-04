@@ -91,7 +91,11 @@ export function buildCaseEnv(
     // The rustup proxies resolve toolchains from `RUSTUP_HOME`, defaulting to `$HOME/.rustup`.
     // The relocated HOME has no toolchains, so a parent that relies on the default (CI runners
     // do) is forwarded the real path explicitly; the directory holds no credentials.
-    if (env.RUSTUP_HOME === undefined && typeof baseEnv.HOME === "string") {
+    if (
+        env.RUSTUP_HOME === undefined &&
+        typeof baseEnv.HOME === "string" &&
+        isAbsolute(baseEnv.HOME)
+    ) {
         const defaultRustupHome = join(baseEnv.HOME, ".rustup");
         if (existsSync(defaultRustupHome)) env.RUSTUP_HOME = defaultRustupHome;
     }

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import {
     ADJUDICATION_EVENT_SCHEMA,
     type AdjudicationEvent,
@@ -798,6 +798,11 @@ describe("case isolation", () => {
             RUSTUP_HOME: "/opt/rustup",
         });
         expect(explicit.RUSTUP_HOME).toBe("/opt/rustup");
+        // A relative HOME would name a directory under the case's working directory.
+        const relativeHome = relative(process.cwd(), parentHome);
+        expect(
+            buildCaseEnv(workspace, { PATH: "/usr/bin", HOME: relativeHome }).RUSTUP_HOME,
+        ).toBeUndefined();
         destroyCaseWorkspace(workspace);
     });
 
@@ -824,13 +829,13 @@ describe("case isolation", () => {
 
     it("strips parent credential canaries and relocates HOME for the spawned child", async () => {
         const body = `
-const leaks = [];
-if (env.AWS_SECRET_ACCESS_KEY !== undefined) leaks.push("credential");
-if (env.HTTP_PROXY !== undefined || env.HTTPS_PROXY !== undefined) leaks.push("proxy");
-if (!env.HOME || !env.HOME.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) leaks.push("home");
-if (!env.TMPDIR || !env.TMPDIR.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) leaks.push("tmp");
-if (env.npm_config_cache !== "/real/ambient/home/.npm") leaks.push("npm cache " + env.npm_config_cache);
-if (leaks.length > 0) { console.error("leaked: " + leaks.join(",")); process.exit(9); }
+const problems = [];
+if (env.AWS_SECRET_ACCESS_KEY !== undefined) problems.push("credential");
+if (env.HTTP_PROXY !== undefined || env.HTTPS_PROXY !== undefined) problems.push("proxy");
+if (!env.HOME || !env.HOME.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) problems.push("home");
+if (!env.TMPDIR || !env.TMPDIR.startsWith(env.EIDNARA_INCIDENT_WORKSPACE_ROOT)) problems.push("tmp");
+if (env.npm_config_cache !== "/real/ambient/home/.npm") problems.push("npm cache " + env.npm_config_cache);
+if (problems.length > 0) { console.error("case env check failed: " + problems.join(",")); process.exit(9); }
 sendEnvelope();`;
         const { result } = await runFakeChild(snapshot, green, body, {
             baseEnv: {
