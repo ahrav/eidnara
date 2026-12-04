@@ -4,7 +4,7 @@
 
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
 export interface CaseWorkspace {
     /* */
@@ -97,10 +97,14 @@ export function buildCaseEnv(
     }
     // OpenCode installs `@opencode-ai/plugin` and its peers into each config directory at start
     // through npm's content cache. The case's cache is the default cache directory of the
-    // parent's HOME, the one an OpenCode start outside a case fills, so a case reuses the
-    // tarballs fetched there. The cache holds package tarballs and registry metadata; `.npmrc`
-    // stays in the parent's HOME.
-    if (typeof baseEnv.HOME === "string") env.npm_config_cache = join(baseEnv.HOME, ".npm");
+    // parent's HOME, which an OpenCode start outside a case fills while the parent keeps npm's
+    // default cache; the case then reuses the tarballs fetched there. The parent's own npm
+    // settings stay with the parent. The cache holds package tarballs and registry metadata;
+    // `.npmrc` stays in the parent's HOME. An absolute HOME names the same directory from the
+    // case's working directory.
+    if (typeof baseEnv.HOME === "string" && isAbsolute(baseEnv.HOME)) {
+        env.npm_config_cache = join(baseEnv.HOME, ".npm");
+    }
     return env;
 }
 

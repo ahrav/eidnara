@@ -774,13 +774,13 @@ describe("case isolation", () => {
         expect(env.CARGO_HOME).toBe(join(workspace.home, ".cargo"));
         // A parent without `RUSTUP_HOME` gets one only when its default directory exists; `/real/home` has none.
         expect(env.RUSTUP_HOME).toBeUndefined();
-        const relocated = ["HOME", "TMPDIR", "TMP", "TEMP", "CARGO_HOME", "npm_config_cache"];
+        const caseManagedKeys = ["HOME", "TMPDIR", "TMP", "TEMP", "CARGO_HOME", "npm_config_cache"];
         expect(
             Object.keys(env).every(
                 (key) =>
                     (CASE_ENV_ALLOWLIST as readonly string[]).includes(key) ||
                     key.startsWith("XDG_") ||
-                    relocated.includes(key),
+                    caseManagedKeys.includes(key),
             ),
         ).toBe(true);
         destroyCaseWorkspace(workspace);
@@ -814,7 +814,11 @@ describe("case isolation", () => {
         expect(Object.keys(env).filter((key) => /^npm_config_cache$/i.test(key))).toEqual([
             "npm_config_cache",
         ]);
-        expect(buildCaseEnv(workspace, { PATH: "/usr/bin" }).npm_config_cache).toBeUndefined();
+        for (const home of [undefined, "", "relative/home"]) {
+            const parent =
+                home === undefined ? { PATH: "/usr/bin" } : { PATH: "/usr/bin", HOME: home };
+            expect(buildCaseEnv(workspace, parent).npm_config_cache).toBeUndefined();
+        }
         destroyCaseWorkspace(workspace);
     });
 
@@ -891,6 +895,7 @@ sendEnvelope();`;
             "HTTPS_PROXY",
             "npm_config_cache",
             "NPM_CONFIG_CACHE",
+            "Npm_Config_Cache",
         ]) {
             await expect(
                 runFakeChild(snapshot, green, "sendEnvelope();", {
