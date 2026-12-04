@@ -38,6 +38,7 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 37.52 |
 | 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
 | 2026-12-04 | Four feeds of public projects for the judging halves (two plain, two with injected refusals) | 32.15 |
+| 2026-12-04 | One feed of one public project for each evaluation pin's build (cached model answers) | 0.03 |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
