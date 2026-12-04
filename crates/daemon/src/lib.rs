@@ -26362,8 +26362,9 @@ mod tests {
             "a successor cannot claim the same sources underneath the running settle"
         );
         holder.join().unwrap();
-        // The settle runs on a blocking thread whose start time the machine's
-        // load decides, so the test polls for its end under a bound.
+        // Once the gate opens, the settle publishes and records completion on
+        // its blocking thread, and the machine's load decides how long that
+        // takes, so the test polls for its end under a bound.
         let settled_by = Instant::now() + Duration::from_secs(30);
         while handler.native_capture.lock().unwrap().reserved_for_test() != 0 {
             assert!(
