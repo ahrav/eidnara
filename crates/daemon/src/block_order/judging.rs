@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
-use crate::history_summarizer_producer::HistorySummarizerProducerError;
+use crate::history_summarizer_producer::{ErrorClass, HistorySummarizerProducerError};
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
@@ -35,6 +35,11 @@ const MAX_RUNS: usize = 2;
 /// the daemon gains the judging) is worked through over the following
 /// drains, newest rows first.
 const MAX_BATCHES: usize = 4;
+/// Calls a run makes about the rows of a batch whose model run was refused
+/// ([`Run::isolate`]): two for each halving of 40 rows down to one row, so a
+/// batch that holds one statement the provider refuses is worked through
+/// to that statement.
+const MAX_SPLIT_CALLS: usize = 12;
 /// Output tokens one call requests. A reply is 40 lines of a number and a
 /// word, under 400 tokens; the rest is room for a model that reasons before
 /// it answers, since a reply that reaches the bound is discarded whole.
@@ -202,6 +207,37 @@ impl Starter {
     }
 }
 
+/// A call that left no reply to record.
+struct Failed {
+    class: &'static str,
+    /// The call's rows, when its model run started and ended with a failure
+    /// that [`may_refuse`] reads as a possible refusal of the request's
+    /// content, and the call's session was deleted.
+    refused: Option<Vec<Statement>>,
+}
+
+impl Failed {
+    fn class(class: &'static str) -> Self {
+        Self {
+            class,
+            refused: None,
+        }
+    }
+}
+
+/// Whether a failed model run can be the provider's refusal of the
+/// request's content: the run started and ended with a failure that the
+/// host classes neither as transient nor as a credential's. A provider's
+/// content filter ends a run this way for one statement among the 40 a
+/// prompt holds.
+fn may_refuse(error: &HistorySummarizerProducerError) -> bool {
+    matches!(error, HistorySummarizerProducerError::RunFailed { .. })
+        && !matches!(
+            error.classification().map(|found| found.class),
+            Some(ErrorClass::Transient | ErrorClass::AuthRequired)
+        )
+}
+
 /// One call's rows and what the model said about them.
 struct Answer {
     statements: Vec<Statement>,
@@ -231,26 +267,95 @@ impl Run {
             }
             // This read tells whether the run has work. The rows a prompt
             // shows are read again once the call's connection stands.
-            if self.unjudged(&slot.judging).await.is_empty() {
+            if self.unjudged(&slot.judging, None).await.is_empty() {
                 return None;
             }
-            let answer = match self.ask(&slot.judging, factory, batch).await {
+            let answer = match self.ask(&slot.judging, factory, batch, None).await {
                 Ok(Some(answer)) => answer,
                 Ok(None) => return None,
-                Err(class) => return Some(class),
+                Err(Failed {
+                    class,
+                    refused: Some(rows),
+                }) => {
+                    let ended = self.isolate(&slot.judging, factory, rows).await;
+                    return Some(ended.unwrap_or(class));
+                }
+                Err(failed) => return Some(failed.class),
             };
-            let marks: Vec<(String, Mark)> = super::parse(&answer.reply, answer.statements.len())
-                .into_iter()
-                .map(|(number, mark)| (answer.statements[number - 1].memory.clone(), mark))
-                .collect();
-            if marks.is_empty() {
-                return Some("reply_unreadable");
+            match self.keep(answer).await {
+                Ok(true) => {}
+                Ok(false) => return None,
+                Err(class) => return Some(class),
             }
-            if !self.record(marks).await {
-                return Some("marks_not_recorded");
+        }
+        None
+    }
+
+    /// Records the marks one reply names. `Ok(true)` lets the run make its
+    /// next call; `Ok(false)` is a recorded reply whose session's purge did
+    /// not count as a deletion.
+    async fn keep(&self, answer: Answer) -> Result<bool, &'static str> {
+        let marks: Vec<(String, Mark)> = super::parse(&answer.reply, answer.statements.len())
+            .into_iter()
+            .map(|(number, mark)| (answer.statements[number - 1].memory.clone(), mark))
+            .collect();
+        if marks.is_empty() {
+            return Err("reply_unreadable");
+        }
+        if !self.record(marks).await {
+            return Err("marks_not_recorded");
+        }
+        Ok(answer.session_deleted)
+    }
+
+    /// Asks again about the rows of a batch whose model run was refused,
+    /// half of them a call, and halves each part that is refused in turn.
+    /// The marks of every answered part are recorded, so a statement the
+    /// provider refuses leaves the rows asked about beside it their marks.
+    /// A row refused alone stays unjudged and in the asked set. The run
+    /// makes [`MAX_SPLIT_CALLS`] such calls at most and ends after them;
+    /// rows of parts it did not reach stay in the asked set. Returns the
+    /// class of a failure other than a refusal that ended the calls early.
+    async fn isolate(
+        &self,
+        judging: &Arc<Judging>,
+        factory: &dyn HistorySummarizerProducerFactory,
+        refused: Vec<Statement>,
+    ) -> Option<&'static str> {
+        let mut parts = VecDeque::new();
+        let halve = |parts: &mut VecDeque<Vec<Statement>>, mut rows: Vec<Statement>| {
+            if rows.len() > 1 {
+                let tail = rows.split_off(rows.len() / 2);
+                parts.extend([rows, tail]);
             }
-            if !answer.session_deleted {
+        };
+        halve(&mut parts, refused);
+        for call in 0..MAX_SPLIT_CALLS {
+            let Some(part) = parts.pop_front() else {
+                break;
+            };
+            if self.cancel.is_cancelled() {
                 return None;
+            }
+            let only: HashSet<String> = part
+                .iter()
+                .map(|statement| super::mark_id(&self.project, &statement.memory))
+                .collect();
+            let asked = self.ask(judging, factory, MAX_BATCHES + call, Some(&only));
+            match asked.await {
+                Ok(Some(answer)) => match self.keep(answer).await {
+                    Ok(true) => {}
+                    Ok(false) => return None,
+                    Err(class) => return Some(class),
+                },
+                // The part's rows were withdrawn or marked since the refused call.
+                Ok(None) if self.cancel.is_cancelled() => return None,
+                Ok(None) => {}
+                Err(Failed {
+                    refused: Some(rows),
+                    ..
+                }) => halve(&mut parts, rows),
+                Err(failed) => return Some(failed.class),
             }
         }
         None
@@ -259,14 +364,25 @@ impl Run {
     /// The rows a call may ask about now, or none when the Kernel is
     /// unavailable or the read of the project's memories fails: the run
     /// then ends as it does with no row left, and the next drain reads
-    /// again.
-    async fn unjudged(&self, judging: &Arc<Judging>) -> Vec<Statement> {
+    /// again. With `only`, the rows are those of the project's unjudged
+    /// rows whose mark ids `only` holds, which is how a call of
+    /// [`Run::isolate`] reads the part of a refused batch it asks about.
+    async fn unjudged(
+        &self,
+        judging: &Arc<Judging>,
+        only: Option<&HashSet<String>>,
+    ) -> Vec<Statement> {
         let kernel = Arc::clone(&self.kernel);
         let project = self.project.clone();
         let judging = Arc::clone(judging);
+        let only = only.cloned();
         kernel_routes::blocking(move || {
             let store = kernel.kernel_store().ok()?;
-            super::unjudged(&store, &project, |mark| judging.asked(mark)).ok()
+            let skip = |mark: &str| match &only {
+                Some(only) => !only.contains(mark),
+                None => judging.asked(mark),
+            };
+            super::unjudged(&store, &project, skip).ok()
         })
         .await
         .ok()
@@ -280,7 +396,10 @@ impl Run {
     /// row, or this function saw the daemon's token cancelled while the
     /// call waited for its connection, its start, or its reply. From the
     /// read on the rows are noted as asked, whether or not the request left
-    /// the daemon. An error is the class of the call's failure.
+    /// the daemon. An error holds the class of the call's failure, and the
+    /// call's rows when [`Run::isolate`] can ask about them again. With
+    /// `only`, the call asks about the rows of a refused batch that `only`
+    /// names, which the asked set already holds.
     ///
     /// The rows the prompt shows are read after the producer's connection
     /// stands, so the wait for a connection lies before the read and a row
@@ -311,12 +430,13 @@ impl Run {
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
         batch: usize,
-    ) -> Result<Option<Answer>, &'static str> {
+        only: Option<&HashSet<String>>,
+    ) -> Result<Option<Answer>, Failed> {
         // A call's session id is derived from eight random bytes drawn
         // here. When the system's random source fails to fill them, the run
         // ends before the call connects or notes a row as asked.
         let Some(session) = session_id(&self.project, batch) else {
-            return Err("session_id_unavailable");
+            return Err(Failed::class("session_id_unavailable"));
         };
         let deadline = tokio::time::Instant::now() + CALL_WAIT;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -330,20 +450,22 @@ impl Run {
             () = self.cancel.cancelled() => return Ok(None),
             connected = tokio::time::timeout(remaining(), connect) => match connected {
                 Ok(Ok(producer)) => producer,
-                Ok(Err(_)) => return Err("connect_failed"),
-                Err(_) => return Err("timed_out"),
+                Ok(Err(_)) => return Err(Failed::class("connect_failed")),
+                Err(_) => return Err(Failed::class("timed_out")),
             },
         };
-        let statements = self.unjudged(judging).await;
+        let statements = self.unjudged(judging, only).await;
         if statements.is_empty() {
             return Ok(None);
         }
-        judging.note_asked(
-            statements
-                .iter()
-                .map(|statement| super::mark_id(&self.project, &statement.memory))
-                .collect(),
-        );
+        if only.is_none() {
+            judging.note_asked(
+                statements
+                    .iter()
+                    .map(|statement| super::mark_id(&self.project, &statement.memory))
+                    .collect(),
+            );
+        }
         let prompt = super::prompt(&statements);
         let call = self.call(producer.as_mut(), &session, &prompt, remaining);
         let reply = tokio::select! {
@@ -358,22 +480,30 @@ impl Run {
         if !session_deleted && !self.cancel.is_cancelled() {
             judging.report("session_not_deleted");
         }
-        Ok(Some(Answer {
-            statements,
-            reply: reply?,
-            session_deleted,
-        }))
+        match reply {
+            Ok(reply) => Ok(Some(Answer {
+                statements,
+                reply,
+                session_deleted,
+            })),
+            Err((class, refused)) => Err(Failed {
+                class,
+                refused: (refused && session_deleted).then_some(statements),
+            }),
+        }
     }
 
     /// Starts the call in `session` and waits for its reply, each for what
-    /// `remaining` leaves of the call's wait.
+    /// `remaining` leaves of the call's wait. A failure is its class and
+    /// whether [`may_refuse`] reads the model run's end as a possible
+    /// refusal.
     async fn call(
         &self,
         producer: &mut (dyn HistorySummarizerProducerDriver + Send),
         session: &str,
         prompt: &str,
         remaining: impl Fn() -> Duration,
-    ) -> Result<String, &'static str> {
+    ) -> Result<String, (&'static str, bool)> {
         let started = tokio::time::timeout(
             remaining(),
             producer.start_with_generation(
@@ -389,18 +519,18 @@ impl Run {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
-                return Err("timed_out");
+                return Err(("timed_out", false));
             }
-            Ok(Err(_)) => return Err("model_failed"),
+            Ok(Err(_)) => return Err(("model_failed", false)),
         };
         match producer
             .await_output_with_timeout(&handle.run_id, remaining())
             .await
         {
-            Ok(output) if output.length_capped => Err("output_capped"),
+            Ok(output) if output.length_capped => Err(("output_capped", false)),
             Ok(output) => Ok(output.text),
-            Err(HistorySummarizerProducerError::TimedOut) => Err("timed_out"),
-            Err(_) => Err("model_failed"),
+            Err(HistorySummarizerProducerError::TimedOut) => Err(("timed_out", false)),
+            Err(error) => Err(("model_failed", may_refuse(&error))),
         }
     }
 

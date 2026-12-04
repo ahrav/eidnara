@@ -1031,10 +1031,21 @@ Kernel's writer. A run continues with the next batch while its last call
 recorded a judgement, the attempt to delete its session counted as a
 deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
-that names no judgement record nothing and end it. One run per project and
+that names no judgement record nothing and end it. A call whose model run
+started and ended with a failure that the host classes neither as
+`transient` nor as `auth_required` is the form in which a provider's refusal
+of a request's content arrives. After such a call the run asks about the
+call's memories again, half of them in each call, and halves each part whose
+run ends the same way, in twelve such calls at most. Each of these calls
+reads its memories after its connection stands, as a batch's call does. The
+run records the judgements of every part that answers and then ends. A
+memory refused in a call of its own holds no judgement and stays in the set
+of asked memories, as do the memories of parts the twelve calls did not
+reach. One run per project and
 two per daemon run at a time, and a call that finds either bound reached
-starts none. The daemon asks about a memory once while its set of asked
-memories holds it; the set holds up to 8,192 and empties when a batch would
+starts none. The daemon asks about a memory in one batch while its set of
+asked memories holds it, and after that only in the parts of that batch when
+its run was refused; the set holds up to 8,192 and empties when a batch would
 pass that bound; a memory asked about before then that holds no judgement
 can be asked about again by a later call whose read still reaches it. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
