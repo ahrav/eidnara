@@ -446,7 +446,8 @@ describe("opencode child lifecycle", () => {
         ]) {
             expect(isInheritableEnvKey(key)).toBe(false);
         }
-        for (const key of ["PATH", "HOME", "OPENCODE_DISABLE_AUTOUPDATE"]) {
+        // An incident case sets `npm_config_cache`, and OpenCode reads it for its start-time install.
+        for (const key of ["PATH", "HOME", "OPENCODE_DISABLE_AUTOUPDATE", "npm_config_cache"]) {
             expect(isInheritableEnvKey(key)).toBe(true);
         }
     });
