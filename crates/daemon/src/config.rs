@@ -132,6 +132,17 @@ pub struct MemoryReviewerConfig {
     pub classifier: Option<String>,
 }
 
+/// The user tier's statement-reading switch and its model.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StatementReadingConfig {
+    /// Whether capture reads a user message that reaches it whole for its standing statements, in a request of its own before the message is extracted. User-only: the request sends the message's redacted text to the configured model, under the same consent as extraction (`memory.auto_capture`).
+    pub enabled: bool,
+    /// The `provider/model` a reading request names; absent, the model that extracts the message.
+    pub model: Option<String>,
+    /// Whether a user message that got a statement reading gets one more request, its change reading, which shows the message beside the statements the project delivers and names the words that replace or narrow one of them. It takes effect only with `enabled`.
+    pub changes: bool,
+}
+
 /// The chat model that decides stage 1 of a project's reviews.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage1Model {
@@ -195,6 +206,8 @@ pub struct DaemonConfig {
     pub verifier_enabled: bool,
     /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from.
     pub memory_reviewer: MemoryReviewerConfig,
+    /// The statement reading of capture.
+    pub statement_reading: StatementReadingConfig,
     /// Auto-search hint controls operate independently at transform time.
     pub auto_search: AutoSearchConfig,
     /// TerseTextCompression compression uses deterministic age-tier controls.
@@ -251,6 +264,7 @@ impl Default for DaemonConfig {
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
             memory_reviewer: MemoryReviewerConfig::default(),
+            statement_reading: StatementReadingConfig::default(),
             auto_search: AutoSearchConfig::default(),
             terse_text_compression: TerseTextCompressionConfig::default(),
             auto_promote: true,
@@ -561,6 +575,7 @@ impl MergedConfig {
             contradiction_candidates_enabled: _,
             verifier_enabled: _,
             memory_reviewer,
+            statement_reading,
             auto_search: _,
             terse_text_compression: _,
             auto_promote: _,
@@ -603,6 +618,7 @@ impl MergedConfig {
             + optional(&memory_reviewer.model)
             + optional(&memory_reviewer.stage1_model)
             + optional(&memory_reviewer.classifier)
+            + optional(&statement_reading.model)
             + optional(prompt_surface_guidance_override)
             + allocation(cache_ttl.capacity())
             + cache_ttl_by_model
@@ -1109,6 +1125,9 @@ pub enum ConfigKey {
     MemoryReviewerStage1Model,
     MemoryReviewerApply,
     MemoryReviewerClassifier,
+    MemoryStatementReadingEnabled,
+    MemoryStatementReadingModel,
+    MemoryStatementReadingChanges,
     AutoSearchEnabled,
     AutoSearchScoreThreshold,
     AutoSearchMinPromptChars,
@@ -1154,6 +1173,9 @@ impl ConfigKey {
         Self::MemoryReviewerStage1Model,
         Self::MemoryReviewerApply,
         Self::MemoryReviewerClassifier,
+        Self::MemoryStatementReadingEnabled,
+        Self::MemoryStatementReadingModel,
+        Self::MemoryStatementReadingChanges,
         Self::AutoSearchEnabled,
         Self::AutoSearchScoreThreshold,
         Self::AutoSearchMinPromptChars,
@@ -1196,6 +1218,9 @@ impl ConfigKey {
             Self::MemoryReviewerStage1Model => "/memory_reviewer/stage1_model",
             Self::MemoryReviewerApply => "/memory_reviewer/apply",
             Self::MemoryReviewerClassifier => "/memory_reviewer/classifier",
+            Self::MemoryStatementReadingEnabled => "/memory/statement_reading/enabled",
+            Self::MemoryStatementReadingModel => "/memory/statement_reading/model",
+            Self::MemoryStatementReadingChanges => "/memory/statement_reading/changes",
             Self::AutoSearchEnabled => "/memory/auto_search/enabled",
             Self::AutoSearchScoreThreshold => "/memory/auto_search/score_threshold",
             Self::AutoSearchMinPromptChars => "/memory/auto_search/min_prompt_chars",
@@ -1251,6 +1276,9 @@ impl ConfigKey {
             | Self::MemoryReviewerStage1Model
             | Self::MemoryReviewerApply
             | Self::MemoryReviewerClassifier
+            | Self::MemoryStatementReadingEnabled
+            | Self::MemoryStatementReadingModel
+            | Self::MemoryStatementReadingChanges
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
@@ -1293,6 +1321,9 @@ impl ConfigKey {
             | Self::MemoryReviewerStage1Model
             | Self::MemoryReviewerApply
             | Self::MemoryReviewerClassifier
+            | Self::MemoryStatementReadingEnabled
+            | Self::MemoryStatementReadingModel
+            | Self::MemoryStatementReadingChanges
             | Self::PromptSurfaceGuidanceOverrideText
             | Self::PromptSurfaceGuidanceOverridePath
             | Self::CacheTtl => TierClass::UserOnly,
@@ -1449,6 +1480,31 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::MemoryReviewerEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_reviewer.enabled = enabled;
+            }
+        }
+        ConfigKey::MemoryStatementReadingEnabled => {
+            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.statement_reading.enabled = enabled;
+            }
+        }
+        ConfigKey::MemoryStatementReadingChanges => {
+            if let Some(changes) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.statement_reading.changes = changes;
+            }
+        }
+        ConfigKey::MemoryStatementReadingModel => {
+            if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
+                // A reading work item names this model, so the model meets the bounds capture applies to every model a work item names.
+                match model_reference(model) {
+                    Ok(model)
+                        if model.is_none_or(crate::memory_capture::valid_capture_model) =>
+                    {
+                        cfg.statement_reading.model = model.map(ToOwned::to_owned);
+                    }
+                    _ => warnings.push(format!(
+                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; readings use the model that extracts the message"
+                    )),
+                }
             }
         }
         ConfigKey::MemoryReviewerModel => {
@@ -2554,6 +2610,9 @@ mod tests {
                 ConfigKey::MemoryReviewerStage1Model,
                 ConfigKey::MemoryReviewerApply,
                 ConfigKey::MemoryReviewerClassifier,
+                ConfigKey::MemoryStatementReadingEnabled,
+                ConfigKey::MemoryStatementReadingModel,
+                ConfigKey::MemoryStatementReadingChanges,
                 ConfigKey::MemoryInjectionBudgetTokens,
                 ConfigKey::MemoryBudgetTokens,
                 ConfigKey::UserProfileBudgetTokens,
@@ -2887,7 +2946,8 @@ mod tests {
                 "budget_tokens": 999,
                 "user_profile_budget_tokens": 999,
                 "auto_promote": true,
-                "auto_capture": true
+                "auto_capture": true,
+                "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -3137,7 +3197,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 36);
+        assert_eq!(ConfigKey::ALL.len(), 39);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -4555,5 +4615,51 @@ mod verifier_parity {
         let mut cache = ConfigCache::default();
         assert!(cache.verifier_enabled(home.path().to_str(), None));
         assert!(cache.project.stamp.is_none(), "{:?}", cache.project.path);
+    }
+
+    #[test]
+    fn the_statement_reading_keys_are_read_from_the_user_tier() {
+        let read = |reading: Value| {
+            merge_tiers_with_warnings(
+                Some(&serde_json::json!({ "memory": { "statement_reading": reading } })),
+                None,
+            )
+        };
+        let (cfg, warnings) = read(serde_json::json!({}));
+        assert_eq!(cfg.statement_reading, StatementReadingConfig::default());
+        assert!(!cfg.statement_reading.enabled);
+        assert!(!cfg.statement_reading.changes);
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        let (cfg, warnings) = read(
+            serde_json::json!({ "enabled": true, "model": " provider/reader ", "changes": true }),
+        );
+        assert!(cfg.statement_reading.enabled);
+        assert!(cfg.statement_reading.changes);
+        assert_eq!(
+            cfg.statement_reading.model.as_deref(),
+            Some("provider/reader")
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // A model a capture work item cannot name leaves the reading on the
+        // model that extracts the message.
+        for model in [
+            "{env:READER}".to_owned(),
+            "{file:reader.txt}".to_owned(),
+            "no-provider".to_owned(),
+            format!("provider/{}", "m".repeat(512)),
+            "provider/mo\u{7}del".to_owned(),
+        ] {
+            let (cfg, warnings) = read(serde_json::json!({ "enabled": true, "model": model }));
+            assert!(cfg.statement_reading.enabled);
+            assert_eq!(cfg.statement_reading.model, None, "{model}");
+            assert!(
+                warnings
+                    .iter()
+                    .any(|warning| warning.contains("/memory/statement_reading/model")),
+                "{model}: {warnings:?}"
+            );
+        }
     }
 }

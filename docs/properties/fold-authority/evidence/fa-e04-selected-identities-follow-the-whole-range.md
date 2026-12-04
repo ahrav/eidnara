@@ -59,8 +59,8 @@ References are verified at `0ff62b29a` unless another tree is named.
   that span; `assert_matches_oracle` compares it with the firing's selection
   exactly.
   `history_summarizer_boundary_construction_matches_owned_reference`
-  (`crates/daemon/src/lib.rs:18631`) asserts `MissingBlockIdentity` for the
-  `synthetic-call` message at budget 32,000 (`:18849-18854`).
+  (`crates/daemon/src/lib.rs:18638`) asserts `MissingBlockIdentity` for the
+  `synthetic-call` message at budget 32,000 (`:18856-18861`).
 - `budget_stop_and_tool_only_ranges_are_recorded`
   (`history_summarizer_chunk.rs:2814`), the spec's cited check
   (D`:1744` at `265df096`), still checks tool-only ranges and the budget

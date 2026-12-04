@@ -21,7 +21,7 @@ are golden-visible and `display_arg` had to reproduce them.
   Reachability classes).
 - Tests: `history_summarizer_chunk.rs:3581` (description and key-argument
   arms, on separate inputs), `:3520`;
-  `crates/daemon/src/lib.rs:20052`
+  `crates/daemon/src/lib.rs:20059`
   `history_summarizer_boundary_construction_matches_owned_reference`, which
   expects `TC: bash` (`lib.rs:20338-20344`) for a call whose input holds only
   `command` (`lib.rs:26936`), the bare-name arm;
@@ -58,7 +58,7 @@ One input holding both a non-empty `description` and a `filePath`, asserting
 ### Q: Why does confidence move from the source's `medium` to `high`?
 
 - Sources examined: the source record in #1105; the code and tests cited above.
-- Findings: the source left the locations unverified; this pass read `format_tool_summary` and every caller at `41d889ea4`, and `history_summarizer_chunk.rs:3581`, `crates/daemon/src/lib.rs:20052` (line 19639 at `41d889ea4`), and `crates/daemon/src/tool_vocabulary_tests.rs:66` exercise all three arms on separate inputs.
+- Findings: the source left the locations unverified; this pass read `format_tool_summary` and every caller at `41d889ea4`, and `history_summarizer_chunk.rs:3581`, `crates/daemon/src/lib.rs:20059` (line 19639 at `41d889ea4`), and `crates/daemon/src/tool_vocabulary_tests.rs:66` exercise all three arms on separate inputs.
 - Missing evidence: none for the confidence level; an `Exercised` gap, where
   the record names one, stays open.
 - Conclusion: resolved with answer.

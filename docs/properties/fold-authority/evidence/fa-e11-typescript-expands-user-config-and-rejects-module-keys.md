@@ -31,14 +31,14 @@ Clauses and their disposition at HEAD:
   (`:137-140`) before `substituteConfigVariables` (`:141-145`;
   `config/variable.ts:106`). The screen blanks every chain literal that is
   blank or holds `{env:`/`{file:` at its token span, so it is never
-  substituted or read (`config/fold-authority.ts:79-121`).
+  substituted or read (`config/fold-authority.ts:78-135`).
 - "Accepts string-or-array fallbacks": preserved
   (`config/schema/agent-overrides.ts:54-57`); the module fallbacks use the
-  same shape (`config/schema/eidnara.ts:128-133`).
+  same shape (`config/schema/eidnara.ts:139-144`).
 - "Rejects the module keys as unknown": replaced. The summarizer schema
   declares `module_model`, `module_fallback_models`, and
-  `context_limit_tokens` (`config/schema/eidnara.ts:121-141`), so
-  `assertKnownConfigKeys` (`:798-806`) no longer throws for them.
+  `context_limit_tokens` (`config/schema/eidnara.ts:132-152`), so
+  `assertKnownConfigKeys` (`:814-842`) no longer throws for them.
 - "Project sanitizer strips model, fallback, disallowed-tool, hidden-agent
   escalation, disable, and cost-cap fields": preserved and extended.
   `HISTORY_SUMMARIZER_USER_ONLY_FIELDS` (`config/project-security.ts:24-31`)
@@ -53,7 +53,7 @@ Clauses and their disposition at HEAD:
 
 Spec citations at `265df096` that moved: `config/index.ts:108-115` (the
 substitution call) is now `:141-147`; `config/project-security.ts:23-36` is
-`:23-39`; lines 512 to 564 are `:515-578`. The existing checks moved:
+`:23-39`; lines 512 to 564 are `:521-584`. The existing checks moved:
 `config/index.test.ts:695` ("leaves {env:} and {file:} tokens literal in
 project config and warns") is now `:715`, and `:740` ("keeps
 history_summarizer model selection user-owned when project config tries to

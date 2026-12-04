@@ -117,6 +117,31 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
+    it("strips memory.statement_reading from project config whatever it sets", () => {
+        for (const reading of [
+            { enabled: true },
+            { enabled: false },
+            { model: "provider/model" },
+            { changes: true },
+            {},
+            true,
+        ]) {
+            const raw: Record<string, unknown> = {
+                memory: { auto_promote: true, statement_reading: reading },
+            };
+
+            const warnings = stripUnsafeProjectConfigFields(raw);
+
+            expect(raw).toEqual({ memory: { auto_promote: true } });
+            expect(warnings).toEqual([
+                expect.stringContaining("Ignoring memory.statement_reading from project config"),
+            ]);
+        }
+        const untouched: Record<string, unknown> = { memory: { auto_promote: true } };
+        expect(stripUnsafeProjectConfigFields(untouched)).toEqual([]);
+        expect(untouched).toEqual({ memory: { auto_promote: true } });
+    });
+
     it("strips memory_reviewer from project config whatever it sets", () => {
         for (const reviewer of [
             { enabled: true },

@@ -398,6 +398,12 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring memory.auto_capture from project config (security: unattended conversation capture requires user-level configuration).",
         );
     }
+    if (isPlainObject(memory) && "statement_reading" in memory) {
+        delete memory.statement_reading;
+        warnings.push(
+            "Ignoring memory.statement_reading from project config (security: sending user message text to a model in further capture requests requires user-level configuration).",
+        );
+    }
     if (isPlainObject(memory) && "auto_inject" in memory) {
         const autoInject = memory.auto_inject;
         delete memory.auto_inject;

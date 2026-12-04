@@ -32,6 +32,17 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
         "Use a literal provider/model reference; {env:} and {file:} references are not supported.",
 });
 
+/** A reading work item names this model, so it meets the bounds the daemon applies to every
+ * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
+ * without the whitespace around it. */
+const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
+    (value) => {
+        const model = value.trim();
+        return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
+    },
+    { message: "Use a provider/model reference of at most 512 bytes without control characters." },
+);
+
 /** The schema generator matches `LanguageCodeSchema` by identity and publishes the codes `isValidLanguageCode` accepts as a `pattern`. */
 export const LanguageCodeSchema = z
     .string()
@@ -336,6 +347,11 @@ export interface EidnaraConfig {
         auto_inject: { enabled: boolean };
         auto_promote: boolean;
         auto_capture?: boolean;
+        /**
+         * User-only switches of capture's statement reading. The daemon reads and validates these
+         * keys itself; a project value is ignored.
+         */
+        statement_reading?: { enabled: boolean; model?: string; changes: boolean };
         retrieval_count_promotion_threshold: number;
         /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
          * `auto_search` injects fragments rather than full content.
@@ -795,8 +811,28 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. Source text is redacted before durable queueing; a whole-sentence quotation of a user message is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask that model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens admits the remarks last, and every statement stays stored and on eidnara_search. Set false to disable unattended capture.",
+                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask that model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens admits the remarks last, and every statement stays stored and on eidnara_search. Set false to disable unattended capture.",
                     ),
+                statement_reading: z
+                    .strictObject({
+                        enabled: z
+                            .boolean()
+                            .default(false)
+                            .describe(
+                                "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
+                            ),
+                        model: StatementReadingModelSchema.optional().describe(
+                            "User-only: the provider/model a statement reading and a change reading name, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+                        ),
+                        changes: z
+                            .boolean()
+                            .default(false)
+                            .describe(
+                                "User-only: after its statement reading, read each user message beside the statements the project delivers, in one more request, for the words that replace or narrow one of them (default: false). The first replacement of a statement that the reading is sure of, in message order, is stored as the user's statement, and when the link meets the checks an extractor's replacement meets and the statement is approved as any user statement is, it is delivered and retires the statement it replaces. Any other change is stored for explicit search, and delivered when the statement reading named the same words, and under the same checks is shown beside the delivered statement as contesting it. A replacement whose link fails its checks is stored for explicit search, and a change is left out when it names a statement the extraction no longer carries or one that a later message of the same extraction replaces. Issued only while the project delivers a statement to compare with, at most twice for a message while the daemon holds its reading. Needs memory.statement_reading.enabled. Project values are ignored with a warning.",
+                            ),
+                    })
+                    .default({ enabled: false, changes: false })
+                    .describe("Capture's statement reading. The daemon reads these keys itself."),
                 retrieval_count_promotion_threshold: z
                     .number()
                     .min(1)
@@ -869,6 +905,7 @@ export const EidnaraConfigSchema = z
                 auto_inject: { enabled: true },
                 auto_promote: true,
                 auto_capture: true,
+                statement_reading: { enabled: false, changes: false },
                 retrieval_count_promotion_threshold: 3,
                 auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 },
                 git_commit_indexing: { enabled: false, since_days: 365, max_commits: 2000 },

@@ -940,9 +940,12 @@ A `work` response contains:
 
 - `lease`: 32 lowercase hexadecimal characters identifying this attempt.
 - `model`: selected provider/model identifier.
-- `system` and `prompt`: host-authored extraction instructions and bounded,
-  redacted source/reference data. Prompt text is at most 245,760 bytes.
-- `max_output_tokens: 8192`, `max_output_bytes: 131072`, and
+- `system` and `prompt`: host-authored instructions and bounded, redacted
+  source/reference data: the extraction of a batch, or the statement reading
+  or the change reading of one user message (below). Prompt text is at most
+  245,760 bytes.
+- `max_output_tokens`: 8192 for an extraction, 4096 for a statement reading,
+  2048 for a change reading; `max_output_bytes: 131072`; and
   `max_duration_ms: 90000`.
 
 The lease lasts 180 seconds from the `work` response and belongs to the
@@ -960,6 +963,234 @@ is failed as soon as it is discovered, whatever becomes of the request. A
 frozen plan whose commit the Kernel refuses also records one dispatch per
 refused publication, including in a `next` request that is later cancelled; a
 publication the labeled commit recovers records none.
+
+With `memory.statement_reading.enabled` (user-only, default false; a
+project-tier value is ignored with a warning), a user source that reaches
+capture under its own message id is read before it is extracted. The
+statement reading is one `work` item for that one source: `system` holds the
+fixed reading instructions and `prompt` is `{"message": <the source's redacted
+text>}`. `model` is `memory.statement_reading.model` (user-only, a literal
+`provider/model` under the bounds of every model a work item names) or,
+absent, the model that extracts the source. A source whose reading prompt
+would pass the prompt ceiling is extracted with no reading.
+
+With `memory.statement_reading.changes` (user-only, default false) on a
+route whose `memory.statement_reading.enabled` is on, a source
+whose reading is settled is then read beside the statements the project
+delivers: the change reading is one `work` item for that one source, with
+the model of a statement reading, fixed change-reading instructions as
+`system`, and a `prompt` of
+`{"delivered":[{"id":"s1","text":...}],"message":...}`, where `delivered`
+holds the capture candidates of the message that are served on `auto_inject`,
+replaceable, and no work in progress, at most 48 within 12 KiB of shown text.
+Each is shown as the block shows it without its attribution label: its
+`lead`, ` […] `, and its quotation when its rationale holds a `lead`, its
+quotation otherwise. No change reading is issued for a message with no such
+delivered statement, and none for one whose prompt would pass the prompt
+ceiling; either settles the source's change reading with no change for as
+long as the daemon holds the source's reading. The answer is a JSON object
+`{"changes":[{"quote":"...","changes":"s1","how":"replaces","speaker":"user","sure":true}]}`,
+with whitespace around it ignored, alone or inside the fence a statement
+reading's answer may stand in (below); any other document settles the
+change reading with no change. An entry is kept when it is an object whose `quote` is a
+string that, without edge whitespace, lies in text the user wrote into the
+message, under the conditions of the statement rule (below), within 2,048
+bytes, whose `speaker` is the string `user` or `other`, whose
+`how` is the string `replaces` or `narrows`, and whose `changes` is the id of
+a `delivered` entry exactly as the prompt wrote it; any other entry is
+dropped alone. A quotation the answer repeats is kept once, with its first
+entry's `changes`, `how`, and `sure`, and its `speaker` is `user` only when
+each of its entries names the user, wherever the answer puts them. The
+first 16 distinct quotations of the answer are kept, and the daemon reads
+them in message order as it reads a reading's statements. `sure` holds when
+it is the boolean `true`.
+
+A statement reading's answer is a JSON object `{"statements":[...]}` with whitespace around it
+ignored, alone or between a first line that is three backticks or
+`` ```json `` and ends with a line feed, and a closing three backticks; any other document settles the
+reading with no statement. Each entry is read by itself. An entry is kept
+when it is an object whose `quote` is a string that, without edge whitespace,
+is nonempty and a verbatim substring of the message within 2,048 bytes, whose
+`holds` is the string `lasting` or `unsettled`, and whose `speaker` is the
+string `user` or `other`; any other entry is dropped alone. `category` is one
+of the five categories and reads as `PROJECT_RULES` when absent or unknown.
+`lead` is optional: it is kept when it is a string that, without edge
+whitespace, is a verbatim substring of the message other than the quotation
+and fits 2,048 bytes together with it, and any other `lead` is dropped while
+its entry is kept. A quotation the answer repeats is kept once, with its
+first entry's `holds`, `category`, and `lead`, and its `speaker` is `user`
+only when each of its entries names the user, wherever the answer puts them.
+The first 16 distinct quotations of the answer are kept, and the daemon reads them
+in the order of their first occurrence in the message, a longer quotation
+before a shorter one that starts at the same place.
+
+A reading or a change reading is issued only for a source that is queued and
+awaits extraction when its work is handed out, and it counts as issued at
+that moment; what this paragraph says of a reading holds for a change
+reading, whose answer names changes; a
+`next` request cancelled before then hands out nothing and counts nothing.
+It records no dispatch and leaves the source's attempt count and backoff
+unchanged. While the daemon holds the source's reading (below) it is issued
+at most twice. A submitted answer settles the reading and is answered
+`processed`, as is a `model_failed` or `output_limit` error, which settles
+it with no statement. The next work is the reading of another unread user
+source among the sources at the failure stage of the window's oldest source
+(that source alone after a failure) or, once each is read, the change
+reading of a source among them that awaits one, and, once each is settled,
+an extraction of as many of them as its prompt holds, so a
+harness drain goes on to the next `next` after `processed` whether it
+submitted an answer or an error; the drain's bound of 160 work items per
+invocation counts readings and extraction batches alike, and holds the
+statement readings and change readings of a full window, each issued at
+most twice, and its extraction. A `cancelled` or
+`provider_unavailable` error is answered `pending` and leaves the reading to
+be issued again within that count. The answer is recorded when its source
+still awaits extraction at the submit; an answer for a source that has left
+the queue or holds a frozen plan is dropped and still answered `processed`,
+and a store that cannot be read then answers `store_failed`. A reading is
+keyed by its capture job, whose id covers the source's text, so a held answer
+belongs to that text.
+
+The answers are held in process memory by capture job until the source
+completes, so a plan the Kernel releases back to extraction is extracted with
+the same reading, and a pending source is read again after a restart. The
+daemon holds readings for at most 8,192 sources and 4 MiB of charged bytes:
+for each statement and each change its category, its text counted once as
+content and once as quotation, its `lead`, the ids it names, and a fixed
+part. At the source bound a further
+source is extracted with no reading, and an answer that would pass the byte
+bound is held as naming no statement. From the source bound or half of the
+byte bound on, each `next` of a route with the statement reading enabled
+releases the readings of its queue's sources that are no longer queued:
+completed, abandoned, or deleted. Deleting a session releases the readings
+of its sources at once. Held readings apply
+to an extraction only while the statement reading is enabled for the route
+that extracts.
+
+The statements a reading attributes to the user join the memories of their
+source by the three rules below. One that joins as a memory of its own is
+stored `User stated: <quotation>` in the category the reading names, with
+`lifetime` from `holds`, its `lead`, and the judgement that its quotation
+stands alone (the statement rule, below). The extractor's proposals are
+joined into sentence runs, widened, collapsed, and linked before the read
+statements join, and take their failure lines as with the reading off. A
+reading reaches an extractor's memory in three ways, each stated in this
+section: the words it gives another source, and the statements dropped for
+sharing words with them, are speaker evidence when the proposals' speakers
+are settled and their cut quotations widened; the second join rule gives a
+memory the judgement; and with the change reading on, a change is settled
+among the source's memories, so its links take part in the settlement of
+links within the source and the batch (below), and a change of the same
+category and quotation freezes with a proposal as one memory, which then
+stores its quotation alone and takes no failure line. The words a reading
+attributes to `other` are speaker evidence: they stand among the extractor's
+proposals while speakers are settled and sentence runs are joined, so a
+proposal that quotes any of them is no statement of the user, and while the
+source's cut quotations are widened to their sentences (below), so no
+quotation widens to a sentence that holds any of them. A read statement or a
+change dropped for sharing words with such a quotation is evidence the same
+way: the speakers of the source's proposals are settled again with it,
+before sentence runs are joined, until a round drops no statement. They
+are stored nowhere. A statement of the user joins unless one of two rules
+holds, each applied to every statement in the order above, so the order of
+the answer decides nothing among the quotations the daemon keeps. A
+statement that quotes words a quotation attributed to another speaker or to
+none holds, the extractor's or the reading's, joins nothing. A statement
+adds nothing when a longer statement of the same reading that meets the
+statement rule holds its words at every place the message has them. The statements that join share the batch's allowance of 64
+proposals with the extractor's answer, in message order and within a
+message in the order above; the rest are dropped. The statements that join
+wait until every link and class of the extractor's memories of the source is
+final: those memories are widened to whole sentences, joined into runs,
+collapsed, settled within the source and the batch, and given their failure
+lines and, on a source extracted without reference memories, their copies
+among the withheld rows (all below) without them. Then, for each statement
+in the order above, the first of three rules that applies decides. First,
+the statement adds nothing when a memory of the source delivers its words:
+the memory is eligible for approval as the user's statement (the statement
+rule and the lifetime class, below), it holds the words at every place the
+message has them, overlapping places included, read as it is stored with
+edge whitespace and one closing `.` or `!` of the statement aside, and
+either publication writes it (it names no `duplicate_of`, or names a row
+that is no approved statement) or the row it names under `duplicate_of`
+holds its text word for word, under the statement's `lead` when the
+statement has one. Words that also stand outside that memory's
+quotation, such as a list item that repeats words of a sentence elsewhere,
+are held by none of its places. Second, when a memory of the source has the
+statement's category and quotation, that memory takes the judgement, the
+`lead`, the joined speaker, and the class that holds longer (below), and
+stores the quotation alone, when it names no `replaces`, `also_replaces`,
+`contests`, or `duplicate_of`, so one quotation is stored once per category;
+a memory that names any of them is stored as the extractor linked it, and
+the statement adds nothing. Third, the statement freezes as a memory of its
+own while the source holds fewer than 64 and no memory of its category
+stores its text. The second and third rules pass over a memory that
+publication never writes: one that names a `duplicate_of` and is no
+statement of the user. A memory that took the judgement, and a statement
+that froze as a memory of its own, names under `duplicate_of` the served
+row of its delivery class that holds its text word for word (below), looked
+for among the reference memories and then among the withheld rows. When
+that row is one a memory of the same source, or the frozen plan of an
+earlier source of the batch, replaces or retires, the
+statement adds nothing and no memory takes its judgement: its words repeat a
+row the batch supersedes, as a proposal that only duplicates a
+replaced row does (below). A row an earlier plan only contests or names
+under `duplicate_of` stays a copy a later statement may name, and
+publication judges that link as it judges an extractor's. The same place rule decides which
+statements of one reading join (above). A read statement names no memory,
+so a correction the extractor quotes outside the sentence rule is released
+as on main. Failure lines (below) attach among the extractor's memories as
+they do with the reading off, and a statement that freezes as a memory of
+its own takes none. An extraction memory is a
+JSON object; a source with a memory of another shape is refused as one
+whose output does not match the schema.
+
+A change of the user is a statement of its own, in the category of the
+delivered statement it names, with the judgement that its quotation stands
+alone. A change the change reading is sure of with `how` `replaces` is a
+`lasting` statement that names the delivered statement under `replaces`,
+the first such change in message order for each delivered statement; any
+other change is a `request` statement that names it under `contests`. Words
+a change reading attributes to `other` name no memory and are speaker
+evidence, as a statement reading's are. The changes are held beside the read
+statements and stand among them, in message order, when the source is
+extracted on a route whose `memory.statement_reading.changes` is on; a route
+with it off applies the read statements alone. A change applies when the
+extraction carries the statement it names among its reference memories, as
+a replaceable statement served on `auto_inject` that is no work in progress;
+a change that names any other memory is left out whole, its link and its
+words, so those words are what the statement reading and the extractor make
+of them. When a held change of one source of an extraction replaces a delivered
+statement, every change an earlier source of that extraction makes to the
+statement, a replacement or a narrowing, is left out the same way: a
+statement has one successor, the latest. The choice reads the held changes,
+before any link is checked. A statement over words a quotation attributed to another speaker
+or to none holds joins nothing, and is speaker evidence in its turn for the
+statements that share words with it. A replacement or contest that a change
+reading named meets the conditions the extractor's links meet (below); a
+change whose replacement is released is stored under the class `request`,
+since its words were a lasting statement only as that replacement. A change
+that names a memory is settled among the extractor's memories of its
+source, and a change whose links were released joins as a read statement
+does (above). Before the three join rules (above), a read statement whose quotation a
+change that still names a memory stores adds nothing. Unless another memory
+of the source delivers those words under the first rule, the change takes
+the statement's `lead`, and its class when the change only contests and the
+statement's holds longer, so the words both readings named are one memory,
+delivered with the link they carry, whatever category each reading gave
+them. With the change reading on, a change that shares its category and
+quotation with a proposal of the extractor freezes with it as one memory
+(below), which keeps the change's judgement and link beside the
+extractor's. A change that replaces a memory is the user's statement, so a
+read statement whose words it holds adds nothing under the first rule. A
+change stores the words the reading quoted: it takes no failure line, and
+frames or holds none for the placing of failure lines unless a proposal of
+the extractor stores the same text in the same category. Among the
+statements of one message, the holding rule passes over changes in both
+directions before the join: a change holds no read statement, and no longer
+statement or change holds a change, so a read statement inside a change's
+words joins by the rules above and a change's link is judged on its own
+words.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
@@ -1059,12 +1290,44 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 `output_limit`. Both forms carry `lease` and the common envelope:
 
 ```json
-{"method":"memory.capture.submit","session_id":"session-1","lease":"0123456789abcdef0123456789abcdef","model":"provider/model","output":"{\"version\":1,\"decisions\":[]}"}
+{"method":"memory.capture.submit","session_id":"session-1","lease":"0123456789abcdef0123456789abcdef","model":"provider/model","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
 ```
 
 `processed` acknowledges processing the proposal, not successful capture of
-every source. Malformed or source-local invalid proposals leave sources
-pending with failures recorded; a proposal whose only defect is a link to a
+every source. For a statement reading it acknowledges that the reading is
+settled (above). On a source's last attempt, the one after two recorded
+failures (before its pause) or any dispatch from its ninth on (before its
+abandonment),
+a memory whose quotation is blank, is no exact substring of the source, or
+exceeds 2,048 bytes is dropped alone when the answer holds another memory
+of that source that quotes it exactly within that bound, and the source's
+other memories are judged as proposed, so one misquoted fact costs the
+source that fact. The answer's categories and its
+repeated memories are checked as the extractor wrote them, before any
+memory is dropped. For a user source that reaches capture under its own
+message id, an answer that holds a memory of another speaker or of none
+whose nonblank words the source does not hold, edge whitespace aside, is
+refused as on an earlier attempt: that memory's dissent has no place in the
+source to be read at. A blank quotation is dropped alone whoever it names,
+and the memories of any other source are dropped by their quotation alone. The words of a dropped memory stand among the proposals
+where the source holds them, edge whitespace aside, while speakers are
+settled; those whose settled speaker is another source or nobody, as
+named or through a quotation they share words with, then stay speaker
+evidence wherever speaker evidence is read: for the kept quotations and the
+sentence runs they start, for the statements a reading named and their
+leads (above), and for the widening of cut quotations, so a kept quotation
+or a read statement over them is no statement of the user. An answer
+whose memories for the source all have such a defect refuses the source on
+the last attempt too: the source pauses after its third recorded failure or
+is abandoned at its dispatch bound. On an earlier attempt any such defect
+refuses the source and the extractor is asked again. A decision for the
+source with an empty `memories` array completes it as before; an answer
+that leaves the source's decision out refuses it, on a last attempt as on
+any other.
+A malformed extraction document records a failure for every source of its
+batch, and a source-local invalid proposal for its own source; a source
+with a recorded failure is extracted again after its backoff, paused after
+its third recorded failure, or abandoned at its dispatch bound; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
@@ -1123,7 +1386,8 @@ judged on their own. A proposal that
 names `replaces`, `also_replaces`, or `contests`, and one whose replacement
 the parser released as a contest, is stored as proposed or, when its
 quotation joins a run (below), with the joined text, so only a
-correction the extractor quoted in whole sentences meets the statement rule
+correction the extractor quoted in whole sentences, or a change a change
+reading named (above), meets the statement rule
 and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation whose `duplicate_of` names
@@ -1181,7 +1445,8 @@ The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
-for explicit search, and a `replaces` it names becomes a contest of the
+for explicit search, unless it names no memory and a statement reading
+judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
 named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the
@@ -1191,12 +1456,13 @@ category and quotation freeze as one memory, keeping any replacement target
 among them; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
-same target, or when the rule for a source extracted without reference
-memories (below) names one, and a frozen memory that names under `duplicate_of` a reference
+same target, when the rule for a source extracted without reference
+memories (below) names one, or when the rule for a quotation judged to stand
+alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing `.` or `!`, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class. In these three links, which the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+served on `auto_inject` is kept, whatever its class. A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
@@ -1250,7 +1516,7 @@ abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
-most 32 batches per invocation. No extraction runs in the daemon after a
+most 160 work items per invocation, readings and extraction batches alike. No extraction or reading runs in the daemon after a
 harness exits; unfinished sources await a later connected harness, and an
 abandoned lease may first need to expire. A judging run that a drained
 `next` started (above) is the daemon's own and can outlive the harness that
@@ -1260,8 +1526,12 @@ called.
 `prepared`, `completed`, and `failed` source counts, or `store_failed`.
 Abandoned sources count as `failed`, not `pending`. Completed sources may
 contain zero facts. `memory.auto_capture` is user-only and defaults to true.
-It, `memory.enabled`, and `memory.auto_promote` must all
-permit capture. `source_capture.enabled` is user-only and defaults to false;
+`memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
+permit capture. `memory.statement_reading.enabled`, `.model`, and `.changes`
+(the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
+value with a warning, each plugin strips the `memory.statement_reading`
+object from the project tier, and each plugin leaves a `.model` value that
+holds an `{env:}` or `{file:}` reference unset with a warning. `source_capture.enabled` is user-only and defaults to false;
 the daemon ignores a project-tier value with a warning, and each plugin strips
 it from the project tier before merging. The user-only
 `memory_reviewer.enabled` (default false) also turns it on, together with
@@ -1294,15 +1564,30 @@ and hashed ids, never qualifies, and neither does a `pi` source whose id is
 in the `eidnara:` space Pi reserves for the rows it derives or whose text has
 the form Pi gives a bash execution: `Ran`, the command between backticks, and
 on the next line a fence of three backticks or `(no output)`); its stored text is `User stated: ` followed
-by a verbatim quotation of that message; the extractor names the user as the
-speaker of that quotation (`speaker`, below); and the quotation is one or more
-whole sentences of a plain-prose paragraph. The two checks divide the work by
+by a verbatim quotation of that message; the speaker of that quotation is the
+user (`speaker`, below): the extractor names the user, a statement reading
+or a change reading names the user for a statement the extractor did not
+propose, and each names the user for words several of them quote; and the quotation is one or more whole
+sentences of a plain-prose paragraph, or is a quotation a statement reading
+or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
+digit, and every occurrence of it in the message lies outside every code
+fence, every block from a line holding only a markup tag through the last
+line closing that tag, every closing tag line outside such a block, and
+every line that is one markup element (an opening tag, text, and the closing
+tag of the same name), before the first line that holds a line break beside
+its own ending. A fence or a tag line with no closing line fills the rest of
+the message. A line is one markup element when its first tag and its last
+tag are an opening and a closing tag of one name, each read as a tag line
+is. The reading's judgement adds this second path and takes none away: a
+whole sentence is the user's statement whichever request named it. A
+quotation judged to stand alone is stored as quoted: it is not widened and
+joins no run of sentences (above), so one read statement is one fact. The checks divide the work by
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
-the extractor, which reads it, answers that, and the daemon takes a quotation
+the models that read it answer that, and the daemon takes a quotation
 as the user's only on the answer `user`. Where the quotation stands in the
 message is a matter of structure, so the daemon checks that deterministically
-and approves no quotation that fails it, whatever speaker the extractor names.
+and approves no quotation that fails it, whatever speaker a model names.
 A quotation mark, an apostrophe, and a mark of measure are characters of a
 sentence like any other to the structure check: a user writes them around a
 literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
@@ -1433,7 +1718,17 @@ sentences the widening rule judged, with their closing marks and the
 whitespace between them, so the joined statement holds no such text at any
 place the message has the joined words. A
 captured fact's rationale holds the value under `speaker` when its proposal
-carried one. A `speaker` on a proposal of an assistant source is stored in
+carried one, `stands_alone: true` when a reading judged that its quotation
+stands alone, and the statement's `lead` when a statement reading named one
+that stands in the message before an occurrence of the quotation, is no
+part of the quotation, lies in
+text the user wrote under the conditions of the statement rule, holds no text
+a proposal of the message attributes to another speaker or to none, and fits
+2,048 bytes together with the quotation; any other `lead` is dropped. An
+extractor's answer names neither: a `stands_alone` or `lead` member of an
+extraction proposal is read as absent, whatever value it holds. The
+rationale's `model` names the model of the extraction that completed the
+source, for a statement a reading named as for any other fact. A `speaker` on a proposal of an assistant source is stored in
 the same way and changes nothing. The attribution is a model's reading and
 can be wrong in either direction: a quotation of the user's own read as
 `other` stays on explicit search, and words the user passed on read as
@@ -1790,7 +2085,8 @@ user repeats later keeps the time of its first record; a time outside the
 years 0000 to 9999 reads `[at an unknown time]`. A
 statement shown with its contest already carries the day it was first
 recorded, as `stated <day>`, and takes no second mark, a statement whose
-commit the log holds no time for is shown as stored, the facts carry the
+commit the log holds no time for takes no mark and keeps its rendered line,
+the two-span line when its rationale holds a `lead`, the facts carry the
 mark also when the budget then admits no line of the element, and
 `eidnara_search` shows no such mark. A summarizer
 that fires on a pass whose read serves it holds the facts as that read
@@ -1969,7 +2265,9 @@ user source's contests are kept when the source reaches capture under its
 own message id and its quotation is one or more whole sentences of a
 plain-prose paragraph of the message, wherever a colon stands before them,
 such as a question or a correcting sentence quoted alone after a colon,
-whose excerpt may then be text the colon introduces; a
+whose excerpt may then be text the colon introduces, or is a quotation that
+a change reading judged to stand alone and that meets
+the statement rule, its speaker the user; any other
 clause cut out of a sentence can say the opposite of that sentence and
 contests nothing, and a fragment of a long
 message has edges the user did not write. A link from a
@@ -2056,6 +2354,11 @@ commit `recorded_seq` names were recorded, `unknown date` when the commit log
 holds none; a record of another shape marks nothing. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
 record as it shows every rationale field. The `<project-memory>` block renders
+a statement whose rationale holds a `lead` as
+`User stated: <lead> […] <quotation>`: two spans of one message, the mark
+`[…]` separating them, whether or not the message holds text between the
+two; the stored summary is `User stated: <quotation>`, and the contest,
+replacement, and recorded-time forms wrap the two-span text. The `<project-memory>` block renders
 a contested statement as
 `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
 the dates being the UTC days on which the statement's first commit and the
@@ -2078,7 +2381,8 @@ A labeled fact, such as an assistant's report, is served there; a fact a
 disposition hides, a retired fact, and a fact of another project contest
 nothing a reader is shown. In those cases the block shows the replacement
 line (above) for a statement whose rationale holds a `replaces_observation`
-record and the stored statement alone for any other, and names neither the
+record and the statement's line with no contest for any other (the two-span
+line when its rationale holds a `lead`), and names neither the
 contesting fact nor its text. A pass whose contest read or commit-time read
 fails is withheld as any failed read of the pass is. Every session whose block holds the statement is shown
 the contest, the one whose message recorded it included: the excerpt is the

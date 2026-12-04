@@ -70,7 +70,7 @@ All references are verified at `0ff62b29a`.
   bytes, then runs `assert_matches_oracle` (`:2179-2180`). The unbudgeted
   comparison build starts at the firing's own `from_ordinal` (`:1923-1929`).
 - `an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix`
-  (`crates/daemon/src/lib.rs:36332`) sends 800 alternating user and
+  (`crates/daemon/src/lib.rs:37410`) sends 800 alternating user and
   assistant messages whose mids carry 100 control characters through a real
   transform. From the identities the pass stored it computes the oracle
   prefix with `identity_prefix_oracle`, requires it to end before the last
@@ -79,7 +79,7 @@ All references are verified at `0ff62b29a`.
   build), a prompt that ends at the prefix, and after release one published
   segment over the prefix, an Idle state, and `counters.published == 1`.
 - `an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing`
-  (`crates/daemon/src/lib.rs:36304`) sends 4,000 assistant messages whose
+  (`crates/daemon/src/lib.rs:37382`) sends 4,000 assistant messages whose
   mids carry 100 control characters (6 escaped bytes each) through a real
   transform; the one same-role block exceeds the budget. It asserts
   `assemble:IdentityBudget`, zero producer starts, and an Idle durable state
@@ -132,7 +132,7 @@ reservation and publication. #859 PR C constructs the last one.
 ### Q: Is `Exercised: yes` supported for the atomic-admission clause?
 
 - Sources examined: `crates/daemon/src/history_summarizer_chunk.rs:1776-1782`,
-  `:1835-1884`; `crates/daemon/src/lib.rs:36304-36328` at `0ff62b29a`;
+  `:1835-1884`; `crates/daemon/src/lib.rs:37382-37406` at `0ff62b29a`;
   portfolio evaluation I3 and W2.
 - Findings: At `d7b330113`, no: the oracle stopped at assembly, the handler
   test covered only the indivisible refusal, and the budget-edge fixtures
