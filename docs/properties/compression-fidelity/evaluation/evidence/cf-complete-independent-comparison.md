@@ -35,7 +35,7 @@ artifacts, not production transforms. Exercise: not yet.
   requires selected terminal rows and regards both evaluated pass and evaluated
   assertion failure as evaluation-complete.
 - [Report tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1049-L1071)
-  reject missing/duplicate/unselected results. [Outcome tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1126-L1225) separate
+  reject missing/duplicate/unselected results. [Outcome tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1130-L1229) separate
   unhealthy, blocked, regression, and expected-green cases. Status: `unaudited`.
 - [Callback failure retention](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1231-L1246)
   checks that one thrown callback leaves a static unevaluated crash row while the
