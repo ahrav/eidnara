@@ -37,7 +37,7 @@ not yet.
 - [Producer E2E assertions](../../../../../packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts#L82-L90)
   check backend counters. [Fold execution](../../../../../packages/e2e-tests/tests/rust-fold-under-pressure.test.ts#L15-L42)
   needs an optional flag. Neither is the required complete semantic batch.
-- [Whole-pool report test](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1248-L1263)
+- [Whole-pool report test](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1239-L1254)
   uses fake-child envelopes. Evaluation-complete there is not human-reviewed
   compression evidence. Status: `unaudited`.
 - [Current package scripts](../../../../../packages/e2e-tests/package.json#L6-L26)

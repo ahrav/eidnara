@@ -195,7 +195,7 @@ Confidence: high - [evidence](evidence/cf-authoritative-evidence-assembly.md).
 Plan KTD7 assigns authority; inspected reset and publisher code establish reuse
 hazards without claiming an implemented assembler.
 Existing check: `packages/e2e-tests/src/incident-pool/report.ts:396-521` validates
-incident row completeness; `runner.test.ts:1073-1088,1108-1128` checks publication
+incident row completeness; `runner.test.ts:1064-1079,1099-1119` checks publication
 and tampered metadata. Status `unaudited`; no fidelity capture-authority check
 was found.
 Impact: An internally consistent table can report preservation or recovery that
@@ -236,7 +236,7 @@ Confidence: high - [evidence](evidence/cf-complete-independent-comparison.md).
 Plan U4 and acceptance gates specify these distinctions; incident result types
 provide partial prior art, not the required semantic policy.
 Existing check: `packages/e2e-tests/src/incident-pool/report.ts:207-263,396-448`
-and `runner.test.ts:1049-1071,1130-1263` cover incident completeness and outcomes,
+and `runner.test.ts:1040-1062,1121-1254` cover incident completeness and outcomes,
 status `unaudited`; no independent fidelity-review check was found.
 Impact: Best-of-N selection, baseline relabeling, or infrastructure failures can
 masquerade as a fidelity improvement.

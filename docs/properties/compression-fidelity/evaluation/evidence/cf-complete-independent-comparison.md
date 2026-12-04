@@ -34,10 +34,10 @@ artifacts, not production transforms. Exercise: not yet.
   prevents unhealthy runs from carrying scored verdicts. [Completeness](../../../../../packages/e2e-tests/src/incident-pool/report.ts#L380-L448)
   requires selected terminal rows and regards both evaluated pass and evaluated
   assertion failure as evaluation-complete.
-- [Report tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1049-L1071)
-  reject missing/duplicate/unselected results. [Outcome tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1130-L1229) separate
+- [Report tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1040-L1062)
+  reject missing/duplicate/unselected results. [Outcome tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1121-L1220) separate
   unhealthy, blocked, regression, and expected-green cases. Status: `unaudited`.
-- [Callback failure retention](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1231-L1246)
+- [Callback failure retention](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L1222-L1237)
   checks that one thrown callback leaves a static unevaluated crash row while the
   report still includes the selected set. This is incident prior art only.
 - [Incident exit policy](../../../../../packages/e2e-tests/src/incident-pool/report.ts#L672-L710)

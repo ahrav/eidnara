@@ -38,9 +38,9 @@ Exercise: not yet. No provider calls, measurements, or cost limits are invented.
 - [Prompt timeout](../../../../../packages/e2e-tests/src/rust-harness.ts#L375-L406)
   races a timeout with the prompt promise. Losing the response does not establish
   that provider work or billing stopped.
-- [DiagnosticSink](../../../../../packages/e2e-tests/src/incident-pool/support/case-workspace.ts#L144-L174)
+- [DiagnosticSink](../../../../../packages/e2e-tests/src/incident-pool/support/case-workspace.ts#L139-L169)
   is bounded private diagnostic prior art, not a provider-cost limiter. Its
-  [tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L959-L1013)
+  [tests](../../../../../packages/e2e-tests/src/incident-pool/runner.test.ts#L950-L1004)
   remain `unaudited`. No complete fidelity cost check was found.
 
 ## Failure scenario
@@ -87,8 +87,8 @@ is introduced. This is U4 work after the required U2/U3 evidence, not a new unit
 ## Investigation log
 
 ### Q: Which existing limiter or size helper can be reused?
-- Sources examined: `rust-harness.ts:444-453`, `case-workspace.ts:144-174`, and
-  `runner.test.ts:959-1013`.
+- Sources examined: `rust-harness.ts:444-453`, `case-workspace.ts:139-169`, and
+  `runner.test.ts:950-1004`.
 - Findings: Size helpers observe a subset of one request. DiagnosticSink bounds
   private diagnostics but neither records every cost nor limits provider spend.
 - Missing evidence: U4's complete per-attempt observations and limit accounting.
