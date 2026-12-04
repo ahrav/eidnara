@@ -982,8 +982,9 @@ first entry of the configured model chain, or else the call's `model`; a call
 with no model known starts none. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
-digits): those whose judgement id the registry holds no row for and that the
-daemon's set of asked memories does not hold, newest first. A lasting memory
+digits): those whose judgement id the registry holds no row for and, in a
+batch's call, that the daemon's set of asked memories does not hold, newest
+first. A lasting memory
 under an id of another form, such as an attestation of the verifier or a row
 a caller stored under an id of its own, is asked about by no call and keeps
 the place of an unjudged memory. The candidates come from the plain delivery
@@ -1031,10 +1032,34 @@ Kernel's writer. A run continues with the next batch while its last call
 recorded a judgement, the attempt to delete its session counted as a
 deletion, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
-that names no judgement record nothing and end it. One run per project and
+that names no judgement record nothing and end it, with one exception. A
+call whose model run started and that the provider then ended or rejected
+for what the request holds is a refused call. The run's failure carries the
+model's scope, and the host classes it as `context_overflow`, or as
+`permanent` with the message of a Pi run whose provider completed the
+response under a stop such as a content filter or of an OpenCode run whose
+provider answered with status 400, 413, or 422. A failure under a
+credential source's scope, one classed `transient` or `auth_required`, and
+one the host gave no class end the run after that one call. A provider's
+content filter refuses a prompt for one statement in it. When the deletion
+of a refused call's session counted, the run asks about the call's memories
+again, half of them in each call, and halves each part whose call is refused
+in turn, for twelve parts at most. Each part's call reads its part after
+its connection stands and asks about the part's memories that still serve
+and hold no judgement; a part with none left makes no model call and counts
+among the twelve. A
+part's reply that names a judgement is one Kernel commit of its own. The
+halving ends early at a part's call that fails another way, at a reply that
+names no judgement, at a commit that fails, at a failed read of the
+project's memories, and at a part whose session's deletion did not count.
+The run starts no further batch after the halving. A memory refused in a
+call of its own holds no judgement and stays in the set of asked memories,
+as do the memories of parts the halving did not reach.
+One run per project and
 two per daemon run at a time, and a call that finds either bound reached
-starts none. The daemon asks about a memory once while its set of asked
-memories holds it; the set holds up to 8,192 and empties when a batch would
+starts none. The daemon asks about a memory in one batch while its set of
+asked memories holds it, and after that only in the parts of that batch when
+its run was refused; the set holds up to 8,192 and empties when a batch would
 pass that bound; a memory asked about before then that holds no judgement
 can be asked about again by a later call whose read still reaches it. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
@@ -1556,10 +1581,11 @@ caller could write before the id was reserved, it takes the first of
 `bor_0` to `bor_7` that the registry holds no row for, live or invalidated.
 A store that holds no live row of the domain and a row under every one of
 the nine ids refuses each write of judgements, and the run that asked ends
-with nothing recorded. So does a store that holds another decision under
-the decision id of a judgement, which a caller could store before the
-`bod_` prefix was reserved: it refuses the write of each reply that names
-that fact. The daemon alone writes and changes
+with nothing recorded. A store that holds another decision under the
+decision id of a judgement, which a caller could store before the `bod_`
+prefix was reserved, refuses the write of each reply that names that fact:
+the run ends at that reply, and the writes of its earlier replies stay. The
+daemon alone writes and changes
 the domain: a `kernel.commit` operation that names `block-order`, that
 writes a new row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
 `domain:block-order`, or that replaces, retires, or marks one of the
