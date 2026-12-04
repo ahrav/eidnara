@@ -84,11 +84,11 @@ JSON (`server.ts:284-307`). `reset` discards request history
 | Report construction, `packages/e2e-tests/src/incident-pool/report.ts:396-448` | Rejects empty selection, duplicate/unselected/missing terminal rows, and selected-set digest mismatch. | unaudited |
 | Report parsing, `packages/e2e-tests/src/incident-pool/report.ts:453-521` | Recomputes counts, selected-set digest, and evaluation completeness; checks completion marker and exact keys. | unaudited |
 | Outcome-policy functions, `packages/e2e-tests/src/incident-pool/report.ts:672-710` | Distinguish incomplete dependencies and scored baseline mismatches. These are incident command rules, not fidelity acceptance rules. | unaudited |
-| Selection tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1040-1062` | Reject empty selection and duplicate/missing/unselected terminal rows. | unaudited |
-| Publication tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1064-1097` | A manually created temporary report does not create a final report; normal/scheduled publication can be parsed. No crash or power-loss fault is injected. | unaudited |
-| Tamper tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1099-1119` | Reject altered completion/evaluation flags, counts, extra fields, and digest-inconsistent rows. | unaudited |
-| Unhealthy/dependency/baseline tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1121-1220` | Keep unhealthy runs unevaluated, require still-blocking dependencies, and distinguish regression from expected green. | unaudited |
-| Callback/whole-pool tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1222-1254` | Keep a static crash row after callback failure, exclude its private diagnostic, and collect the fake-child selected set. | unaudited |
+| Selection tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1045-1067` | Reject empty selection and duplicate/missing/unselected terminal rows. | unaudited |
+| Publication tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1069-1102` | A manually created temporary report does not create a final report; normal/scheduled publication can be parsed. No crash or power-loss fault is injected. | unaudited |
+| Tamper tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1104-1124` | Reject altered completion/evaluation flags, counts, extra fields, and digest-inconsistent rows. | unaudited |
+| Unhealthy/dependency/baseline tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1126-1225` | Keep unhealthy runs unevaluated, require still-blocking dependencies, and distinguish regression from expected green. | unaudited |
+| Callback/whole-pool tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:1227-1259` | Keep a static crash row after callback failure, exclude its private diagnostic, and collect the fake-child selected set. | unaudited |
 
 The shared publisher at `packages/e2e-tests/src/atomic-publish.ts:5-16` writes a
 temporary file and renames it. There is no dedicated publisher test file, no
@@ -124,13 +124,13 @@ or enforces fidelity run-wide frozen call/output/time/spend bounds.
 
 | Check and location | Condition or diagnostic | Status |
 | --- | --- | --- |
-| Child credential test, `packages/e2e-tests/src/incident-pool/runner.test.ts:825-846` | Strips credential/proxy canaries and relocates HOME/TMPDIR in incident child execution. | unaudited |
-| Endpoint tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:848-884` | Reject non-loopback incident endpoints and unsafe override names. They do not authorize or test HTTPS forwarding. | unaudited |
-| Environment override test, `packages/e2e-tests/src/incident-pool/runner.test.ts:886-906` | Rejects isolation, identity, credential, and proxy overrides. | unaudited |
+| Child credential test, `packages/e2e-tests/src/incident-pool/runner.test.ts:830-851` | Strips credential/proxy canaries and relocates HOME/TMPDIR in incident child execution. | unaudited |
+| Endpoint tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:853-889` | Reject non-loopback incident endpoints and unsafe override names. They do not authorize or test HTTPS forwarding. | unaudited |
+| Environment override test, `packages/e2e-tests/src/incident-pool/runner.test.ts:891-911` | Rejects isolation, identity, credential, and proxy overrides. | unaudited |
 | Private workspace creation, `packages/e2e-tests/src/incident-pool/support/case-workspace.ts:21-47` | Creates and chmods the workspace/subdirectories to 0700. This is an existing reuse candidate, not a fidelity artifact implementation. | unaudited |
-| `DiagnosticSink`, `packages/e2e-tests/src/incident-pool/support/case-workspace.ts:139-169` | Requires a positive integer byte cap, opens exclusively with mode 0600, caps writes, records truncation, and closes its descriptor. It does not redact secrets or enforce provider-spend limits. | unaudited |
+| `DiagnosticSink`, `packages/e2e-tests/src/incident-pool/support/case-workspace.ts:143-173` | Requires a positive integer byte cap, opens exclusively with mode 0600, caps writes, records truncation, and closes its descriptor. It does not redact secrets or enforce provider-spend limits. | unaudited |
 | Sink integration, `packages/e2e-tests/src/incident-pool/runner.ts:739-784` | Validates offline endpoints/overrides before spawning, uses bounded stdout/stderr sinks, closes them, and deletes the workspace. This teardown cannot be copied blindly for retained semantic captures. | unaudited |
-| Sink tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:950-1004` | Checks diagnostic truncation, byte cap, teardown, exclusion from reports, and static unhealthy results after sink failure. | unaudited |
+| Sink tests, `packages/e2e-tests/src/incident-pool/runner.test.ts:955-1009` | Checks diagnostic truncation, byte cap, teardown, exclusion from reports, and static unhealthy results after sink failure. | unaudited |
 
 Reuse bounded private diagnostic handling before adding another limiter, but do
 not treat truncated output as complete evidence. Live evaluation is a separate
