@@ -71,8 +71,8 @@ unsized.
 - The plugin log under the temporary directory grows without a bound.
 - `eidnara daemon start` reports `harness_unavailable` without the reason when the credential source does not
   resolve.
-- One end-to-end case of the `native addon package` job failed once on #1260 with `connection file snapshot
-  deadline expired` while the runner ran the delivery campaign's cases in parallel. It passed on the next run.
+- One case of the delivery campaign in the `native addon package` job (C1.S5) failed once on #1260 with
+  `connection file snapshot deadline expired`. The job passed on the branch's later heads.
 - The test `a_cancelled_submission_keeps_its_reservation_until_its_work_finishes` keeps two short fixed waits
   before its commit gate opens (30 ms and 100 ms against a 400 ms hold); no CI run has failed on them.
 - A review flagged the HTTP client of the pinned Bun 1.3.14, which `scripts/host-inputs.ts` downloads with; the
