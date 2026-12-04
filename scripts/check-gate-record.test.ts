@@ -64,9 +64,8 @@ describe("needsGate", () => {
         expect(needsGate("REVIEW.md")).toBe(true);
         expect(needsGate("AGENTS.md")).toBe(true);
         expect(needsGate("crates/storage/AGENTS.md")).toBe(true);
-        // Each rule decides one of these: an AGENTS.md under the guidance directory, a record beside the
-        // claims, guidance beside the claims, and Markdown outside `docs/` that is no README.
         expect(needsGate("docs/agents/AGENTS.md")).toBe(true);
+        expect(needsGate("docs/agents/tracker.ts")).toBe(true);
         expect(needsGate("docs/agents/DECISIONS.md")).toBe(false);
         expect(needsGate("crates/storage/REVIEW.md")).toBe(true);
         expect(needsGate("crates/storage/NOTES.md")).toBe(true);

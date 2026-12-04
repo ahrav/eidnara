@@ -37,12 +37,13 @@ these hold on `main`:
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
 evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review
-(`w2/lp/REPORT.md`, parts d and h); items without a count are unsized.
+(`w2/lp/REPORT.md`, parts d and h; `docs/DECISIONS.md` says where the `w2/` reports are); items without a count are
+unsized.
 
 1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row.
 2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block; 99 probes fail with
    their row out at the budget.
-3. Changed statements: 104 failing probes of that type, of which 33 apply another value (30 before the element and
+3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
    the marks). A mark that follows a replacement and the session review (#1251) both act here.
 4. Statements stored in a search-only kind: 173 probes. The capture readings act on part of them.
 5. The daemon's guidance text on Pi (D9): unsized; its probes can run on stores that are already fed.

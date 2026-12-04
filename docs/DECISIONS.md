@@ -44,7 +44,8 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 - State: pending on branch `memory/judging-split-refused`.
 - Choice: when the provider refuses a judging call (a Pi run that the provider ended without an answer, or an
   OpenCode run answered with status 400, 413, or 422) and the call's session was deleted, the run asks about the
-  call's rows again in halves, for at most 12 parts, and writes the marks each answering part names.
+  call's rows again in halves, for at most 12 parts. The valid marks of each reply are one commit. A reply with
+  no valid mark or a failed commit ends the halving, and the marks of earlier parts stay.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
   feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
   daemon's asked set, and a batch's call passes over the rows that set holds.
@@ -68,8 +69,9 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   in. The session review is in no combined build yet.
 - Choice: neither stack merges until it is measured on a build that also holds D1's changes.
 - Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77%
-  held out (build 3f3996ae4 of #1252, #1253, and #1256), and they breach five guards, the most serious being rules
-  followed in long histories (0.64 against 0.70) (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
+  held out (build 3f3996ae4, which holds #1252, #1253, #1256, and #1255), and they breach five guards. The most
+  serious is rules followed in long histories: 0.65 and 0.63 against 0.69 and 0.71, two runs per arm, on build
+  d0e9ba76d without #1255 (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
   D1's marks act on.
 - The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 on
   one feed and at 0.69 and 0.71 on another, so a difference of 0.06 between two feeds decides nothing.

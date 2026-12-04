@@ -125,5 +125,5 @@ if (import.meta.main) {
         for (const finding of findings) console.error(finding);
         process.exit(1);
     }
-    console.log("gate record: passed");
+    console.log("gate record: the last recorded round names the head");
 }

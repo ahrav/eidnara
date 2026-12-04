@@ -1,11 +1,11 @@
 # Spend
 
-What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit and the test a commitment
-must pass. Amounts are model calls at list prices unless a line says otherwise. The maintaining session adds a
-ledger row before paid work starts, corrects it when the work ends, and brings the recorded total up to date in the
-same edit.
+What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit. Amounts are model calls at
+list prices unless a line says otherwise. The maintaining session adds a ledger row when paid work starts, corrects
+it when the work ends, and brings the recorded total up to date in the same edit.
 
-The recorded total is a lower bound. The lines below name what each figure leaves out.
+The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says
+where the `w2/` reports are.
 
 ## Standing resources
 
