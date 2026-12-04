@@ -798,7 +798,11 @@ describe("case isolation", () => {
             RUSTUP_HOME: "/opt/rustup",
         });
         expect(explicit.RUSTUP_HOME).toBe("/opt/rustup");
-        // A relative HOME would name a directory under the case's working directory.
+        // A relative path would name a directory under the case's working directory.
+        for (const rustupHome of ["", "relative/rustup"]) {
+            const dropped = buildCaseEnv(workspace, { PATH: "/usr/bin", RUSTUP_HOME: rustupHome });
+            expect(dropped.RUSTUP_HOME).toBeUndefined();
+        }
         const relativeHome = relative(process.cwd(), parentHome);
         expect(
             buildCaseEnv(workspace, { PATH: "/usr/bin", HOME: relativeHome }).RUSTUP_HOME,
