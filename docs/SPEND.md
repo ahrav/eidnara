@@ -1,0 +1,54 @@
+# Spend
+
+What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit. Amounts are model calls at
+list prices unless a line says otherwise. The maintaining session adds a ledger row when paid work starts, corrects
+it when the work ends, and brings the recorded total up to date in the same edit.
+
+The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says
+where the `w2/` reports are.
+
+## Standing resources
+
+| Resource | Cost | Notes |
+|---|---|---|
+| GitHub Actions on `ahrav/eidnara` | 0 USD (public repository) | CI and the review-gate check |
+| GitHub release `host-inputs-1` | 0 USD | an 8 MB mirror of one locked build input (D8) |
+| Bedrock model access (profile `bw-bedrock`, `us-west-2`) | pay per call | every evaluator and review-panel call goes through it |
+| Evaluation host (shared development machine) | not billed to the project | no dedicated infrastructure is provisioned |
+
+No dedicated infrastructure, credential, or subscription has been provisioned for the project.
+
+## Runs
+
+| Run | Dates | USD | Source of the figure, and what it leaves out |
+|---|---|---|---|
+| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | `w2/cap/REPORT.md`, section 11: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
+| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | `w2/lp/REPORT.md`, part g; the first loop leg, design, harness work, and review-panel calls are unpriced |
+| MVP run | 2026-12-04 onward | ledger below | this file |
+
+Runs before 2026-11-29 have no total in the sources read for this file.
+
+## MVP run ledger
+
+| Date | Item | USD |
+|---|---|---|
+| 2026-12-04 | Evaluator A short split, combined build with readings on, one feed | 13.06 |
+| 2026-12-04 | Evaluator A long split, combined build, three feeds per arm | 590.34 |
+| 2026-12-04 | Evaluator D short split, combined build | 0 (not run, D11) |
+| 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 37.52 |
+| 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
+
+Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
+
+| Date | Change | Rounds | USD |
+|---|---|---|---|
+| 2026-12-04 | Incident-case npm cache (#1259) | 5 | 108 |
+| 2026-12-04 | Judging halves for a refused batch (#1260) | 4 | 215 (the fourth round estimated at 55) |
+| 2026-12-04 | Project records (#1261) | 6 | 188 |
+| 2026-12-04 | Build input mirror (#1262) | 5 | 139 |
+| 2026-12-04 | Capture readings on `main`, combined (D11) | 1 | 211 |
+
+The review-panel rounds of the two earlier runs stay unpriced in this file.
+
+**Recorded total of the recorded runs: about 17,540 USD** (4,040 + 12,000 + 641 of evaluator runs + 861 of review
+rounds).

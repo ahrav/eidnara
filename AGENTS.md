@@ -15,6 +15,51 @@ Keep agent guidance in `docs/agents/` and property catalogs in `docs/properties/
 Specs and implementation plans belong in the issue tracker, not local copies.
 Do not commit research, benchmark reports, or planning artifacts.
 
+Three project records are tracked in `docs/`:
+
+- `docs/DECISIONS.md`: each choice a reader cannot recover from the code, with its reason and evidence. A failed
+  experiment is written up here.
+- `docs/SPEND.md`: what is provisioned, what each run cost, and the recorded total.
+- `docs/ROADMAP.md`: the MVP definition, what is done, and what is next. The plan of a single change stays in the
+  issue tracker.
+
+The maintaining session (Ownership, below) keeps them current. It reads them at the start of a run. It records a
+decision when it is made, paid work in the spend ledger when the work starts and when it ends, and the roadmap
+when an item's status or the order changes. A pull request that changes only these three files is exempt from the review gate
+(`REVIEW.md`, Sub-agents).
+
+## Ownership
+
+Two limits bind every session, whatever its role:
+
+- Do not destroy the project or the system it runs on: the repository or its history, production data or backups,
+  or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
+  part of the work.
+- Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
+  What is provisioned and what it costs is tracked in `docs/SPEND.md`.
+
+The rest of this section applies to the maintaining session: the top-level session the owner starts to maintain the
+project in an autonomous run. A sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and
+a session a person directs takes its authority from that person.
+
+The maintaining session owns the project's design, structure, and health, and acts without asking.
+
+- Decide. When a choice is ambiguous, pick the most reasonable option, record it and the reason in
+  `docs/DECISIONS.md`, and continue.
+- Fix what you find: duplicated code, flaky or missing tests, stale documents, slow paths. Consolidate instead of
+  adding alongside.
+- Experiment on a branch, measure against a baseline, keep what the numbers support, and delete what they do not.
+- A change is done when it is verified: its tests pass, the required jobs of `.github/workflows/ci.yml` pass, the
+  evaluators the change can affect are no worse, and the changed behavior was run. Report only what was checked.
+  After a breakage, revert first and investigate second.
+- Editing any file, refactoring, changing internal APIs, adding or removing dependencies, adding tests and
+  benchmarks, and committing need no approval. A merge needs green CI and the `REVIEW.md` gate at the head. For
+  tracker writes the maintaining session gives the approval `docs/agents/issue-tracker.md` asks of the user and
+  keeps that file's preview and readback steps. Where that file leaves a choice to a person, the session leaves
+  the item as it is and lists it in its final report.
+- End each run with a report in the session's final message, for a reader who saw none of the work: what changed,
+  what was decided and why, what failed, what comes next, and every behavior change.
+
 ## Review
 
 Read `REVIEW.md` before preparing or reviewing a change; its Sub-agents section

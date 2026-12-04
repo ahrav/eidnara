@@ -17,14 +17,23 @@ export function lastRound(body: string): Round | undefined {
     return last;
 }
 
-// REVIEW.md gates production code and the Markdown contract, property, and
-// test-evidence claims. Markdown is gated by default: `docs/` holds the claims
-// and `docs/agents/` holds guidance; outside `docs/`, README, AGENTS, and REVIEW
-// files are guidance, and the gate treats all other Markdown as a fixture or claim.
+// The project records: the maintainer's log of decisions, spend, and the
+// roadmap. REVIEW.md (Sub-agents) exempts them: a record entry is no review
+// evidence, and a claim a merge relies on is stated in the gated pull request
+// that lands the change.
+const RECORDS = new Set(["docs/DECISIONS.md", "docs/SPEND.md", "docs/ROADMAP.md"]);
+
+// REVIEW.md gates production code, the Markdown contract, property, and
+// test-evidence claims, the review policy itself, and every AGENTS.md.
+// Markdown is gated by default: `docs/` holds the claims, `docs/agents/` holds
+// guidance, and the project records are a log; outside `docs/`, README files
+// are guidance, and the gate treats all other Markdown as a fixture or claim.
 export function needsGate(path: string): boolean {
     if (!path.endsWith(".md")) return true;
+    if (/(^|\/)AGENTS\.md$/.test(path)) return true;
+    if (RECORDS.has(path)) return false;
     if (path.startsWith("docs/")) return !path.startsWith("docs/agents/");
-    return !/(^|\/)(README|AGENTS|REVIEW)\.md$/.test(path);
+    return !/(^|\/)README\.md$/.test(path);
 }
 
 export interface Change {
