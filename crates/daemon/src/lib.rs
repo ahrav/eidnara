@@ -27439,11 +27439,17 @@ mod tests {
             "a successor cannot claim the same sources underneath the running settle"
         );
         holder.join().unwrap();
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(
-            handler.native_capture.lock().unwrap().reserved_for_test(),
-            0
-        );
+        // Once the gate opens, the settle publishes and records completion on
+        // its blocking thread, and the machine's load decides how long that
+        // takes, so the test polls for its end under a bound.
+        let settled_by = Instant::now() + Duration::from_secs(30);
+        while handler.native_capture.lock().unwrap().reserved_for_test() != 0 {
+            assert!(
+                Instant::now() < settled_by,
+                "the settle releases its reservation once the gate opens"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         assert_eq!(
             store.memory_capture_status(project_key).unwrap().completed,
             1

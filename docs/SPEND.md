@@ -37,18 +37,21 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-04 | Evaluator D short split, combined build | 0 (not run, D11) |
 | 2026-12-04 | Evaluator 1 fast set, combined build with readings on, one cached sample | 37.52 |
 | 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
+| 2026-12-04 | Four feeds of public projects for the judging halves (two plain, two with injected refusals) | 32.15 |
+| 2026-12-04 | One feed of one public project for each evaluation pin's build (cached model answers) | 0.03 |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
 | Date | Change | Rounds | USD |
 |---|---|---|---|
 | 2026-12-04 | Incident-case npm cache (#1259) | 5 | 108 |
-| 2026-12-04 | Judging halves for a refused batch (#1260) | 4 | 215 (the fourth round estimated at 55) |
+| 2026-12-04 | Judging halves for a refused batch (#1260) | 4 | 221 |
 | 2026-12-04 | Project records (#1261) | 6 | 188 |
 | 2026-12-04 | Build input mirror (#1262) | 5 | 139 |
 | 2026-12-04 | Capture readings on `main`, combined (D11) | 1 | 211 |
+| 2026-12-04 | Settle poll in one native capture test (#1264) | 1 | 9 |
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 17,540 USD** (4,040 + 12,000 + 641 of evaluator runs + 861 of review
-rounds).
+**Recorded total of the recorded runs: about 17,590 USD** (4,040 + 12,000 + 673 of evaluator runs and feeds + 876
+of review rounds).

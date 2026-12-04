@@ -41,13 +41,13 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D3. A refused judging request is asked again in halves
 
-- State: pending on branch `memory/judging-split-refused`.
+- State: merged in #1260. Run end to end on one public project with the Pi harness and Bedrock: a refused batch of
+  two statements was asked again in two calls, and both statements were marked (`w2/mvp/NOTES.md`).
 - Choice: when the provider refuses a judging call and the call's session was deleted, the run asks about the
   call's rows again in halves, for at most 12 parts. A refused call is a model run the host classes, under the
   model's scope, as a context overflow, or as permanent with the text of a Pi provider stop or of an OpenCode
   provider status 400, 413, or 422. The valid marks of each reply are one commit, and the marks
-  of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` on the pending branch lists
-  every way the halving ends.
+  of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` lists every way the halving ends.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
   feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
   daemon's asked set, and a batch's call passes over the rows that set holds.
@@ -81,7 +81,7 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D6. Project records live in `docs/` and are exempt from the review gate
 
-- State: lands with the pull request that adds this file.
+- State: merged in #1261.
 - Choice: `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md` are tracked. `REVIEW.md` and
   `scripts/check-gate-record.ts` exempt a pull request that changes only them. The same change makes the script
   gate `REVIEW.md` and every `AGENTS.md`, as `REVIEW.md` already required.
@@ -97,7 +97,8 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D8. The build's ONNX Runtime archive comes from the project's own release
 
-- State: pending on branch `release/host-input-mirror`. The release `host-inputs-1` exists.
+- State: merged in #1262. The release `host-inputs-1` holds the archive, and the repository's immutable-releases
+  setting is on, so the asset cannot be replaced. A weekly workflow checks every locked source.
 - Choice: `release/production-inputs.lock.json` names a byte-identical copy of the ONNX Runtime v1.24.2 linux-x64
   archive, published as an asset of this repository, under the SHA-256 and size the lock already held.
 - Reason: the upstream release URL answered 404 on 2026-12-04, so `bun run inputs:fetch` failed with an empty input
@@ -121,8 +122,8 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D11. The capture readings stay off, and their stack stays out of `main` for the MVP
 
-- State: in force. The stack lives on the branch `eval/w15-wip` (dda98651a): `main` with #1252, #1253, and #1256
-  merged in.
+- State: in force. The stack lives on the branch `eval/w15r`: `main` with #1252, #1253, and #1256 merged in. The
+  measurement below ran on its earlier head dda98651a.
 - Choice: `memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of
   the work, and the long-horizon comparison may run the branch as an exploratory arm.
 - Rule, written before the result was read (`w2/mvp/NOTES.md` holds it whole): the readings could default to on
@@ -148,3 +149,23 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   does not cover its head, five commits follow its last review round, and its own report has statements in force
   lost at 11 against a bound of 1 (`w2/rv5/STATUS.md`). It is a candidate for the changed-statement work in the
   roadmap.
+
+### D13. The evaluation pins are `eval/w15` and `eval/w15r`
+
+- State: in force.
+- Choice: the long-horizon comparison runs the branch `eval/w15`, which is `main` at the MVP. The branch
+  `eval/w15r` is `main` with the capture readings stack merged in, and runs as an exploratory arm with
+  `memory.statement_reading.enabled` and `memory.statement_reading.changes` set to true. The handoff note
+  `w2/mvp/SIM-HANDOFF.md` names both heads, their configuration keys, their model calls, and their limits.
+- Reason: `main` holds every change that passed its guards. The readings raise standing statements delivered and
+  failed the rule of D11, so the comparison can show their effect on real work without making them the default.
+
+### D14. A test that fails under CI load is fixed when it fails a pull request
+
+- State: in force. The first case is #1264.
+- Choice: when a test unrelated to a pull request fails its CI run on a timing assumption, the maintaining session
+  fixes the test in its own pull request and reruns the failed job on the blocked one.
+- Reason: the roadmap's MVP condition asks for pull-request jobs that pass without reruns. Two such failures
+  appeared on #1260: `a_cancelled_submission_keeps_its_reservation_until_its_work_finishes` (a fixed 200 ms wait,
+  fixed in #1264) and one end-to-end case that timed out reading the connection file, which is recorded in the
+  roadmap's maintenance debts.
