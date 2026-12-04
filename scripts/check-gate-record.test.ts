@@ -64,6 +64,7 @@ describe("needsGate", () => {
         expect(needsGate("REVIEW.md")).toBe(true);
         expect(needsGate("AGENTS.md")).toBe(true);
         expect(needsGate("crates/storage/AGENTS.md")).toBe(true);
+        expect(needsGate("docs/agents/AGENTS.md")).toBe(true);
         expect(needsGate("crates/daemon/testdata/corpus/README.md")).toBe(false);
     });
 });

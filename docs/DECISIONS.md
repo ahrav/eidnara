@@ -2,7 +2,9 @@
 
 The maintainer's log of choices that a reader of the code or the pull requests cannot recover on their own. Each
 entry states the choice, its state, the reason, and where the evidence is. Newest entries are at the end. An entry
-is a log line and not review evidence: the measurements a merge relied on are in the pull request it names.
+is a log line and not review evidence: the measurements a merge relied on are in the pull request it names. The
+State line is updated when the change lands or is dropped. Reports named by a path under `w2/` are kept outside
+the repository, on the evaluation host.
 
 ## 2026-12-04
 
@@ -17,20 +19,23 @@ is a log line and not review evidence: the measurements a merge relied on are in
   smallest projects only and matched that build inside the spread. The 42 guards that apply pass in their
   registered reading, on stores the base build fed, which hold no marks. On two feeds of the candidate's own, three
   rule-following cells and one replaced-rule cell fall under their bounds, and the base build fails the same cells
-  on the same stores. Cached cost per turn was 1.03 to 1.06 times the base on the held-out side.
+  on the same stores. Cached cost per turn was 1.03 to 1.06 times the base on the held-out side (`w2/lp/REPORT.md`,
+  part g).
 - Known at merge, accepted: a mark is never revised; a replaced statement keeps its mark; changed statements
   measured -4.1 points with an interval that includes zero (-9.6 to +2.0); the judging runs by default with the
   session's model.
-- Both bodies record that the `Kilo Code Review` check stayed queued without a result.
+- The `Kilo Code Review` check stayed queued without a result on both pull requests from 2026-12-02 to the merge.
+  The body of #1258 records it; the body of #1257 does not, and both were merged before `REVIEW.md` asked for that
+  record in the pull request.
 
 ### D2. No configuration switch for the judging
 
 - State: in force.
 - Choice: the judging keeps running under the capture consent (`memory.auto_capture`), with no key of its own.
-- Reason: on the held-out feed it averaged 0.95 calls and about 0.002 USD per fed session, in the background. Rows
-  that hold no mark are ordered as before the marks. No measurement shows a case where a user needs the marks off
-  while capture stays on, and REVIEW.md asks reviewers to challenge speculative configuration. A key is added when
-  such a case appears.
+- Reason: on the held-out feed it averaged 0.95 calls and about 0.002 USD per fed session (`w2/lp/REPORT.md`, part
+  g), in the background. Rows that hold no mark are ordered as before the marks. No measurement shows a case where
+  a user needs the marks off while capture stays on, and REVIEW.md asks reviewers to challenge speculative
+  configuration. A key is added when such a case appears.
 
 ### D3. A refused judging request is asked again in halves
 
@@ -39,8 +44,8 @@ is a log line and not review evidence: the measurements a merge relied on are in
   `auth_required`, the run asks about the call's rows again in halves, at most 12 more calls, and records every part
   that answers.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
-  feed 890 of 3,293 judging calls ended that way (#1258, "Residual findings and risks"). A refused call leaves its
-  rows in the daemon's asked set, so a daemon that stays up asks about them once.
+  feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
+  daemon's asked set, and the daemon asks about a row in one batch while that set holds it.
 - Alternatives considered: one call per statement costs 40 calls for one refused statement among 40, where halving
   costs about 12. Recording a mark for a refused statement was rejected because the failure class does not prove a
   content refusal.
@@ -62,13 +67,14 @@ is a log line and not review evidence: the measurements a merge relied on are in
 - Choice: neither stack merges until it is measured on a build that also holds D1's changes.
 - Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77%
   held out, and they breach five guards, the most serious being rules followed in long histories (0.64 against
-  0.70). That breach appears where the block is at its budget, which is what D1's marks act on.
+  0.70) (`w2/cap/REPORT.md`, sections 1 and 6). That breach appears where the block is at its budget, which is what
+  D1's marks act on.
 - The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 on
   one feed and at 0.69 and 0.71 on another, so a difference of 0.06 between two feeds decides nothing.
 
 ### D6. Project records live in `docs/` and are exempt from the review gate
 
-- State: pending on branch `docs/project-records`.
+- State: lands with the pull request that adds this file.
 - Choice: `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md` are tracked. `REVIEW.md` and
   `scripts/check-gate-record.ts` exempt a pull request that changes only them. The same change makes the script
   gate `REVIEW.md` and every `AGENTS.md`, as `REVIEW.md` already required.
@@ -101,7 +107,7 @@ is a log line and not review evidence: the measurements a merge relied on are in
 ### D10. Distribution is by tarballs built from the repository
 
 - State: in force.
-- Choice: the packages are not published to the npm registry in this MVP. The README documents the build and the
-  tarballs, and `bun run smoke:tarballs` is the install check.
+- Choice: the packages are not published to the npm registry in this MVP. `bun run smoke:tarballs` is the install
+  check, and the README on branch `docs/readme` documents the build and the tarballs.
 - Reason: no npm account or organisation for the `@eidnara` scope exists on the maintainer's host, and creating one
   needs the owner. The long-horizon comparison installs from a pinned commit.

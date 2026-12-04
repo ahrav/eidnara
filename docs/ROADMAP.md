@@ -7,8 +7,8 @@ these hold on `main`:
 
 1. Memory delivery and capture are in the state the public evaluators support, with no open pull-request stack whose
    outcome would change the default configuration.
-2. Every guard a kept change was measured against holds, or its breach is recorded in `docs/DECISIONS.md` with the
-   reason it was accepted.
+2. Every guard a kept change was measured against holds, or its accepted breach is stated in the pull request that
+   landed the change and cited in `docs/DECISIONS.md`.
 3. CI is green on `main` and the required jobs pass without reruns.
 4. A user on Linux x64 can install from release tarballs, run setup and doctor, and complete a Pi session with
    Eidnara active. The README states how.
@@ -24,7 +24,6 @@ these hold on `main`:
 - CI: the `native addon package` job's two slow incident wrappers (D4).
 - Judging: a refused request asked again in halves (D3).
 - Build inputs: the ONNX Runtime archive from the project's mirror (D8).
-- Project records and the gate rule for them (D6).
 - Combined measurement of the capture readings with the marks (D5).
 
 ## Next, in order
@@ -36,8 +35,8 @@ these hold on `main`:
 ## After the MVP
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
-evaluator, of 1,268 failing among 3,709 with the merged build at the default budget; items without a count are
-unsized.
+evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review;
+items without a count are unsized.
 
 1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row.
 2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block; 99 probes fail with

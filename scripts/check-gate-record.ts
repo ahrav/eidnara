@@ -125,5 +125,5 @@ if (import.meta.main) {
         for (const finding of findings) console.error(finding);
         process.exit(1);
     }
-    console.log("gate record: the recorded rounds cover every gated change at the head");
+    console.log("gate record: no gated file changed after the last recorded round");
 }
