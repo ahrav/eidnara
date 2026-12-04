@@ -42,9 +42,10 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 ### D3. A refused judging request is asked again in halves
 
 - State: pending on branch `memory/judging-split-refused`.
-- Choice: when the provider refuses a judging call (a Pi run that the provider ended without an answer, or an
-  OpenCode run answered with status 400, 413, or 422) and the call's session was deleted, the run asks about the
-  call's rows again in halves, for at most 12 parts. The valid marks of each reply are one commit, and the marks
+- Choice: when the provider refuses a judging call and the call's session was deleted, the run asks about the
+  call's rows again in halves, for at most 12 parts. A refused call is a model run the host classes, under the
+  model's scope, as a context overflow, or as permanent with the text of a Pi provider stop or of an OpenCode
+  provider status 400, 413, or 422. The valid marks of each reply are one commit, and the marks
   of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` on the pending branch lists
   every way the halving ends.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
@@ -73,9 +74,10 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   serious is rules followed in long histories: 0.65 and 0.63 against 0.69 and 0.71, two runs per arm, on build
   d0e9ba76d without #1255 (`w2/cap/REPORT.md`, sections 1, 6, and 8). That breach appears where the block is at its budget, which is what
   D1's marks act on.
-- The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 on
-  one feed (`w2/lp/REPORT.md`, part f) and at 0.69 and 0.71 on another (`w2/cap/REPORT.md`, section 6), so a
-  difference of 0.06 between two feeds decides nothing.
+- The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 in
+  three probe samples of one feed (`w2/lp/REPORT.md`, part f) and at 0.69 and 0.71 in two separately fed runs
+  (`w2/cap/REPORT.md`, section 6), so a difference of 0.06 between two feeds decides nothing. The five breaches
+  were measured across the builds that section 8 of the capture report maps.
 
 ### D6. Project records live in `docs/` and are exempt from the review gate
 
@@ -123,14 +125,15 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   merged in.
 - Choice: `memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of
   the work, and the long-horizon comparison may run the branch as an exploratory arm.
-- Rule, written before the result was read: the readings could default to on only if rules followed in long
-  histories with them on stayed within 0.03 of the value with them off, over three feeds per arm of the combined
-  build.
+- Rule, written before the result was read (`w2/mvp/NOTES.md` holds it whole): the readings could default to on
+  only if the mean share of rules followed in long histories with them on was no more than 0.03 under the mean
+  with them off, over three feeds per arm of the combined build. This is the condition that failed.
 - Result (`w2/mvp/NOTES.md`): with the readings off, 0.727, 0.773, and 0.714 of 154 typed instructions were
   followed (mean 0.738); with them on, 0.669, 0.643, and 0.675 (mean 0.662). Every feed with the readings on is
-  under every feed with them off. The instructions are in the block about as often in both arms (0.80 to 0.83).
-  They are followed less often when they are there, beside about 95 more delivered rows a run. The marks of D1 do
-  not repair this, because the loss is not rows left out of the block.
+  under every feed with them off. Both arms ran with the marks of D1. The share of instructions in the block is
+  0.82, 0.82, 0.83 with the readings off and 0.81, 0.81, 0.80 with them on; the share followed among those in the
+  block is 0.81, 0.83, 0.77 against 0.75, 0.75, 0.79. A run with the readings on stores about 95 more delivered
+  rows.
 - A review round over the combined stack confirmed 12 high findings in the readings' join, link, and lead code
   (`w2/mvp/NOTES.md` names the run). They are the entry list for the next capture loop, with the measured
   alternative that showed the extractor the read spans as a hint (`w2/cap/REPORT.md`, section 4, n=19).
@@ -145,4 +148,3 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   does not cover its head, five commits follow its last review round, and its own report has statements in force
   lost at 11 against a bound of 1 (`w2/rv5/STATUS.md`). It is a candidate for the changed-statement work in the
   roadmap.
-

@@ -9,7 +9,8 @@ these hold on `main`:
    outcome would change the default configuration.
 2. Every guard a kept change was measured against holds, or its accepted breach is stated in the pull request that
    landed the change and cited in `docs/DECISIONS.md`.
-3. CI is green on `main` and the required jobs pass without reruns.
+3. CI is green on `main` and the jobs a pull request runs pass without reruns. The weekly job that builds with the
+   latest dependency versions is outside this condition (Maintenance debts).
 4. A user on Linux x64 can install from release tarballs, run setup and doctor, and complete a Pi session with
    Eidnara active. The README states how.
 5. An evaluation pin (a branch and a handoff note for the campaign) names the build, its configuration keys, its
@@ -18,7 +19,10 @@ these hold on `main`:
 ## Done
 
 - 2026-12-04: the left-out element and the standing marks are on `main` (D1).
-- 2026-12-04: the incident wrappers' npm cache; the `native addon package` job passes without reruns (D4).
+- 2026-12-04: the incident wrappers' npm cache is on `main`; the `native addon package` job passed on its first
+  attempt in both CI runs of #1259 (D4).
+- 2026-12-04: the install path was run from release tarballs on a clean HOME with Pi 0.80.2, and a second session
+  applied a rule the first had stated (`w2/mvp/STATUS.md`).
 - The project records and their gate rule (D6).
 - The capture readings are measured on the combined build and stay off (D11).
 
@@ -45,9 +49,10 @@ unsized.
    part l); 99 probes fail with their row out at the budget.
 3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
    the marks). A mark that follows a replacement and the session review (#1251) both act here.
-4. Capture of standing statements in lists and structured messages: 173 probes fail on a statement stored in a
-   search-only kind. The capture readings raise standing statements delivered by 25 points on their loop set and
-   lose 7.6 points of typed rules followed in long histories (D11); the next loop starts from their review
+4. Statements stored in a search-only kind: 173 failing probes across the probe types, 78 of them natural standing
+   statements. Capture of standing statements in lists and structured messages is one lead for that subset: the
+   capture readings raise standing statements delivered by 26 points on their loop set (D5) and, on another build,
+   lose 7.6 points of typed rules followed in long histories (D11). The next loop starts from their review
    findings.
 5. The daemon's guidance text on Pi (D9): unsized; its probes can run on stores that are already fed.
 6. The history fold: 12 failing probes; it needs harder evaluation items before a loop can size it.
@@ -59,8 +64,10 @@ unsized.
 - OpenCode's plugin package declares an open-ended peer range for `@opentui`, so every fresh OpenCode start in a test
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
-- The scheduled CI job that builds with the latest dependency versions failed on each weekly run from 2026-11-02
-  to 2026-11-30. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+- The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+- The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
+  Generating them is a blocker for publishing the packages (D10).
 - The plugin log under the temporary directory grows without a bound.
 - `eidnara daemon start` reports `harness_unavailable` without the reason when the credential source does not
   resolve.
