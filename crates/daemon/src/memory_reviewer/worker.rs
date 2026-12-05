@@ -475,6 +475,12 @@ impl Worker {
         }
     }
 
+    /// Ends the session review's waits after failed attempts, as the passing of time does.
+    #[cfg(test)]
+    pub(crate) fn end_detection_waits_for_test(&self) {
+        self.switched.detection.end_waits_for_test();
+    }
+
     /// One pass over every project the worker runs for: first the projects the owner's activation record admits, then the projects under the review switch. Both read one listing of the projects, so one pass sees one configuration. The record is evaluated on every pass, so the status always reads a current state. Returns how many runs settled. Passes of one worker run one at a time.
     pub async fn pass(self: &Arc<Self>, cancel: &CancellationToken) -> usize {
         self.pass_at(cancel, super::change_detection::Moment::Idle)
@@ -696,6 +702,9 @@ impl Worker {
                     }
                     continue;
                 }
+                // A session review waits on up to four requests and a pass reviews one project after another, so the pass outlasts one evaluation's lifetime: each review restates that a switched project is under review and evaluates the owner's record again, which is what admits fact sets meanwhile.
+                self.status.set_switched_review(true);
+                let _ = self.recorded_gate(&kernel).await;
                 let detected = super::change_detection::pass(
                     &kernel,
                     &self.store,

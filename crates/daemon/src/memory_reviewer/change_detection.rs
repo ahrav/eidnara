@@ -268,6 +268,15 @@ impl DetectionMemory {
         retry.counted
     }
 
+    /// Ends every wait after a failed attempt and every hold on a project, as the passing of time does.
+    #[cfg(test)]
+    pub(crate) fn end_waits_for_test(&self) {
+        for retry in locked(&self.retries).values_mut() {
+            retry.next_ms = i64::MIN;
+        }
+        locked(&self.held).clear();
+    }
+
     fn clear_failures(&self, frontier: &Frontier) {
         locked(&self.retries).remove(frontier);
         locked(&self.held).remove(&frontier.project);
@@ -871,6 +880,9 @@ struct Look<'a> {
 /// A session's newest message: when it was written and the commit that published it.
 type SessionSpan = (i64, i64);
 
+/// A session the scan found: its newest message, when its first message was written, its harness and session id, and its blocks in scan order.
+type ScannedSession<'a> = (SessionSpan, i64, (String, String), Vec<&'a Block>);
+
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
 /// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB (`harness_sources::MAX_SOURCE_UNIT_BYTES`), so one message's joined text is at most 4 MiB before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
@@ -949,48 +961,46 @@ fn read_session(
         }
         // When each message was written, by session and native id, for grounding a change against the message a statement came from.
         let mut written: HashMap<(String, String), i64> = HashMap::new();
-        // Each session's newest message and its first, by harness and session.
-        let mut sessions: HashMap<(String, String), ((i64, i64), i64)> = HashMap::new();
+        // Each session's newest message, its first, and its blocks in scan order, by harness and session.
+        let mut sessions: HashMap<(String, String), (SessionSpan, i64, Vec<&Block>)> =
+            HashMap::new();
         for block in &blocks {
             written
                 .entry((block.session.clone(), block.message_id.clone()))
                 .and_modify(|at| *at = (*at).min(block.written_ms))
                 .or_insert(block.written_ms);
             let at = (block.written_ms, block.published_seq);
-            sessions
+            let (newest, first, held) = sessions
                 .entry((block.harness.clone(), block.session.clone()))
-                .and_modify(|(newest, first)| {
-                    *newest = (*newest).max(at);
-                    *first = (*first).min(block.written_ms);
-                })
-                .or_insert((at, block.written_ms));
+                .or_insert((at, block.written_ms, Vec::new()));
+            *newest = (*newest).max(at);
+            *first = (*first).min(block.written_ms);
+            held.push(block);
         }
-        let mut sessions: Vec<(SessionSpan, i64, (String, String))> = sessions
+        let mut sessions: Vec<ScannedSession<'_>> = sessions
             .into_iter()
-            .map(|(key, (newest, first))| (newest, first, key))
+            .map(|(key, (newest, first, held))| (newest, first, key, held))
             .collect();
-        sessions.sort_by(|left, right| right.cmp(left));
-        let starts: Vec<i64> = sessions.iter().map(|(_, first, _)| *first).collect();
+        sessions
+            .sort_by(|left, right| (right.0, right.1, &right.2).cmp(&(left.0, left.1, &left.2)));
+        let starts: Vec<i64> = sessions.iter().map(|(_, first, _, _)| *first).collect();
         // The candidates, newest first, each with its user blocks: the writer is the source class the Kernel admitted each block under. A session that holds no user block takes no place among them.
         let mut candidates: Vec<(i64, &(String, String), Vec<Block>)> = Vec::new();
-        for ((newest_ms, _), _, key) in &sessions {
+        for ((newest_ms, _), _, key, held) in &sessions {
             if candidates.len() == MAX_SESSIONS_CONSIDERED {
                 break;
             }
-            // Each session's admissions are read under the scan's reader, so they start only inside its budget.
-            if look.budget.is_exhausted() {
-                return Ok(None);
-            }
             let mut mine = Vec::new();
-            for block in blocks
-                .iter()
-                .filter(|block| block.harness == key.0 && block.session == key.1)
-            {
+            for block in held {
+                // Each admission is read under the scan's reader, so it starts only inside the scan's budget.
+                if look.budget.is_exhausted() {
+                    return Ok(None);
+                }
                 let user = preview
                     .subject_admission(&block.object_id)?
                     .is_some_and(|(prior, _)| prior.source_class == SourceClass::ExplicitUser);
                 if user {
-                    mine.push(block.clone());
+                    mine.push((*block).clone());
                 }
             }
             if !mine.is_empty() {
@@ -1018,6 +1028,10 @@ fn read_session(
             else {
                 continue;
             };
+            // Each receipt is read under the scan's reader, so it starts only inside the scan's budget.
+            if look.budget.is_exhausted() {
+                return Ok(None);
+            }
             if preview
                 .stored_receipt(pass_intent(project, harness, session, &newest))?
                 .is_some()
@@ -1028,7 +1042,11 @@ fn read_session(
             let mut by_publication: Vec<&Block> = mine.iter().collect();
             by_publication.sort_by_key(|block| std::cmp::Reverse(block.published()));
             let mut covered_through = None;
-            for block in by_publication {
+            // The newest block holds no receipt, as the read above found.
+            for block in by_publication.into_iter().skip(1) {
+                if look.budget.is_exhausted() {
+                    return Ok(None);
+                }
                 if preview
                     .stored_receipt(pass_intent(project, harness, session, &block.object_id))?
                     .is_some()
@@ -1069,7 +1087,10 @@ fn read_session(
         Some(Err(None)) => return Ok(Reading::Nothing),
         Some(Ok(found)) => found,
     };
-    let picked = messages_of(store, &found, look.budget, allowed);
+    // The scan's last read can end after the budget did. A selection with no budget left judges no message, and the read is cut as a scan that stopped at its bound is.
+    let Some(picked) = messages_of(store, &found, look.budget, allowed) else {
+        return Ok(Reading::Cut);
+    };
     Ok(Reading::Read(SessionRead {
         harness: found.harness,
         session: found.session,
@@ -1090,7 +1111,7 @@ enum Reading {
     Nothing,
     /// The sessions left to read have not ended yet; the first becomes quiet at the time given, in milliseconds.
     Waiting(i64),
-    /// The scan stopped at a bound before it had read every message descriptor: the store holds more than a pass examines, the project more than a pass holds, or the scan's budget ended.
+    /// The scan stopped at a bound before it had read every message descriptor: the store holds more than a pass examines, the project more than a pass holds, or the scan's budget ended. A scan that leaves the selection no budget is cut too.
     Cut,
 }
 
@@ -1117,12 +1138,17 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
 /// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
 ///
 /// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
+///
+/// `None` when `budget` is spent before the selection starts: the scan used the read's whole budget, and the read is cut.
 fn messages_of(
     store: &KernelStore,
     found: &Found,
     budget: &EvalBudget,
     allowed: &dyn Fn(&[EligibilityCandidate]) -> Option<Vec<bool>>,
-) -> Picked {
+) -> Option<Picked> {
+    if budget.is_exhausted() {
+        return None;
+    }
     // The message's blocks in block order, by message id in the order of each message's first block.
     let mut order: Vec<&str> = Vec::new();
     let mut grouped: HashMap<&str, Vec<&Block>> = HashMap::new();
@@ -1294,7 +1320,7 @@ fn messages_of(
     kept.sort_by_key(|(position, _)| *position);
     picked.messages = kept.into_iter().map(|(_, message)| message).collect();
     picked.covers = covers.map(str::to_string);
-    picked
+    Some(picked)
 }
 
 /// The Kernel's egress verdict for the configured model on each of `candidates`, judged inside `budget`: a block is sent only when the verdict permits it. `None` when the judgement failed or its snapshot is not one a grant may rest on, which sends none of them.
@@ -1407,11 +1433,11 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass contested to the row that superseded it, so a finding names the statement's live row.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
-    statements: &[DeliveredStatement],
+    (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
     finding: &Finding,
     approve: bool,
@@ -1429,6 +1455,7 @@ fn later_row(
     // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. One no longer served writes nothing, so its words are not recorded a second time.
     if let Some(statement) = reuse {
         let id = statement.decision.object_id.as_str();
+        let id = renamed.get(id).map_or(id, String::as_str);
         let served = envelope.served_rows_for(&[id], None)?;
         let live = envelope
             .object_state(id)?
@@ -1497,16 +1524,16 @@ fn message_live(
     Ok(true)
 }
 
-/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written, or `None` when the stores left the statement as it was or an earlier attempt already wrote this change.
+/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written with the row that superseded the statement, or `None` when the stores left the statement as it was or an earlier attempt already wrote this change.
 fn apply(
     store: &KernelStore,
     project: &ProjectBinding,
-    statements: &[DeliveredStatement],
+    (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
     finding: &Finding,
     writes: Writes,
     now: i64,
-) -> Result<Option<Action>, KernelError> {
+) -> Result<Option<(Action, String)>, KernelError> {
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
     let action = action(finding, message);
@@ -1569,7 +1596,7 @@ fn apply(
             let Some(later) = later_row(
                 envelope,
                 project,
-                statements,
+                (statements, renamed),
                 read,
                 finding,
                 action == Action::Replace,
@@ -1620,7 +1647,7 @@ fn apply(
     );
     match receipt {
         // A replayed receipt is a change an earlier attempt wrote; this pass counts only what it writes.
-        Ok(receipt) => Ok((!receipt.replayed).then_some(action)),
+        Ok(receipt) => Ok((!receipt.replayed).then_some((action, receipt.result))),
         Err(KernelError::Conflict) if left_unchanged => Ok(None),
         Err(error) => Err(error),
     }
@@ -1663,7 +1690,8 @@ pub async fn pass(
     let Ok(tip) = tokio::task::block_in_place(|| store.tip()) else {
         return outcome;
     };
-    if memory.quiet(project.digest(), tip) {
+    // The loop leaves history unread, so what it found quiet holds for the loop alone: a drain reads every candidate.
+    if settings.moment == Moment::Idle && memory.quiet(project.digest(), tip) {
         return outcome;
     }
     let now_ms = crate::now_ms();
@@ -1919,6 +1947,8 @@ pub async fn pass(
         outcome.ungrounded = answered - findings.len();
         // The latest message's change of a statement is the one written.
         order_findings(&mut findings);
+        // Each statement this pass contested, by the id the pass read, with the row that superseded it. A contested statement stays delivered under that row, so a finding of an earlier message that names the statement as what changed another names the live row.
+        let mut renamed: HashMap<String, String> = HashMap::new();
         for finding in findings {
             if !changed.insert(finding.statement) {
                 continue;
@@ -1930,17 +1960,21 @@ pub async fn pass(
                 apply(
                     store,
                     project,
-                    &statements,
+                    (&statements, &renamed),
                     &read,
                     &finding,
                     settings.writes,
                     now,
                 )
             }) {
-                Ok(Some(Action::Replace)) => outcome.replaced += 1,
-                Ok(Some(Action::Contest)) => outcome.contested += 1,
-                Ok(Some(Action::Retire)) => outcome.retired += 1,
-                Ok(Some(Action::End)) => outcome.ended += 1,
+                Ok(Some((Action::Replace, _))) => outcome.replaced += 1,
+                Ok(Some((Action::Contest, row))) => {
+                    outcome.contested += 1;
+                    let contested = &statements[finding.statement].decision.object_id;
+                    renamed.insert(contested.clone(), row);
+                }
+                Ok(Some((Action::Retire, _))) => outcome.retired += 1,
+                Ok(Some((Action::End, _))) => outcome.ended += 1,
                 Ok(None) => {}
                 // A statement another writer changed, or one that is gone, settles the finding.
                 Err(KernelError::Conflict | KernelError::NotFound) => outcome.refused += 1,
@@ -2730,6 +2764,83 @@ mod tests {
             vec![Speaker::Unknown, Speaker::User],
             "a user reading past the place bound settles as unknown; one within it stays"
         );
+        // A reading that is not the user's and passes the place bound stands at places the settlement does not hold, so every user reading of its message settles as unknown.
+        let two = vec![
+            message("n5", &repeated, 5),
+            message("n6", "Keep it short.", 6),
+        ];
+        let mut beside = vec![
+            Finding {
+                speaker: Speaker::Other,
+                ..finding(0, Effect::Replaced, 0, "Ship it.")
+            },
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 0, "Keep it short.")
+            },
+            Finding {
+                speaker: Speaker::User,
+                ..finding(0, Effect::Replaced, 1, "Keep it short.")
+            },
+        ];
+        settle_speakers(&mut beside, &two);
+        assert_eq!(
+            beside
+                .iter()
+                .map(|finding| finding.speaker)
+                .collect::<Vec<_>>(),
+            vec![Speaker::Other, Speaker::Unknown, Speaker::User],
+            "a crowded reading of another speaker settles the user readings of its message alone"
+        );
+    }
+
+    /// The message a statement was taken from changes nothing by its identity alone, and a message written at the same time as that one is not later than it.
+    #[test]
+    fn the_source_message_and_a_message_of_its_time_ground_no_change() {
+        let statements = vec![statement(
+            "mem_a",
+            "User stated: Deploy from main.",
+            "PROJECT_RULES",
+            10,
+        )];
+        let own = finding(0, Effect::Replaced, 0, "Deploy from main.");
+        // The scan holds no time for the source message, so the commit order alone would read it as later than the statement.
+        let mut unscanned = read(vec![message("n1", "Deploy from main.", 12)]);
+        unscanned.written.clear();
+        assert!(
+            !grounded(&own, &statements, &unscanned, &HashMap::new()),
+            "the statement's own message"
+        );
+        let mut another = read(vec![message("n2", "Deploy from main.", 12)]);
+        another.written.clear();
+        assert!(
+            grounded(&own, &statements, &another, &HashMap::new()),
+            "another message published after the statement, with the same words"
+        );
+        let twin = |written_ms| {
+            let mut twin = message("n2", "Deploy from tags.", 30);
+            twin.written_ms = written_ms;
+            read(vec![message("n1", "Deploy from main.", 12), twin])
+        };
+        let tags = finding(0, Effect::Replaced, 1, "Deploy from tags.");
+        assert!(
+            !grounded(
+                &tags,
+                &statements,
+                &twin(1_700_000_000_012),
+                &HashMap::new()
+            ),
+            "a message written when the statement's own message was"
+        );
+        assert!(
+            grounded(
+                &tags,
+                &statements,
+                &twin(1_700_000_000_013),
+                &HashMap::new()
+            ),
+            "a message written one millisecond after it"
+        );
     }
 
     /// The order a pass writes findings in does not follow the answer's: entries that repeat one another count once and keep their confidence, readings of one statement that differ at one message are all held to low confidence, and a statement's latest message comes first.
@@ -3026,12 +3137,98 @@ mod tests {
         let picked = messages_of(&store, &found, &EvalBudget::unbounded(), &|_| {
             asked.set(asked.get() + 1);
             None
-        });
+        })
+        .expect("a selection inside its budget");
         assert_eq!(
             (asked.get(), picked.unjudged, picked.messages.len()),
             (1, 1, 0),
             "one verdict is asked for and the selection ends"
         );
+    }
+
+    /// A selection that starts with the read's budget spent judges no message: the scan used the budget, so the read is cut and no message is counted unjudged.
+    #[test]
+    fn a_selection_with_no_budget_left_cuts_the_read() {
+        let (_dir, store) = empty_store();
+        let found = found(vec![block("n1", 1)]);
+        let spent = EvalBudget::unbounded();
+        spent.cancel();
+        let asked = std::cell::Cell::new(0);
+        let picked = messages_of(&store, &found, &spent, &|_| {
+            asked.set(asked.get() + 1);
+            None
+        });
+        assert!(
+            picked.is_none() && asked.get() == 0,
+            "no verdict is asked and no message is counted unjudged"
+        );
+    }
+
+    /// A message that holds a `Secret` block is withheld before its verdict is asked, and one the Kernel's verdict refuses is withheld before any block is read; the selection goes on to the next message.
+    #[test]
+    fn a_secret_block_and_a_refused_verdict_withhold_their_messages() {
+        let (_dir, store) = empty_store();
+        let secret = Block {
+            sensitivity: Sensitivity::Secret,
+            ..block("secret", 1)
+        };
+        let found = found(vec![secret, block("refused", 2), block("read", 3)]);
+        let judged = std::cell::RefCell::new(Vec::new());
+        let picked = messages_of(&store, &found, &EvalBudget::unbounded(), &|candidates| {
+            judged.borrow_mut().push(candidates[0].object_id.clone());
+            Some(vec![candidates[0].object_id != "srcdesc:refused"])
+        })
+        .expect("a selection inside its budget");
+        assert_eq!(
+            *judged.borrow(),
+            ["srcdesc:refused", "srcdesc:read"],
+            "the secret message's verdict is not asked"
+        );
+        assert_eq!(
+            (picked.withheld, picked.unjudged, picked.messages.len()),
+            (2, 1, 0),
+            "both are withheld; the permitted message is read, which an empty store fails"
+        );
+    }
+
+    /// A message whose text holds a redaction marker fails the render check and is withheld; the messages beside it are sent.
+    #[test]
+    fn a_message_that_fails_the_render_check_is_withheld() {
+        let messages = [
+            (
+                "s",
+                format!("m1 {}", kernel::OPERATOR_REDACTION_PLACEHOLDER),
+                "user",
+                0,
+            ),
+            ("s", "m2".to_string(), "user", 1),
+        ];
+        let (dir, store) = store_holding(
+            |root| ProjectBinding::new(root).digest().to_string(),
+            &messages,
+        );
+        let project = ProjectBinding::new(dir.path());
+        let budget = EvalBudget::unbounded();
+        let look = Look {
+            moment: Moment::SessionEnd,
+            now_ms: crate::now_ms(),
+            began_ms: crate::now_ms(),
+            budget: &budget,
+            examine: MAX_EXAMINED_DESCRIPTORS,
+        };
+        let reading = read_session(&store, &project, &look, &|candidates| {
+            Some(vec![true; candidates.len()])
+        })
+        .unwrap();
+        let Reading::Read(read) = reading else {
+            panic!("the session is left unread: {reading:?}");
+        };
+        let sent: Vec<&str> = read
+            .messages
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect();
+        assert_eq!((read.withheld, sent), (1, vec!["message m2"]), "{read:?}");
     }
 
     /// A message of more than [`MAX_MESSAGE_BLOCKS`] blocks is withheld before its verdict is asked and before any block is read, so one message's joined text is bounded; the selection goes on to the next message, and a message at the bound is judged and read.
@@ -3054,7 +3251,8 @@ mod tests {
         };
         let mut blocks = message("over", MAX_MESSAGE_BLOCKS + 1, 1);
         blocks.extend(message("at", MAX_MESSAGE_BLOCKS, 2));
-        let picked = messages_of(&store, &found(blocks), &EvalBudget::unbounded(), &allow);
+        let picked = messages_of(&store, &found(blocks), &EvalBudget::unbounded(), &allow)
+            .expect("a selection inside its budget");
         assert_eq!(
             *judged.borrow(),
             vec![MAX_MESSAGE_BLOCKS],

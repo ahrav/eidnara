@@ -3758,7 +3758,8 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
         ("user", "cut on Tuesdays"),
     ] {
         let rig = thursday_stated().await;
-        let later = "The platform team wrote: Branches are cut on Tuesdays from now on.";
+        // The sentence follows no colon, so it reads as whole sentences of the message and the speaker alone holds the first case to a contest.
+        let later = "The platform team wrote a note. Branches are cut on Tuesdays from now on.";
         rig.publish_later("later-1", 1_700_000_000_000, later).await;
         rig.settle_capture().await;
         rig.answers(&[&change("s1", "replaced", "m1", sentence, speaker, "high")]);
@@ -3768,7 +3769,10 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             .lines()
             .find(|line| line.contains(&stated(THURSDAY)))
             .unwrap_or_else(|| panic!("{speaker}: the statement left the block: {block}"));
-        assert!(line.contains("; contested "), "{speaker}: {line}");
+        assert!(
+            line.contains("; contested ") && line.contains(sentence),
+            "{speaker}: {line}"
+        );
         assert!(
             !block.lines().any(|line| line.starts_with("mem_")
                 && line
@@ -3992,16 +3996,16 @@ async fn the_session_end_pass_runs_only_when_the_switch_reviews_sessions() {
     let rig = Rig::open(ReviewApply::Contest).await;
     rig.state_rules(&[THURSDAY]).await;
     rig.drain().await;
-    rig.publish_later(
-        "later-1",
-        1_700_000_000_000,
-        "Branches are cut on Tuesdays from now on.",
-    )
-    .await;
-    rig.settle_capture().await;
-    rig.decides(&[KEEP, KEEP]);
+    // The later message shares enough words with the statement for a candidate row, so the per-memory review runs.
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.decides(&[KEEP, KEEP, KEEP, KEEP]);
     rig.drain().await;
     assert!(detection_attempts(&rig).is_empty());
+    assert!(
+        rig.attempts().iter().any(|attempt| attempt.model != MODEL),
+        "the per-memory review asked its stage-one model"
+    );
 }
 
 /// The worker's own loop reads a session once it has ended in practice: while the newest message is younger than `change_detection::QUIET` a pass reads nothing of that session, and a drain, which marks a session's end, reads it at once.
@@ -4076,6 +4080,26 @@ async fn the_loop_reads_a_newest_session_that_has_gone_quiet() {
     assert!(rig.block().await.contains(&stated(later)));
 }
 
+/// A drain reads every candidate whatever its age: a session the worker's loop left unread as history from before the review began is read by a drain at the same Kernel tip.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drain_reads_a_session_the_loop_left_unread_as_history() {
+    let rig = Rig::open_with(detection_config()).await;
+    rig.state_rules(&[THURSDAY]).await;
+    rig.answers(&[NO_CHANGES]);
+    rig.worker.pass(&CancellationToken::new()).await;
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        0,
+        "the loop leaves the session unread"
+    );
+    rig.drain().await;
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        1,
+        "the drain reads the session the loop left"
+    );
+}
+
 /// A session deleted while its request waits for the model grounds no change: the commit finds the message's blocks retired and writes nothing, and the statement stays delivered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_deleted_while_its_request_waits_writes_no_change() {
@@ -4124,6 +4148,222 @@ async fn a_session_deleted_while_its_request_waits_writes_no_change() {
     assert!(
         searched(&rig, later).await.is_empty(),
         "no row holds the deleted session's sentence"
+    );
+}
+
+/// A request is judged once more at the host handoff, after the connection is up and before any byte is sent: a session deleted while the pass waits for the connection is refused there, so no request is sent and the pass covers nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_deleted_before_the_handoff_sends_no_request() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    let connects = rig.state.connects.load(Ordering::SeqCst);
+    rig.state.block_connect.store(true, Ordering::SeqCst);
+    let drain = {
+        let worker = Arc::clone(&rig.worker);
+        tokio::spawn(async move { worker.drain(&CancellationToken::new()).await })
+    };
+    for _ in 0..1_000 {
+        if rig.state.connects.load(Ordering::SeqCst) > connects {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        rig.state.connects.load(Ordering::SeqCst) > connects,
+        "the pass passed its check before the request and waits for the connection"
+    );
+    let deleted = rig
+        .handler
+        .core
+        .handle_session_delete_value(
+            test_route(SECOND),
+            &json!({ "method": "session.delete", "session_id": "s2" }),
+        )
+        .await;
+    assert!(
+        !format!("{deleted:?}").starts_with("Error"),
+        "the delete succeeded: {deleted:?}"
+    );
+    rig.state.block_connect.store(false, Ordering::SeqCst);
+    rig.state.notify.notify_one();
+    assert_eq!(drain.await.unwrap(), 0, "the pass covers nothing");
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        1,
+        "no request carries the deleted session's message"
+    );
+    assert_eq!(
+        rig.state.await_results.lock().unwrap().len(),
+        1,
+        "the scripted answer is unread"
+    );
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+}
+
+/// An answer outside the closed form, and one the model's output cap cut short, write none of their changes and leave the session uncovered, to be asked again after its wait.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_malformed_or_cut_short_writes_nothing_and_is_asked_again() {
+    for cut_short in [false, true] {
+        let rig = thursday_stated().await;
+        let later = "Branches are cut on Tuesdays from now on.";
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        let answer = change("s1", "replaced", "m1", later, "user", "high");
+        rig.state
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(ProducerOutput {
+                text: if cut_short {
+                    answer.clone()
+                } else {
+                    answer.replace("{\"changes\":", "{\"changed\":")
+                },
+                length_capped: cut_short,
+                model: Some(ANSWERING_MODEL.to_string()),
+            }));
+        assert_eq!(rig.drain().await, 0, "{cut_short}: the pass covers nothing");
+        assert_eq!(detection_attempts(&rig).len(), 2, "{cut_short}");
+        assert!(
+            rig.block().await.contains(&stated(THURSDAY)),
+            "{cut_short}: no change is written"
+        );
+        rig.worker.end_detection_waits_for_test();
+        rig.answers(&[&answer]);
+        assert_eq!(rig.drain().await, 1, "{cut_short}: the next attempt covers");
+        assert!(
+            rig.block().await.contains(&stated(later)),
+            "{cut_short}: and writes the change"
+        );
+    }
+}
+
+/// Three failures that reached the model spend a frontier's attempts: the third records the messages covered with no answer, and no further request is sent for them. A failure before the request left, as a connection that fails, waits without counting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_as_none() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    let timed_out = |rig: &Rig| {
+        rig.state
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Err(HistorySummarizerProducerError::TimedOut));
+    };
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for attempt in 1..=2 {
+        timed_out(&rig);
+        assert_eq!(rig.drain().await, 0, "attempt {attempt} covers nothing");
+        rig.worker.end_detection_waits_for_test();
+    }
+    timed_out(&rig);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the third counted failure covers the session"
+    );
+    assert_eq!(detection_attempts(&rig).len(), 4);
+    rig.worker.end_detection_waits_for_test();
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    assert_eq!(rig.drain().await, 0);
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        4,
+        "a covered session is asked no further"
+    );
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for attempt in 1..=3 {
+        rig.state
+            .connect_errors
+            .lock()
+            .unwrap()
+            .push_back(HistorySummarizerProducerError::TimedOut);
+        assert_eq!(rig.drain().await, 0, "unsent attempt {attempt}");
+        rig.worker.end_detection_waits_for_test();
+    }
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        1,
+        "no request left the daemon"
+    );
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the session is still read after three unsent attempts"
+    );
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
+    const FOURTH: u16 = 34;
+    let rig = Rig::open_with(detection_config()).await;
+    let second = rig._dir.path().join("second-project");
+    std::fs::create_dir_all(&second).unwrap();
+    rig.handler.bind_route(
+        test_route(FOURTH),
+        SessionBinding {
+            config: detection_config(),
+            ..binding_with_harness(second.to_str().unwrap(), "pi", "t1")
+        },
+    );
+    // Each project holds one statement, from a session that went quiet eleven minutes ago.
+    let quiet = u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000;
+    for (project, channel, session, text) in [
+        (rig.project.clone(), FIRST, "s1", THURSDAY),
+        (second.clone(), FOURTH, "t1", LINTER),
+    ] {
+        rig.settle_capture().await;
+        let row = json!({
+            "type": "message", "id": "m0", "parentId": null,
+            "message": { "role": "user", "content": text, "timestamp": quiet },
+        });
+        rig.handler
+            .capture_after_response(source_capture::Offer {
+                profile: SerializerProfile::Pi,
+                session_id: session.to_owned(),
+                project: kernel_routes::ProjectBinding::new(&project),
+                window: vec![Arc::new(row)],
+                epoch: rig.handler.source_capture.epoch(),
+                documents: None,
+                candidates: true,
+            })
+            .expect("a charged window")
+            .run();
+        rig.settle_capture().await;
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            channel,
+            session,
+            &[("m0", "user", text)],
+            |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
+        )
+        .await;
+    }
+    rig.answers(&[NO_CHANGES, NO_CHANGES]);
+    // The evaluation goes stale while the first project's request is with the model.
+    let status = Arc::clone(&rig.status);
+    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || status.expire_for_test()));
+    rig.worker.pass(&CancellationToken::new()).await;
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        2,
+        "both projects' sessions are read in the one pass"
+    );
+    assert_ne!(
+        rig.status.recorded_state(),
+        ActivationState::Closed("stale"),
+        "the second review evaluated the record again"
     );
 }
 
@@ -4270,6 +4510,61 @@ async fn a_change_names_the_row_capture_holds_for_the_sentence() {
     );
 }
 
+/// One session can state a replacement and then narrow it. The pass writes the later message's change first, and a contest supersedes the contested statement with a row of a new id; the earlier message's replacement then names that live row as what replaced the old statement, so the old statement leaves the block.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_contested_in_the_pass_is_still_named_by_the_change_it_makes() {
+    let rig = thursday_stated().await;
+    rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let exception = "In December the release branches are cut on Wednesdays instead.";
+    rig.publish_later("later-2", 1_700_000_000_001, exception)
+        .await;
+    rig.settle_capture().await;
+    // The request lists the newer statement first; the assertions on the request below check it.
+    let (tuesday, thursday) = ("s1", "s2");
+    rig.answers(&[&json!({"changes": [
+        {"statement": thursday, "effect": "replaced", "message": "m1", "sentence": TUESDAY,
+         "speaker": "user", "confidence": "high"},
+        {"statement": tuesday, "effect": "narrowed", "message": "m2", "sentence": exception,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    let request: Value = serde_json::from_str(&detection_attempts(&rig)[1].prompt).unwrap();
+    for (alias, text) in [(thursday, THURSDAY), (tuesday, TUESDAY)] {
+        assert!(
+            request["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["id"] == alias && entry["text"] == stated(text).as_str()),
+            "{alias} is {text}: {request}"
+        );
+    }
+    let block = rig.block().await;
+    let line = block
+        .lines()
+        .find(|line| line.contains(&stated(TUESDAY)))
+        .unwrap_or_else(|| panic!("the narrowed statement left the block: {block}"));
+    assert!(
+        line.contains("; contested ") && line.contains(exception),
+        "{line}"
+    );
+    assert!(
+        !block.contains(&stated(THURSDAY)),
+        "the replaced statement left the block: {block}"
+    );
+    let kept = searched(&rig, THURSDAY).await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0].1, "labeled");
+    assert_eq!(kept[0].2["changed_by"]["effect"], "replaced");
+    assert_eq!(
+        kept[0].2["changed_by"]["memory"],
+        memory_id(&rig, &stated(TUESDAY)).await.as_str(),
+        "the change names the live row of the contested statement"
+    );
+}
+
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_names() {
@@ -4327,7 +4622,19 @@ fn detection_messages(rig: &Rig) -> Vec<Vec<String>> {
 /// A session whose uncovered user messages pass one request's window is read over successive passes, oldest first by publication: each pass's receipt covers the messages it considered and no more, so a typed correction behind four pasted logs reaches the review model and changes its statement, and the paste the first window had no room for is read by the next pass.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn messages_past_one_requests_window_are_read_by_the_next_pass() {
-    let rig = thursday_stated().await;
+    let rig = Rig::open_with(detection_config()).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let first: Value = serde_json::from_str(&detection_attempts(&rig)[0].prompt).unwrap();
+    let thursday = first["statements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["text"] == stated(THURSDAY).as_str())
+        .and_then(|entry| entry["id"].as_str())
+        .expect("the statement is listed")
+        .to_string();
     let correction = "Branches are cut on Tuesdays from now on.";
     rig.publish_later("later-0", 1_700_000_000_000, correction)
         .await;
@@ -4337,9 +4644,17 @@ async fn messages_past_one_requests_window_are_read_by_the_next_pass() {
             .await;
     }
     rig.settle_capture().await;
+    // The second pass's answer cites its oldest message, context an earlier pass covered, against every statement it lists.
+    let on_context: Vec<Value> = ["s1", "s2", "s3"]
+        .iter()
+        .map(|alias| {
+            json!({"statement": alias, "effect": "replaced", "message": "m1",
+                   "sentence": "a line of the log.", "speaker": "user", "confidence": "high"})
+        })
+        .collect();
     rig.answers(&[
-        &change("s1", "replaced", "m1", correction, "user", "high"),
-        NO_CHANGES,
+        &change(&thursday, "replaced", "m1", correction, "user", "high"),
+        &json!({ "changes": on_context }).to_string(),
     ]);
     rig.drain().await;
     let sent = detection_messages(&rig);
@@ -4359,10 +4674,35 @@ async fn messages_past_one_requests_window_are_read_by_the_next_pass() {
         );
     }
     assert_eq!(sent.len(), 2, "the window's overflow takes one more pass");
+    let pastes = |pass: &[String]| -> Vec<String> {
+        pass.iter()
+            .filter_map(|text| text.strip_prefix("paste "))
+            .map(|rest| rest[..1].to_string())
+            .collect()
+    };
+    assert_eq!(
+        pastes(&sent[0]),
+        ["1", "2", "3"],
+        "the first window holds the correction and three pastes"
+    );
+    assert_eq!(
+        sent[1].last().and_then(|text| text.get(..8)),
+        Some("paste 4:"),
+        "the second pass reads the paste the first left out: {:?}",
+        pastes(&sent[1])
+    );
+    assert!(
+        sent[1].len() > 1 && !sent[1][0].starts_with("paste 4:"),
+        "and lists covered messages before it as context"
+    );
     let block = rig.block().await;
     assert!(
         block.contains(&stated(correction)) && !block.contains(&stated(THURSDAY)),
         "the correction replaces its statement: {block}"
+    );
+    assert!(
+        block.contains(&stated(LINTER)) && !block.contains("; contested "),
+        "a change that cites covered context is not written: {block}"
     );
     rig.drain().await;
     assert_eq!(

@@ -1286,23 +1286,38 @@ describe("fold-authority parity fixture", () => {
     });
 
     it("keeps the daemon's default mode for a memory reviewer mode that holds a reference and warns with its key", () => {
+        const defaults = (
+            loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory_reviewer: { enabled: true } }) },
+                {},
+            ).config as { memory_reviewer?: Record<string, unknown> }
+        ).memory_reviewer;
         for (const [key, reference, value, fallback] of [
             ["apply", "{env:REVIEW_MODE}", "propose", "contest"],
             ["review", "{file:mode.txt}", "memory", "session"],
         ] as const) {
+            expect([key, defaults?.[key]]).toEqual([key, fallback]);
             const user = JSON.stringify({ memory_reviewer: { enabled: true, [key]: reference } });
-            const { config } = loadDetailedWithTierFiles(
+            const result = loadDetailedWithTierFiles(
                 { "eidnara.jsonc": user, "mode.txt": value },
                 {},
                 { REVIEW_MODE: value },
             );
+            const { config } = result;
             const reviewer = (config as { memory_reviewer?: Record<string, unknown> })
                 .memory_reviewer;
             expect([key, reviewer?.enabled, reviewer?.[key]]).toEqual([key, true, fallback]);
-            expect([
+            // The screened value is the key's default, so the load is an ordinary one with the screening warning alone.
+            expect([key, result.loadOutcome, result.recoveredTopLevelKeys]).toEqual([
                 key,
-                config.configWarnings?.some((w) => w.includes(`memory_reviewer.${key}`)),
-            ]).toEqual([key, true]);
+                "ok",
+                [],
+            ]);
+            const warnings = config.configWarnings?.filter((w) => w.includes("memory_reviewer"));
+            expect([key, warnings?.length]).toEqual([key, 1]);
+            expect(warnings?.[0]).toEndWith(
+                `Ignoring a memory_reviewer.${key} value: the key takes a literal mode without {env:} or {file:} references.`,
+            );
         }
         // Literal modes load as written and draw no warning.
         const { config } = loadDetailedWithTierFiles(

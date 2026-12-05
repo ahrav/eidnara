@@ -1053,9 +1053,9 @@ impl HistorySummarizerProducer {
 
     /// Replays one frozen request after reconnecting to the same daemon and identity.
     ///
-    /// Recovery aborts, a replay `gate` refuses among them, return `ambiguous` unchanged
-    /// because the original request may have reached the host. Reporting `NotSent` would
-    /// permit an unsafe retry.
+    /// Recovery aborts, a replay `gate` refuses and a replay that queued nothing among
+    /// them, return `ambiguous` unchanged because the original request may have reached
+    /// the host. Reporting `NotSent` would permit an unsafe retry.
     async fn replay_frozen_once(
         &mut self,
         frozen_daemon: [u8; 16],
@@ -1102,14 +1102,20 @@ impl HistorySummarizerProducer {
         if self.stop_requested() {
             return Err(ambiguous);
         }
-        let sent = self.send_frozen_once(frozen, gate).await;
-        // If `stop_requested` follows a replay send error, return `ambiguous`: the replay error does not classify the original send.
-        // A replay `cancelled` or `NotSent` error classifies only the replay.
-        // Reporting a replay-local failure would mark a possibly committed request as safe to retry.
-        if sent.is_err() && self.stop_requested() {
-            return Err(ambiguous);
+        // A replay error classifies the replay alone, and the first send may have committed.
+        // A replay that fails as the caller stops, or that queued nothing (`NotSent`), returns
+        // `ambiguous`, so the request is never reported as safe to send again.
+        match self.send_frozen_once(frozen, gate).await {
+            Ok(Some(response)) => Ok(response),
+            Ok(None) => Err(ambiguous),
+            Err(error)
+                if self.stop_requested()
+                    || error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent) =>
+            {
+                Err(ambiguous)
+            }
+            Err(error) => Err(error),
         }
-        sent?.ok_or(ambiguous)
     }
 
     async fn ensure_command_route(
@@ -2155,6 +2161,38 @@ mod tests {
             assert_eq!(connector.reconnect_calls.load(Ordering::SeqCst), 1);
             assert_eq!(replay_state.lock().unwrap().requests.len(), 1);
         }
+    }
+
+    /// A replay the connection reports as not sent says nothing of the first send, whose outcome is unknown: the start fails with that unknown outcome, so no caller reads the request as safe to send again.
+    #[tokio::test]
+    async fn a_replay_that_was_not_sent_leaves_the_first_send_ambiguous() {
+        let first = connection(9, [Err(cancelled_unknown())]);
+        let second = connection(
+            9,
+            [Err(HistorySummarizerProducerError::Call(
+                HistorySummarizerCallFailure::untagged(
+                    HistorySummarizerSendOutcome::NotSent,
+                    "correlation_exhausted",
+                    "not sent",
+                ),
+            ))],
+        );
+        let replay_state = Arc::clone(&second.state);
+        let (mut producer, connector) = producer(first, Some((second, None))).await;
+        let error = producer
+            .start("session", "", "prompt", "provider/model")
+            .await
+            .expect_err("a failed replay does not start a run");
+        assert!(
+            is_outcome_unknown(&error),
+            "the first send may have reached the host: {error:?}"
+        );
+        assert_eq!(connector.reconnect_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            replay_state.lock().unwrap().requests.len(),
+            1,
+            "the replay was attempted once"
+        );
     }
 
     #[tokio::test]
