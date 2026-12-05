@@ -11,6 +11,7 @@ mod head;
 mod native;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
+pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
@@ -62,7 +63,7 @@ pub const MAX_CAPTURE_MEMORY_BYTES: usize = 2048;
 const CAPTURE_FRAGMENT_BYTES: usize = 16 * 1024;
 const MAX_CAPTURE_WORKERS: usize = 16;
 /// Per worker: 4.5 read byte caps for [`select_existing_memories`] and 4 MiB for buffers and plans.
-const WORKER_RETAINED_BYTES: u64 =
+pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and the failure recorder's memo and
 /// checkpoints at their own bound.
@@ -1983,6 +1984,7 @@ struct CaptureWork {
     plan_commit_budget: Duration,
     /// The longest one publication waits for the gate and the writer.
     commit_wait: Duration,
+    judging: crate::block_order::Starter,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2002,6 +2004,27 @@ struct PreparedCapture {
 // Unknown outcomes retain their failure allowance, but repeated dispatches still back off.
 fn capture_retry_delay_ms(attempt: u32) -> i64 {
     1_000_i64 << attempt.min(7)
+}
+
+impl CaptureWork {
+    fn judge_drained(&self, primary: Option<&str>) {
+        let Some(model) = self.models.first().map(String::as_str).or(primary) else {
+            return;
+        };
+        if !valid_capture_model(model) {
+            return;
+        }
+        self.judging.start(crate::block_order::Run {
+            kernel: Arc::clone(&self.kernel),
+            commit_wait: self.commit_wait,
+            cancel: self.cancel.clone(),
+            project: self.binding.kernel_project.clone(),
+            project_root: self.binding.project_root.clone(),
+            harness: self.binding.harness.clone(),
+            credential_fingerprints: self.binding.credential_fingerprints.clone(),
+            model: model.to_owned(),
+        });
+    }
 }
 
 impl CaptureWork {

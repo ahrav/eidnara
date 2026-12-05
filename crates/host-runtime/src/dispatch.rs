@@ -1661,7 +1661,7 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. The caller never blocks.
-fn stderr_line(line: String) {
+pub fn stderr_line(line: String) {
     use std::sync::{OnceLock, mpsc};
     static QUEUE: OnceLock<Option<mpsc::SyncSender<String>>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {

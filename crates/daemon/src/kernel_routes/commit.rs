@@ -681,10 +681,12 @@ const PROJECT_SCOPES_DOMAIN_ID: &str = "project-scopes";
 fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // Capture alone writes the statement domain: a row there approves a
     // captured memory as the user's statement. The daemon alone writes the
-    // named-files domain: a row there says the daemon observed a file's use.
+    // named-files domain, where a row says the daemon observed a file's
+    // use, and the block-order domain, where a row is a model's judgement
+    // that orders a block's lasting rows.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
-        || domain_id == crate::named_files::DOMAIN_ID
+        || super::is_daemon_record_domain(domain_id)
     {
         return Err(KernelError::InvalidInput);
     }
@@ -693,15 +695,15 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
 
 /// The object of the bound project that a caller's operation replaces,
 /// retires, or marks. An object of another project answers as absent, and a
-/// row of the named-files domain, which the daemon alone changes, is refused
-/// as invalid input.
+/// row of the named-files domain or the block-order domain, which the
+/// daemon alone changes, is refused as invalid input.
 fn caller_target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     object_id: &str,
 ) -> Result<ObjectState, KernelError> {
     let state = scoped_object_state(envelope, filter, object_id)?;
-    if state.object.domain_id == crate::named_files::DOMAIN_ID {
+    if super::is_daemon_record_domain(&state.object.domain_id) {
         return Err(KernelError::InvalidInput);
     }
     Ok(state)
@@ -771,6 +773,40 @@ pub(crate) fn ensure_domain(
     }
     ready.insert(domain_id.to_string());
     Ok(())
+}
+
+/// How many ids under a writer's row prefix [`ensure_writer_domain`] tries.
+/// Before a release reserved them, the alternates were as open to a caller
+/// as `domain:<domain>` was, so a write walks eight of them: a bounded
+/// number of registry lookups that a store with a few such rows passes.
+pub(crate) const WRITER_DOMAIN_ROW_IDS: usize = 8;
+
+/// Registers `domain_id`, a domain one of the daemon's own writers owns,
+/// when no live row holds it. The domain's row takes the id
+/// `domain:<domain_id>`. In a store where another row holds that id, which
+/// a caller could write before the id was reserved, it takes the first of
+/// the [`WRITER_DOMAIN_ROW_IDS`] ids `<row_prefix>0`, `<row_prefix>1`, ...
+/// that the registry holds no row for, live or invalidated, and the row
+/// that holds an id stays as it is. The writer's records name the domain by
+/// `domain_id`, whichever id its row has. A store with no live row of the
+/// domain that holds a row under every one of those ids refuses the write
+/// with a conflict; a store whose domain is registered needs no free id.
+pub(crate) fn ensure_writer_domain(
+    envelope: &mut Envelope<'_>,
+    domain_id: &str,
+    row_prefix: &str,
+) -> Result<(), KernelError> {
+    if envelope.domain_exists(domain_id)? {
+        return Ok(());
+    }
+    let preferred = format!("{DOMAIN_OBJECT_PREFIX}{domain_id}");
+    let alternates = (0..WRITER_DOMAIN_ROW_IDS).map(|index| format!("{row_prefix}{index}"));
+    for candidate in std::iter::once(preferred).chain(alternates) {
+        if envelope.object_state(&candidate)?.is_none() {
+            return envelope.insert_domain(domain_spec(domain_id, candidate));
+        }
+    }
+    Err(KernelError::Conflict)
 }
 
 /// The row of the domain `domain_id` under `object_id`, which is also the
@@ -1530,9 +1566,8 @@ impl Operation {
     }
 
     /// Whether the operation writes a row under an id one of the daemon's own
-    /// writers derives ([`super::is_writer_reserved_id`]): an id under one of
-    /// the verifier's prefixes, or an id of the named-file recorder. A row a
-    /// caller placed under one would occupy the writer's id for good.
+    /// writers derives ([`super::is_writer_reserved_id`]). A row a caller
+    /// placed under one would occupy the writer's id for good.
     fn names_verifier_ids(&self) -> bool {
         let reserved = super::is_writer_reserved_id;
         match self {

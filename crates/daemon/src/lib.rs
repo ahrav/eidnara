@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 pub mod attestation_verifier;
+mod block_order;
 pub mod boundary;
 pub mod canonical_memory;
 pub(crate) mod chunk_text;
@@ -2620,6 +2621,8 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The memory store's prepared-statement cache is bounded by `memory_store::STATEMENT_CACHE_CAPACITY` entries, not bytes: SQLite does not bound compiled-statement memory, so no byte figure is declared for it. A full 128-statement cache measured 861,472 bytes by `sqlite3_memory_used`.
 /// The MemoryReviewer host keeps its own bounded copy of the startup credentials and their keyed identities for the process lifetime (`memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES`).
 /// The named-file memo holds each session's recorded path digests, and each write slot holds one pass's paths (`named_files::RETAINED_BYTES_BOUND`).
+/// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
+/// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
@@ -2634,6 +2637,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + ACTIVE_SNAPSHOT_LEASE_BUDGET_BYTES as u64
     + token_cache::RETAINED_BYTES_BOUND as u64
     + transform::TAG_MINT_FRONTIER_CACHE_BUDGET_BYTES as u64
+    + transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND as u64
     + storage::SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND as u64
         * (STORAGE_CONNECTIONS - 1 + PEAK_SEARCH_CONNECTIONS)
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
@@ -2647,6 +2651,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
+    + block_order::RETAINED_BYTES_BOUND
     + source_capture::RETAINED_BYTES_BOUND
     + use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND
     + config::MERGED_CONFIG_RETAINED_BYTES_BOUND;
@@ -2848,6 +2853,7 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<Mutex<()>>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
@@ -3897,6 +3903,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            block_order: Arc::default(),
             capture_commit_gate: Arc::new(Mutex::new(())),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -4476,6 +4483,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            block_order: Arc::default(),
             capture_commit_gate: Arc::new(Mutex::new(())),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -14685,6 +14693,14 @@ impl HandlerCore {
         firing || reattaching
     }
 
+    /// Whether a block-order judging run is live for any project. A drained
+    /// capture queue starts the run behind the reply, so a driver that reads
+    /// the marks or the block they order waits on this first.
+    #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
+    pub fn block_order_judging_live_for_test(&self) -> bool {
+        self.block_order.running()
+    }
+
     /// The Kernel project digest a bound route stages and reads review inputs under.
     #[cfg(any(test, feature = "test-support"))]
     pub fn project_digest_for_test(&self, channel: RouteHandle) -> Option<String> {
@@ -19411,6 +19427,8 @@ impl Handler {
 #[path = "."]
 #[cfg(test)]
 mod tests {
+    #[path = "block_order_tests.rs"]
+    mod block_order_tests;
     #[path = "transform_unit/tests.rs"]
     mod blocking_unit_tests;
     #[path = "candidate_pass_tests.rs"]
@@ -24599,12 +24617,16 @@ mod tests {
         prompts: Mutex<Vec<String>>,
         /// Every `start` call's complete model input, in order.
         attempts: Mutex<Vec<ProducerAttempt>>,
+        /// The output token bound and the temperature of every `start_with_generation` call, in order.
+        generations: Mutex<Vec<(u32, f64)>>,
         harnesses: Mutex<Vec<String>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
         /// `session_events` preserves start/purge order that separate logs lose.
         session_events: Mutex<Vec<String>>,
         purge_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
+        /// `purge_session` waits on `notify` while `block_purge` is set, after recording the purge.
+        block_purge: std::sync::atomic::AtomicBool,
         await_timeouts: Mutex<Vec<Duration>>,
         on_await_output: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// Runs once, on entry to the next `start`, before it is counted.
@@ -24692,6 +24714,23 @@ mod tests {
             self.state.binds.fetch_add(1, Ordering::SeqCst);
             self.bound_session = Some(session_id.to_string());
             Ok(())
+        }
+
+        async fn start_with_generation(
+            &mut self,
+            session_id: &str,
+            system: &str,
+            prompt: &str,
+            model: &str,
+            max_output_tokens: u32,
+            temperature: f64,
+        ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            self.state
+                .generations
+                .lock()
+                .expect("generations mutex")
+                .push((max_output_tokens, temperature));
+            self.start(session_id, system, prompt, model).await
         }
 
         async fn start(
@@ -24947,6 +24986,9 @@ mod tests {
                 .lock()
                 .expect("session events mutex")
                 .push(format!("purge:{session_id}"));
+            while self.state.block_purge.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             match self
                 .state
                 .purge_errors
@@ -25201,7 +25243,15 @@ mod tests {
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
         );
-        assert_eq!(state.starts.load(Ordering::SeqCst), 0);
+        handler.tasks.close();
+        handler.tasks.wait().await;
+        let calls = state.attempts.lock().unwrap().clone();
+        let systems: Vec<&str> = calls.iter().map(|call| call.system.as_str()).collect();
+        assert_eq!(
+            systems,
+            [block_order::SYSTEM_PROMPT],
+            "the judging run of the drained queue is the daemon's only model call"
+        );
         assert_eq!(
             store
                 .memory_capture_status(&capture_key(&project))
@@ -26312,11 +26362,17 @@ mod tests {
             "a successor cannot claim the same sources underneath the running settle"
         );
         holder.join().unwrap();
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(
-            handler.native_capture.lock().unwrap().reserved_for_test(),
-            0
-        );
+        // Once the gate opens, the settle publishes and records completion on
+        // its blocking thread, and the machine's load decides how long that
+        // takes, so the test polls for its end under a bound.
+        let settled_by = Instant::now() + Duration::from_secs(30);
+        while handler.native_capture.lock().unwrap().reserved_for_test() != 0 {
+            assert!(
+                Instant::now() < settled_by,
+                "the settle releases its reservation once the gate opens"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         assert_eq!(
             store.memory_capture_status(project_key).unwrap().completed,
             1
@@ -45657,7 +45713,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "11a57fa634ff3b921b4fb1d243927e7f206e07a7af5046a5201e188e5331b03f"
+            "7e47f42b15ff86d5bdfe2106c12080dfd120fc2063df02380375120458990490"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

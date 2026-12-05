@@ -63,9 +63,8 @@ pub(crate) const DOMAIN_ID: &str = "named-files";
 /// The prefixes of a record's object id and decision id.
 const ID_PREFIXES: [&str; 2] = ["nfu_", "dnf_"];
 /// The prefix of the ids the domain's own row takes when another row holds
-/// `domain:named-files`, and how many of them a write tries.
+/// `domain:named-files` ([`kernel_routes::commit::ensure_writer_domain`]).
 const DOMAIN_ROW_PREFIX: &str = "nfd_";
-const DOMAIN_ROW_IDS: usize = 8;
 const SOURCE_ID: &str = "named_file_use";
 /// The recorder's own source kind. `kernel.commit` derives a caller's
 /// classes from a closed list of source kinds that holds no such value, and
@@ -619,32 +618,6 @@ pub(crate) fn record(
     )
 }
 
-/// Registers the `named-files` domain when no live row holds it. The
-/// domain's row takes the id `domain:named-files`. In a store where another
-/// row holds that id, which a caller could write before the id was
-/// reserved, it takes the first of the [`DOMAIN_ROW_IDS`] ids under
-/// [`DOMAIN_ROW_PREFIX`] that the registry holds no row for, live or
-/// invalidated, and the row that holds an id stays as it is. The records
-/// name the domain by `named-files`, whichever id its row has. A store that
-/// holds a row under every one of those ids refuses the write with a
-/// conflict.
-fn ensure_own_domain(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError> {
-    if !envelope.domain_exists(DOMAIN_ID)? {
-        let preferred = format!("{}{DOMAIN_ID}", kernel_routes::commit::DOMAIN_OBJECT_PREFIX);
-        let alternates = (0..DOMAIN_ROW_IDS).map(|index| format!("{DOMAIN_ROW_PREFIX}{index}"));
-        let mut free = None;
-        for candidate in std::iter::once(preferred).chain(alternates) {
-            if envelope.object_state(&candidate)?.is_none() {
-                free = Some(candidate);
-                break;
-            }
-        }
-        let object_id = free.ok_or(kernel::KernelError::Conflict)?;
-        envelope.insert_domain(kernel_routes::commit::domain_spec(DOMAIN_ID, object_id))?;
-    }
-    Ok(())
-}
-
 /// [`record`] with the row's source kind as a parameter, so a test can
 /// place a row of another writer's kind in the domain.
 fn record_as(
@@ -671,7 +644,7 @@ fn record_as(
         let mut domains = HashSet::new();
         let mut ready = false;
         let mut refusal = None;
-        ensure_own_domain(envelope)?;
+        kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
         kernel_routes::commit::ensure_scope(
             envelope,
             project,

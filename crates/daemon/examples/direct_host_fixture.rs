@@ -678,6 +678,8 @@ mod unix {
         UserHintOutcome,
         /// Whether a history_summarizer firing is still running for any session.
         HistorySummarizerLive,
+        /// Whether a block-order judging run is still running for any project.
+        BlockOrderJudgingLive,
         /// Queues corpus scenario IDs or `filler` entries for the next summarizer requests,
         /// replacing any queue.
         ScriptCases {
@@ -835,7 +837,9 @@ mod unix {
             accepted: bool,
         },
         Counters(CounterSnapshot),
-        HistorySummarizer {
+        /// The answer of a liveness control: whether the background work
+        /// the control names is still running.
+        Live {
             live: bool,
         },
         UserHint {
@@ -1014,8 +1018,14 @@ mod unix {
                                 false,
                             )),
                             ControlCommand::HistorySummarizerLive => Ok((
-                                ControlResult::HistorySummarizer {
+                                ControlResult::Live {
                                     live: core.history_summarizer_live_for_test(),
+                                },
+                                false,
+                            )),
+                            ControlCommand::BlockOrderJudgingLive => Ok((
+                                ControlResult::Live {
+                                    live: core.block_order_judging_live_for_test(),
                                 },
                                 false,
                             )),

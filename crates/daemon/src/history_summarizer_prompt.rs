@@ -552,6 +552,33 @@ mod tests {
         assert_eq!(render_history_summarizer_memory_block(&[file]), "");
     }
 
+    #[test]
+    fn the_summarizers_block_renders_the_also_in_memory_element_after_the_facts() {
+        let mut rows = crate::memory_render::also_in_memory_rows(true, true);
+        rows.push(CanonicalMemory {
+            object_id: "mem_1".to_string(),
+            category: "PROJECT_RULES".to_string(),
+            content: "Use pnpm for installs.".to_string(),
+        });
+        let block = render_history_summarizer_memory_block(&rows);
+        assert_eq!(
+            block,
+            "<project-memory>\n<PROJECT_RULES>\nmem_1: Use pnpm for installs.\n</PROJECT_RULES>\n\
+             <ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for \
+             room. `eidnara_search` returns them.\">\nfurther statements of the user\n\
+             further work the user left open\n</ALSO_IN_MEMORY>\n</project-memory>"
+        );
+        let prompt = build_history_segment_agent_prompt(&HistorySegmentPromptInputs {
+            seed_examples: "",
+            session_references: "",
+            project_memory: &block,
+            input_source: "[1] user: hello",
+            memory_enabled: true,
+            extraction_free: false,
+        });
+        assert!(prompt.contains(&block), "{prompt}");
+    }
+
     fn memory(row: &GoldenMemory) -> CanonicalMemory {
         CanonicalMemory {
             object_id: format!("mem_{:032x}", row.id),

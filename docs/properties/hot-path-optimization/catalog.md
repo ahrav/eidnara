@@ -178,13 +178,34 @@ so the comparison with the fixed baseline, which holds no such element and no
 closing sentence, runs on a store that holds no record of that domain and
 compares the selected rows under one frame charge; the delivered block's
 closing sentence and its charge are pinned by the renderer's and the packer's
-tests.
+tests. The pass's read also selects the `block-order` domain. A judgement of
+that domain is no selected row and no served id, and the revision hashes
+none of its bytes; it places the lasting row it marks `episode` behind the
+other lasting rows in the order the budget admits them, which is also the
+order of the snapshot's lasting rows. The fixed baseline admits the lasting
+rows newest first, so the comparison with the fixed baseline runs on a
+store that holds no record of that domain, and a store that holds
+judgements is outside this record's comparison. On such a store an
+`episode` judgement the read returns can move its row behind other lasting
+rows of the snapshot, and under a budget that leaves a lasting row out it
+can change which rows a read admits, and with them the rendered bytes and
+the revision
+(`the_budget_admits_unmarked_standing_and_episode_rows_in_that_order`
+asserts the delivered ids under a tight and an unbounded budget, and
+`a_row_marked_episode_is_admitted_after_the_other_lasting_rows` the
+delivered statements under a tight budget and the rendered block of an
+unbounded read before and after judgements are written). A session that
+injects memory and whose own read changes that way observes a changed
+revision, which requests a HARD fold; the block is composed anew on the
+pass that materializes, and a pass deferred for a reconciliation serves the
+frozen block until then.
 Check: `always` - With every registered outbox consumer inside the serving
 thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
-[fixed baseline pipeline](#fixed-reference-identity); every evaluated result
-must agree. The oracle must not reuse candidate selection helpers.
+[fixed baseline pipeline](#fixed-reference-identity) on a store that holds
+no record of the `named-files` or the `block-order` domain; every evaluated
+result must agree. The oracle must not reuse candidate selection helpers.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
@@ -201,11 +222,17 @@ Open questions:
   consumer lag no longer withholds the memory read, so the fixed baseline,
   which withholds on consumer lag, is compared only with every registered
   consumer inside the serving thresholds.
-- Resolved (#443, owner decision): a corrupt row outside the memory and
-  `named-files` domains no longer withholds the memory read, because the
+- Resolved (#443, owner decision): a corrupt row outside the `memory`,
+  `named-files`, and `block-order` domains no longer withholds the memory
+  read, because the
   pushed-down queries never read it; reads that serve that row still decode
-  it and fail on it. A failed or corrupt read of either selected domain,
-  one the Kernel returns an error for, withholds the composition. A
+  it and fail on it. A failed or corrupt read of a selected domain
+  (`memory`, `named-files`, or `block-order`), one the Kernel returns an
+  error for, withholds the composition. A `block-order` decision that
+  carries another source kind than the judging's, which a caller could
+  store before the domain was reserved, names no judgement, and the
+  composition stays available
+  (`a_row_of_another_writer_in_the_domain_names_no_mark`). A
   `named-files` decision that the Kernel decodes and that is no record of
   the recorder (another source kind, source id, or decision kind, or a
   rationale without `session` and `used_ms`) is left out of the `NAMED_FILES`
@@ -239,8 +266,9 @@ they enter the selected rows, the served ids, and the revision, and their
 charge of up to an eighth of the budget can displace lasting facts. The
 pass's work on them runs in this order. It reads the project's records of the
 domain at the pass's tip: the Kernel query has no row limit and returns every
-served decision of the domain that its scope prefilter keeps for the project,
-and the daemon keeps the newest 8,192 of them within the read's payload budget
+served decision of the domain that its scope prefilter keeps, the daemon drops
+each of them whose scope does not name the project, and then keeps the newest
+8,192 within the read's payload budget
 and parses the rationale of each kept row the recorder wrote. A session writes
 one record for each path it records and the recorder retires none, so this
 read grows with the project's sessions, and past 8,192 records the older uses
@@ -267,6 +295,27 @@ log's times of the served statements, and either holds equal the listed
 files' bytes and modification times, the repository's HEAD and history,
 and the history reader's answer within the wait, or compares each
 `NAMED_FILES` line up to its last-change clause.
+Rows of the `block-order` domain are selected by the pass as well and are no
+noise: they set the order in which the budget admits the lasting rows. The
+pass reads the project's judgements at its tip as it reads the named-file
+records: the Kernel query has no row limit and returns every served decision
+of the domain that its scope prefilter keeps, the daemon drops each of them
+whose scope does not name the project, and then keeps the newest 8,192 (by
+descending commit, then ascending id) within the read's payload budget and
+parses the rationale of each kept row that carries the judging's source
+kind. A read that these bounds cut short loses the older judgements and
+leaves the composition's truncation flag as the reads of the facts and the
+named files set it; a read that fails withholds the composition. A lasting
+memory gets at most one judgement and the judging retires none, so this read
+grows with the judgements written, those of replaced memories included, and
+past 8,192 rows of
+the domain the older ones leave the read: their memories take the place of
+unjudged rows, among the rows that are not marked `episode`. A row of the
+domain whose scope names the project and that carries another source kind,
+which a caller could store before the domain was reserved, counts against
+the same row and byte bounds before its source kind is read. A paired-store comparison that includes the order
+of the lasting rows, or runs under a budget that leaves a lasting row out,
+therefore holds every row of the domain equal.
 Compare snapshot metadata to each store's own pinned tip, not across tips.
 Fault/timing angle: An early SQL limit or changed predicate admits noise into
 the bounded set or removes candidates the baseline keeps.
@@ -411,7 +460,7 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:485-491](../../../crates/daemon/src/kernel_routes/mod.rs#L485-L491))
+  ([mod.rs:501-509](../../../crates/daemon/src/kernel_routes/mod.rs#L501-L509))
   is a bare `spawn_blocking` whose result an aborted handler drops unread, so
   route-gone can run while a kernel-route worker is still live and its panics
   reach the default hook. Does it move onto `RequestCtx::run_blocking`, or is
@@ -824,9 +873,9 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9742-L9746
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L229-L538
-[memory-default]: ../../../crates/daemon/src/config.rs#L150
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9811-L9820
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L559
+[memory-default]: ../../../crates/daemon/src/config.rs#L274
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L346

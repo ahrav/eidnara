@@ -83,6 +83,11 @@ pub use lifecycle::{
 };
 pub use runtime::{HostError, run, run_with_publish_hook};
 
+/// Writes one diagnostic line to the host's standard error through its bounded queue. A handler
+/// task that must end whether or not standard error makes progress reports through it: the call
+/// returns at once, and a line that finds the queue full is dropped.
+pub use dispatch::stderr_line;
+
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
 /// callback runs. A worker thread a handler spawns enters it, so the worker's panics stay
 /// redacted too.

@@ -1923,8 +1923,9 @@ fn record_id(scope: &str, session: &str, entry: &str, call: &str) -> String {
 
 /// Whether `id` has the form of a record's id: `mem_` and 32 lowercase
 /// hexadecimal digits, as [`record_id`] writes one. Every key that ends in
-/// such an id has one length.
-fn is_record_id(id: &str) -> bool {
+/// such an id has one length. Capture and the memory tool give a memory
+/// an id of the same form.
+pub(crate) fn is_record_id(id: &str) -> bool {
     id.strip_prefix("mem_").is_some_and(|digits| {
         digits.len() == 32
             && digits

@@ -5,16 +5,17 @@
 Spec #1145 C3 and OQ3-12: the revision was the proposed identity component.
 
 Record kind: existing behavior, reconstructed from the specification catalog and
-re-verified at this branch tip.
+re-verified at the trees the Evidence trail names.
 
 ## Evidence trail
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision, except the last four tests named under Existing check and the
+revision, except the last five tests named under Existing check and the
 `canonical_memory.rs` line of every reference: later changes added those
 tests, the #1157 gate run covers none of them, and they and those lines
-were read at the tree that holds
-`rows_of_one_id_enter_the_revision_in_category_order`.
+were read at `70f28772b`. That run held
+`rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
+body of that tip, which predates the `ALSO_IN_MEMORY` element.
 
 - `CanonicalMemorySnapshot::new` seeds the hasher with
   `eidnara-project-memory-revision-v1` and hashes category plus rendered line
@@ -22,39 +23,44 @@ were read at the tree that holds
   supplied order, each line up to its last-change clause
   (`named_files::revised_part`), the positive-category rows in object-id
   order across their categories, rows of one id in category order, then the
-  `CURRENT_WORK` rows in the supplied order (`crates/daemon/src/canonical_memory.rs:57-86`).
+  `CURRENT_WORK` rows and the lines of the `ALSO_IN_MEMORY` element, each in
+  the supplied order (`crates/daemon/src/canonical_memory.rs:59-88`).
 - The rows come from the injectable snapshot, trimmed to the memory budget
   before rendering (`injectable_snapshot`
-  (`crates/daemon/src/canonical_memory.rs:918`)).
+  (`crates/daemon/src/canonical_memory.rs:931`)).
 - The spec cited the `fn` lines of the first four tests named under Existing
   check, and the production code was not cited. The fifth covers the order
   of the `CURRENT_WORK` rows, the sixth the `NAMED_FILES` rows and how
-  the two sections interleave, the seventh the last-change clause, and the
-  eighth two rows of one id.
+  the two sections interleave, the seventh the last-change clause, the
+  eighth two rows of one id, and the ninth the lines of the `ALSO_IN_MEMORY`
+  element, which enter the revision and name no served object.
 
 - Guarantee under test: The composition revision is a digest over the
   rendered rows after the token-budget trim, in the digest's own order: the
   `NAMED_FILES` rows in the supplied order, each line up to its last-change
   clause, the positive-category rows sorted by object id across their
   categories, rows of one id in category order, then the `CURRENT_WORK` rows
-  in the supplied order. The last-change clause of a `NAMED_FILES` line reads
+  in the supplied order, then the lines of the `ALSO_IN_MEMORY` element in
+  the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-  (`crates/daemon/src/canonical_memory.rs:1731`);
+  (`crates/daemon/src/canonical_memory.rs:1786`);
   `rows_the_renderer_drops_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2027`);
+  (`crates/daemon/src/canonical_memory.rs:2111`);
   `bytes_past_the_render_cap_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2044`);
+  (`crates/daemon/src/canonical_memory.rs:2128`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:2066`);
+  (`crates/daemon/src/canonical_memory.rs:2149-2150`);
   `the_revision_reads_the_current_work_section_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:1993`);
+  (`crates/daemon/src/canonical_memory.rs:2077`);
   `the_revision_reads_the_named_files_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:1932`);
+  (`crates/daemon/src/canonical_memory.rs:2016`);
   `the_revision_leaves_out_a_named_files_last_change`
-  (`crates/daemon/src/canonical_memory.rs:2141`);
+  (`crates/daemon/src/canonical_memory.rs:2231`);
   `rows_of_one_id_enter_the_revision_in_category_order`
-  (`crates/daemon/src/canonical_memory.rs:2188`). Status: unaudited.
+  (`crates/daemon/src/canonical_memory.rs:2278`);
+  `the_element_is_served_as_no_object_and_enters_the_revision`
+  (`crates/daemon/src/canonical_memory.rs:2611`). Status: unaudited.
 
 ## Failure scenario
 
@@ -70,13 +76,14 @@ None.
 
 ## What a test must construct
 
-The eight unit tests already construct each input class.
+The nine unit tests already construct each input class.
 
 Required faults and enabling state: Snapshots that differ only in rows the
 renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
-`NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, or the
-input order of two rows of one id in two categories.
+`NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
+input order of two rows of one id in two categories, or the presence,
+wording, and order of the `ALSO_IN_MEMORY` lines.
 
 ## Investigation log
 
