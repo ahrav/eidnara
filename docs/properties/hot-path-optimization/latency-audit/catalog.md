@@ -3147,7 +3147,7 @@ evaluation of this area and its disposition are recorded in
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
-[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L284
+[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L286
 [expand]: ../../../../crates/daemon/src/lib.rs#L4468
 [store-pc]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4863
 [history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#L5317
@@ -3176,8 +3176,8 @@ evaluation of this area and its disposition are recorded in
 [active-match]: ../../../../crates/daemon/src/transform.rs#L7429
 [t-collapsed]: ../../../../crates/daemon/src/transform.rs#L27958
 [synthetic-reference]: ../../../../crates/daemon/src/transform.rs#L27709
-[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26276
-[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L26559
+[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26701
+[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L26984
 [synthetic-lineage-rebase]: ../../../../crates/daemon/src/transform.rs#L28976
 [tag-baseline]: ../../../../crates/daemon/src/transform.rs#L3045-L3046
 [tag-protection]: ../../../../crates/daemon/src/transform.rs#L3707-L3720
@@ -3225,8 +3225,8 @@ evaluation of this area and its disposition are recorded in
 [floor-a]: ../../../../crates/daemon/src/lib.rs#L8968-L8972
 [floor-b]: ../../../../crates/daemon/src/lib.rs#L9027-L9032
 [completed-call]: ../../../../crates/daemon/src/lib.rs#L9095
-[cfg-models]: ../../../../crates/daemon/src/config.rs#L282
-[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L296
+[cfg-models]: ../../../../crates/daemon/src/config.rs#L284
+[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L298
 [cas-retry]: ../../../../crates/daemon/src/transform.rs#L1942-L1981
 [stable-call]: ../../../../crates/daemon/src/transform.rs#L1823
 [descend]: ../../../../crates/memory-store/src/lib.rs#L9963
@@ -3450,7 +3450,7 @@ evaluation of this area and its disposition are recorded in
 [trunc]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L744
 [boundary-view]: ../../../../crates/daemon/src/lib.rs#L17590-L17640
 [construction-corpus]: ../../../../crates/daemon/src/lib.rs#L18533
-[firing-capture]: ../../../../crates/daemon/src/lib.rs#L26276
+[firing-capture]: ../../../../crates/daemon/src/lib.rs#L26701
 [fp]: ../../../../crates/daemon/src/history_summarizer.rs#L166-L173
 [fp-field]: ../../../../crates/memory-store/src/lib.rs#L969
 [fp-verify]: ../../../../crates/daemon/src/history_summarizer.rs#L476-L487
@@ -3465,8 +3465,8 @@ evaluation of this area and its disposition are recorded in
 [occurrence]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L630
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
-[sched-default]: ../../../../crates/daemon/src/config.rs#L297
-[sched-accept]: ../../../../crates/daemon/src/config.rs#L1299-L1320
+[sched-default]: ../../../../crates/daemon/src/config.rs#L299
+[sched-accept]: ../../../../crates/daemon/src/config.rs#L1304-L1326
 [eff-cfg]: ../../../../crates/daemon/src/lib.rs#L4892-L4901
 [binding-doc]: ../../../../crates/daemon/src/lib.rs#L237-L248
 [call-reattach]: ../../../../crates/daemon/src/lib.rs#L5153
@@ -3474,19 +3474,19 @@ evaluation of this area and its disposition are recorded in
 [call-fire-caller]: ../../../../crates/daemon/src/lib.rs#L5562
 [call-wrapup]: ../../../../crates/daemon/src/lib.rs#L5968
 [call-bind]: ../../../../crates/daemon/src/lib.rs#L13099
-[eff-proj]: ../../../../crates/daemon/src/config.rs#L515-L525
-[eff-warn]: ../../../../crates/daemon/src/config.rs#L572-L697
-[tier-cached]: ../../../../crates/daemon/src/config.rs#L784-L820
-[merge]: ../../../../crates/daemon/src/config.rs#L1148
-[raise-only]: ../../../../crates/daemon/src/config.rs#L944-L946
-[memo]: ../../../../crates/daemon/src/config.rs#L414-L512
-[memo-serves]: ../../../../crates/daemon/src/config.rs#L431-L438
-[memo-store]: ../../../../crates/daemon/src/config.rs#L665-L695
-[memo-bound]: ../../../../crates/daemon/src/config.rs#L325
-[memo-margin]: ../../../../crates/daemon/src/config.rs#L330
-[identity]: ../../../../crates/daemon/src/config.rs#L355-L412
-[t-memo]: ../../../../crates/daemon/src/config.rs#L2832-L3240
-[t-mtime]: ../../../../crates/daemon/src/config.rs#L2763-L2813
+[eff-proj]: ../../../../crates/daemon/src/config.rs#L517-L527
+[eff-warn]: ../../../../crates/daemon/src/config.rs#L574-L699
+[tier-cached]: ../../../../crates/daemon/src/config.rs#L786-L822
+[merge]: ../../../../crates/daemon/src/config.rs#L1150
+[raise-only]: ../../../../crates/daemon/src/config.rs#L946-L948
+[memo]: ../../../../crates/daemon/src/config.rs#L416-L514
+[memo-serves]: ../../../../crates/daemon/src/config.rs#L433-L440
+[memo-store]: ../../../../crates/daemon/src/config.rs#L667-L697
+[memo-bound]: ../../../../crates/daemon/src/config.rs#L327
+[memo-margin]: ../../../../crates/daemon/src/config.rs#L332
+[identity]: ../../../../crates/daemon/src/config.rs#L357-L414
+[t-memo]: ../../../../crates/daemon/src/config.rs#L2845-L3253
+[t-mtime]: ../../../../crates/daemon/src/config.rs#L2776-L2826
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7
 [pb-tls]: ../../../../crates/host-runtime/src/panic_boundary.rs#L11-L13
@@ -3503,7 +3503,7 @@ evaluation of this area and its disposition are recorded in
 [backoff]: ../../../../crates/memory-store/src/lib.rs#L11744-L11748
 [fail-sc]: ../../../../crates/memory-store/src/lib.rs#L6325
 [daemon-cargo]: ../../../../crates/daemon/Cargo.toml#L97-L98
-[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L39633
+[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L40058
 [t-faults-sc]: ../../../../crates/memory-store/src/lib.rs#L20682
 [t-restart]: ../../../../crates/memory-store/src/lib.rs#L21058
 [sched-tick]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L327

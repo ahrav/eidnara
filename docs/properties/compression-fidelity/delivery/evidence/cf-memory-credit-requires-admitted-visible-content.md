@@ -41,7 +41,7 @@ evidence. Inspected 2026-09-19 at
   checks budget exclusion and withheld-versus-empty metadata. Status: unaudited.
 
 Reachability is **default-production**: memory defaults enabled at
-[config.rs:274](../../../../../crates/daemon/src/config.rs#L285). The pinned
+[config.rs:274](../../../../../crates/daemon/src/config.rs#L287). The pinned
 reader is called by normal transform execution, not only a test helper.
 
 ## Failure scenario

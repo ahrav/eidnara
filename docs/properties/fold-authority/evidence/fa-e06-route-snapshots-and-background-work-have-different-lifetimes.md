@@ -47,11 +47,11 @@ Checks at HEAD:
 - `a_sibling_bound_during_the_change_keeps_it_pending` (`:778`): a sibling
   inserted between the plan and the reset.
 - `no_fire_reason_is_durable_change_gated_and_cleared_by_fire`
-  (`crates/daemon/src/lib.rs:41955`): the captured binding configuration has a
+  (`crates/daemon/src/lib.rs:42380`): the captured binding configuration has a
   chain while the handler's live configuration has none, so preparation
   reads the live one.
 - `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`
-  (`crates/daemon/src/config.rs:2465`): a configuration edit is visible to the
+  (`crates/daemon/src/config.rs:2477`): a configuration edit is visible to the
   live read after an mtime change.
 
 Citation corrections from `265df096` to HEAD: `lib.rs:211-251` (binding and

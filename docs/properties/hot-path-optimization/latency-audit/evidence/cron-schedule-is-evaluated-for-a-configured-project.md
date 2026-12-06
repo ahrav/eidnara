@@ -116,8 +116,8 @@ route in `MODULE` authority. No existing test records the marker.
 [sched-projects]: ../../../../../crates/daemon/src/lib.rs#L15105-L15174
 [sched-authority]: ../../../../../crates/daemon/src/lib.rs#L15129-L15134
 [sched-filter]: ../../../../../crates/daemon/src/lib.rs#L15153
-[sched-default]: ../../../../../crates/daemon/src/config.rs#L191
-[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1308
+[sched-default]: ../../../../../crates/daemon/src/config.rs#L193
+[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1314
 [valid]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L622-L632
 [occurrence]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L630-L632
 [note-due]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671

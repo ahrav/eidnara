@@ -166,6 +166,8 @@ pub struct StatementReadingConfig {
     pub enabled: bool,
     /// The `provider/model` a reading request names; absent, the model that extracts the message.
     pub model: Option<String>,
+    /// Whether a user message that got a statement reading gets one more request, its change reading, which shows the message beside the statements the project delivers and names the words that replace or narrow one of them. It takes effect only with `enabled`.
+    pub changes: bool,
 }
 
 /// The chat model that decides stage 1 of a project's reviews.
@@ -1153,6 +1155,7 @@ pub enum ConfigKey {
     MemoryReviewerReview,
     MemoryStatementReadingEnabled,
     MemoryStatementReadingModel,
+    MemoryStatementReadingChanges,
     AutoSearchEnabled,
     AutoSearchScoreThreshold,
     AutoSearchMinPromptChars,
@@ -1201,6 +1204,7 @@ impl ConfigKey {
         Self::MemoryReviewerReview,
         Self::MemoryStatementReadingEnabled,
         Self::MemoryStatementReadingModel,
+        Self::MemoryStatementReadingChanges,
         Self::AutoSearchEnabled,
         Self::AutoSearchScoreThreshold,
         Self::AutoSearchMinPromptChars,
@@ -1246,6 +1250,7 @@ impl ConfigKey {
             Self::MemoryReviewerReview => "/memory_reviewer/review",
             Self::MemoryStatementReadingEnabled => "/memory/statement_reading/enabled",
             Self::MemoryStatementReadingModel => "/memory/statement_reading/model",
+            Self::MemoryStatementReadingChanges => "/memory/statement_reading/changes",
             Self::AutoSearchEnabled => "/memory/auto_search/enabled",
             Self::AutoSearchScoreThreshold => "/memory/auto_search/score_threshold",
             Self::AutoSearchMinPromptChars => "/memory/auto_search/min_prompt_chars",
@@ -1304,6 +1309,7 @@ impl ConfigKey {
             | Self::MemoryReviewerReview
             | Self::MemoryStatementReadingEnabled
             | Self::MemoryStatementReadingModel
+            | Self::MemoryStatementReadingChanges
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
@@ -1349,6 +1355,7 @@ impl ConfigKey {
             | Self::MemoryReviewerReview
             | Self::MemoryStatementReadingEnabled
             | Self::MemoryStatementReadingModel
+            | Self::MemoryStatementReadingChanges
             | Self::PromptSurfaceGuidanceOverrideText
             | Self::PromptSurfaceGuidanceOverridePath
             | Self::CacheTtl => TierClass::UserOnly,
@@ -1510,6 +1517,11 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::MemoryStatementReadingEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.statement_reading.enabled = enabled;
+            }
+        }
+        ConfigKey::MemoryStatementReadingChanges => {
+            if let Some(changes) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.statement_reading.changes = changes;
             }
         }
         ConfigKey::MemoryStatementReadingModel => {
@@ -2643,6 +2655,7 @@ mod tests {
                 ConfigKey::MemoryReviewerReview,
                 ConfigKey::MemoryStatementReadingEnabled,
                 ConfigKey::MemoryStatementReadingModel,
+                ConfigKey::MemoryStatementReadingChanges,
                 ConfigKey::MemoryInjectionBudgetTokens,
                 ConfigKey::MemoryBudgetTokens,
                 ConfigKey::UserProfileBudgetTokens,
@@ -2991,7 +3004,7 @@ mod tests {
                 "user_profile_budget_tokens": 999,
                 "auto_promote": true,
                 "auto_capture": true,
-                "statement_reading": { "enabled": true, "model": "hostile/reader" }
+                "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -3241,7 +3254,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 39);
+        assert_eq!(ConfigKey::ALL.len(), 40);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -4672,11 +4685,14 @@ mod verifier_parity {
         let (cfg, warnings) = read(serde_json::json!({}));
         assert_eq!(cfg.statement_reading, StatementReadingConfig::default());
         assert!(!cfg.statement_reading.enabled);
+        assert!(!cfg.statement_reading.changes);
         assert!(warnings.is_empty(), "{warnings:?}");
 
-        let (cfg, warnings) =
-            read(serde_json::json!({ "enabled": true, "model": " provider/reader " }));
+        let (cfg, warnings) = read(
+            serde_json::json!({ "enabled": true, "model": " provider/reader ", "changes": true }),
+        );
         assert!(cfg.statement_reading.enabled);
+        assert!(cfg.statement_reading.changes);
         assert_eq!(
             cfg.statement_reading.model.as_deref(),
             Some("provider/reader")

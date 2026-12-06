@@ -403,7 +403,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - firing assembly needs an Eidnara
-authority and a non-empty chain (`crates/daemon/src/config.rs:357-361`).
+authority and a non-empty chain (`crates/daemon/src/config.rs:359-363`).
 Status: invalidated
 Invalidated: #859 PR A (`fold-authority/m2-exit`, `fd0b52aa5`) charges each
 flushed block's serialized identities against a 256 KiB budget, so the
@@ -504,8 +504,8 @@ Read at HEAD. Corrections: callers `lib.rs:9014`, `:9150` are now `:9011`,
 lines 1655-1657 of `history_summarizer.rs` are
 `history_summarizer.rs:1986-1988`; the checks at
 `lib.rs:42058` and `:39354` are at `:41167` and `:37569`.
-Existing check: `crates/daemon/src/lib.rs:41955`
-`no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:38318`
+Existing check: `crates/daemon/src/lib.rs:42380`
+`no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:38743`
 `session_wrapup_no_models_is_terminal_and_retains_command`;
 `crates/daemon/src/fold_authority_handler_tests.rs:1062`
 `session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix`.
@@ -552,8 +552,8 @@ live chain beside the captured `memory_enabled` (`lib.rs:5640`).
 Corrections: `lib.rs:211-251` is now `:227-263`; `:5722` is `:5428`;
 `:5924-5925` is `:5640`; `config.rs:2158` is `:2350`.
 Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
-`:778`; `crates/daemon/src/lib.rs:41955`;
-`crates/daemon/src/config.rs:2465`
+`:778`; `crates/daemon/src/lib.rs:42380`;
+`crates/daemon/src/config.rs:2477`
 `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`.
 Impact: High. Route mode alone is not a session-wide authority fact, which
 is why FA-N02 stores one.
@@ -568,7 +568,7 @@ Reachability: explicit-config-only - corrected from `default-production`.
 At `265df096` the folding path ran whenever `compaction_enabled` held
 (default true). Since `8b1e04944` (#903) it runs only when the stored
 authority folds (`crates/daemon/src/transform.rs:3217-3218`), which needs a
-non-empty user-tier chain (`crates/daemon/src/config.rs:357-361`).
+non-empty user-tier chain (`crates/daemon/src/config.rs:359-363`).
 Status: active
 Exercised: yes - #906's recorded workspace gate runs
 `durable_scalars_join_retained_parts_by_generation`, which evaluates
@@ -740,8 +740,8 @@ Reachability: default-production - every daemon bind resolves configuration
 through `effective_for_project` (`crates/daemon/src/lib.rs:4756`).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the `.jsonc`-only discovery
-(`discover_tier`, `crates/daemon/src/config.rs:444-451`, now `.jsonc` then
-`.json`) and the array-only fallbacks (`chain_models`, `:1126-1145`, now a
+(`discover_tier`, `crates/daemon/src/config.rs:446-453`, now `.jsonc` then
+`.json`) and the array-only fallbacks (`chain_models`, `:1128-1147`, now a
 string or an array) under FA-N01. Surviving clauses: no variable
 substitution (`:470`), the 1 MiB bound and final-component symlink rejection
 (`:412`, `read_bounded_bytes` `:427-459`), user-tier-only chain keys
@@ -773,8 +773,8 @@ Corrections to the spec's `265df096` citations: defaults `config.rs:123-125`
 are now `:142-144`; `:274-404` is `:310-492`; `:325-370` is `:412-459`;
 `:675-691` is `:762-778`; `:772-824` is `:859-883`; the checks `:1317`,
 `:1424`, `:2045`, `:2158` are now `:1509`, `:1616`, `:2237`, `:2350`.
-Existing check: `crates/daemon/src/config.rs:1623`
-`tier_policy_ignores_project_models_and_rejects_project_lowering`; `:1730`
+Existing check: `crates/daemon/src/config.rs:1635`
+`tier_policy_ignores_project_models_and_rejects_project_lowering`; `:1742`
 `compaction_enabled_defaults_true_and_is_user_tier_only`; `:2237`
 `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set`;
 `:2350` `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`;
@@ -995,7 +995,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the default configuration has an empty
-chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:282-284`),
+chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:284-286`),
 so every daemon bind resolves the predicate through
 `ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
 every plugin boot through `loadPluginConfigDetailed`
@@ -1005,7 +1005,7 @@ Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)
 runs through the daemon's production file path in
 `every_fixture_row_matches_through_the_configuration_cache`
-(`crates/daemon/src/config.rs:2658`), green in #859 PR A's run at `fd0b52aa5`
+(`crates/daemon/src/config.rs:2671`), green in #859 PR A's run at `fd0b52aa5`
 (6,124 passed); through the OpenCode loader in "every row matches through the
 production loader" (`packages/opencode-plugin/src/config/index.test.ts:1152`)
 and the Pi loader in "every row matches through the Pi loader"
@@ -1042,8 +1042,8 @@ consumers found read the admission first
 (`crates/daemon/src/fold_authority.rs:105-113`;
 `packages/cli/src/commands/setup-opencode.ts:618-628`;
 `packages/cli/src/commands/doctor-opencode.ts:539-542`).
-Existing check: `crates/daemon/src/config.rs:2658`
-`every_fixture_row_matches_through_the_configuration_cache`; `:2665`
+Existing check: `crates/daemon/src/config.rs:2671`
+`every_fixture_row_matches_through_the_configuration_cache`; `:2678`
 `excluded_chain_values_warn_with_their_key`; `:2573`
 `the_pre_parsed_merge_seam_fails_the_fixture`; `:2588`
 `jsonc_only_discovery_fails_the_fixture`; `:2599`
@@ -1103,7 +1103,7 @@ Confidence: high - [evidence](evidence/fa-n02-first-commit-adopts-authority.md).
 The field's serde default and skip (`crates/memory-store/src/lib.rs:2482-2487`),
 the SQL read and Serde error (`:13272-13315`), the planner's adopt arms
 (`fold_authority.rs:105-112`), the admission-aware intent
-(`crates/daemon/src/config.rs:357-361`), and the row-version fence
+(`crates/daemon/src/config.rs:359-363`), and the row-version fence
 (`transform.rs:2158-2163`) were read at HEAD; the witnesses were run in the
 cited gates. The competing adopter is a direct store commit from the
 pre-commit hook, not a second handler pass.
@@ -1250,7 +1250,7 @@ Open questions:
 Type: safety
 Reachability: default-production - an empty chain is the default, so a fresh
 session adopts native (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:357-361`) and every non-subagent
+`crates/daemon/src/config.rs:359-363`) and every non-subagent
 pass reaches the gate (`crates/daemon/src/lib.rs:9678-9689`).
 Status: active
 Exercised: partial - the preparation clause is covered from both callers
@@ -1530,7 +1530,7 @@ derived state. `apply_once` returns through `apply_additive_only` unless the
 session's stored authority folds (`crates/daemon/src/transform.rs:3217-3218`),
 the additive result carries `derived: None` (`:3162`), and a session adopts
 Eidnara folds only from a configuration with a non-empty user-tier chain
-(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:357-361`).
+(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:359-363`).
 Status: active
 Exercised: yes - #906's recorded `cargo test --workspace --all-features
 --locked` gate runs the promotion family:
@@ -1590,7 +1590,7 @@ in `first_unit` (`:8899-8900`), and promotion before `finished()`
 (`:9247-9249`; `promote_derived_state` `:9252-9281`). The verification
 strategy's reference model `(epoch, accepted_version, derived_payload,
 lease)` is not built; the tests assert outcomes directly.
-Existing check: `crates/daemon/src/lib.rs:35901`
+Existing check: `crates/daemon/src/lib.rs:36326`
 `committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets`;
 `:35404` `a_pass_that_loses_every_compare_and_swap_publishes_nothing`;
 `:35442` `a_committed_pass_whose_boundary_read_fails_still_promotes`; `:35506`
@@ -1751,11 +1751,11 @@ that pass's decisions (`crates/daemon/src/transform.rs:4976-4986`), so
 first refresh.
 Existing check: `crates/daemon/src/tail_hygiene.rs:2278`
 `durable_scalars_join_retained_parts_by_generation` (#906);
-`crates/daemon/src/lib.rs:36450`
+`crates/daemon/src/lib.rs:36875`
 `status_reads_hygiene_validity_joined_with_the_retained_parts` (#906);
 `crates/daemon/src/derived_state.rs:122`
 `newer_epochs_and_versions_supersede_and_keys_select_by_epoch_and_generation`
-(#906); `crates/daemon/src/lib.rs:35901`
+(#906); `crates/daemon/src/lib.rs:36326`
 `committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets`
 (restart then non-bust stays invalid; a render-config `HARD` restores it;
 #906); `crates/daemon/tests/derived_state_crash_cut.rs:76` (#906).
@@ -1856,8 +1856,8 @@ Type: safety
 Reachability: explicit-config-only - firing assembly runs only on a session
 whose stored authority is Eidnara, and Eidnara folds only with an admitted,
 non-empty summarizer chain (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:357-361`); the default chain is empty
-(`:181`).
+`crates/daemon/src/config.rs:359-363`); the default chain is empty
+(`:183`).
 Status: active
 Exercised: yes - #859 PR C's recorded run at `0ff62b29a` (workspace tests,
 6,156 passed) ran
@@ -1926,7 +1926,7 @@ Existing check: `crates/daemon/src/history_summarizer_chunk.rs:1960`
 (#859 PR C); all four run through `BudgetCase::assert_matches_oracle`
 (`:1887`), which also asserts the store reserves nothing (`:1875-1883`), and
 compare with the shared `identity_prefix_oracle` (`:1369-1376`);
-`crates/daemon/src/lib.rs:37011`
+`crates/daemon/src/lib.rs:37436`
 `an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing`;
 `:36318` `an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix`
 (#859 PR C).
@@ -1937,7 +1937,7 @@ Open questions:
 - Does any test reserve and publish a shrunk chunk with its exact selection?
   Resolved: yes, since #859 PR C,
   `an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix`
-  (`crates/daemon/src/lib.rs:37039`).
+  (`crates/daemon/src/lib.rs:37464`).
 
 ### fa-n14-module-meta-is-message-independent
 

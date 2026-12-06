@@ -104,8 +104,9 @@ struct NativePlan {
     /// publication judges like a link the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     model: String,
-    /// What the plan's request asks. A reading holds one source; its
-    /// answer is recorded for the source's extraction and writes nothing.
+    /// What the plan's request asks. A reading and a change reading hold
+    /// one source; their answers are recorded for the source's
+    /// extraction and write nothing.
     kind: PlanKind,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
@@ -117,6 +118,9 @@ enum PlanKind {
     Extraction,
     /// The statement reading of one user message.
     Reading,
+    /// The change reading of one user message; the plan's `existing`
+    /// holds the delivered statements the request shows.
+    Changes,
 }
 
 // Removing a completed/abandoned reservation must never remove its successor.
@@ -363,7 +367,7 @@ impl HandlerCore {
                         Err(_) => return respond(json!({"state":"store_failed"})),
                     }
                 }
-                PlanKind::Reading => match work.awaits_extraction(&plan.jobs) {
+                PlanKind::Reading | PlanKind::Changes => match work.awaits_extraction(&plan.jobs) {
                     Ok(true) => {}
                     Ok(false) => return respond(json!({"state":"pending"})),
                     Err(_) => return respond(json!({"state":"store_failed"})),
@@ -374,6 +378,10 @@ impl HandlerCore {
                     super::reading::STATEMENT_READING_SYSTEM_PROMPT,
                     super::reading::READING_MAX_OUTPUT_TOKENS,
                 ),
+                PlanKind::Changes => (
+                    super::reading::STATEMENT_CHANGE_SYSTEM_PROMPT,
+                    super::reading::CHANGE_MAX_OUTPUT_TOKENS,
+                ),
                 PlanKind::Extraction => (CAPTURE_SYSTEM_PROMPT, 8192),
             };
             let response = json!({"state":"work", "lease":guard.token, "model":plan.model,
@@ -382,7 +390,7 @@ impl HandlerCore {
             let mut state = state.lock().expect("native capture leases mutex");
             // A reading whose request was cancelled while its source was
             // checked is handed to nobody, so it counts no issue.
-            if plan.kind == PlanKind::Reading && !wanted.load(Ordering::Acquire) {
+            if plan.kind != PlanKind::Extraction && !wanted.load(Ordering::Acquire) {
                 return respond(json!({"state":"pending"}));
             }
             let Some(lease) = state
@@ -396,12 +404,12 @@ impl HandlerCore {
             // execution window fits however long preparation waited.
             lease.expires = Instant::now() + LEASE_DURATION;
             // A reading counts as issued once its work is handed out.
-            let read = (plan.kind == PlanKind::Reading)
-                .then(|| plan.jobs.first().map(|job| job.job_id.clone()))
-                .flatten();
+            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.job_id.clone()));
             lease.plan = Some(plan);
-            if let Some(job_id) = read {
-                state.readings.issue(&job_id);
+            match (kind, read) {
+                (PlanKind::Reading, Some(job_id)) => state.readings.issue(&job_id),
+                (PlanKind::Changes, Some(job_id)) => state.readings.issue_changes(&job_id),
+                (PlanKind::Extraction, _) | (_, None) => {}
             }
             guard.retained = true;
             respond(response)
@@ -553,6 +561,9 @@ pub(super) fn collapse_quotations(
                 // keeps.
                 kept.lifetime = joined_class(kept.lifetime, memory.lifetime);
                 kept.speaker = super::joined_speaker(kept.speaker, memory.speaker);
+                // A change a reading named keeps its judgement when a
+                // proposal of the extractor quotes the same words.
+                kept.stands_alone |= memory.stands_alone;
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
                     kept.also_replaces = memory.also_replaces;
@@ -660,10 +671,16 @@ pub(super) fn settle_batch_contests(batch: &mut [(Vec<CapturedMemory>, Vec<bool>
 /// Widens each cut quotation of a user message to the whole sentence that
 /// holds it, so the stored statement keeps a lead-in, a negation, or a
 /// condition the extractor left out (see [`super::widened_statements`]).
+/// `evidence` holds the quotations a reading attributed to another source
+/// or to none, which no sentence a quotation widens to may hold.
 ///
 /// Returns the widened quotations.
-fn widen_cut_quotations(prose: &super::Prose<'_>, proposed: &mut [CapturedMemory]) -> Vec<String> {
-    let widened = super::widened_statements(prose, proposed);
+fn widen_cut_quotations(
+    prose: &super::Prose<'_>,
+    proposed: &mut [CapturedMemory],
+    evidence: &[CapturedMemory],
+) -> Vec<String> {
+    let widened = super::widened_with_evidence(prose, proposed, evidence);
     let mut quotations = Vec::new();
     for (memory, statement) in proposed.iter_mut().zip(widened) {
         if let Some(statement) = statement {
@@ -716,13 +733,20 @@ impl CaptureWork {
         let now = now_ms();
         match plan.kind {
             // A reading that answered, or whose model failed, is settled:
-            // the reply is `processed`, and the next work is the reading of
-            // another unread user source of the batch or, once each is
-            // read, their extraction. A cancelled request or an unavailable provider
+            // the reply is `processed`, and the next work is another
+            // reading of the batch or, once each is settled, their
+            // extraction. A cancelled request or an unavailable provider
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
                 return respond(match self.record_reading(&plan, output, error) {
+                    Ok(true) => json!({"state":"processed"}),
+                    Ok(false) => json!({"state":"pending"}),
+                    Err(_) => json!({"state":"store_failed"}),
+                });
+            }
+            PlanKind::Changes => {
+                return respond(match self.record_changes(&plan, output, error) {
                     Ok(true) => json!({"state":"processed"}),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
@@ -791,8 +815,8 @@ impl CaptureWork {
 
     /// Records the answer of a statement reading for its source. An
     /// unusable answer and a model failure record a reading that names no
-    /// statement, so the source is extracted on the extractor's
-    /// proposals alone. A cancelled request or an unavailable provider
+    /// statement, so the statement reading adds nothing to the source's
+    /// extraction. A cancelled request or an unavailable provider
     /// records nothing, and the reading is issued again within its issue
     /// count. An answer for a source that no longer awaits extraction is
     /// dropped.
@@ -824,6 +848,44 @@ impl CaptureWork {
                 .expect("native capture leases mutex")
                 .readings
                 .record(&job.job_id, statements);
+        }
+        Ok(true)
+    }
+
+    /// Settles a source's change reading with the answer of its request.
+    /// An unusable answer and a model failure settle it with no change: the
+    /// source's read statements are delivered as read. A cancelled request
+    /// or an unavailable provider settles nothing, and the change reading
+    /// is issued again within its issue count. An answer for a source that
+    /// no longer awaits extraction is dropped.
+    ///
+    /// Returns whether the change reading is settled, or the store's error
+    /// when the source's state cannot be read.
+    fn record_changes(
+        &self,
+        plan: &NativePlan,
+        output: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let Some(job) = plan.jobs.first() else {
+            return Ok(true);
+        };
+        let changes = match (output, error) {
+            (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
+                .inspect_err(|reason| eprintln!("daemon: change reading rejected: {reason}"))
+                .unwrap_or_default(),
+            (None, Some(code @ ("model_failed" | "output_limit"))) => {
+                eprintln!("daemon: change reading failed: {code}");
+                Vec::new()
+            }
+            (None, _) => return Ok(false),
+        };
+        if self.awaits_extraction(&plan.jobs)? {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .readings
+                .settle_changes(&job.job_id, changes);
         }
         Ok(true)
     }
@@ -944,6 +1006,52 @@ impl CaptureWork {
                     prompt,
                 )));
             }
+            drop(state);
+            // Each such message is then read beside the statements the
+            // project delivers, for the words that change one of them, in
+            // a request of its own.
+            if self.reading.changes {
+                let awaits = |job: &CaptureJob| {
+                    super::states_whole_message(job)
+                        && self
+                            .native
+                            .lock()
+                            .expect("native capture leases mutex")
+                            .readings
+                            .awaits_changes(&job.job_id)
+                };
+                for job in unprepared.iter().filter(|job| awaits(job)) {
+                    let delivered = super::reading::change_candidates(self.existing_memories(
+                        &messages_for(std::slice::from_ref(job)),
+                        std::slice::from_ref(job),
+                    )?);
+                    let prompt = super::reading::render_change_prompt(&job.text, &delivered);
+                    // A message with no delivered statement to compare
+                    // with, and one whose request would pass the prompt
+                    // ceiling, has no change reading.
+                    if delivered.is_empty() || prompt.len() > MAX_NATIVE_PROMPT_BYTES {
+                        self.native
+                            .lock()
+                            .expect("native capture leases mutex")
+                            .readings
+                            .settle_changes(&job.job_id, Vec::new());
+                        continue;
+                    }
+                    let model = self.reading.model.clone().unwrap_or(model);
+                    return Ok(Some((
+                        NativePlan {
+                            jobs: vec![job.clone()],
+                            messages: Vec::new(),
+                            existing: delivered,
+                            withheld: Vec::new(),
+                            model,
+                            kind: PlanKind::Changes,
+                            read: Vec::new(),
+                        },
+                        prompt,
+                    )));
+                }
+            }
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
@@ -976,13 +1084,43 @@ impl CaptureWork {
             }
         };
         // The statements a reading named apply while the statement reading
-        // is on for the route that extracts the source.
+        // is on for the route that extracts the source. A change applies
+        // when the extraction carries the statement it names, as a row a
+        // change may name: the candidates were read for this plan, so a
+        // statement the project has since replaced or hidden is none. A
+        // statement has one successor: when a source's change replaces a
+        // statement, every change an earlier source of the batch makes to
+        // that statement, a replacement or a narrowing, is left out.
         let read = if self.reading.enabled {
             let state = self.native.lock().expect("native capture leases mutex");
-            unprepared
+            let mut replaced: Vec<String> = Vec::new();
+            let mut read: Vec<Vec<CapturedMemory>> = unprepared
                 .iter()
-                .map(|job| state.readings.statements(&job.job_id))
-                .collect()
+                .rev()
+                .map(|job| {
+                    let carried = |target: &str| {
+                        !replaced.iter().any(|claimed| claimed == target)
+                            && existing
+                                .iter()
+                                .any(|row| row.id == target && super::reading::can_change(row))
+                    };
+                    let statements = state.readings.statements(
+                        &job.job_id,
+                        &job.text,
+                        self.reading
+                            .changes
+                            .then_some(&carried as &dyn Fn(&str) -> bool),
+                    );
+                    replaced.extend(
+                        statements
+                            .iter()
+                            .filter_map(|statement| statement.replaces.clone()),
+                    );
+                    statements
+                })
+                .collect();
+            read.reverse();
+            read
         } else {
             vec![Vec::new(); unprepared.len()]
         };
@@ -1051,18 +1189,35 @@ impl CaptureWork {
             // The statements a reading named wait until every link and
             // class of the extractor's proposals is final
             // ([`join_read_statements`]), so those proposals are widened,
-            // collapsed and settled as they are with the reading off.
-            let (read, mut proposed): (Vec<_>, Vec<_>) = decision
-                .memories
-                .into_iter()
-                .partition(|memory| memory.stands_alone);
+            // collapsed and settled as they are with the reading off. A
+            // change a reading named carries a link and is settled among
+            // the proposals.
+            let evidence = decision.evidence;
+            let (read, mut proposed): (Vec<_>, Vec<_>) =
+                decision.memories.into_iter().partition(|memory| {
+                    memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
+                });
             let widened = if super::is_user_source(job)
                 && !super::cite::is_hashed_source_id(&job.message_id)
             {
-                widen_cut_quotations(prose, &mut proposed)
+                widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {
                 Vec::new()
             };
+            // The texts the extractor's proposals are stored under. A
+            // memory with one of them takes part in the placing of failure
+            // lines, as it does with the readings off; a change that no
+            // proposal of the extractor shares its text with takes none.
+            let extracted: Vec<(String, String)> = proposed
+                .iter()
+                .filter(|memory| !memory.stands_alone)
+                .map(|memory| {
+                    (
+                        memory.category.clone(),
+                        format!("{attribution}: {}", memory.quote),
+                    )
+                })
+                .collect();
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
@@ -1079,8 +1234,17 @@ impl CaptureWork {
             if super::is_user_source(job) {
                 let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
+                    // A quotation a reading judged to stand alone that is
+                    // the user's statement contests as whole sentences do.
                     if !memory.contests.is_empty()
-                        && (fragment || !super::whole_sentences(prose, &memory.quote, true))
+                        && (fragment
+                            || !(super::whole_sentences(prose, &memory.quote, true)
+                                || (memory.stands_alone
+                                    && super::states_whole_statements(
+                                        states_whole,
+                                        prose,
+                                        memory,
+                                    ))))
                     {
                         memory.contests.clear();
                     }
@@ -1138,7 +1302,7 @@ impl CaptureWork {
             let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
-            reads.push(read);
+            reads.push((read, extracted));
         }
         settle_batch_contests(&mut settled);
         // A class changes nothing on a memory of an assistant source, so
@@ -1159,7 +1323,8 @@ impl CaptureWork {
         // stay as it is, so a later statement still names it, and
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<String> = Vec::new();
-        for (((index, mut job), (quoted, _)), read) in accepted.into_iter().zip(settled).zip(reads)
+        for (((index, mut job), (quoted, _)), (read, extracted)) in
+            accepted.into_iter().zip(settled).zip(reads)
         {
             // A statement a reading named adds nothing when the row that
             // holds it word for word is one this source or an earlier
@@ -1178,8 +1343,32 @@ impl CaptureWork {
                 .cloned()
                 .chain(quoted.iter().flat_map(links))
                 .collect();
-            let mut memories = quoted.clone();
-            failure_evidence::attach(&job.text, &mut memories);
+            // Failure lines are placed among the memories the extractor's
+            // proposals settled into, as with the readings off. A change a
+            // reading named frames and takes no line unless a proposal of
+            // the extractor stores the same text.
+            let competes = |memory: &CapturedMemory| {
+                !memory.stands_alone
+                    || extracted.iter().any(|(category, content)| {
+                        *category == memory.category && *content == memory.content
+                    })
+            };
+            let mut lined: Vec<CapturedMemory> = quoted
+                .iter()
+                .filter(|memory| competes(memory))
+                .cloned()
+                .collect();
+            failure_evidence::attach(&job.text, &mut lined);
+            let mut lined = lined.into_iter();
+            let mut memories: Vec<CapturedMemory> = quoted
+                .iter()
+                .map(|memory| {
+                    competes(memory)
+                        .then(|| lined.next())
+                        .flatten()
+                        .unwrap_or_else(|| memory.clone())
+                })
+                .collect();
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
             // A source extracted without the stored rows names no target.
             // Its memory whose frozen text a withheld row served
@@ -1303,6 +1492,10 @@ impl CaptureWork {
 /// memories of the source, and `text` the message. For each statement, the
 /// first of these that applies decides:
 ///
+/// - A change a reading named stores the statement's quotation and still
+///   names a memory. The statement adds nothing. Unless another memory
+///   delivers the words (next), the change takes the statement's lead and,
+///   when it only contests, the class that holds longer.
 /// - A memory delivers the statement's words: it is eligible for approval
 ///   as the user's statement ([`user_attributed`]), it holds the words at
 ///   every place the message has them ([`super::holds_in_place`]), and
@@ -1318,7 +1511,7 @@ impl CaptureWork {
 ///   fewer than [`MAX_CAPTURE_MEMORIES`] and no memory of its category
 ///   stores its text.
 ///
-/// The second and third rules pass over a memory publication never writes:
+/// The last two rules pass over a memory publication never writes:
 /// one that names a copy and is no statement of the user.
 ///
 /// A memory that gained the judgement, and a statement that joins, names
@@ -1374,6 +1567,33 @@ pub(super) fn join_read_statements(
     };
     for mut statement in read {
         statement.content = format!("{USER_STATED}: {}", statement.quote);
+        // A change a reading named for the same quotation is the memory of
+        // those words: it takes the statement's lead, and the class that
+        // holds longer when it only contests, so words both readings named
+        // are delivered once, with their scope and the link they carry.
+        // When another memory already delivers the words, the change stays
+        // as it is and the statement adds nothing.
+        if let Some(at) = memories.iter().position(|memory| {
+            memory.stands_alone
+                && memory.quote == statement.quote
+                && (memory.replaces.is_some() || !memory.contests.is_empty())
+        }) {
+            let delivered = memories.iter().enumerate().any(|(other, memory)| {
+                other != at
+                    && delivers(memory, statement.lead.as_deref())
+                    && super::holds_in_place(text, &memory.quote, &statement.quote)
+            });
+            let change = &mut memories[at];
+            if !delivered {
+                if change.lead.is_none() {
+                    change.lead = statement.lead;
+                }
+                if change.replaces.is_none() {
+                    change.lifetime = joined_class(change.lifetime, statement.lifetime);
+                }
+            }
+            continue;
+        }
         if memories.iter().any(|memory| {
             delivers(memory, statement.lead.as_deref())
                 && super::holds_in_place(text, &memory.quote, &statement.quote)
@@ -1421,7 +1641,9 @@ pub(super) fn join_read_statements(
     memories
 }
 
-/// Restores the quoted text of each memory that passes [`user_attributed`].
+/// Restores the quoted text of each memory that passes [`user_attributed`]
+/// and of each change a reading named, which stores the words the reading
+/// quoted and no line beside them.
 /// Failure lines stay on the source's other memories.
 /// Returns whether any memory still holds an appended line.
 pub(super) fn keep_statement_text(
@@ -1433,7 +1655,7 @@ pub(super) fn keep_statement_text(
     let mut attached = false;
     let states_whole = super::states_whole_message(job);
     for (memory, quoted) in memories.iter_mut().zip(quoted) {
-        if user_attributed(states_whole, prose, quoted) {
+        if quoted.stands_alone || user_attributed(states_whole, prose, quoted) {
             memory.content.clone_from(&quoted.content);
         }
         attached |= memory.content != quoted.content;
