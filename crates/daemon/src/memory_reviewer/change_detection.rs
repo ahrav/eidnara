@@ -1433,7 +1433,7 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass contested to the row that superseded it, so a finding names the statement's live row.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -1452,16 +1452,17 @@ fn later_row(
                 .is_some_and(|quote| quote.contains(finding.sentence.as_str()))
             && statement.decision.object_id != target.decision.object_id
     });
-    // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. One no longer served writes nothing, so its words are not recorded a second time.
+    // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. A row this pass rewrote is named while explicit search serves it, for a replacement too: a later message of the session changed that sentence, so the statement it replaced is retired by it and the sentence is not delivered again. One no longer served writes nothing, so its words are not recorded a second time.
     if let Some(statement) = reuse {
         let id = statement.decision.object_id.as_str();
-        let id = renamed.get(id).map_or(id, String::as_str);
+        let rewritten = renamed.get(id);
+        let id = rewritten.map_or(id, String::as_str);
         let served = envelope.served_rows_for(&[id], None)?;
         let live = envelope
             .object_state(id)?
             .is_some_and(|state| state.object.invalidated_commit_seq.is_none());
         let usable = served.get(id).is_some_and(|row| {
-            if approve {
+            if approve && rewritten.is_none() {
                 row.visibility(Surface::AutoInject) == kernel::SurfaceVisibility::Visible
             } else {
                 row.object.sensitivity == Sensitivity::Normal
@@ -1947,7 +1948,7 @@ pub async fn pass(
         outcome.ungrounded = answered - findings.len();
         // The latest message's change of a statement is the one written.
         order_findings(&mut findings);
-        // Each statement this pass contested, by the id the pass read, with the row that superseded it. A contested statement stays delivered under that row, so a finding of an earlier message that names the statement as what changed another names the live row.
+        // Each statement this pass rewrote, by the id the pass read, with the row that superseded it, so a finding of an earlier message that names the statement as what changed another names the live row.
         let mut renamed: HashMap<String, String> = HashMap::new();
         for finding in findings {
             if !changed.insert(finding.statement) {
@@ -1967,14 +1968,16 @@ pub async fn pass(
                     now,
                 )
             }) {
-                Ok(Some((Action::Replace, _))) => outcome.replaced += 1,
-                Ok(Some((Action::Contest, row))) => {
-                    outcome.contested += 1;
-                    let contested = &statements[finding.statement].decision.object_id;
-                    renamed.insert(contested.clone(), row);
+                Ok(Some((action, row))) => {
+                    match action {
+                        Action::Replace => outcome.replaced += 1,
+                        Action::Contest => outcome.contested += 1,
+                        Action::Retire => outcome.retired += 1,
+                        Action::End => outcome.ended += 1,
+                    }
+                    let rewritten = &statements[finding.statement].decision.object_id;
+                    renamed.insert(rewritten.clone(), row);
                 }
-                Ok(Some((Action::Retire, _))) => outcome.retired += 1,
-                Ok(Some((Action::End, _))) => outcome.ended += 1,
                 Ok(None) => {}
                 // A statement another writer changed, or one that is gone, settles the finding.
                 Err(KernelError::Conflict | KernelError::NotFound) => outcome.refused += 1,

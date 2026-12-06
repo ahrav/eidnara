@@ -403,7 +403,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - firing assembly needs an Eidnara
-authority and a non-empty chain (`crates/daemon/src/config.rs:212-216`).
+authority and a non-empty chain (`crates/daemon/src/config.rs:345-349`).
 Status: invalidated
 Invalidated: #859 PR A (`fold-authority/m2-exit`, `fd0b52aa5`) charges each
 flushed block's serialized identities against a 256 KiB budget, so the
@@ -501,7 +501,8 @@ Confidence: high -
 Read at HEAD. Corrections: callers `lib.rs:9014`, `:9150` are now `:9011`,
 `:9077`; the entry `:9451-9468` is `:9510-9521`;
 `history_summarizer_chunk.rs:619-623` is `:908-912`;
-`history_summarizer.rs:1703-1705` is `:1888-1890`; the checks at
+lines 1655-1657 of `history_summarizer.rs` are
+`history_summarizer.rs:1986-1988`; the checks at
 `lib.rs:42058` and `:39354` are at `:41167` and `:37569`.
 Existing check: `crates/daemon/src/lib.rs:41248`
 `no_fire_reason_is_durable_change_gated_and_cleared_by_fire`; `:37611`
@@ -567,7 +568,7 @@ Reachability: explicit-config-only - corrected from `default-production`.
 At `265df096` the folding path ran whenever `compaction_enabled` held
 (default true). Since `8b1e04944` (#903) it runs only when the stored
 authority folds (`crates/daemon/src/transform.rs:3217-3218`), which needs a
-non-empty user-tier chain (`crates/daemon/src/config.rs:212-216`).
+non-empty user-tier chain (`crates/daemon/src/config.rs:345-349`).
 Status: active
 Exercised: yes - #906's recorded workspace gate runs
 `durable_scalars_join_retained_parts_by_generation`, which evaluates
@@ -994,7 +995,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the default configuration has an empty
-chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:172-174`),
+chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:271-273`),
 so every daemon bind resolves the predicate through
 `ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
 every plugin boot through `loadPluginConfigDetailed`
@@ -1102,7 +1103,7 @@ Confidence: high - [evidence](evidence/fa-n02-first-commit-adopts-authority.md).
 The field's serde default and skip (`crates/memory-store/src/lib.rs:2482-2487`),
 the SQL read and Serde error (`:13272-13315`), the planner's adopt arms
 (`fold_authority.rs:105-112`), the admission-aware intent
-(`crates/daemon/src/config.rs:212-216`), and the row-version fence
+(`crates/daemon/src/config.rs:345-349`), and the row-version fence
 (`transform.rs:2158-2163`) were read at HEAD; the witnesses were run in the
 cited gates. The competing adopter is a direct store commit from the
 pre-commit hook, not a second handler pass.
@@ -1249,7 +1250,7 @@ Open questions:
 Type: safety
 Reachability: default-production - an empty chain is the default, so a fresh
 session adopts native (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:213-217` at `07ea883b5`) and every non-subagent
+`crates/daemon/src/config.rs:345-349`) and every non-subagent
 pass reaches the gate (`crates/daemon/src/lib.rs:9665-9676`).
 Status: active
 Exercised: partial - the preparation clause is covered from both callers
@@ -1529,7 +1530,7 @@ derived state. `apply_once` returns through `apply_additive_only` unless the
 session's stored authority folds (`crates/daemon/src/transform.rs:3217-3218`),
 the additive result carries `derived: None` (`:3162`), and a session adopts
 Eidnara folds only from a configuration with a non-empty user-tier chain
-(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:212-216`).
+(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:345-349`).
 Status: active
 Exercised: yes - #906's recorded `cargo test --workspace --all-features
 --locked` gate runs the promotion family:
@@ -1855,7 +1856,7 @@ Type: safety
 Reachability: explicit-config-only - firing assembly runs only on a session
 whose stored authority is Eidnara, and Eidnara folds only with an admitted,
 non-empty summarizer chain (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:212-216`); the default chain is empty
+`crates/daemon/src/config.rs:345-349`); the default chain is empty
 (`:172`).
 Status: active
 Exercised: yes - #859 PR C's recorded run at `0ff62b29a` (workspace tests,

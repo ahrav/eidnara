@@ -4565,6 +4565,57 @@ async fn a_statement_contested_in_the_pass_is_still_named_by_the_change_it_makes
     );
 }
 
+/// One session can state a replacement and then replace it again. The later message's change is written first and takes the first replacement out of delivery; the earlier message's change still retires the statement it replaced, naming the row explicit search serves for the user's sentence, so neither outdated statement is delivered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replaced() {
+    let rig = thursday_stated().await;
+    rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let wednesday = "Release branches are cut on Wednesdays from now on.";
+    rig.publish_later("later-2", 1_700_000_000_001, wednesday)
+        .await;
+    rig.settle_capture().await;
+    // The request lists the newer statement first; the assertions on the request below check it.
+    let (tuesday, thursday) = ("s1", "s2");
+    rig.answers(&[&json!({"changes": [
+        {"statement": thursday, "effect": "replaced", "message": "m1", "sentence": TUESDAY,
+         "speaker": "user", "confidence": "high"},
+        {"statement": tuesday, "effect": "replaced", "message": "m2", "sentence": wednesday,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    let request: Value = serde_json::from_str(&detection_attempts(&rig)[1].prompt).unwrap();
+    for (alias, text) in [(thursday, THURSDAY), (tuesday, TUESDAY)] {
+        assert!(
+            request["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["id"] == alias && entry["text"] == stated(text).as_str()),
+            "{alias} is {text}: {request}"
+        );
+    }
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(wednesday)),
+        "the newest sentence is delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(TUESDAY)) && !block.contains(&stated(THURSDAY)),
+        "both replaced statements left the block: {block}"
+    );
+    let kept = searched(&rig, THURSDAY).await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0].1, "labeled");
+    assert_eq!(kept[0].2["changed_by"]["effect"], "replaced");
+    assert_eq!(
+        kept[0].2["changed_by"]["memory"],
+        memory_id(&rig, &stated(TUESDAY)).await.as_str(),
+        "the change names the row search serves for the first replacement"
+    );
+}
+
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_names() {

@@ -3147,7 +3147,7 @@ evaluation of this area and its disposition are recorded in
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
-[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L149
+[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L273
 [expand]: ../../../../crates/daemon/src/lib.rs#L4468
 [store-pc]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4863
 [history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#L5317
@@ -3225,8 +3225,8 @@ evaluation of this area and its disposition are recorded in
 [floor-a]: ../../../../crates/daemon/src/lib.rs#L8955-L8959
 [floor-b]: ../../../../crates/daemon/src/lib.rs#L9014-L9019
 [completed-call]: ../../../../crates/daemon/src/lib.rs#L9082
-[cfg-models]: ../../../../crates/daemon/src/config.rs#L147
-[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L154
+[cfg-models]: ../../../../crates/daemon/src/config.rs#L271
+[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L284
 [cas-retry]: ../../../../crates/daemon/src/transform.rs#L1942-L1981
 [stable-call]: ../../../../crates/daemon/src/transform.rs#L1823
 [descend]: ../../../../crates/memory-store/src/lib.rs#L9963
@@ -3465,7 +3465,7 @@ evaluation of this area and its disposition are recorded in
 [occurrence]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L630
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
-[sched-default]: ../../../../crates/daemon/src/config.rs#L182
+[sched-default]: ../../../../crates/daemon/src/config.rs#L285
 [sched-accept]: ../../../../crates/daemon/src/config.rs#L1279-L1298
 [eff-cfg]: ../../../../crates/daemon/src/lib.rs#L4892-L4901
 [binding-doc]: ../../../../crates/daemon/src/lib.rs#L237-L248
