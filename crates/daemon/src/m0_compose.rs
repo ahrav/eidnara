@@ -148,10 +148,7 @@ fn section_prefix(
     room: u64,
     estimate_tokens: impl Fn(&str) -> usize + Copy,
 ) -> (Vec<CanonicalMemory>, u64) {
-    let mut tags = String::new();
-    push_category_open(&mut tags, section);
-    tags.push_str(&format!("\n</{section}>\n"));
-    let Some(mut left) = room.checked_sub(estimate_tokens(&tags) as u64) else {
+    let Some(mut left) = room.checked_sub(section_tags_cost(section, estimate_tokens)) else {
         return (Vec::new(), 0);
     };
     let mut kept = Vec::new();
@@ -167,6 +164,28 @@ fn section_prefix(
         return (kept, 0);
     }
     (kept, room - left)
+}
+
+/// The tokens the opening tag of `section`, with its note, and its closing
+/// tag cost, each with its line break.
+fn section_tags_cost(section: &str, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
+    let mut tags = String::new();
+    push_category_open(&mut tags, section);
+    tags.push_str(&format!("\n</{section}>\n"));
+    estimate_tokens(&tags) as u64
+}
+
+/// The tokens the element of `section` costs with every row of `rows`: its
+/// opening and closing tags and each row's charged line.
+pub(crate) fn section_cost(
+    rows: &[CanonicalMemory],
+    section: &str,
+    estimate_tokens: impl Fn(&str) -> usize + Copy,
+) -> u64 {
+    rows.iter()
+        .fold(section_tags_cost(section, estimate_tokens), |cost, row| {
+            cost + estimate_tokens(&charged_line(row)) as u64
+        })
 }
 
 /// Admits `named_files` rows in the supplied order within

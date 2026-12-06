@@ -27,7 +27,7 @@ The complete set of chunk fields the gate reads, enumerated by reading
 
 Not one of these is derived from the chunk's TEXT. `chunk_transcript` and
 `raw_chunk_messages` are carried past the gate untouched, straight into the
-publish request (`history_summarizer.rs:1726-1727`); `validate_history_summarizer_output` never
+publish request (`history_summarizer.rs:1774-1775`); `validate_history_summarizer_output` never
 receives them. Its signature (`:450-455`) takes `text`, `chunk`,
 `prior_history_segments`, `options`, and `HistorySummarizerChunk` (`:47-65`) has no text
 field at all.
@@ -99,7 +99,7 @@ history_segments still publish with the wrong content.
 Consequence: ordinals 40..=72 of a database-migration conversation are served
 thereafter as summaries of a frontend refactor. The agent reads m0 and believes
 the session discussed Storybook. The durable raw record survives in
-`raw_chunk_messages` (`history_summarizer.rs:435-436`, `:1727`), so the bytes are
+`raw_chunk_messages` (`history_summarizer.rs:435-436`, `:1775`), so the bytes are
 recoverable by a verbose expand, but no automated path ever notices the
 substitution.
 
@@ -112,7 +112,7 @@ The realistic triggers are producer-session reuse and provider caching.
 `history_summarizer.rs:1001-1003` notes that the firing sequence is part of the run id
 "so a fallback model attempt never resumes a firing", which addresses run
 identity but not response content. The intra-firing model fallback at
-`history_summarizer.rs:1440-1450` also means a single firing can accept output from the
+`history_summarizer.rs:1465-1475` also means a single firing can accept output from the
 second or third model in the chain, widening the set of producers whose output
 must be trusted.
 

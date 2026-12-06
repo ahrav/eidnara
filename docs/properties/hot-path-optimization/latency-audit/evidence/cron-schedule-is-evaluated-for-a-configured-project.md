@@ -113,11 +113,11 @@ route in `MODULE` authority. No existing test records the marker.
 [sched-fixture]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L929-L937
 [sched-scripted]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L939-L952
 [t-sched-cron]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L1027-L1051
-[sched-projects]: ../../../../../crates/daemon/src/lib.rs#L15091-L15160
-[sched-authority]: ../../../../../crates/daemon/src/lib.rs#L15115-L15120
-[sched-filter]: ../../../../../crates/daemon/src/lib.rs#L15139
-[sched-default]: ../../../../../crates/daemon/src/config.rs#L164
-[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1277
+[sched-projects]: ../../../../../crates/daemon/src/lib.rs#L15105-L15174
+[sched-authority]: ../../../../../crates/daemon/src/lib.rs#L15129-L15134
+[sched-filter]: ../../../../../crates/daemon/src/lib.rs#L15153
+[sched-default]: ../../../../../crates/daemon/src/config.rs#L191
+[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1308
 [valid]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L622-L632
 [occurrence]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L630-L632
 [note-due]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671

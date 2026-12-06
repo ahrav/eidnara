@@ -74,9 +74,9 @@ reader.
   across `crates/`.
 - Findings: two non-test callers.
   `crates/daemon/src/kernel_routes/read.rs:472`, in `read_visible_page`, is
-  reached through `read_visible_within` from `crates/daemon/src/memory_capture.rs:3948-3955` and
+  reached through `read_visible_within` from `crates/daemon/src/memory_capture.rs:3971-3978` and
   through `read_visible` from tests. `crates/daemon/src/kernel_routes/read.rs:411`,
   in `domain_decisions_in_serving_order`, is reached from
-  `canonical_memory.rs:321`. The `kernel.read` route reaches neither.
+  `canonical_memory.rs:334`. The `kernel.read` route reaches neither.
 - Missing evidence: none.
 - Conclusion: resolved; P5 would be the second direct caller.

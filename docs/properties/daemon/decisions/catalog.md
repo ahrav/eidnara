@@ -286,7 +286,7 @@ purity claim, not a restatement of it.
 path and mtime, except that failures bypass the cache fast path
 (`config.rs:362-393`). Its two derived helpers are pure:
 `derive_history_summarizer_chunk_tokens` (`config.rs:39-46`) and
-`resolve_cache_ttl_with_provenance` (`config.rs:151-207`).
+`resolve_cache_ttl_with_provenance` (`config.rs:354-410`).
 
 `session_resolver.rs` holds no decision worth a record.
 `MissingSessionResolver::resolve_session` (`:44-52`) returns `Ok(None)`
@@ -721,7 +721,7 @@ map with a scheduler percentage map through direct calls. The daemon's config
 adapter selects a scalar threshold, not the scheduler map path
 (`transform.rs:5447-5454`).
 Confidence: high - [evidence](evidence/dec-a-model-key-lookup-walk-has-two-implementations-that-disagree.md).
-The TTL walk includes the wildcard (`config.rs:151-207`); the scheduler walk
+The TTL walk includes the wildcard (`config.rs:354-410`); the scheduler walk
 does not (`scheduler.rs:810-830`), and its consumers fall back to `default`
 (`scheduler.rs:779-808`). The original shared-walk contract comes from the
 absent source-catalog `CONFIGURATION.md`, not a newly verified current document.

@@ -51,7 +51,7 @@ rather than panicking. So `:252` is advisory and `:251` is load-bearing.
 
 Both in-tree callers, traced:
 
-`crates/daemon/src/lib.rs:12569-12582`:
+`crates/daemon/src/lib.rs:12575-12588`:
 
 ```
 12550: fn validated_native_prefix(
@@ -70,7 +70,7 @@ Both in-tree callers, traced:
 12563: }
 ```
 
-`crates/daemon/src/lib.rs:12584-12604`:
+`crates/daemon/src/lib.rs:12590-12610`:
 
 ```
 12565: fn native_sidecar(

@@ -186,9 +186,9 @@ revision or deletion in each class; both harness inputs where applicable.
 Confidence: medium - [evidence](evidence/projection-source-inventory-complete.md).
 Source obligations and the reader at
 `crates/daemon/src/canonical_memory.rs:141-212` were inspected; the test at
-`:282-315` checks its positive-category filtering, not a full projection oracle.
+`:295-328` checks its positive-category filtering, not a full projection oracle.
 Existing check: codec golden tests and
-`crates/daemon/src/canonical_memory.rs:282-315`,
+`crates/daemon/src/canonical_memory.rs:295-328`,
 `injectable_rows_are_visible_decisions_in_a_positive_category`, are adjacent
 checks, status unaudited; none declares five-class durable coverage complete.
 Impact: A retrieval lane can appear healthy while an entire class or current
@@ -250,8 +250,8 @@ unsupported adapter.
 Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
 Production routing/configuration reject absent paths; no product path interprets
 the proposed RP2.9 evidence gate, so that obligation has no production reachability.
-Existing check: `crates/daemon/src/config.rs:1953-2001` and
-`crates/daemon/src/lib.rs:33106-33146`, status unaudited.
+Existing check: `crates/daemon/src/config.rs:1995-2043` and
+`crates/daemon/src/lib.rs:33160-33200`, status unaudited.
 These checks assert absent entry points, not evidence-gate decisions.
 Impact: Product hooks can run against missing durable sources, stale coverage
 or unsupported harness behavior.

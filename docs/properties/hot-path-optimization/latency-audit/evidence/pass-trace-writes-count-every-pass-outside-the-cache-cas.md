@@ -299,5 +299,5 @@ as well.
 [two-writer-test]: ../../../../../crates/memory-store/src/lib.rs#L17311-L17360
 [fingerprint-test]: ../../../../../crates/memory-store/src/lib.rs#L17140-L17187
 [reassign-test]: ../../../../../crates/memory-store/src/lib.rs#L24780-L24803
-[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L25159-L25203
+[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L25199-L25243
 [receive-fail]: ../../../../../crates/memory-store/src/lib.rs#L7067

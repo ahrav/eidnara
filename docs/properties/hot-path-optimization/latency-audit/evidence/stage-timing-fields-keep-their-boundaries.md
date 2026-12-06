@@ -147,9 +147,9 @@ not a latency improvement. No comprehensive per-field timing test or TypeScript-
 schema check is claimed, and no full-cap paged or slow-disk duration is measured.
 The broader field-ownership question remains open on this invalidated record.
 
-[entry-live]: ../../../../../crates/daemon/src/lib.rs#L8283-L8304
-[pre-live]: ../../../../../crates/daemon/src/lib.rs#L8742-L8786
-[timings-live]: ../../../../../crates/daemon/src/lib.rs#L9036-L9146
+[entry-live]: ../../../../../crates/daemon/src/lib.rs#L8289-L8310
+[pre-live]: ../../../../../crates/daemon/src/lib.rs#L8748-L8792
+[timings-live]: ../../../../../crates/daemon/src/lib.rs#L9042-L9152
 
 ## Upstream stage evidence, e451a2b4
 
@@ -172,4 +172,4 @@ boundary without turning it into a performance result.
 
 [upstream-meta-load]: https://github.com/ahrav/eidnara/blob/e451a2b4/crates/daemon/src/lib.rs#L8257-L8267
 [upstream-timing]: https://github.com/ahrav/eidnara/blob/e451a2b4/crates/daemon/src/lib.rs#L8799-L8809
-[metadata-load-live]: ../../../../../crates/daemon/src/lib.rs#L8417-L8430
+[metadata-load-live]: ../../../../../crates/daemon/src/lib.rs#L8423-L8436

@@ -866,6 +866,30 @@ impl HistorySummarizerProducer {
         max_output_tokens: u32,
         temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
+        self.start_with_generation_gated(
+            session_id,
+            system,
+            prompt,
+            model,
+            max_output_tokens,
+            temperature,
+            &|| true,
+        )
+        .await
+    }
+
+    /// [`Self::start_with_generation`] under a send gate. `gate` is asked once the command route is open, just before each send of the request's bytes: the first send and the replay of a send whose outcome is unknown. A refused first send queues nothing and fails as `NotSent`. A refused replay resends nothing and returns the first send's unknown outcome, since that send may have reached the host.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_generation_gated(
+        &mut self,
+        session_id: &str,
+        system: &str,
+        prompt: &str,
+        model: &str,
+        max_output_tokens: u32,
+        temperature: f64,
+        gate: &(dyn Fn() -> bool + Sync),
+    ) -> Result<RunHandle, HistorySummarizerProducerError> {
         // Route admission does not observe cancellation, so check before opening a route.
         // `NotSent` is valid here because no frame has been queued.
         if self.stop_requested() {
@@ -895,10 +919,11 @@ impl HistorySummarizerProducer {
         )?;
         let frozen_identity = self.semantic_identity()?;
         let frozen_daemon = self.connection.daemon_id();
-        let response = match self.send_frozen_once(&frozen).await {
-            Ok(response) => response,
+        let response = match self.send_frozen_once(&frozen, gate).await {
+            Ok(Some(response)) => response,
+            Ok(None) => return Err(send_refused()),
             Err(error) if is_outcome_unknown(&error) && !self.stop_requested() => {
-                self.replay_frozen_once(frozen_daemon, frozen_identity, &frozen, error)
+                self.replay_frozen_once(frozen_daemon, frozen_identity, &frozen, error, gate)
                     .await?
             }
             Err(error) => return Err(error),
@@ -1005,11 +1030,16 @@ impl HistorySummarizerProducer {
         self.close_routes_and_connection().await
     }
 
+    /// Sends `frozen` on the command route and returns the response, or `None` when `gate`, asked once the route is open and before any byte is queued, refuses the send.
     async fn send_frozen_once(
         &mut self,
         frozen: &[u8],
-    ) -> Result<Value, HistorySummarizerProducerError> {
+        gate: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Option<Value>, HistorySummarizerProducerError> {
         let route = self.ensure_command_route().await?;
+        if !gate() {
+            return Ok(None);
+        }
         let response = self
             .connection
             .request(
@@ -1018,19 +1048,21 @@ impl HistorySummarizerProducer {
                 self.request_options(self.config.request_timeout),
             )
             .await?;
-        Ok(serde_json::from_slice(&response)?)
+        Ok(Some(serde_json::from_slice(&response)?))
     }
 
     /// Replays one frozen request after reconnecting to the same daemon and identity.
     ///
-    /// Recovery aborts return `ambiguous` unchanged because the original request may
-    /// have reached the host. Reporting `NotSent` would permit an unsafe retry.
+    /// Recovery aborts, a replay `gate` refuses and a replay that queued nothing among
+    /// them, return `ambiguous` unchanged because the original request may have reached
+    /// the host. Reporting `NotSent` would permit an unsafe retry.
     async fn replay_frozen_once(
         &mut self,
         frozen_daemon: [u8; 16],
         frozen_identity: SemanticIdentity,
         frozen: &[u8],
         ambiguous: HistorySummarizerProducerError,
+        gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<Value, HistorySummarizerProducerError> {
         // Release the old generation before reconnecting because both connections consume
         // a host permit. This ordering also completes cleanup if reconnecting fails.
@@ -1070,14 +1102,20 @@ impl HistorySummarizerProducer {
         if self.stop_requested() {
             return Err(ambiguous);
         }
-        let sent = self.send_frozen_once(frozen).await;
-        // If `stop_requested` follows a replay send error, return `ambiguous`: the replay error does not classify the original send.
-        // A replay `cancelled` or `NotSent` error classifies only the replay.
-        // Reporting a replay-local failure would mark a possibly committed request as safe to retry.
-        if sent.is_err() && self.stop_requested() {
-            return Err(ambiguous);
+        // A replay error classifies the replay alone, and the first send may have committed.
+        // A replay that fails as the caller stops, or that queued nothing (`NotSent`), returns
+        // `ambiguous`, so the request is never reported as safe to send again.
+        match self.send_frozen_once(frozen, gate).await {
+            Ok(Some(response)) => Ok(response),
+            Ok(None) => Err(ambiguous),
+            Err(error)
+                if self.stop_requested()
+                    || error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent) =>
+            {
+                Err(ambiguous)
+            }
+            Err(error) => Err(error),
         }
-        sent
     }
 
     async fn ensure_command_route(
@@ -1344,6 +1382,15 @@ fn nonempty_env(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
         .filter(|value| !value.trim().is_empty())
+}
+
+/// The failure of a request its send gate refused before any byte was queued.
+pub(crate) fn send_refused() -> HistorySummarizerProducerError {
+    HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+        HistorySummarizerSendOutcome::NotSent,
+        "send_refused",
+        "the caller's send gate refused the request before it was sent".to_owned(),
+    ))
 }
 
 fn is_outcome_unknown(error: &HistorySummarizerProducerError) -> bool {
@@ -2116,6 +2163,38 @@ mod tests {
         }
     }
 
+    /// A replay the connection reports as not sent says nothing of the first send, whose outcome is unknown: the start fails with that unknown outcome, so no caller reads the request as safe to send again.
+    #[tokio::test]
+    async fn a_replay_that_was_not_sent_leaves_the_first_send_ambiguous() {
+        let first = connection(9, [Err(cancelled_unknown())]);
+        let second = connection(
+            9,
+            [Err(HistorySummarizerProducerError::Call(
+                HistorySummarizerCallFailure::untagged(
+                    HistorySummarizerSendOutcome::NotSent,
+                    "correlation_exhausted",
+                    "not sent",
+                ),
+            ))],
+        );
+        let replay_state = Arc::clone(&second.state);
+        let (mut producer, connector) = producer(first, Some((second, None))).await;
+        let error = producer
+            .start("session", "", "prompt", "provider/model")
+            .await
+            .expect_err("a failed replay does not start a run");
+        assert!(
+            is_outcome_unknown(&error),
+            "the first send may have reached the host: {error:?}"
+        );
+        assert_eq!(connector.reconnect_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            replay_state.lock().unwrap().requests.len(),
+            1,
+            "the replay was attempted once"
+        );
+    }
+
     #[tokio::test]
     async fn a_cancellation_during_replay_setup_stops_before_dialing() {
         let cancelled = CancellationToken::new();
@@ -2192,6 +2271,59 @@ mod tests {
             error.send_outcome(),
             Some(HistorySummarizerSendOutcome::OutcomeUnknown),
             "a consumer asking whether the request was sent must still get the ambiguous answer"
+        );
+    }
+
+    /// A gated start asks its gate just before each send of the request's bytes. A gate that refuses the first send queues nothing; one that refuses the replay of a send whose outcome is unknown resends nothing and leaves the first send ambiguous.
+    #[tokio::test]
+    async fn a_send_gate_is_asked_before_each_send_and_a_refused_replay_resends_nothing() {
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut refused, _connector) = producer(first, None).await;
+        let error = refused
+            .start_with_generation_gated(
+                "session",
+                "",
+                "prompt",
+                "provider/model",
+                64,
+                0.0,
+                &|| false,
+            )
+            .await
+            .expect_err("a refused send does not start a run");
+        assert_eq!(
+            error.send_outcome(),
+            Some(HistorySummarizerSendOutcome::NotSent),
+            "{error:?}"
+        );
+        assert!(state.lock().unwrap().requests.is_empty());
+
+        let first = connection(9, [Err(cancelled_unknown())]);
+        let first_state = Arc::clone(&first.state);
+        let second = connection(9, [Ok(br#"{"run_id":"replayed"}"#.to_vec())]);
+        let replay_state = Arc::clone(&second.state);
+        let (mut replaying, connector) = producer(first, Some((second, None))).await;
+        let asked = AtomicU64::new(0);
+        let gate = || asked.fetch_add(1, Ordering::SeqCst) == 0;
+        let error = replaying
+            .start_with_generation_gated("session", "", "prompt", "provider/model", 64, 0.0, &gate)
+            .await
+            .expect_err("a refused replay does not start a run");
+        assert!(
+            is_outcome_unknown(&error),
+            "the first send may have reached the host: {error:?}"
+        );
+        assert_eq!(
+            asked.load(Ordering::SeqCst),
+            2,
+            "once per send of the bytes"
+        );
+        assert_eq!(first_state.lock().unwrap().requests.len(), 1);
+        assert_eq!(connector.reconnect_calls.load(Ordering::SeqCst), 1);
+        assert!(
+            replay_state.lock().unwrap().requests.is_empty(),
+            "a refused replay resends nothing"
         );
     }
 

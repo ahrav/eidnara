@@ -58,8 +58,8 @@ processes.
   second.
 
 The expected row version is the one written by the `Publishing` transition, not a
-fresh read. `history_summarizer.rs:1706-1707` captures it, `:1719` passes it, and the
-comment at `:1709-1713` states why: "reloading here would adopt a racing sync's
+fresh read. `history_summarizer.rs:1754-1755` captures it, `:1767` passes it, and the
+comment at `:1757-1761` states why: "reloading here would adopt a racing sync's
 version and erase the CAS conflict that must retire this stale run."
 
 ### Layer 4, cross-process
@@ -100,7 +100,7 @@ the pressure path deliberately runs without the latter (`lib.rs:5178-5183`).
 
 ## Timing windows and dependencies
 
-The window is between the `Publishing` persist (`history_summarizer.rs:1707`) and the
+The window is between the `Publishing` persist (`history_summarizer.rs:1755`) and the
 transaction at `memory-store:9360`. It is short, but the whole model run precedes it,
 so two firings can easily reach it if the in-process guard is bypassed.
 
@@ -121,7 +121,7 @@ target the pure seam:
 2. Two firings on one session id, forced by constructing two `Handler`s over one
    store path, which the lease should reject at open. Assert the rejection rather
    than the publish.
-3. `history_summarizer.rs:3011` `concurrent_lineages_reattach_and_publish_in_isolated_sessions`
+3. `history_summarizer.rs:3059` `concurrent_lineages_reattach_and_publish_in_isolated_sessions`
    already covers two lineages publishing in isolation; the missing case is two
    publishers on **one** session id.
 

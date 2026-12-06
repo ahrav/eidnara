@@ -10,11 +10,11 @@ behavior, test counts, or CI selection.
 
 | Subject | Current disposition | Evidence |
 | --- | --- | --- |
-| Adjacent-only model-chain premise | Invalidated; uniqueness guarantee and unaudited regression check retained | Full deduplication at `crates/daemon/src/config.rs:982-986`; non-adjacent-repeat check at `crates/daemon/src/config.rs:2257-2266` |
-| Silent malformed-file premise | Invalidated; path-bearing diagnostic guarantee retained | Tier warning storage at `crates/daemon/src/config.rs:378-409`, collection at `crates/daemon/src/config.rs:278-298`, and existing check at `crates/daemon/src/config.rs:2205-2254` |
-| Clamp diagnostics and threshold floor | Active; user-only inputs isolate range behavior from tier warnings | Clamps at `crates/daemon/src/config.rs:782-784` and `crates/daemon/src/config.rs:859-901`; zero rejection at `crates/daemon/src/config.rs:988-994` |
+| Adjacent-only model-chain premise | Invalidated; uniqueness guarantee and unaudited regression check retained | Full deduplication at `crates/daemon/src/config.rs:1009-1013`; non-adjacent-repeat check at `crates/daemon/src/config.rs:2299-2308` |
+| Silent malformed-file premise | Invalidated; path-bearing diagnostic guarantee retained | Tier warning storage at `crates/daemon/src/config.rs:405-436`, collection at `crates/daemon/src/config.rs:305-325`, and existing check at `crates/daemon/src/config.rs:2247-2296` |
+| Clamp diagnostics and threshold floor | Active; user-only inputs isolate range behavior from tier warnings | Clamps at `crates/daemon/src/config.rs:809-811` and `crates/daemon/src/config.rs:886-928`; zero rejection at `crates/daemon/src/config.rs:1015-1021` |
 | Model-map differential | Active; scheduler map tests exist, but do not compare both walks | The golden deserializes maps and resolves them (`crates/daemon/src/scheduler.rs:923-932`, `crates/daemon/src/scheduler.rs:1011-1013`, `crates/daemon/src/scheduler.rs:1087-1096`); the daemon adapter remains scalar (`crates/daemon/src/transform.rs:5447-5454`) |
-| Chunk-budget totality | Active; proof corrected to the final integer clamp, not cast saturation | `crates/daemon/src/config.rs:28-29`, `crates/daemon/src/config.rs:39-46`, and existing boundary check at `crates/daemon/src/config.rs:1521-1527` |
+| Chunk-budget totality | Active; proof corrected to the final integer clamp, not cast saturation | `crates/daemon/src/config.rs:28-29`, `crates/daemon/src/config.rs:39-46`, and existing boundary check at `crates/daemon/src/config.rs:1553-1559` |
 | Config-reader integration and CI | Existing coverage is inventoried as unaudited; the no-CI/no-integration premise is retired | Nondefault 500-token user-config check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`; workspace nextest at `.github/workflows/ci.yml:413-417` |
 
 Counts are record and row censuses, not adequacy verdicts:

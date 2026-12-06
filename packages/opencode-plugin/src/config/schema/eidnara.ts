@@ -334,6 +334,7 @@ export interface EidnaraConfig {
         stage1_model?: string;
         apply: "propose" | "contest" | "apply";
         classifier?: string;
+        review: "session" | "memory";
     };
     /**
      * User-only list of repository documents the daemon reads for the prompt block and, when
@@ -661,10 +662,10 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: review the project's memories with the configured models. The daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it, all through the host's model execution (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. Project values are ignored with a warning.",
+                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. Project values are ignored with a warning.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
-                    "User-only: the provider/model every proposal request names, as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
+                    "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
                 ),
                 stage1_model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model of the small chat model that decides stage 1 of each review, whether later messages may have changed the memory, as a literal; {env:} and {file:} references are not supported. A small, fast model of the provider you already use is the intended value, for example the current Claude Haiku. Absent, a Claude review model whose id names its tier after claude- gives the Haiku of the same provider and version (amazon-bedrock/global.anthropic.claude-opus-5-5 gives amazon-bedrock/global.anthropic.claude-haiku-5-5), and any other review model answers stage 1 itself. If the derived model fails its first request, stage 1 uses the review model until the daemon restarts.",
@@ -673,13 +674,19 @@ export const EidnaraConfigSchema = z
                     .enum(["propose", "contest", "apply"])
                     .default("contest")
                     .describe(
-                        "User-only: what the daemon does with a change proposal that stage 1 flagged, that states low uncertainty, and that cites a later message. contest marks a replaced memory as disputed, which moves it from automatic delivery to explicit search and can be undone; apply retires or revises it; propose leaves every proposal for review.accept. In contest and apply, a user statement that a later statement replaces in part stays delivered and its line names the later statement (default: contest).",
+                        "User-only: what the daemon does with a change proposal that stage 1 flagged, that states low uncertainty, and that cites a later message. contest marks a replaced memory as disputed, which moves it from automatic delivery to explicit search and can be undone; apply retires or revises it; propose leaves every proposal for review.accept, and keeps the per-memory review whatever memory_reviewer.review says. In contest and apply, a user statement that a later statement replaces in part stays delivered and its line names the later statement, and a session review writes its changes as memory_reviewer.review describes. A literal mode only: a value holding an {env:} or {file:} reference is ignored with a warning and the default stands (default: contest).",
                     ),
                 classifier: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model of a typed classifier that decides stage 1 in place of the small chat model, for example typesafe/jev-latest, as a literal; {env:} and {file:} references are not supported. A harness that can call it answers the daemon's classifier work, which sends the memory and the messages under review to the classifier's provider. Absent, or on a harness that cannot call a classifier, the small chat model decides.",
                 ),
+                review: z
+                    .enum(["session", "memory"])
+                    .default("session")
+                    .describe(
+                        "User-only: what the switch reviews. session: once a session has ended (ten minutes after its last message, when a newer session starts, or when a host drains the reviewer at its end) the review model reads the session's user messages beside the statements the project delivers (at most 256 a pass) and names each statement a later message replaced, narrowed, made moot, or, for work in progress, ended. When the daemon's grounding and commit checks pass, a replaced or moot finding the model reads with high confidence as the user's own whole sentences, not ending at the message's cut, takes the old statement from automatic delivery to explicit search with what changed it (a replacement delivers the user's later sentence in its place); on work in progress such a finding, or an ended finding under the same conditions, ends the work; a narrowed finding, and any finding short of those conditions, leaves the statement delivered with its line marked contested. memory: each stored memory is reviewed one by one when later messages may have changed it, as stage 1 and the review model decide. apply propose keeps the memory review. A literal mode only: a value holding an {env:} or {file:} reference is ignored with a warning and the default stands (default: session).",
+                    ),
             })
-            .default({ enabled: false, apply: "contest" })
+            .default({ enabled: false, apply: "contest", review: "session" })
             .describe("User-only model review of stored memories."),
         project_docs: z
             .strictObject({
@@ -811,7 +818,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Set false to disable unattended capture.",
+                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask that model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens admits the remarks last, and every statement stays stored and on eidnara_search. Set false to disable unattended capture.",
                     ),
                 statement_reading: z
                     .strictObject({

@@ -673,14 +673,25 @@ mod tests {
 /// Whether `id` is an id one of the daemon's own writers derives: an id
 /// under one of the verifier's prefixes
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
-/// derives from `(model decision, oid)`, or an id of the named-file recorder
-/// ([`crate::named_files::is_reserved_id`]). `kernel.commit` and artifact
-/// ingest refuse a caller's row under one: it would occupy the writer's id
-/// for good.
+/// derives from `(model decision, oid)`, an id of the named-file recorder
+/// ([`crate::named_files::is_reserved_id`]), or an id of the block-order
+/// marks ([`crate::block_order::is_reserved_id`]). `kernel.commit` and
+/// artifact ingest refuse a caller's row under one: it would occupy the
+/// writer's id for good.
 #[allow(clippy::items_after_test_module)]
 pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
     crate::attestation_verifier::attest::ID_PREFIXES
         .iter()
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
+        || crate::block_order::is_reserved_id(id)
+}
+
+/// Whether `domain_id` is a domain whose records the daemon alone writes
+/// and changes: the named-file recorder's or the block-order judging's.
+/// `kernel.commit` refuses a caller's row in one and a caller's change of
+/// one of its rows, artifact ingest refuses an artifact that names one, and
+/// the search projection publishes none of its rows.
+pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
+    domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
 }

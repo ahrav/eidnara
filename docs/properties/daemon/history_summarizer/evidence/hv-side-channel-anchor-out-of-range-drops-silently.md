@@ -85,7 +85,7 @@ Reachability of each channel by default:
   default.
 - user observations: `user_memory_collection_enabled` defaults FALSE
   (`config.rs:127`, `:110`), and publish only stores them when
-  `collect_user_memory_candidates` is set (`history_summarizer.rs:1724`, documented at
+  `collect_user_memory_candidates` is set (`history_summarizer.rs:1772`, documented at
   `:422-423`). So the observation channel is off by default and the practical
   exposure is facts, events, and primers.
 
