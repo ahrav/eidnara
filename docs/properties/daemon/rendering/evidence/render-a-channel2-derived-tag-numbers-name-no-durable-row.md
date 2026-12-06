@@ -133,8 +133,8 @@ surface and sub-part 4d's scope.
 ### Q: Does `eidnara_reduce` reject an unresolvable tag number?
 
 - Sources examined: identified `parse_tag_range_string` at
-  `crates/daemon/src/lib.rs:15185-15230` and `handle_eidnara_reduce_facade` at
-  `:10501-10607` from the Part 4 region map; did not read them, because both are
+  `crates/daemon/src/lib.rs:15199-15244` and `handle_eidnara_reduce_facade` at
+  `:10507-10613` from the Part 4 region map; did not read them, because both are
   sub-part 4d's assigned scope and this pass must not re-derive another part's
   material.
 - Findings: none beyond location.

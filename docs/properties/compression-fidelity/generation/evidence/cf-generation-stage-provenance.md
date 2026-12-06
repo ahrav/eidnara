@@ -20,14 +20,14 @@ are supplied. No tests or model calls run here.
 - [validate.rs:645-709,773-783][validator] can discard the final segment,
   changes the publication floor, and derives extraction outcome against the
   retained citable range. Ordinal inclusion is not a claim about meaning.
-- [history_summarizer.rs:2432-2564][driver], `publish_output_from_awaiting`,
+- [history_summarizer.rs:2480-2612][driver], `publish_output_from_awaiting`,
   persists output state, rejects capped/invalid output, validates, and calls
   publication. Its pending publication retains validated JSON and aliases.
 - [history_summarizer.rs:48-83,661-666,712-753][driver] converts effective
   tiers to store rows and returns a distinct publication success or rejection.
 - [validate.rs:1656-1730][validator] has P1-only and lenient-closure fixtures.
   [citations_golden.rs:311-343][golden] has discard/citation controls.
-- [history_summarizer.rs:6139-6199,6389-6420][driver] has capped-output and
+- [history_summarizer.rs:6187-6247,6437-6468][driver] has capped-output and
   invalid-primary/valid-fallback checks. All these tests are unaudited.
 
 Reachability is `explicit-config-only`: [config.rs:139-145][config] has no

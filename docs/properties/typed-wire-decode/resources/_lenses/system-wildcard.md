@@ -6,8 +6,8 @@ other system-model passes.
 
 The byte cap has two paths. Bodies at most 1 MiB bypass the cap probe, but
 larger bodies call `probe_request` before the meter exists
-(`crates/daemon/src/lib.rs:12172-12185,16164-16181`). `ProbeKey` asks serde to
-deserialize a string at `:15857-15880`. Not retaining the key is different
+(`crates/daemon/src/lib.rs:12178-12191,16178-16195`). `ProbeKey` asks serde to
+deserialize a string at `:15871-15894`. Not retaining the key is different
 from avoiding unescape scratch. The sub-cap allocation test does not settle
 the larger-body window. Preserve that as a hidden-peak investigation lead,
 not a reproduced budget violation.

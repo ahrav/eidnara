@@ -108,8 +108,8 @@ All references are verified at `0ff62b29a`.
   (`history_summarizer.rs:166-179`;
   `crates/memory-store/src/lib.rs:548`). A harness over 128 serialized bytes
   is refused before any write and a longer run id is a start failure
-  (`history_summarizer.rs:1843-1852`, `:1905-1915`); the session slug keeps
-  48 bytes (`:1617-1625`, `:1630-1633`). Reservation identifiers over 128
+  (`history_summarizer.rs:1891-1900`, `:1953-1963`); the session slug keeps
+  48 bytes (`:1665-1673`, `:1678-1681`). Reservation identifiers over 128
   serialized bytes are refused before any write
   (`crates/memory-store/src/lib.rs:668-690`, `:13883-13889`); no-fire
   details in the timeline keep a raw prefix within 128 serialized bytes
@@ -170,7 +170,7 @@ All references are verified at `0ff62b29a`.
   (`:25007`),
   `set_todo_state_refuses_a_state_whose_redacted_form_passes_its_bound`
   (`:25047`), `a_secret_bearing_start_failure_stays_within_its_bound_once_stored`
-  (`crates/daemon/src/history_summarizer.rs:4297`),
+  (`crates/daemon/src/history_summarizer.rs:4345`),
   `a_captured_state_whose_redacted_form_passes_its_bound_reads_as_an_empty_list`
   (`crates/daemon/src/injection.rs:807`), and
   `a_synthetic_pair_over_its_bound_after_redaction_is_refused` (`:842`). The

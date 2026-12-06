@@ -12,7 +12,7 @@ rather than accepting.
 
 ### The claim
 
-`crates/daemon/src/lib.rs:8500-8508`:
+`crates/daemon/src/lib.rs:8506-8514`:
 
 > Emergency passes must return the freshest fold obtainable in this request: an
 > active run can publish between this request's transform and any of the arms
@@ -61,7 +61,7 @@ field on `ModuleMeta` (`memory-store:2395`). `persist_history_summarizer_state`
 (`history_summarizer.rs:391-403`) clones the loaded meta and replaces only
 `meta.history_summarizer` (`:397-398`), so the floor is carried through unchanged. The same
 holds for `abandon_history_summarizer_run_if_matching_with_publish_failure`
-(`history_summarizer.rs:1786-1819` wrapping the store call) and
+(`history_summarizer.rs:1834-1867` wrapping the store call) and
 `record_history_summarizer_publish_failure_if_matching` (`:588-591`).
 
 The abandon does bump the row version, which is exactly why the comment says row
@@ -69,13 +69,13 @@ advancement is the wrong signal.
 
 ### Corroborating tests
 
-- `history_summarizer.rs:2360` `assert_eq!(loaded.meta.publication_floor_ordinal, None)`
+- `history_summarizer.rs:2408` `assert_eq!(loaded.meta.publication_floor_ordinal, None)`
   after `selected_range_identity_drift_during_await_rejects_without_cooldown`.
-- `history_summarizer.rs:3006` the same assertion after
+- `history_summarizer.rs:3054` the same assertion after
   `reattach_equal_length_identity_drift_rejects_before_publish`.
-- `history_summarizer.rs:2309` and `:2404` assert `Some(4)` after publishes, including
+- `history_summarizer.rs:2357` and `:2452` assert `Some(4)` after publishes, including
   `tail_identity_extension_during_await_still_publishes`.
-- `history_summarizer.rs:4025` and `:4050` assert floor values across the
+- `history_summarizer.rs:4073` and `:4098` assert floor values across the
   validation-rejection tests.
 
 ## Failure scenario
@@ -121,7 +121,7 @@ Dependencies:
    guard is unattractive; the practical form is asserting the behaviour instead.
 2. Negative behaviour: drive a firing to each abandon path (fence rejection, CAS
    conflict, validation rejection, producer failure) and assert the floor is
-   unchanged while the row version increased. `history_summarizer.rs:2360` and `:3006`
+   unchanged while the row version increased. `history_summarizer.rs:2408` and `:3054`
    already cover two of these; the missing ones are the CAS-conflict and
    producer-failure paths.
 3. Positive behaviour: publish twice on one session and assert the floor strictly

@@ -20,7 +20,7 @@ supplied. No model calls, tests, or CI checks run here.
 - [citations_golden.rs:188-281][golden] tests those outcomes with authored
   strings. Its helper at lines 83-85 only calls validation; the test name's
   "while history publishes" is not proof of a storage write or model quality.
-- [history_summarizer.rs:4154-4204][driver] does run scripted publication and
+- [history_summarizer.rs:4202-4252][driver] does run scripted publication and
   inspect stored P1. It uses a placeholder prompt and scripted output.
 - [Evidence and review gate][contract] (historical plan lines 237-242,270-271)
   requires real-output provenance and human review,

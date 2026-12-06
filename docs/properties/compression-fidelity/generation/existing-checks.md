@@ -24,7 +24,7 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | [validate.rs:1136-1225][validator], `validate_parsed_history_segments` | Nonempty P1, legal ranges, coverage, and `unprocessed_from` are checked. The missing-tier message asks for P1-P4 although absent P2/P3 have already fallen back. | unaudited |
 | [validate.rs:645-709,771-783][validator] | Discard-last and citable accepted range are computed separately. `debug_assert!(history_segments.len() <= emitted_count)` checks count monotonicity, not preserved meaning. | unaudited |
 | [citations.rs:141-172][citations], `check_fact_set` | Citation count, alias existence, nonempty UTF-8 span, and accepted ordinal are checked. Errors include `MissingCitation`, `UnknownAlias`, `InvalidSpan`, and `OutsideAcceptedSegment`. Fact prose is not compared with source meaning. | unaudited |
-| [history_summarizer.rs:2460-2497][driver], `publish_output_from_awaiting` | `length_capped` rejects even a closed document with a length-cap error; ordinary validation failure records abandonment. | unaudited |
+| [history_summarizer.rs:2508-2545][driver], `publish_output_from_awaiting` | `length_capped` rejects even a closed document with a length-cap error; ordinary validation failure records abandonment. | unaudited |
 | [history_summarizer.rs:643-666,735-753][driver], `publish_validated_chunk` | Fingerprint and publication-fence failures prevent a successful publish result. This part requires evidence attribution to that result, not a second fence invariant. | unaudited |
 
 ## Input, identity, and prompt checks
@@ -59,12 +59,12 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | [citations_golden.rs:188-281][golden], `a_fact_set_is_accepted_whole_or_rejected_whole_while_history_publishes` | Accepted/rejected fact sets, `NotRequested`, and `NoFacts` remain distinct; valid history remains in `ValidatedChunk`. Despite the name, this test calls validation, not storage publication. | unaudited |
 | [citations_golden.rs:311-343][golden], `citations_outside_the_finally_accepted_segment_are_rejected` | Final-segment discard makes its citation invalid; the retained citation alone accepts. | unaudited |
 | [citations_golden.rs:526-632][golden], `a_force_kept_final_segment_is_citable_and_an_unwrapped_block_is_still_a_fact_set` | Force-kept coverage remains citable. Unwrapped, malformed, unclosed, empty-bullet, and citation-only fact material produces distinct extraction results without losing valid history. | unaudited |
-| [history_summarizer.rs:4154-4204][driver], `wired_history_summarizer_happy_path_sends_validates_and_publishes` | Store rows, P1 bytes, boundary identity, and publication floor are observed. Input is `placeholder prompt`, not case-linked real assembly. | unaudited |
-| [history_summarizer.rs:4208-4258][driver], `selected_range_identity_drift_during_await_rejects_without_cooldown` | A changed selected fingerprint returns `FenceRejected`, leaves prior history only, and writes no transcript for the attempted range. | unaudited |
-| [history_summarizer.rs:4262-4306][driver], `tail_identity_extension_during_await_still_publishes` | An unrelated tail extension preserves publication; useful control for source-drift attribution. | unaudited |
-| [history_summarizer.rs:6139-6168][driver], `length_capped_closed_output_is_rejected_before_publish` | A closed but capped output does not append history and records a length-cap failure. | unaudited |
-| [history_summarizer.rs:6172-6199][driver], `truncated_output_validation_reject_records_cap_hint` | A truncated, capped output records both validation rejection and the cap hint. | unaudited |
-| [history_summarizer.rs:6389-6420][driver], `validation_rejection_advances_to_valid_fallback` | A rejected flat primary followed by valid tiered fallback completes under the fallback model, with two starts and a published row. | unaudited |
+| [history_summarizer.rs:4202-4252][driver], `wired_history_summarizer_happy_path_sends_validates_and_publishes` | Store rows, P1 bytes, boundary identity, and publication floor are observed. Input is `placeholder prompt`, not case-linked real assembly. | unaudited |
+| [history_summarizer.rs:4256-4306][driver], `selected_range_identity_drift_during_await_rejects_without_cooldown` | A changed selected fingerprint returns `FenceRejected`, leaves prior history only, and writes no transcript for the attempted range. | unaudited |
+| [history_summarizer.rs:4310-4354][driver], `tail_identity_extension_during_await_still_publishes` | An unrelated tail extension preserves publication; useful control for source-drift attribution. | unaudited |
+| [history_summarizer.rs:6187-6216][driver], `length_capped_closed_output_is_rejected_before_publish` | A closed but capped output does not append history and records a length-cap failure. | unaudited |
+| [history_summarizer.rs:6220-6247][driver], `truncated_output_validation_reject_records_cap_hint` | A truncated, capped output records both validation rejection and the cap hint. | unaudited |
+| [history_summarizer.rs:6437-6468][driver], `validation_rejection_advances_to_valid_fallback` | A rejected flat primary followed by valid tiered fallback completes under the fallback model, with two starts and a published row. | unaudited |
 
 ## Guidance and correction evidence
 
@@ -75,7 +75,7 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | [search tools.test.ts:151-182,202-232][search-tests] | Empty sources issue no read, unsupported sources report errors, and text search ranks canonical memory summaries through `explicit_search`. | unaudited |
 | [search tools.test.ts:452-463][search-tests], `advertises only the memory source in both the full and light descriptions` | Pins memory-only description strings. It does not establish arbitrary guidance meaning or exact-source recovery. | unaudited |
 | [transform.rs:8609-8634][transform], `render_user_hint` | The UTF-16 cap assertion bounds hint size. Since #926 the footer offers a project-memory search for the fragments' topic instead of full-context recovery; the cap does not validate the footer's meaning. | unaudited |
-| [history_summarizer.rs:3186-3219][driver], `stored_history_segment_importance_is_clamped_before_narrowing` | Checks default/clamp conversion of importance. It does not compare real importance outputs or effective serving after rubric changes. | unaudited |
+| [history_summarizer.rs:3234-3267][driver], `stored_history_segment_importance_is_clamped_before_narrowing` | Checks default/clamp conversion of importance. It does not compare real importance outputs or effective serving after rubric changes. | unaudited |
 
 The contradiction is inspected, not inferred from test names: prompt lines
 [130,212][system-prompt] assume search recovery while [17,362][system-prompt]

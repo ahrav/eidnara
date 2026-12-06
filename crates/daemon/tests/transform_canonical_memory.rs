@@ -380,7 +380,12 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
 
 /// The reader trims injectable rows to the configured memory budget before
 /// pinning them, so a row the budget cannot admit is neither rendered nor
-/// digested into the revision.
+/// digested into the revision, and the block's `ALSO_IN_MEMORY` element says
+/// that a statement was left out. This budget keeps the short row in the
+/// second selection, so the first row it leaves out adds the element, which
+/// is a new revision and one HARD fold here; a second such row changes
+/// neither the delivered row nor the element's line, so the block is the
+/// same bytes and the pass folds nothing.
 #[tokio::test]
 async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     const CHILD: &str = "EIDNARA_TEST_CANONICAL_MEMORY_USER_CONFIG";
@@ -420,15 +425,24 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         .unwrap()
         .to_string();
     let store = daemon.store();
-    let long_summary = "x ".repeat(2_000);
-    commit_verified_memory(
-        &store,
-        "long",
-        "mem-long",
-        &scope_id,
-        "PROJECT_RULES",
-        &long_summary,
-    );
+    const SHORT: &str = "mem-short: Keep the public contract.";
+    const ELEMENT: &str = r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+    // The block of a served response, as it reads in the JSON text of the
+    // applied messages, and that block split around its `ALSO_IN_MEMORY`
+    // element.
+    let block = |text: &str| -> String {
+        let start = text.find("<project-memory>").expect("the block");
+        let end = text.find("</project-memory>").expect("the block's end");
+        text[start..end].to_owned()
+    };
+    let around_element = |block: &str| -> (String, String) {
+        let start = block.find("<ALSO_IN_MEMORY note=").expect("the element");
+        let end = block.find(ELEMENT).expect("the element's end") + ELEMENT.len();
+        (
+            format!("{}{}", &block[..start], &block[end..]),
+            block[start..end].to_owned(),
+        )
+    };
     commit_verified_memory(
         &store,
         "short",
@@ -438,33 +452,60 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         "Keep the public contract.",
     );
 
+    // The budget holds the one row: the block leaves nothing out and
+    // carries no element.
+    let whole = daemon.call(transform_request()).await;
+    assert_eq!(whole["status"], "ok", "{whole}");
+    let text = served_text(&whole);
+    assert!(text.contains(SHORT), "{text}");
+    assert!(!text.contains("ALSO_IN_MEMORY"), "{text}");
+    let bare_block = block(&text);
+
+    // A row the budget cannot admit: the delivered row is the same, the
+    // element says a statement was left out, and the new revision folds
+    // the session's m0 once.
+    let long_summary = "x ".repeat(2_000);
+    commit_verified_memory(
+        &store,
+        "long",
+        "mem-long",
+        &scope_id,
+        "PROJECT_RULES",
+        &long_summary,
+    );
     let first = daemon.call(transform_request()).await;
     assert_eq!(first["status"], "ok", "{first}");
-    let text = served_text(&first);
-    assert!(
-        text.contains("mem-short: Keep the public contract."),
-        "{text}"
+    assert_eq!(first["action"], "HARD", "{first}");
+    assert_eq!(
+        first["materialize_reason"], "project_memory_epoch",
+        "{first}"
     );
+    assert_ne!(
+        first["project_memory"]["revision"], whole["project_memory"]["revision"],
+        "{first}"
+    );
+    let text = served_text(&first);
+    assert!(text.contains(SHORT), "{text}");
     assert!(!text.contains("mem-long"), "{text}");
+    assert!(text.contains(ELEMENT), "{text}");
     assert_eq!(first["project_memory"]["kind"], "canonical", "{first}");
+    // The block differs from the one before by the element alone, which
+    // holds the statements line and no other.
+    let with_element = block(&text);
+    let (rest, element) = around_element(&with_element);
+    assert_eq!(rest, bare_block, "{text}");
+    assert_eq!(element.matches(r"\n").count(), 3, "{element}");
 
-    // Editing the row the budget excludes changes no rendered byte, so the
+    // A second row the budget excludes changes no rendered byte, so the
     // revision holds and the frozen m0 is kept.
-    store
-        .commit(intent("edit-long"), |envelope| {
-            let mut replacement = memory_decision_spec(
-                "mem-long-2",
-                &scope_id,
-                "PROJECT_RULES",
-                &format!("{long_summary} edited"),
-            );
-            replacement.source_id = "mem-long-lineage".to_string();
-            replacement.source_revision = 2;
-            envelope.supersede_decision("mem-long", replacement)?;
-            verify_decision(envelope, "mem-long-2")?;
-            Ok(String::new())
-        })
-        .unwrap();
+    commit_verified_memory(
+        &store,
+        "longer",
+        "mem-longer",
+        &scope_id,
+        "PROJECT_RULES",
+        &format!("{long_summary} and more"),
+    );
     let second = daemon.call(transform_request()).await;
     assert_eq!(second["status"], "ok", "{second}");
     assert_ne!(second["action"], "HARD", "{second}");
@@ -472,6 +513,7 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         second["project_memory"]["revision"], first["project_memory"]["revision"],
         "{second}"
     );
+    assert_eq!(block(&served_text(&second)), with_element, "{second}");
     daemon.shutdown().await;
 }
 

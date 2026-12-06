@@ -28,7 +28,7 @@ through `fail_next_run_on_the_source`:
   awaited under `tokio::time::timeout(TEST_WAIT_BUDGET, ..)`, returns
   `ok: true` and a model fold is published. The handler's own wrapup budget is
   `MAX_WRAPUP_REQUEST_BUDGET` less a margin (`crates/daemon/src/lib.rs:6172`,
-  3,800 seconds at `crates/daemon/src/history_summarizer.rs:1580`), so the
+  3,800 seconds at `crates/daemon/src/history_summarizer.rs:1628`), so the
   test's timeout is the bound that applies.
 - `source_recovery_tests.rs:157` reattach: a seeded awaiting state answers
   `no_fire: "reattaching"`, the failure starts no model, then

@@ -161,7 +161,7 @@ than `<`.
 - Findings: The projection clones verbatim; the renderer re-escapes; the prompt
   feedback re-escapes. No layer compares stored text to producer text, and the
   producer text is not retained for comparison (only the RAW chunk is retained, at
-  `history_summarizer.rs:1727`, which is the input, not the model's output).
+  `history_summarizer.rs:1775`, which is the input, not the model's output).
 - Missing evidence: none needed.
 - Conclusion: resolved with answer — fully silent. Because the model's raw output
   text is not stored alongside the parsed history_segments, there is no artifact

@@ -69,7 +69,7 @@ snapshot is admitted immediately.
 
 ### What the fence does not cover
 
-The vector covers only mids inside the pinned range. `history_summarizer.rs:2369`
+The vector covers only mids inside the pinned range. `history_summarizer.rs:2417`
 `tail_identity_extension_during_await_still_publishes` establishes that a tail
 extension past the range is deliberately permitted and still publishes. The
 counterpart, `:2323`
@@ -140,8 +140,8 @@ Dependencies:
 
 - Sources examined: `crates/memory-store/src/lib.rs:12085-12113`;
   `crates/daemon/src/history_summarizer_chunk.rs:698-715`;
-  `crates/daemon/src/history_summarizer.rs:2369-2409` (the permitting test) and
-  `:2942-3010` (the rejecting test);
+  `crates/daemon/src/history_summarizer.rs:2417-2457` (the permitting test) and
+  `:2990-3058` (the rejecting test);
   `crates/daemon/src/history_summarizer_validate.rs:525-556` (terminal boundary and
   discard-last healing).
 - Findings: an extension past `chunk.end_index` cannot change any pinned identity,
