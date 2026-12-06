@@ -266,7 +266,7 @@ the timing test, the durable-phase test, and the extended interleave test, the
 two `memory_classifier_run_task_bounds_*` tests failing under full-suite load on the base
 branch as well and passing in isolation.
 
-[pass-load]: ../../../../../crates/daemon/src/lib.rs#L8141
+[pass-load]: ../../../../../crates/daemon/src/lib.rs#L8154
 [meta-load]: ../../../../../crates/memory-store/src/lib.rs#L6672-L6684
 [meta-select-live]: ../../../../../crates/memory-store/src/lib.rs#L4903-L4904
 [pass-state]: ../../../../../crates/daemon/src/lib.rs#L3518-L3522
@@ -274,17 +274,17 @@ branch as well and passing in isolation.
 [lookup]: ../../../../../crates/daemon/src/lib.rs#L4336
 [last-response]: ../../../../../crates/daemon/src/lib.rs#L4661-L4693
 [active-live]: ../../../../../crates/daemon/src/lib.rs#L4629-L4652
-[run-transform]: ../../../../../crates/daemon/src/lib.rs#L8242
+[run-transform]: ../../../../../crates/daemon/src/lib.rs#L8255
 [pass-timing]: ../../../../../crates/daemon/src/transform.rs#L1033-L1034
 [snapshot-live]: ../../../../../crates/daemon/src/transform.rs#L3041
 [scalar-select]: ../../../../../crates/memory-store/src/lib.rs#L4933-L4934
-[floor-live]: ../../../../../crates/daemon/src/lib.rs#L8237-L8241
+[floor-live]: ../../../../../crates/daemon/src/lib.rs#L8250-L8254
 [floor-accessor]: ../../../../../crates/memory-store/src/lib.rs#L6772-L6787
 [epoch-accessor]: ../../../../../crates/memory-store/src/lib.rs#L6734-L6746
 [phase-accessor]: ../../../../../crates/memory-store/src/lib.rs#L6752-L6766
 [select-probe]: ../../../../../crates/memory-store/src/lib.rs#L4908-L4924
 [scalar-test]: ../../../../../crates/memory-store/src/lib.rs#L15763-L15982
 [counters-test]: ../../../../../crates/memory-store/src/lib.rs#L15989-L16017
-[load-count]: ../../../../../crates/daemon/src/lib.rs#L25056-L25108
-[timing-test]: ../../../../../crates/daemon/src/lib.rs#L25114-L25126
-[phase-test]: ../../../../../crates/daemon/src/lib.rs#L25132-L25145
+[load-count]: ../../../../../crates/daemon/src/lib.rs#L25103-L25155
+[timing-test]: ../../../../../crates/daemon/src/lib.rs#L25161-L25173
+[phase-test]: ../../../../../crates/daemon/src/lib.rs#L25179-L25192

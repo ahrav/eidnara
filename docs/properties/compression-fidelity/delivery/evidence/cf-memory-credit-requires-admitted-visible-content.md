@@ -12,7 +12,7 @@ evidence. Inspected 2026-09-19 at
 
 - [lib.rs:5372-5388,9257-9271](../../../../../crates/daemon/src/lib.rs#L5384-L5400)
   reads canonical memory only when enabled and pins one read for the pass.
-  The later [pass assembly](../../../../../crates/daemon/src/lib.rs#L9269-L9283)
+  The later [pass assembly](../../../../../crates/daemon/src/lib.rs#L9282-L9296)
   shares it with composition and producer preparation.
 - [canonical_memory.rs:219-244](../../../../../crates/daemon/src/canonical_memory.rs#L219-L244)
   captures the kernel tip and reads the bound project's `auto_inject`
@@ -20,7 +20,7 @@ evidence. Inspected 2026-09-19 at
   `Withheld`.
 - [kernel_routes/read.rs:383-488](../../../../../crates/daemon/src/kernel_routes/read.rs#L383-L488)
   filters by the bound project and scope before applying row limits.
-- [canonical_memory.rs:859-912](../../../../../crates/daemon/src/canonical_memory.rs#L859-L912)
+- [canonical_memory.rs:882-935](../../../../../crates/daemon/src/canonical_memory.rs#L882-L935)
   keeps visible positive decisions, then trims to the memory budget.
 - [admission.rs:4686-4698](../../../../../crates/kernel/src/admission.rs#L4686-L4698)
   distinguishes verified active automatic visibility from candidate/labeled,
@@ -37,11 +37,11 @@ evidence. Inspected 2026-09-19 at
   publication is therefore neither fact acceptance nor canonical admission.
 - [crates/daemon/tests/transform_canonical_memory.rs:48-217](../../../../../crates/daemon/tests/transform_canonical_memory.rs#L48-L217)
   checks candidate, scope, category, lifecycle exclusion, and warm reuse.
-  [canonical_memory.rs:2167-2242](../../../../../crates/daemon/src/canonical_memory.rs#L2167-L2242)
+  [canonical_memory.rs:2190-2265](../../../../../crates/daemon/src/canonical_memory.rs#L2190-L2265)
   checks budget exclusion and withheld-versus-empty metadata. Status: unaudited.
 
 Reachability is **default-production**: memory defaults enabled at
-[config.rs:274](../../../../../crates/daemon/src/config.rs#L274). The pinned
+[config.rs:274](../../../../../crates/daemon/src/config.rs#L285). The pinned
 reader is called by normal transform execution, not only a test helper.
 
 ## Failure scenario

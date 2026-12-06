@@ -12,18 +12,18 @@ Dirty daemon lib.rs is read from git show HEAD throughout this evidence.
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:15824-15827,15975-15977` treats any page key
+- `crates/daemon/src/lib.rs:15845-15848,15996-15998` treats any page key
   as present, including null, and excludes it from the direct typed route.
-- `crates/daemon/src/lib.rs:8090-8096` branches to page handling on the
-  parsed Value. `:9587-9621` validates the six-field envelope and types.
-- `crates/daemon/src/lib.rs:9659-9665` rejects mismatched content digest
+- `crates/daemon/src/lib.rs:8103-8109` branches to page handling on the
+  parsed Value. `:9600-9634` validates the six-field envelope and types.
+- `crates/daemon/src/lib.rs:9672-9678` rejects mismatched content digest
   before assembly or typed conversion.
-- `crates/daemon/src/lib.rs:15020-15039` separates array content digest
+- `crates/daemon/src/lib.rs:15041-15060` separates array content digest
   from the final-page scalar digest used for replay.
-- `crates/daemon/src/lib.rs:15068-15184` reconstructs continuation values,
+- `crates/daemon/src/lib.rs:15089-15205` reconstructs continuation values,
   strips the page envelope, and concatenates array fields as Values.
-- `crates/daemon/src/lib.rs:8119-8138` performs the typed conversion after
-  the tree path. `:13048-13058` retains explicit echo and facade behavior.
+- `crates/daemon/src/lib.rs:8132-8151` performs the typed conversion after
+  the tree path. `:13061-13071` retains explicit echo and facade behavior.
 - `packages/opencode-plugin/src/hooks/context/module-wire.ts:148-155`
   hashes the selected page-array object using its canonical JSON function.
 

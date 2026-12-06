@@ -98,7 +98,7 @@ behind the original concern. However, every workspace caller of that standalone
 wrapper is test-only: store tests begin at `memory-store/src/lib.rs:13301-13302`,
 history_summarizer tests at `daemon/src/history_summarizer.rs:1779-1780`, transform tests at
 `daemon/src/transform.rs:11924-11925`, and module tests at
-`daemon/src/lib.rs:15529-15530`.
+`daemon/src/lib.rs:15550-15551`.
 
 The other direct history_segment insertion sites are state import
 (`memory-store/src/lib.rs:6799-6843`) and whole-set replacement (`:8345-8365`), not

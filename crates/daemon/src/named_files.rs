@@ -1047,8 +1047,9 @@ pub(crate) struct UserStatement {
 
 /// The user's statements `response` serves: the visible rows capture wrote
 /// whose text opens with the label capture gives the user's words and `: `.
-/// Taken before a pass rewrites any line, so each holds the length of the
-/// text as stored.
+/// Taken once a pass has written the two-span line of each statement with
+/// a lead and before it rewrites any other line, so each holds the length
+/// of that text.
 pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> Vec<UserStatement> {
     response
         .rows

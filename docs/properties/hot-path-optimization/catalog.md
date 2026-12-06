@@ -873,9 +873,9 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9811-L9820
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L559
-[memory-default]: ../../../crates/daemon/src/config.rs#L274
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9818-L9827
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L562
+[memory-default]: ../../../crates/daemon/src/config.rs#L285
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L346

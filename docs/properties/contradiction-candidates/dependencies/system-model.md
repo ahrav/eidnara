@@ -62,7 +62,7 @@ sizes before payloads (`:490-526`), then `decisions_for_objects_as_of` for the
 retained ids (`:527-542`). `domain_decisions_in_serving_order`
 (`read.rs:404-432`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
-for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:318`).
+for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:334`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope` through the same
 `read_visible_page` (`read.rs:469-471`), and a request with none reads, in
@@ -100,14 +100,14 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9258-9275`). The request owner runs the
+(`crates/daemon/src/lib.rs:9271-9288`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:13660-13664`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1292-1298`), `Published` (`:549-562`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
 (`:614-618`, resolving to 64 KiB, 32, 64 KiB through
 `crates/memory-store/src/memory_capture.rs:19` and
-`crates/daemon/src/memory_capture.rs:55-56`). Screening bounds applied at
+`crates/daemon/src/memory_capture.rs:58-59`). Screening bounds applied at
 `harness_sources.rs:1557`, `:1602-1603`.
 
 S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
