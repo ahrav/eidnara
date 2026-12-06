@@ -10,11 +10,11 @@ that each anchor's oid equals its plan's frozen head.
 
 ## Evidence trail
 
-`accept_native_output` (`crates/daemon/src/memory_capture/native.rs:1134`)
-parses the submission's output, then calls `observe_head` once (`:1309`)
+`accept_native_output` (`crates/daemon/src/memory_capture/native.rs:1141`)
+parses the submission's output, then calls `observe_head` once (`:1316`)
 on the binding's canonical project root before the loop that
 builds and freezes one `PreparedCapture` per job. Each plan carries the
-same `head` value (`crates/daemon/src/memory_capture.rs:2199`), serialized
+same `head` value (`crates/daemon/src/memory_capture.rs:2201`), serialized
 as `{"commit":"<40 hex>"}` or `"head_unavailable"`
 (`crates/daemon/src/memory_capture/head.rs:15`). `observe_head` (`:32`)
 resolves HEAD once through `head_id` (`:62`), which follows a branch that
@@ -27,10 +27,10 @@ once (`prepare_memory_capture`, `crates/memory-store/src/memory_capture.rs:450`,
 returns the stored text to a later call), and `publish` reads the stored
 text, so a retry publishes the value frozen at submit. The commit's request
 digest is the SHA-256 of the frozen text
-(`crates/daemon/src/memory_capture.rs:4875`), so the receipt covers the head.
+(`crates/daemon/src/memory_capture.rs:5202`), so the receipt covers the head.
 
 The observation runs inside the `kernel_routes::blocking` hop of the submit
-handler (`crates/daemon/src/memory_capture/native.rs:520`), before `publish`
+handler (`crates/daemon/src/memory_capture/native.rs:521`), before `publish`
 takes the capture commit gate.
 
 A plan frozen with a `head` field is refused by a daemon built before the
@@ -57,7 +57,7 @@ store trigger, so both frozen plans stay readable; a new commit on the
 checked-out branch; a retry while the trigger still refuses completion, after
 which both plans still hold the submit-time head; then the trigger dropped and
 a drain that publishes the frozen plans. `a_submission_freezes_one_checkout_head_in_every_plan_and_a_retry_keeps_it`
-(`crates/daemon/src/lib.rs:25124`) does this for a repository with
+(`crates/daemon/src/lib.rs:25164`) does this for a repository with
 commits, a detached HEAD, an unborn HEAD, a plain directory, and a
 repository declaring SHA-256. The head-observation tests freeze a HEAD
 commit stored whole, as an offset delta, and as an id delta in a pack
@@ -90,7 +90,7 @@ aliased branch loose and in `packed-refs`.
   writes requires (a plan of another version that decodes and whose commit
   the Kernel holds completes by replay); `head` is `#[serde(default)]`, so a plan of that
   version without it reads as `HeadUnavailable`
-  (`crates/daemon/src/memory_capture.rs:13515`).
+  (`crates/daemon/src/memory_capture.rs:13842`).
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 

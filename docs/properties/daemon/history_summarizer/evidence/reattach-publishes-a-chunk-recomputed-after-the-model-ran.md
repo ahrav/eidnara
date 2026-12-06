@@ -40,7 +40,7 @@ and the bytes stored beside the history_segment come from the same observation.
 - `:4754-4757` passes the rebuilt `observed`, `chunk.chunk`, `chunk.text`, and
   `raw_chunk_messages` into `HistorySummarizerReattachRequest`.
 
-`crates/daemon/src/history_summarizer.rs:1468-1619`:
+`crates/daemon/src/history_summarizer.rs:1516-1667`:
 
 - `:1475-1494` `handle_restart_load` supplies the durable ids and the pinned
   fingerprint, which the destructuring at `:1480-1485` discards with `..`.
@@ -58,7 +58,7 @@ and the bytes stored beside the history_segment come from the same observation.
 - The store's identity fence compares each pinned mid's block identities against
   the current meta (`memory-store:9418-9425`), so a content change to an in-range
   message rejects.
-- `history_summarizer.rs:2942` `reattach_equal_length_identity_drift_rejects_before_publish`
+- `history_summarizer.rs:2990` `reattach_equal_length_identity_drift_rejects_before_publish`
   is the test that pins the equal-length case on this path specifically.
 
 ### What is not pinned
@@ -68,7 +68,7 @@ and the bytes stored beside the history_segment come from the same observation.
   `to_ordinal + 1`, which should cap it, but `build_history_summarizer_chunk` also applies a
   token budget (`:4700`) and its own line-building rules, so the resulting
   `end_index` is whatever the builder chose within that cap.
-- `history_summarizer.rs:2369` `tail_identity_extension_during_await_still_publishes`
+- `history_summarizer.rs:2417` `tail_identity_extension_during_await_still_publishes`
   establishes that a tail extension during the await does not block a publish, so
   the design tolerates the range's neighbourhood changing.
 - The validate options differ from the fresh path: `in_emergency: false`
@@ -77,7 +77,7 @@ and the bytes stored beside the history_segment come from the same observation.
   `MAX(sequence) + 1` (`history_summarizer_chunk.rs:758-763`).
 - `publication_floor_ordinal: range.to_ordinal` (`lib.rs:4769`) is set and never
   read; the published floor is `validated.unprocessed_from`
-  (`history_summarizer.rs:1725`).
+  (`history_summarizer.rs:1773`).
 
 ## Failure scenario
 
@@ -147,7 +147,7 @@ Dependencies:
   `crates/daemon/src/history_summarizer_chunk.rs:352-455` (`build_history_summarizer_chunk`'s
   signature and body start), `:611-790` (the fresh assembly for comparison),
   `:840-856` (`end_placeholder`); `crates/daemon/src/history_summarizer.rs:645`
-  (the pinned fingerprint in `RestartAction`), `:1480-1494`
+  (the pinned fingerprint in `RestartAction`), `:1528-1542`
   (where the destructuring drops it), `:448-460` (where the observation is compared
   against the predicate's copy instead).
 - Findings: the exclusive end at `lib.rs:4701` caps the rebuild at the durable

@@ -81,8 +81,8 @@ the next transform request:
 
 ### The non-abandoning case
 
-`history_summarizer.rs:1497-1513` deliberately does **not** abandon when
-`producer.status` fails, and the comment at `:1499-1504` explains: every status
+`history_summarizer.rs:1545-1561` deliberately does **not** abandon when
+`producer.status` fails, and the comment at `:1547-1552` explains: every status
 failure is inconclusive, the original run may still be active, and abandoning
 "would authorize a second billable firing". Only an explicit `Missing` answer
 refires (`:1517-1526`). This is the same conservatism as the cancel-proof rule and
@@ -99,7 +99,7 @@ exactly the state the module exists to prevent.
 The second bad outcome is a double model spend: a crash between step 3 and step 6
 leaves a run that ModelExecution may have completed. The reattach path is what recovers it,
 and it redrains from the start rather than re-sending
-(`history_summarizer_producer.rs:864-878`, test at `history_summarizer.rs:2881`).
+(`history_summarizer_producer.rs:864-902`, test at `history_summarizer.rs:2929`).
 
 ## Timing windows and dependencies
 
@@ -121,8 +121,8 @@ Dependencies:
 
 ## What a test must construct
 
-1. Simulated restart, which already exists: `history_summarizer.rs:4596`
-   `restart_mid_awaiting_exposes_reattach_ids` and `:4647`
+1. Simulated restart, which already exists: `history_summarizer.rs:4644`
+   `restart_mid_awaiting_exposes_reattach_ids` and `:4695`
    `restart_mid_publishing_with_committed_tx_detects_idle`. The gap is that
    neither uses a real process kill, and neither asserts the negative for
    `Firing` and `Validating`.

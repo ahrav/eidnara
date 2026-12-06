@@ -128,7 +128,7 @@ requires be stated in the code's own units. Two dependencies:
 
 ### Q: Can a fence rejection with no cooldown recur every round until the budget expires?
 
-- Sources examined: `crates/daemon/src/history_summarizer.rs:533-547` and `:1786-1801`
+- Sources examined: `crates/daemon/src/history_summarizer.rs:533-547` and `:1834-1849`
   (abandon without cooldown); `crates/daemon/src/lib.rs:5531-5538`
   (`FenceRejected` maps to `SnapshotStale`), `:6927-6942` (the post-assembly
   generation re-check), `:6872-6887` (the backoff check), `:6249-6266` region for

@@ -40,7 +40,7 @@ non-empty summarizer chain or another operator selection.
   (`crates/daemon/src/bin/eidnara_host/serve.rs:92`, built at `:1313`,
   installed at `:1336`); a daemon without it never evaluates `covers`. Model
   folding needs an admitted, non-empty `model_chain`
-  (`crates/daemon/src/config.rs:196` `eidnara_folds`); a default
+  (`crates/daemon/src/config.rs:223` `eidnara_folds`); a default
   `DaemonConfig` leaves the chain empty and the summarizer answers
   `no_fire: "no_models"` (`crates/daemon/src/lib.rs:5698`), so the N8 and N9
   paths are never entered.
@@ -129,7 +129,7 @@ recorded under another incarnation; a source failure with another source
 available.
 Confidence: high - [evidence](evidence/typed-source-failure-preserves-model-certainty.md).
 The four tests and their fault construction were read at the #872 branch.
-Existing check: `crates/daemon/src/history_summarizer.rs:4621`
+Existing check: `crates/daemon/src/history_summarizer.rs:4669`
 `cross_incarnation_unknown_records_completion_backoff_without_fallback`;
 `:4690` `a_start_failure_with_an_unproven_effect_starts_no_second_model`;
 `:4926` `a_source_failure_skips_same_provider_models_and_falls_back_to_another_source`;

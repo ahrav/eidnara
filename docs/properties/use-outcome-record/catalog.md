@@ -20,7 +20,15 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run.
+gate run. The `canonical_memory.rs` line numbers this catalog cites, in
+`uo-composition-revision-digests-exactly-the-rendered-rows`,
+`uo-p-served-ids-equal-frozen-composition`, and
+`uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
+are the lines of `70f28772b`. The five tests of that file that
+`existing-checks.md` names as added by later changes are outside the #1157
+gate run, and that run held
+`rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
+body of that tip, which predates the `ALSO_IN_MEMORY` element.
 
 Every existing check is `unaudited` (see `existing-checks.md`). Adequacy
 verdicts belong to `/testing:invariant-test-review`.
@@ -141,50 +149,55 @@ Open questions: None.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - eight unit tests in `canonical_memory.rs` vary each rendered
+Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
 input and each non-input
 Guarantee: The composition revision is a digest over the rendered rows after
 the token-budget trim, in the digest's own order: the `NAMED_FILES` rows in
 the supplied order, each line up to its last-change clause, the
 positive-category rows sorted by object id across their categories, rows of
 one id in category order, then the `CURRENT_WORK` rows in the supplied
+order, then the lines of the `ALSO_IN_MEMORY` element in the supplied
 order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest.
 Check: `always` - two snapshots with equal ordered digest inputs have equal
 revisions, and a change to any rendered row outside a last-change clause, or
-to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, changes it; a
+to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, or to which
+lines the `ALSO_IN_MEMORY` element holds and their order, changes it; a
 row the block does not render and a last-change clause contribute no byte to
-it, and how the two supplied-order sections interleave in the input, and
+it, and how the supplied-order sections interleave in the input, and
 which of two rows of one id in two categories the input holds first, change
 nothing; two rows of one id in one category enter in the input's order.
 Fault/timing angle: none
 Required faults and enabling state: Snapshots that differ only in rows the
 renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
-`NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, or the
-input order of two rows of one id in two categories.
+`NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
+input order of two rows of one id in two categories, or the presence,
+wording, and order of the `ALSO_IN_MEMORY` lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
-read at `crates/daemon/src/canonical_memory.rs:57-86`; the revision is a
+read at `crates/daemon/src/canonical_memory.rs:59-88`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:1724`);
+(`crates/daemon/src/canonical_memory.rs:1809`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2020`);
-`bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2037`);
-`rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2059`);
-`the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:1986`);
-`the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:1925`);
-`the_revision_leaves_out_a_named_files_last_change`
 (`crates/daemon/src/canonical_memory.rs:2134`);
+`bytes_past_the_render_cap_do_not_move_the_revision`
+(`crates/daemon/src/canonical_memory.rs:2151`);
+`rows_past_the_memory_budget_are_neither_injected_nor_digested`
+(`crates/daemon/src/canonical_memory.rs:2172-2173`);
+`the_revision_reads_the_current_work_section_in_the_supplied_order`
+(`crates/daemon/src/canonical_memory.rs:2100`);
+`the_revision_reads_the_named_files_in_the_supplied_order`
+(`crates/daemon/src/canonical_memory.rs:2039`);
+`the_revision_leaves_out_a_named_files_last_change`
+(`crates/daemon/src/canonical_memory.rs:2254`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2181`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2301`);
+`the_element_is_served_as_no_object_and_enters_the_revision`
+(`crates/daemon/src/canonical_memory.rs:2634`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -298,7 +311,7 @@ commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
 `read_project_memory` captures the tip and passes it as the requested snapshot
-(`read_project_memory` (`crates/daemon/src/canonical_memory.rs:242`)); the route
+(`read_project_memory` (`crates/daemon/src/canonical_memory.rs:246`)); the route
 returns `known_as_of` from the visible read
 (`crates/daemon/src/kernel_routes/read.rs:544`).
 Existing check:
@@ -354,13 +367,13 @@ Required faults and enabling state: A route bound with memory on, then a reload
 that turns it off (and the reverse), then a pass and a wrapup.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:13716-13726`);
+freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:13722-13732`);
 wrapup reads the live config (`prepare_wrapup_fire`
 (`crates/daemon/src/lib.rs:6121`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
 `history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`
-(`crates/daemon/src/lib.rs:41460`); `only_an_available_composition_is_recorded`
+(`crates/daemon/src/lib.rs:41514`); `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:600`). Status: unaudited.
@@ -557,7 +570,7 @@ Existing check:
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
 (`crates/daemon/src/source_capture_tests.rs:1717`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
-(`crates/daemon/src/lib.rs:27876`);
+(`crates/daemon/src/lib.rs:27930`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering
@@ -585,7 +598,7 @@ Confidence: high -
 `unbind_route` (`crates/daemon/src/lib.rs:4755`) calls `purge_session_state`
 (`crates/daemon/src/lib.rs:4805`), which clears in-memory maps only.
 Existing check: `route_teardown_keeps_an_admitted_checkpoint_alive`
-(`crates/daemon/src/lib.rs:26714`);
+(`crates/daemon/src/lib.rs:26762`);
 `route_teardown_releases_the_staged_upload_while_the_session_stays_bound`
 (`crates/daemon/tests/kernel_routes.rs:3862`);
 `a_route_torn_down_after_a_hard_fold_leaves_its_records_live`
@@ -1095,30 +1108,36 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - the recorded ids equal the snapshot rows of the fold, before
-and after a composition change and a dispute, and the record a CAS retry
-writes names the retry's persisted composition
+Exercised: yes - the recorded ids equal the ids of the stored objects the
+fold's snapshot renders, before and after a composition change and a
+dispute, and the record a CAS retry writes names the retry's persisted
+composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
+element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
-snapshot rows whose composition the same fold persisted.
-Check: `always` - for every committed serve, the stored ids equal the frozen
-snapshot ids of that attempt.
+snapshot rows that deliver a stored object, which are the rendered rows
+outside the `ALSO_IN_MEMORY` element, of the composition the same fold
+persisted.
+Check: `always` - for every committed serve, the stored ids equal the ids
+of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
 Required faults and enabling state: A read trimmed by the token budget; a CAS
 retry.
 Confidence: high -
 [evidence](evidence/uo-p-served-ids-equal-frozen-composition.md). the ids and
 digest come from the pinned snapshot the same fold froze (`served_ids`
-(`crates/daemon/src/canonical_memory.rs:101`), `served_set_digest`
-(`crates/daemon/src/canonical_memory.rs:111`)), and the Kernel refuses ids that
+(`crates/daemon/src/canonical_memory.rs:105`), `served_set_digest`
+(`crates/daemon/src/canonical_memory.rs:115`)), and the Kernel refuses ids that
 disagree with the digest.
 Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs:70`);
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:1686`);
+(`crates/daemon/src/canonical_memory.rs:1771`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2059`);
+(`crates/daemon/src/canonical_memory.rs:2172-2173`);
+`the_element_is_served_as_no_object_and_enters_the_revision`
+(`crates/daemon/src/canonical_memory.rs:2634`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
@@ -1144,7 +1163,7 @@ Required faults and enabling state: A route bound with `/memory/enabled: false`,
 then HARD folds on both engines.
 Confidence: high - [evidence](evidence/uo-p-no-row-when-memory-disabled.md). a
 disabled route takes no read, so `env.project_memory` is `None` and
-`record_use_outcome` (`crates/daemon/src/lib.rs:9881`) returns before any write.
+`record_use_outcome` (`crates/daemon/src/lib.rs:9887`) returns before any write.
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`). Status: unaudited.
 Impact: Consent violation (R5).
@@ -1181,7 +1200,7 @@ Required faults and enabling state: A Kernel starting or a refused tip or
 visible-row read at read time, then a HARD fold.
 Confidence: high - [evidence](evidence/uo-p-no-row-for-withheld-composition.md).
 the writer acts only on `CanonicalMemoryRead::Available` (`record_use_outcome`
-(`crates/daemon/src/lib.rs:9881`)).
+(`crates/daemon/src/lib.rs:9887`)).
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_withheld_read_then_an_available_read_of_the_same_rows_records_once`
@@ -1321,10 +1340,10 @@ Confidence: high -
 [evidence](evidence/uo-p-last-transform-at-monotone-per-committing-pass.md). the
 settle step checks the session's live records once per committed pass on a
 memory-enabled route (`use_outcomes_to_touch`
-(`crates/daemon/src/lib.rs:9976`)) and, when one needs the update, makes it on a
+(`crates/daemon/src/lib.rs:9982`)) and, when one needs the update, makes it on a
 scoped thread beside the response build that the settle joins before the
-response returns (`crates/daemon/src/lib.rs:10289-10308`, `touch_use_outcomes`
-(`crates/daemon/src/lib.rs:10010`)), within what remains of the pass's Kernel
+response returns (`crates/daemon/src/lib.rs:10295-10314`, `touch_use_outcomes`
+(`crates/daemon/src/lib.rs:10016`)), within what remains of the pass's Kernel
 wait (`PassWriteBudget::spend`, `crates/daemon/src/use_outcome_writer.rs:395-402`); a pass that handed its
 serve to a tracked job leaves the touch to that job, which checks and updates
 after its serve attempt, whatever that serve answered, with a Kernel wait of its

@@ -1,0 +1,61 @@
+name: build inputs
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    name: every locked source answers with its locked bytes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+
+      - name: Download each locked source and compare its size and SHA-256
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          lock=release/production-inputs.lock.json
+          rows=$(jq -r '
+            .inputs | to_entries[] | .key as $key | .value |
+            select(.source | startswith("repo:") | not) |
+            if (.source | startswith("https://") | not) then
+              error("\($key): source is neither https nor repo")
+            else . end |
+            (.archive // .) as $pin |
+            if ($pin.sha256 | type) != "string"
+              or ($pin.size_bytes | type) != "number" then
+              error("\($key): the lock holds no digest or size")
+            else
+              [.source, $pin.sha256, ($pin.size_bytes | tostring)] | join("\t")
+            end' "$lock")
+          if [ -z "$rows" ]; then
+            echo "the lock names no https source"
+            exit 1
+          fi
+          while IFS=$'\t' read -r url sha size; do
+            echo "fetching $url"
+            rm -f input
+            status=$(curl --silent --show-error --location --globoff \
+              --proto '=https' --max-time 600 --max-filesize "$size" \
+              --output input --write-out '%{http_code}' "$url")
+            case "$status" in
+              2??) ;;
+              *) echo "$url answered HTTP $status"; exit 1 ;;
+            esac
+            got=$(stat -c %s input)
+            if [ "$got" != "$size" ]; then
+              echo "$url has $got bytes; the lock requires $size"
+              exit 1
+            fi
+            echo "$sha  input" | sha256sum --check --quiet
+          done <<< "$rows"

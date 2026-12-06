@@ -62,7 +62,7 @@ sizes before payloads (`:490-526`), then `decisions_for_objects_as_of` for the
 retained ids (`:527-542`). `domain_decisions_in_serving_order`
 (`read.rs:404-432`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
-for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:321`).
+for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:334`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope` through the same
 `read_visible_page` (`read.rs:469-471`), and a request with none reads, in
@@ -100,14 +100,14 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9265-9282`). The request owner runs the
+(`crates/daemon/src/lib.rs:9271-9288`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:13660-13664`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1292-1298`), `Published` (`:549-562`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
 (`:614-618`, resolving to 64 KiB, 32, 64 KiB through
 `crates/memory-store/src/memory_capture.rs:19` and
-`crates/daemon/src/memory_capture.rs:57-58`). Screening bounds applied at
+`crates/daemon/src/memory_capture.rs:58-59`). Screening bounds applied at
 `harness_sources.rs:1557`, `:1602-1603`.
 
 S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
@@ -119,7 +119,7 @@ Activation gate: `identity_terms` (`crates/daemon/src/memory_reviewer/activation
 includes `("memory store baseline", live.memstore_baseline_digest)`;
 `evaluate` (`:218-240`) returns `Closed::IdentityMismatch(field)` on the first
 differing term; the live value is `memory_store::baseline_digest()`
-(`worker.rs:167`).
+(`worker.rs:175`).
 
 S6 harness-capture retention. `HARNESS_CAPTURE_RETENTION_CLASS =
 "harness_capture"` (`crates/kernel/src/cas/mod.rs:155`); evidence ingest sets
@@ -224,7 +224,7 @@ C9 `source_capture.rs:3`: "The response bytes never wait on the kernel or the
 job"; single publication slot; at most one screened batch under a 5 s budget.
 C10 `source_capture.rs:7`: counters carry a closed vocabulary, never unit text.
 C11 `storage/AGENTS.md`: single baseline; reject mismatches.
-`memory-reviewer-operations.md:86-88`, `:235-241`: a store at another
+`memory-reviewer-operations.md:104-106`, `:253-259`: a store at another
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.

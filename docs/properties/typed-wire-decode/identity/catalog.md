@@ -199,7 +199,7 @@ Check: `always-or-unreached` - When an old raw row is supplied, assert recovery 
 Fault/timing angle: Upgrade silently skips a no-longer-decodable row or changes a length used by a durable in-flight fingerprint.
 Required faults and enabling state: Baseline-produced serialized arrays, valid stored ordinal bounds, old false-default fields, a plugin tool pair, and a synthetic todo pair present beside real eligible blocks; test-only manually included synthetic items are labeled separately.
 Confidence: high - [evidence](evidence/historical-chunks-retain-readable-identity.md). Recovery's silent skip and production synthetic exclusion are source-verified; upgrade execution is missing.
-Existing check: `crates/daemon/src/history_summarizer.rs:6356-6392` pins fingerprint format (at `0ff62b29a`, `chunk_fingerprint_uses_id_kind_and_byte_length` at `:6232` pins the SHA-256 digest of the joined string, since `bdf564e3a`); `history_summarizer_chunk.rs:1076-1103,1773-1858` pins assembly; `lib.rs:18182` compares boundary construction; all unaudited.
+Existing check: `crates/daemon/src/history_summarizer.rs:6404-6440` pins fingerprint format (`chunk_fingerprint_uses_id_kind_and_byte_length` at `:7129` pins the SHA-256 digest of the joined string, since `bdf564e3a`); `history_summarizer_chunk.rs:1076-1103,1773-1858` pins assembly; `lib.rs:18182` compares boundary construction; all unaudited.
 Impact: Historical messages disappear from expansion or a valid pending history_summarizer firing fails its fingerprint check.
 Open questions:
 
@@ -273,7 +273,7 @@ Check: `always` - Freeze old per-block UTF-8 lengths and estimator results, boun
 Fault/timing angle: Changed canonical lengths or tokenization cross an emergency reclaim, fold, or protected-tail threshold even though typed payloads compare equal.
 Required faults and enabling state: Plugin text/tool/media/opaque projections near byte-rounding, token-suffix, trigger-budget, and emergency-rearm boundaries; untagged and tagged items; fixed estimator/policy inputs; separately observed daemon-only byte changes without approving their semantic effects.
 Confidence: high - [evidence](evidence/block-byte-policy-outcomes-remain-stable.md). Boundary construction, original-token indexes, selection byte estimates, and publication-floor consumers are verified at HEAD; before/after outcomes are not measured.
-Existing check: `crates/daemon/src/lib.rs:18202`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
+Existing check: `crates/daemon/src/lib.rs:18216`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
 Impact: A decode optimization changes what is folded, dropped, or protected on an otherwise unchanged plugin turn.
 Open questions:
 

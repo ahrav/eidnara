@@ -11,8 +11,8 @@ creates the table whatever the flag.
 
 ## Evidence trail
 
-- `crates/daemon/src/config.rs:172` the default is false; `:1148` classes the
-  key `UserOnly` and `:552-555` pins that class at compile time;
+- `crates/daemon/src/config.rs:199` the default is false; `:1176` classes the
+  key `UserOnly` and `:579-582` pins that class at compile time;
   `contradiction_candidates_default_off_and_only_the_user_tier_enables_them`
   (`:2299`) checks both.
 - `crates/daemon/src/memory_reviewer/lifecycle.rs:458` the sweep reads the

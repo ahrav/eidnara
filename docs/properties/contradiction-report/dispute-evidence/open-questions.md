@@ -134,7 +134,7 @@ Plan: OQ4-1 and OQ4-2 encode reporter class and `evidence_ref` in
 Evidence: single-baseline storage, no migrations (`crates/storage/AGENTS.md:
 3`); a Kernel baseline digest change makes a database created under the
 previous baseline refuse to open (P3 U1 test scenario; the Memory Store
-precedent at `docs/memory-reviewer-operations.md:86-88`).
+precedent at `docs/memory-reviewer-operations.md:104-106`).
 
 Consequence: there is no supported path by which a PR A dispute row exists
 in the Batch K1 store, so U3 has nothing to parse and no cutover to run.
@@ -156,7 +156,7 @@ claim changes.
 
 Plan R1 distinguishes plugin callers. Evidence: every `kernel.commit`
 request arrives through a bound plugin connection (dispatch
-`crates/daemon/src/lib.rs:14680`; the daemon has no internal caller of the
+`crates/daemon/src/lib.rs:14686`; the daemon has no internal caller of the
 route). The only non-plugin writer of disposition events is the Kernel API
 `Envelope::record_admission` (`admission.rs:998`), used by Kernel tests.
 Consequence: at the route the qualifier is vacuous; the real question is

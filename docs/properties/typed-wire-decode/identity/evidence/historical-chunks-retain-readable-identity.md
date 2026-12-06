@@ -16,7 +16,7 @@ Lenses: state/persistence, failure recovery, versioning, resource boundaries.
 2. `crates/daemon/src/history_summarizer.rs:484` passes that string to store publication.
 3. `crates/memory-store/src/lib.rs:11298-11321` scans/prepares raw history;
    lines 12012-12020 decompress stored bytes into `raw_messages_json`.
-4. `crates/daemon/src/lib.rs:16463-16481`, read with `git show HEAD`, decodes
+4. `crates/daemon/src/lib.rs:16477-16495`, read with `git show HEAD`, decodes
    rows as `IngressMessages`, skips decode errors, keeps in-range ordinals,
    and keeps the first message at each ordinal.
 5. `crates/daemon/src/history_summarizer_chunk.rs:418-430` builds snapshot items only
@@ -84,7 +84,7 @@ assembly. A cross-binary in-flight recovery run remains missing evidence.
 ### Q: Does `bdf564e3a`'s digest fingerprint change this record?
 
 - Sources examined: `git show bdf564e3a -- crates/daemon/src/history_summarizer.rs`;
-  `crates/daemon/src/history_summarizer.rs:155-173` and `:6232-6268` at
+  `crates/daemon/src/history_summarizer.rs:155-173` and `:6280-6316` at
   `0ff62b29a`.
 - Findings: The fingerprint is the SHA-256 hex digest of the joined
   `id:kind:byte_len` string. The joined string stays the comparable artifact

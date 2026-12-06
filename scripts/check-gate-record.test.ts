@@ -49,15 +49,26 @@ describe("lastRound", () => {
 });
 
 describe("needsGate", () => {
-    test("gates code, Markdown claims under docs/, and Markdown fixtures; exempts guidance and readmes", () => {
+    test("gates code, Markdown claims and fixtures, the review policy, and every AGENTS.md; exempts guidance, records, and readmes", () => {
         expect(needsGate("src/a.rs")).toBe(true);
         expect(needsGate("docs/host-wire-protocol.md")).toBe(true);
         expect(needsGate("docs/properties/tokenizer/README.md")).toBe(true);
         expect(needsGate("packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md")).toBe(true);
         expect(needsGate("docs/agents/issue-tracker.md")).toBe(false);
+        for (const record of ["docs/DECISIONS.md", "docs/SPEND.md", "docs/ROADMAP.md"]) {
+            expect(needsGate(record)).toBe(false);
+        }
+        expect(needsGate("docs/properties/DECISIONS.md")).toBe(true);
+        expect(needsGate("docs/decisions.md")).toBe(true);
         expect(needsGate("README.md")).toBe(false);
-        expect(needsGate("REVIEW.md")).toBe(false);
-        expect(needsGate("crates/storage/AGENTS.md")).toBe(false);
+        expect(needsGate("REVIEW.md")).toBe(true);
+        expect(needsGate("AGENTS.md")).toBe(true);
+        expect(needsGate("crates/storage/AGENTS.md")).toBe(true);
+        expect(needsGate("docs/agents/AGENTS.md")).toBe(true);
+        expect(needsGate("docs/agents/tracker.ts")).toBe(true);
+        expect(needsGate("docs/agents/DECISIONS.md")).toBe(false);
+        expect(needsGate("crates/storage/REVIEW.md")).toBe(true);
+        expect(needsGate("crates/storage/NOTES.md")).toBe(true);
         expect(needsGate("crates/daemon/testdata/corpus/README.md")).toBe(false);
     });
 });
@@ -65,6 +76,17 @@ describe("needsGate", () => {
 describe("checkGateRecord", () => {
     test("a Markdown-only change outside docs/ needs no record", () => {
         expect(checkGateRecord("", "c3", change(["README.md", "docs/agents/issue-tracker.md"], {}))).toEqual([]);
+    });
+
+    test("a change to the project records alone needs no record, and beside a claim it does", () => {
+        const records = ["docs/DECISIONS.md", "docs/SPEND.md", "docs/ROADMAP.md"];
+        expect(checkGateRecord("", "c3", change(records, {}))).toEqual([]);
+        for (const gated of ["docs/host-wire-protocol.md", "AGENTS.md"]) {
+            const findings = checkGateRecord("", "c3", change([...records, gated], {}));
+            expect(findings).toHaveLength(1);
+            expect(findings[0]).toContain("changes 1 gated files");
+            expect(findings[0]).toContain("records no");
+        }
     });
 
     test("a change to a Markdown claim under docs/ with no recorded round fails", () => {

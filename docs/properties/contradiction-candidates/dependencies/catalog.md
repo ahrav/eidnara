@@ -24,7 +24,7 @@ issues, no incident history, no git-history lens.
 
 Assumption (inferred): "default build" means the daemon built without the
 `test-support` feature and run with `DaemonConfig::default()`
-(`crates/daemon/src/config.rs:164-193`): `memory_enabled: true`,
+(`crates/daemon/src/config.rs:191-220`): `memory_enabled: true`,
 `source_capture_enabled: false`, `contradiction_candidates_enabled: false`.
 
 Every documented guarantee below is a claim under test. Every `file:line`
@@ -238,8 +238,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
-(`canonical_memory.rs:321`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4007-4014`) reach the domain read, both on default paths.
+(`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
+(`crates/daemon/src/memory_capture.rs:4030-4037`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:229`, `:476`
 compare the domain selection to the filtered full read and show another
@@ -320,7 +320,7 @@ request with `object_ids` through `read_visible_page` (`read.rs:448`) and a
 request with none through `newest_page` (`read.rs:289`); `read_visible`
 (`read.rs:383`) and `read_visible_within` (`read.rs:435`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15235`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15249`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:1958`, `:7225`, and `:7414` construct
@@ -329,7 +329,7 @@ over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1088` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:39287` puts over-budget payloads through
+`crates/daemon/src/lib.rs:39341` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:329`, `:482-484`),
@@ -755,14 +755,14 @@ baseline, then a binary with a changed `baseline.sql`; an activation record
 naming the old digest.
 Confidence: high - [evidence](evidence/p5dep-baseline-digest-change-closes-the-activation-gate.md).
 Read `memory-store/src/lib.rs:336-341`, `storage/src/lib.rs:2631`,
-`activation.rs:174-240`, `worker.rs:167`.
+`activation.rs:174-240`, `worker.rs:175`.
 Existing check: the tests above and
 `docs/properties/shared-primitives/catalog.md:676`
 `store-schema-identity-matches-the-baseline` (active) for the open refusal
 across consumers. Status unaudited here; that record reports its own audit.
 Impact: P5 U3 is a baseline rotation (index D4, Batch M1); every deployment
 must reset the store and renew the activation record; proposals bound to the
-old incarnation become unadoptable (`memory-reviewer-operations.md:236-240`).
+old incarnation become unadoptable (`memory-reviewer-operations.md:254-258`).
 Open questions: None.
 
 ### p5dep-harness-sweep-retires-owners-before-evidence

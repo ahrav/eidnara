@@ -16,7 +16,7 @@ independent false-success routes. Inspected 2026-09-19 at
   rejects output without usable history segments. Thus backend completion alone
   cannot witness publication. A different successful producer path remains
   possible; this observation is specific to the fixture implementation.
-- [history_summarizer.rs:4154-4205](../../../../../crates/daemon/src/history_summarizer.rs#L4154-L4205)
+- [history_summarizer.rs:4202-4253](../../../../../crates/daemon/src/history_summarizer.rs#L4202-L4253)
   tests valid scripted publication in-process; status unaudited. Its presence
   does not prove the direct-host/OpenCode seam is qualified.
 - [transform-session-client.ts:1512-1631](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1512-L1631)

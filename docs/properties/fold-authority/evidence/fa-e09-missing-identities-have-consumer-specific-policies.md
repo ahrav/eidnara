@@ -87,7 +87,7 @@ transform pass over a mid whose row was deleted.
   (`crates/memory-store/src/lib.rs:14159-14218`);
   `crates/daemon/src/transform.rs:5495-5497`; tests at
   `crates/memory-store/src/lib.rs:26001`,
-  `crates/daemon/src/history_summarizer.rs:4077`,
+  `crates/daemon/src/history_summarizer.rs:4125`,
   `crates/memory-store/src/lib.rs:30156`, and
   `crates/daemon/src/transform.rs:14638` (lines at `0ff62b29a`).
 - Findings: Yes. The fence refuses a missing row

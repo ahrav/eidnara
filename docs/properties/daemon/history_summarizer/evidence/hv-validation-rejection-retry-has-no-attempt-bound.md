@@ -11,8 +11,8 @@ would surface the problem is never incremented on this path.
 
 ### The rejection path, end to end
 
-`crates/daemon/src/history_summarizer.rs:1666-1704`. Validation is called at
-`:1673-1678`, or short-circuited to an error when the producer truncated
+`crates/daemon/src/history_summarizer.rs:1714-1752`. Validation is called at
+`:1721-1726`, or short-circuited to an error when the producer truncated
 (`:1666-1671`). On `Err`:
 
 ```rust
@@ -100,7 +100,7 @@ predicate matching, not as a budget.
 
 ### Retry WITHIN one firing is bounded
 
-`history_summarizer.rs:1440-1450`:
+`history_summarizer.rs:1465-1475`:
 
 ```rust
 Err(HistorySummarizerDriveError::Validation(err)) => {
@@ -198,7 +198,7 @@ in this lens, but it does not need a live model.
    range check.
 3. A controllable clock. `set_guidance_now_ms_for_test` exists
    (`lib.rs:4427-4532` region) for the guidance clock; the firing path's `now` and
-   `completion_now_ms` (`history_summarizer.rs:1637`, a `fn() -> i64`) are the injection
+   `completion_now_ms` (`history_summarizer.rs:1685`, a `fn() -> i64`) are the injection
    points that matter, and `completion_now_ms` being a plain function pointer makes
    it substitutable.
 4. Drive N firings by advancing past each backoff. Assert the property: after N
@@ -266,7 +266,7 @@ Two cheaper unit-level assertions worth having regardless, both pure:
   count. A record written with the chain itself loads with an empty digest
   and restarts its count, which
   `chunk_failures_count_per_chunk_and_ignore_provider_errors`
-  (`history_summarizer.rs:2730`) asserts.
+  (`history_summarizer.rs:2778`) asserts.
 - Missing evidence: None.
 - Conclusion: resolved with answer: the key's meaning is unchanged; the
   stored form is a digest.

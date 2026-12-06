@@ -4,7 +4,7 @@
 
 `handle_authority_prepare_value` looked like a clean single-transaction handler:
 one match over four phases, each calling exactly one store transition
-(`crates/daemon/src/lib.rs:7205-7264`). Then the success arm at `:7265-7278`
+(`crates/daemon/src/lib.rs:7211-7270`). Then the success arm at `:7271-7284`
 turned out to make a second store call, and to convert its failure into an error
 response after the first transition is already durable.
 

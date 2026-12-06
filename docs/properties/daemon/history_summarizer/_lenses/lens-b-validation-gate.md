@@ -25,8 +25,8 @@ the scope map are recorded in "Contract-vs-code leads".
 The gate is two public functions plus their helpers. `parse_history_segment_output`
 (`history_summarizer_validate.rs:264-446`) turns text into structures.
 `validate_history_summarizer_output` (`:450-641`) is the admission decision. The single
-production caller is `publish_output_from_awaiting` (`history_summarizer.rs:1641-1704`),
-which calls it at `:1673-1678`.
+production caller is `publish_output_from_awaiting` (`history_summarizer.rs:1689-1752`),
+which calls it at `:1721-1726`.
 
 Two different dispositions matter, and the module does not name the difference:
 a **reject** returns `Err` and no history_segment is written; a **drop** silently
@@ -61,7 +61,7 @@ because they are not gate checks, they are gate holes with a `continue` in them.
 | 22 | `:565-570` | No forward progress: the last surviving history_segment does not end at or beyond the first ordinal after the prior stored end. |
 
 **22 rejecting checks.** One further reject fires before the gate is entered:
-`history_summarizer.rs:1666-1671` refuses an output the producer marked `length_capped`,
+`history_summarizer.rs:1714-1719` refuses an output the producer marked `length_capped`,
 so a truncated document never reaches `parse_history_segment_output`.
 
 ### Silent drops (parse-time, not rejects)
@@ -114,10 +114,10 @@ publish projection `history_summarizer.rs:38-67` and the render consumer
    (`:941-957`). There is no nonce, no required echo, no digest of the chunk in
    the output. `rg -ni "nonce|echo_back|session_marker"` over
    `history_summarizer_prompt.rs` and `history_summarizer_validate.rs` returns nothing. The chunk
-   fingerprint at `history_summarizer.rs:1449-1461` binds the chunk to the firing, not
+   fingerprint at `history_summarizer.rs:1474-1509` binds the chunk to the firing, not
    the model's text to the chunk.
 4. **No token or byte cap on the accepted document.** The producer-side
-   `length_capped` flag (`history_summarizer.rs:1666`) refuses a *truncated* document;
+   `length_capped` flag (`history_summarizer.rs:1714`) refuses a *truncated* document;
    there is no check that an untruncated document is not absurdly large.
 5. **No range check on `importance`.** Parsed as bare `\d+` into `u64`
    (`:1195`, `:306`), then narrowed by a truncating `as i32` at
@@ -161,13 +161,13 @@ item 16 (nothing structural enforces that the gate ran).
 
 Failure mode, established by reading the production caller end to end.
 
-- `history_summarizer.rs:1673-1678` is the only production call of
+- `history_summarizer.rs:1721-1726` is the only production call of
   `validate_history_summarizer_output`. Confirmed by `rg`: every other call is inside
   `#[cfg(test)]` (`history_summarizer_validate.rs:1402` etc.,
   `history_summarizer_chunk.rs:1419`).
-- `history_summarizer.rs:1663-1664` moves durable state to `Validating` and persists it
-  BEFORE validating. `history_summarizer.rs:1680-1704` handles the rejection: it
-  computes a backoff (`:1683-1687`), persists
+- `history_summarizer.rs:1711-1712` moves durable state to `Validating` and persists it
+  BEFORE validating. `history_summarizer.rs:1728-1752` handles the rejection: it
+  computes a backoff (`:1731-1735`), persists
   `abandon_with_detail(..., Some(format!("validate rejected: {err}{cap_hint}")))`
   (`:1693-1701`), and returns `HistorySummarizerDriveError::Validation(err)`.
 - **Rejection is fail-closed on the history_segment path.** No arm of
@@ -199,7 +199,7 @@ Failure mode, established by reading the production caller end to end.
   reaches. So `publish_health_degraded` at `lib.rs:6360` stays false through
   unlimited validation rejections.
 - **Retry within one firing is bounded by the model chain.**
-  `history_summarizer.rs:1440-1450` treats `HistorySummarizerDriveError::Validation` as
+  `history_summarizer.rs:1465-1475` treats `HistorySummarizerDriveError::Validation` as
   "model-local output failure" and continues to the next eligible model
   (`has_eligible_model`) before returning the rejection.
 - **Retry across firings is bounded only by time.** The sole gate is
@@ -211,7 +211,7 @@ Failure mode, established by reading the production caller end to end.
   invalid-output model retries every 60 seconds indefinitely with no health
   signal.
 - The raw material is retained. `publish_validated_chunk` stores
-  `chunk_transcript` and `raw_chunk_messages` (`history_summarizer.rs:1726-1727`,
+  `chunk_transcript` and `raw_chunk_messages` (`history_summarizer.rs:1774-1775`,
   documented at `:435-436` as "Original wire messages for exact durable
   full-message and verbose recovery"). So a degenerate accepted summary
   degrades the **served** context; it does not by itself destroy the durable
@@ -248,7 +248,7 @@ Check: `always` — for every accepted `ValidatedChunk`, at least one accepted f
 Fault/timing angle: A producer session reused across two chunks, or a provider-side cache hit, returns text for the previous chunk while the current chunk's fingerprint still matches the firing.
 Required faults and enabling state: A configured history_summarizer model chain; a producer that returns a document whose history_segment ranges are contiguous over `chunk.start_index..=chunk.end_index` and whose `<unprocessed_from>` is `chunk_end + 1`, with bodies describing unrelated content.
 Confidence: high — [evidence](../evidence/hv-output-not-bound-to-chunk-identity.md). Read every check in `:450-641` and `:983-1084`; the only chunk-derived facts consulted are `start_index`, `end_index`, `lines[].ordinal`, `lines[].message_id`, `lines[].anchorable`, `present_ordinals`, `tool_only_ranges`, `completed_tool_arcs`. Grepped for a nonce or echo requirement and found none.
-Existing check: none. The chunk fingerprint at `history_summarizer.rs:1449-1461` and `:444-455` binds chunk to firing, not text to chunk.
+Existing check: none. The chunk fingerprint at `history_summarizer.rs:1474-1509` and `:444-455` binds chunk to firing, not text to chunk.
 Impact: The served conversation prefix is replaced by a summary of something else. The raw record survives in `raw_chunk_messages`, so this is a wrong-context failure rather than data destruction, but every later pass reads the wrong m0.
 Open questions:
 
@@ -261,7 +261,7 @@ Reachability: default-production
 Status: active
 Exercised: not yet — the 19 inline tests all use bodies generated from the history_segment title (`:1367-1375`), never a degenerate one.
 Guarantee: The publish path can be reached with a history_segment body that carries essentially no information about the ordinals it replaces.
-Check: `reachable` — the `to_stored_history_segment` call at `history_summarizer.rs:1738` (via `publish_validated_chunk`, `history_summarizer.rs:471-475`) is reached with `p1.trim().chars().count() == 1` and `end_message - start_message` at least 100. Semantics are `reachable` because the finding is that this code location is attainable, not that a forbidden state is entered.
+Check: `reachable` — the `to_stored_history_segment` call at `history_summarizer.rs:1786` (via `publish_validated_chunk`, `history_summarizer.rs:471-475`) is reached with `p1.trim().chars().count() == 1` and `end_message - start_message` at least 100. Semantics are `reachable` because the finding is that this code location is attainable, not that a forbidden state is entered.
 Fault/timing angle: None. No interleaving needed.
 Required faults and enabling state: A configured history_summarizer model chain and a producer returning one well-formed history_segment with a one-character `p1`, a non-empty `title`, and a matching `<unprocessed_from>`.
 Confidence: high — [evidence](../evidence/hv-degenerate-body-passes-content-gate.md). Traced every content-touching line: `:298-303` (title non-empty, a drop), `:309-331` (tier presence), `:1000-1008` (p1 non-blank). No length, ratio, or span-relative check exists in `:1-1304`.
@@ -381,7 +381,7 @@ Guarantee: After the fault-free window opens, a session whose producer keeps ret
 Check: `always` — poll for a bounded window of `N` firing opportunities after the last configuration change; after `N` consecutive validation rejections, either `history_summarizer.failure_backoff_at_ms` has escalated beyond `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` or `publish_health_degraded` is true. Stated in attempts, not in an unbounded "eventually", per the liveness rules.
 Fault/timing angle: The window is the 60-second backoff at `history_summarizer.rs:30`, re-evaluated at `lib.rs:5042-5047`. Each expiry admits one more firing, each costing a full model chain of live calls.
 Required faults and enabling state: A configured model chain; a producer that returns a well-formed document the gate rejects on every attempt, for every model in the chain.
-Confidence: high — [evidence](../evidence/hv-validation-rejection-retry-has-no-attempt-bound.md). Traced the whole rejection path: `history_summarizer.rs:1680-1703` abandons with a backoff; `abandon_with_detail` (`:352-361`) copies `consecutive_publish_failures` unchanged; the only increments are in `memory-store/src/lib.rs:9264-9268` and `:9323-9326`, which this path does not reach; `completion_failure_backoff_at_ms` (`history_summarizer.rs:1145-1154`) preserves rather than escalates the cooldown; the intra-firing fallback at `history_summarizer.rs:1440-1450` bounds attempts per firing only.
+Confidence: high — [evidence](../evidence/hv-validation-rejection-retry-has-no-attempt-bound.md). Traced the whole rejection path: `history_summarizer.rs:1728-1751` abandons with a backoff; `abandon_with_detail` (`:352-361`) copies `consecutive_publish_failures` unchanged; the only increments are in `memory-store/src/lib.rs:9264-9268` and `:9323-9326`, which this path does not reach; `completion_failure_backoff_at_ms` (`history_summarizer.rs:1145-1154`) preserves rather than escalates the cooldown; the intra-firing fallback at `history_summarizer.rs:1465-1475` bounds attempts per firing only.
 Existing check: `lib.rs:5042-5047` enforces the 60-second cooldown, and `lib.rs:6258-6261` reports degradation from a counter this path never increments.
 Impact: Unbounded live model spend and log noise, and a session that never compacts while its status block reports healthy publishing. Distinct from a bad publish: no data is corrupted.
 Open questions:
@@ -399,7 +399,7 @@ Check: `unreachable` — the `1` arm of the `legacy` expression at `history_summ
 Fault/timing angle: None.
 Required faults and enabling state: Reached only if a caller constructs a `ValidatedChunk` without the gate, which is why this record and hv-publish-accepts-unvalidated-validated-chunk are paired.
 Confidence: high — [evidence](../evidence/hv-tierless-stored-row-arm-must-stay-unreachable.md). `history_summarizer.rs:60-62` states the claim: "Strict validation makes tierless output unreachable, but derive legacy from P1 so a future bypass cannot falsely mark a flat row as v2." Verified the gate's side: `:1000-1008` rejects an absent or blank `p1`, and `ValidatedHistorySegment.p1` is a clone of the parsed value (`:972`), so the projection sees the validated field.
-Existing check: `history_summarizer.rs:63-67` is itself the defensive derivation; `:1463` covers the gate side.
+Existing check: `history_summarizer.rs:63-67` is itself the defensive derivation; `:1511` covers the gate side.
 Impact: If the arm ever fires, a flat row is written and `decay_render.rs:154-156` renders it through the legacy tier path with `truncate_with_ellipsis` bounds (`:185-192`), so the failure is silent tier degradation rather than a crash.
 Open questions: None.
 
@@ -408,13 +408,13 @@ Open questions: None.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial — four tests call `publish_validated_chunk` directly with hand-built input (`history_summarizer.rs:4173`, `:4328`, `:4414`, `:4495`), demonstrating the bypass is trivially constructible, but no test asserts the production invariant.
+Exercised: partial — four tests call `publish_validated_chunk` directly with hand-built input (`history_summarizer.rs:4221`, `:4376`, `:4462`, `:4543`), demonstrating the bypass is trivially constructible, but no test asserts the production invariant.
 Guarantee: Every set of history_segments that reaches the durable publish transaction was produced by `validate_history_summarizer_output` from the same output text and the same pinned chunk.
 Check: `always` — every execution of `publish_validated_chunk` (`history_summarizer.rs:444`) is preceded in the same call chain by a successful `validate_history_summarizer_output` over the text that produced its `validated` argument. `always` because the obligation applies to each publish; the forbidden state has no single detection point, so per the coverage rules this is `always(...)`, not `unreachable`.
 Fault/timing angle: None. This is a structural, not a timing, property.
 Required faults and enabling state: None in the current tree; the record documents that the type system does not enforce the invariant. A second call site added later is the enabling change.
-Confidence: high — [evidence](../evidence/hv-publish-accepts-unvalidated-validated-chunk.md). `ValidatedChunk` at `:226-238` has all-`pub` fields and derives `Default`; `history_summarizer.rs:444` is `pub fn` inside `pub mod history_summarizer` (`lib.rs:19`), and `history_summarizer_validate` is also `pub` (`lib.rs:23`). Confirmed by `rg` that the only production constructions of a `ValidatedChunk` are `history_summarizer_validate.rs:628` (the gate's own return) and test code at `history_summarizer.rs:4476`.
-Existing check: convention only. Both production paths (`history_summarizer.rs:1419`, `:1592`) funnel through `publish_output_from_awaiting`, which validates at `:1673`.
+Confidence: high — [evidence](../evidence/hv-publish-accepts-unvalidated-validated-chunk.md). `ValidatedChunk` at `:226-238` has all-`pub` fields and derives `Default`; `history_summarizer.rs:444` is `pub fn` inside `pub mod history_summarizer` (`lib.rs:19`), and `history_summarizer_validate` is also `pub` (`lib.rs:23`). Confirmed by `rg` that the only production constructions of a `ValidatedChunk` are `history_summarizer_validate.rs:628` (the gate's own return) and test code at `history_summarizer.rs:4524`.
+Existing check: convention only. Both production paths (`history_summarizer.rs:1444`, `:1640`) funnel through `publish_output_from_awaiting`, which validates at `:1721`.
 Impact: A future publish route, or an external crate depending on `daemon`, can write model text into durable history_segments with zero validation. This is the mechanism that would make hv-tierless-stored-row-arm-must-stay-unreachable fire.
 Open questions:
 
@@ -510,10 +510,10 @@ developer's machine".
    "persistence code fail-closed: malformed ranges, stale chunks, bad
    message-id endpoints, and boundary-healing decisions are resolved before any
    database write is possible." The production caller persists the `Validating`
-   phase at `history_summarizer.rs:1664` before validating and persists the abandon at
-   `history_summarizer.rs:1693-1701` after rejecting. The claim holds for the
+   phase at `history_summarizer.rs:1712` before validating and persists the abandon at
+   `history_summarizer.rs:1741-1749` after rejecting. The claim holds for the
    *history_segment* write and not for the *phase* write. The phase writes are
-   deliberate (the comment at `history_summarizer.rs:1709-1713` explains why a pre-check
+   deliberate (the comment at `history_summarizer.rs:1757-1761` explains why a pre-check
    must not return early), so the doc sentence is imprecise rather than the code
    being wrong.
 2. **"re-emit with all four tiers" versus a p1-only requirement.** The error

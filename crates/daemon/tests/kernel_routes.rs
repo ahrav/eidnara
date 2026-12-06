@@ -1676,8 +1676,9 @@ async fn a_fold_into_a_less_restrictive_survivor_is_refused() {
 }
 
 /// The route-owned domain that holds project scopes, the domain whose rows
-/// approve a captured memory as the user's statement, and the domain whose
-/// rows say the daemon observed a file's use are not writable by callers.
+/// approve a captured memory as the user's statement, the domain whose
+/// rows say the daemon observed a file's use, and the domain whose rows
+/// order the lasting memories of a block are not writable by callers.
 #[tokio::test]
 async fn a_caller_cannot_write_into_a_daemon_owned_domain() {
     let daemon = Daemon::start().await;
@@ -1686,6 +1687,7 @@ async fn a_caller_cannot_write_into_a_daemon_owned_domain() {
         ("squat", "project-scopes"),
         ("approve", "user-statements"),
         ("observe", "named-files"),
+        ("order", "block-order"),
     ] {
         let mut squatting = decision_spec(1);
         squatting["domain_id"] = json!(domain);

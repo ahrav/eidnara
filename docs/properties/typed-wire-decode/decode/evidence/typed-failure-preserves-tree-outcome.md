@@ -13,15 +13,15 @@ Plan baseline `e451a2b4` has the same decoder. HEAD's added
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:12940-12957` gates a direct attempt, returns
+- `crates/daemon/src/lib.rs:12946-12963` gates a direct attempt, returns
   Refused immediately, and restarts on Invalid before falling through.
-- `crates/daemon/src/lib.rs:12960-12970` decodes original bytes as Value.
+- `crates/daemon/src/lib.rs:12966-12976` decodes original bytes as Value.
   Invalid JSON becomes Null for normal dispatch classification.
-- `crates/daemon/src/lib.rs:8134-8142` maps invalid typed conversion of a
+- `crates/daemon/src/lib.rs:8140-8148` maps invalid typed conversion of a
   valid tree to `bad_request`. These two invalid-input classes are distinct.
-- `crates/daemon/src/lib.rs:15778-15785,15884-15969` preserves tree checks
+- `crates/daemon/src/lib.rs:15792-15799,15898-15983` preserves tree checks
   before a derived parser can skip malformed unknown data.
-- `crates/daemon/src/lib.rs:20006-20137` compares parsers; `:20160-20201`
+- `crates/daemon/src/lib.rs:20022-20153` compares parsers; `:20176-20217`
   compares body-entry outcomes with tree dispatch. Both checks are unaudited.
 - `crates/daemon/src/transform.rs:810-818,917-927` preserves the Option
   serializer_profile wrapper and maps missing/null to the empty typed string.
