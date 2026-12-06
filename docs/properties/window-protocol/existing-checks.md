@@ -35,8 +35,8 @@ earlier PR renamed the test.
 | `reconcile_recut_nothing_survives_arms_pending_raw_without_truncate` | `crates/daemon/src/transform.rs:19931` | WP-E03 | #880 | unaudited |
 | `pending_rewrite_passes_isolate_ingress_meta_usage_and_reconcile` | `crates/daemon/src/transform.rs:20096` | WP-E03 | #880 | unaudited |
 | `pending_rewrite_persists_across_store_restart` | `crates/daemon/src/transform.rs:20163` | WP-E03 | #880 | unaudited |
-| `selected_range_identity_drift_during_await_rejects_without_cooldown` | `crates/daemon/src/history_summarizer.rs:3799` | WP-E04 | #873 | unaudited |
-| `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:3850` | WP-E04 | #873 | unaudited |
+| `selected_range_identity_drift_during_await_rejects_without_cooldown` | `crates/daemon/src/history_summarizer.rs:3847` | WP-E04 | #873 | unaudited |
+| `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:3898` | WP-E04 | #873 | unaudited |
 | `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict` | `crates/memory-store/src/lib.rs:26308` | WP-E04 | #873 | unaudited |
 | `publish_rejects_a_firing_whose_set_was_truncated_and_regrown_to_the_same_maximum` | `crates/memory-store/src/lib.rs:22983` | WP-E04 | #873 | unaudited |
 | `native_previous_keeps_bind_the_applied_revision` | `crates/daemon/src/lib.rs:25500` | WP-E05 | #879 | unaudited |

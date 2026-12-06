@@ -12,7 +12,7 @@ Rust source paths below are relative to `crates/daemon/src/`.
 
 `resolve_cache_ttl_with_provenance` checks the whole key, qualified and bare
 dash-stripped variants, then `provider/*`, then the default
-(`config.rs:151-207`). Bare keys also walk the dash ladder. The wildcard step is
+(`config.rs:354-410`). Bare keys also walk the dash ladder. The wildcard step is
 at `config.rs:201-205`; the earlier source-catalog coordinates no longer name it.
 
 `model_key_lookup_order` generates qualified and bare dash-stripped candidates

@@ -272,7 +272,7 @@ only the five values asserted by the retained tests.
 [fp-field]: ../../../../../crates/memory-store/src/lib.rs#L969
 [fp-verify]: ../../../../../crates/daemon/src/history_summarizer.rs#L476-L487
 [fp-predicate]: ../../../../../crates/daemon/src/history_summarizer.rs#L637-L652
-[t-fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L6232
+[t-fp]: ../../../../../crates/daemon/src/history_summarizer.rs#L6280
 [fp-restart]: ../../../../../crates/daemon/src/lib.rs#L4954-L4956
 [diff-header]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L1-L11
 [diff-ref]: ../../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L13-L58

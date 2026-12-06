@@ -811,17 +811,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         }
         answerReviewClassifierFor(ctx);
     }
-    // The daemon's memory review asks a typed classifier first when the user tier names one.
-    // The classifier lives behind this harness's registry and credential, so the plugin answers
-    // the daemon's classifier work while a session is open. A Pi without the classifier surface
-    // starts no loop, and the daemon's chat model decides.
+    // The daemon's per-memory review (`review: memory`, or `apply: propose`) asks the classifier
+    // the user tier names; the plugin answers while a session is open and this Pi can call it.
     const reviewClassifier: { latest?: ExtensionContext; pump?: ReviewClassifierPump } = {};
     function answerReviewClassifierFor(ctx: ExtensionContext): void {
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
             const reviewer = deps.config.memory_reviewer;
-            const classifier = reviewer?.enabled ? reviewer.classifier?.trim() : undefined;
+            const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
+            const named = reviewer?.enabled && perMemory ? reviewer.classifier : undefined;
+            const classifier = named?.trim();
             if (!sessionId) return;
             if (!deps.projectIdentity || !classifier || !piHasReviewClassifier(ctx, classifier)) {
                 reviewClassifier.pump?.stop(sessionId);

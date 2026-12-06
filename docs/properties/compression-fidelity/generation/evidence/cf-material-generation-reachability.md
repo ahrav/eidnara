@@ -13,7 +13,7 @@ incident logs or related repositories are supplied. No tests run here.
 
 ## Evidence trail
 
-- [history_summarizer.rs:4154-4204][driver] executes the scripted producer and
+- [history_summarizer.rs:4202-4252][driver] executes the scripted producer and
   inspects stored P1 and the publication floor, but supplies `placeholder
   prompt`. It is not a witness of material native input reaching generation.
 - [lib.rs:18252-18281][lib] nests private test modules using `#[path]`.

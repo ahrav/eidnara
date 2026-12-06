@@ -79,7 +79,7 @@ history_summarizer run is shown these rows as calibration examples
 (`history_summarizer_prompt.rs:267-278`), so the repetition becomes the model's own
 reference for what good output looks like.
 
-The raw text survives in `raw_chunk_messages` (`history_summarizer.rs:1727`), so the
+The raw text survives in `raw_chunk_messages` (`history_summarizer.rs:1775`), so the
 failure is again a served-context failure.
 
 ## Timing windows and dependencies

@@ -78,11 +78,18 @@ const CHAIN_KEYS: readonly string[] = [...CHAIN_MODEL_KEYS, ...CHAIN_FALLBACK_KE
 // `model_reference` in `crates/daemon/src/config.rs` reads these keys from the written file and
 // ignores a value that holds a reference, so the loader leaves such a value unset as well.
 const REVIEWER_MODEL_KEYS: readonly string[] = ["model", "stage1_model", "classifier"];
+// Each mode key with its schema default, which is the value the daemon keeps for a reference.
+const REVIEWER_MODE_DEFAULTS: ReadonlyMap<string, string> = new Map([
+    ["apply", "contest"],
+    ["review", "session"],
+]);
 
 interface ExcludedValue {
     offset: number;
     length: number;
     warning: string;
+    /** The literal written in the value's place: empty for a model key, the default for a mode key. */
+    replacement: string;
 }
 
 /** The written model values the loader leaves unset before variable substitution, each with its warning. */
@@ -102,6 +109,7 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     offset,
                     length,
                     warning: `Ignoring a history_summarizer.${String(key)} value: summarizer chain keys take a literal, non-blank model id without {env:} or {file:} references.`,
+                    replacement: "",
                 });
             }
             const reviewerModel =
@@ -113,6 +121,20 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     offset,
                     length,
                     warning: `Ignoring a memory_reviewer.${String(key)} value: the key takes a literal provider/model reference without {env:} or {file:} references.`,
+                    replacement: "",
+                });
+            }
+            // The daemon reads both modes as literals and keeps its default for a value that holds a reference, so the loader writes that default in the value's place.
+            const modeDefault =
+                block === "memory_reviewer" && index === undefined
+                    ? REVIEWER_MODE_DEFAULTS.get(String(key))
+                    : undefined;
+            if (modeDefault !== undefined && hasVariableReference(value)) {
+                spans.push({
+                    offset,
+                    length,
+                    warning: `Ignoring a memory_reviewer.${String(key)} value: the key takes a literal mode without {env:} or {file:} references.`,
+                    replacement: modeDefault,
                 });
             }
         },
@@ -137,8 +159,8 @@ export function screenUserTier(rawText: string): {
     }
     let text = rawText;
     const warnings: string[] = [];
-    for (const { offset, length, warning } of excludedModelValues(rawText).reverse()) {
-        text = `${text.slice(0, offset)}""${text.slice(offset + length)}`;
+    for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
+        text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);
     }
     return { text, rejections: writtenTierRejections(written), warnings };

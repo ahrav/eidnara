@@ -1513,10 +1513,10 @@ the order `lasting`, `unsettled`, `current_work`, `request`, `status`, and no cl
 one of them carried none; the rule above for a `current_work` fact frozen
 contesting a fact served on `auto_inject` applies to the joined fact. A class on a proposal of an assistant source is
 stored in the same way and changes nothing: such a fact is never the user's
-statement. Capture alone writes the `user-statements` domain: a
-`kernel.commit` operation that names it is refused as `invalid_input`. The statement record's source is the user message it
-quotes: source kind `user`, source id `memory_capture_statement:` followed by
-the first 32 hexadecimal digits of the capture source's identity, revision 1.
+statement. Capture and the session review (below) are the writers of the `user-statements` domain: a
+`kernel.commit` operation that names it is refused as `invalid_input`. The statement record capture writes has the user message it
+quotes as its source: source kind `user`, source id `memory_capture_statement:` followed by
+the first 32 hexadecimal digits of the capture source's identity, revision 1; the session review's statement records carry their own source id, stated with the session review later in this section.
 The Kernel bounds the authority-bearing accepted decisions of one source
 lineage at 64 and one batch proposes at most 64 memories, so the statements of
 one message fit its lineage and the number of live statements in a project has
@@ -2124,7 +2124,29 @@ serves the fact as approved and by ` state=ended` when it is labeled and its
 rationale holds `ended_by` with a string `memory` and a string `session`, in
 which case a line `Ended by <fact id>` follows its text, the
 fact id shown by the block's rule for a fact id; a fact stored labeled with
-no `ended_by` carries the class alone. Both search routes build a result
+no `ended_by` carries the class alone. A session review
+(`memory_reviewer.review` `session`, `docs/memory-reviewer-operations.md`)
+supersedes a fact it finds replaced or made moot by a later user message, under the grounding and confidence conditions that document states, with
+a fact of the same text and category, admitted labeled, whose rationale holds
+`changed_by`, an object with `effect` (`replaced` or `moot`), `session` and
+`message` (the session and the native message id of the user message that has
+the change), and `memory` (the id of the fact holding the user's later
+sentence); its statement record is retired. A fact of work in progress the
+review finds replaced, made moot, or ended is ended instead, with `ended_by`
+as above. A sentence the review records is a fact whose id is `mem_` followed by the
+first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
+`change-detection`, the project digest, the session, the native message id, the
+sentence, and its approval (`true` or `false`), joined by U+001F. Only an
+approved sentence also carries a statement record, with source kind `user`,
+revision 1, and `source_id` `memory_capture_statement:` followed by the same
+digits of the `true` digest, so each approved sentence holds an authority
+lineage of its own; an unapproved sentence is a labeled fact with no statement
+record. A finding that names an existing capture row, or reuses the review's
+own row, writes no statement record. `eidnara_search` renders such a labeled fact with a line
+`Changed (<effect>) by <fact id>` after its text, the fact id shown by the
+block's rule for a fact id, or `Changed (<effect>)` for a record without a
+string `memory`; a `changed_by` without one of the two effects and a string
+`session` and `message` renders no line. Both search routes build a result
 from the fact's row as `explicit_search` serves it, so they render one
 class and state for a fact, and neither route selects facts by class or by
 approval. Only a later statement of the user whose

@@ -160,8 +160,8 @@ so the low end matters as much as the overflow.
 
 - Sources examined: `testdata/validate-golden.json` (all 16 cases inspected for
   their importance values), `history_summarizer_validate.rs:1367-1375` (the test helper,
-  which hardcodes `importance="50"`), `history_summarizer.rs:1912` and `:4008-4009`,
-  `:4076` (inline fixtures, using `50` and `60`).
+  which hardcodes `importance="50"`), `history_summarizer.rs:1960` and `:4056-4057`,
+  `:4124` (inline fixtures, using `50` and `60`).
 - Findings: Every fixture in the tree uses an in-band value, so the golden oracle
   never exercises an out-of-band one and cannot tell us what TypeScript does. The
   golden therefore does not constrain a Rust-side clamp: adding one would change

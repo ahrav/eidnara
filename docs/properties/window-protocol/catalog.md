@@ -136,7 +136,7 @@ path runs without configuration: the plugin builds the Rust-mode transform
 unconditionally (`packages/opencode-plugin/src/hooks/context/hook.ts:518` at
 `f2442b2f`; `4061315c` removed `transform_mode`). `explicit-config-only` means
 a configured summarizer model chain is required (`model_chain` defaults to
-empty at `crates/daemon/src/config.rs:126`). There are eight campaign
+empty at `crates/daemon/src/config.rs:271`). There are eight campaign
 markers (WP-P16 to WP-P23). Seven are `test-only`: they assert enabling state
 through test instrumentation. WP-P16 is `explicit-config-only`, because its
 production overlap needs a configured summarizer.
@@ -347,7 +347,7 @@ Open questions: None. D10 decides the reset; the record stays for
 Type: safety
 Reachability: explicit-config-only - publication requires a nonempty
 summarizer model chain; the default is empty (`model_chain: Vec::new()` at
-`crates/daemon/src/config.rs:126`, `f2442b2f`).
+`crates/daemon/src/config.rs:271`).
 Status: active
 Exercised: yes -
 `selected_range_identity_drift_during_await_rejects_without_cooldown`,
@@ -373,8 +373,8 @@ Confidence: high -
 All four witnesses were located at `f2442b2f`. The set fence changed in #873
 from a session-wide `COUNT(*)` to `MAX(sequence)`; the regrown-set test is the
 discriminating witness for that change.
-Existing check: `crates/daemon/src/history_summarizer.rs:3799`
-`selected_range_identity_drift_during_await_rejects_without_cooldown`; `:3850`
+Existing check: `crates/daemon/src/history_summarizer.rs:3847`
+`selected_range_identity_drift_during_await_rejects_without_cooldown`; `:3898`
 `tail_identity_extension_during_await_still_publishes`;
 `crates/memory-store/src/lib.rs:26308`
 `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict`;
@@ -1054,7 +1054,7 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only - the withdrawal record runs on ordinary
 passes, but the competing publication requires a configured summarizer
-(`model_chain` defaults empty, `crates/daemon/src/config.rs:126`).
+(`model_chain` defaults empty, `crates/daemon/src/config.rs:271`).
 Status: active
 Exercised: yes -
 `a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows`
@@ -1102,7 +1102,7 @@ identity rows equal the serial run's, and the publication's third segment
 stays). Pass-through: `:20328`
 `reconcile_recut_nothing_survives_arms_pending_raw_without_truncate` asserts the
 arming commit leaves the identity rows unchanged. WP-E04's witnesses cover
-drift and epoch mismatch. `crates/daemon/src/history_summarizer.rs:3660`
+drift and epoch mismatch. `crates/daemon/src/history_summarizer.rs:3708`
 `an_in_flight_persist_keeps_a_withdrawal_another_writer_recorded` (a pass
 records the mid while the firing awaits its producer; the awaiting transition
 keeps it, and the next fire starts without it).

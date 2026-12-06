@@ -418,7 +418,7 @@ Guarantee: The resolved history_summarizer model chain contains no duplicate mod
 Check: `always` — after config resolution, `model_chain` has no repeated element. `always` because `dedup()` runs on every resolution at `config.rs:571`.
 Fault/timing angle: none.
 Required faults and enabling state: a user config with `history_summarizer.module_model: "a"` and `history_summarizer.module_fallback_models: ["b", "a"]`.
-Confidence: high — [evidence](../evidence/dec-a-model-chain-dedup-is-adjacent-only.md). `Vec::dedup` removes only consecutive runs, so `["a","b","a"]` is unchanged. `history_summarizer.rs:1256` iterates the chain as ordered attempts, and `:1300`, `:1380`, and `:1443` slice it as a remaining-candidates list.
+Confidence: high — [evidence](../evidence/dec-a-model-chain-dedup-is-adjacent-only.md). `Vec::dedup` removes only consecutive runs, so `["a","b","a"]` is unchanged. `history_summarizer.rs:1256` iterates the chain as ordered attempts, and `:1300`, `:1405`, and `:1468` slice it as a remaining-candidates list.
 Existing check: none. Status `unaudited`.
 Impact: a duplicated model is attempted twice in one firing. `config.rs:384-389` explains why the author cares about chain hygiene: a wrong chain "would burn permanent-classified advances every fire".
 Open questions:

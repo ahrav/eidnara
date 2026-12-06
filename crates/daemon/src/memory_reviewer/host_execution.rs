@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use host_runtime::model_execution::backend::PLAIN_SYSTEM_DIRECTIVE;
 use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance};
@@ -163,7 +164,7 @@ impl HostExecution {
         format!("{CHILD_SESSION_PREFIX}{}", &digest[..16])
     }
 
-    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome.
+    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
     pub async fn complete(
         &self,
         session: &str,
@@ -172,6 +173,30 @@ impl HostExecution {
         deadline: Instant,
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
+    ) -> Result<AssistantText, HostFailure> {
+        self.complete_gated(
+            session,
+            (system, prompt),
+            max_tokens,
+            deadline,
+            allowance,
+            accounting,
+            &|| true,
+        )
+        .await
+    }
+
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn complete_gated(
+        &self,
+        session: &str,
+        (system, prompt): (&str, &str),
+        max_tokens: u32,
+        deadline: Instant,
+        allowance: ResponseAllowance,
+        accounting: &mut ResponseAccounting,
+        gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<AssistantText, HostFailure> {
         let unsent = |error| HostFailure { error, sent: false };
         let remaining = || deadline.saturating_duration_since(Instant::now());
@@ -197,15 +222,29 @@ impl HostExecution {
         } else {
             format!("{PLAIN_SYSTEM_DIRECTIVE}{system}")
         };
+        // Why a send was held back: the caller's gate refused it, or the gate answered past the deadline, which leaves no time to send in.
+        let (refused, late) = (AtomicBool::new(false), AtomicBool::new(false));
+        let send_gate = || {
+            if !gate() {
+                refused.store(true, Ordering::Relaxed);
+                return false;
+            }
+            if remaining().is_zero() {
+                late.store(true, Ordering::Relaxed);
+                return false;
+            }
+            true
+        };
         let started = tokio::time::timeout(
             remaining(),
-            child.producer().start_with_generation(
+            child.producer().start_with_generation_gated(
                 session,
                 &system,
                 prompt,
                 &self.model_ref,
                 max_tokens,
                 TEMPERATURE,
+                &send_gate,
             ),
         )
         .await;
@@ -217,6 +256,10 @@ impl HostExecution {
                 return Err(HostFailure {
                     error: if sent {
                         SendError::Transport
+                    } else if refused.load(Ordering::Relaxed) {
+                        SendError::EgressCheck
+                    } else if late.load(Ordering::Relaxed) {
+                        SendError::Deadline
                     } else {
                         SendError::NotReady
                     },
@@ -259,6 +302,18 @@ impl HostExecution {
             })
         })?;
         let bytes = output.text.len();
+        // An answer from another model is told to the caller before its body is judged, with none of the body released, so the caller's model check closes review whatever the body holds.
+        if !self.answered_by_requested(output.model.as_deref()) {
+            let charged = |limit: u64| bytes.min(usize::try_from(limit).unwrap_or(usize::MAX));
+            accounting.transport_bytes = charged(allowance.raw_response_bytes);
+            accounting.decoded_text_bytes = charged(allowance.decoded_text_bytes);
+            return Ok(AssistantText {
+                text: String::new(),
+                stop_reason: Some(StopReason::EndTurn),
+                model: output.model,
+                accounting: *accounting,
+            });
+        }
         let over = |limit: u64| u64::try_from(bytes).unwrap_or(u64::MAX) > limit;
         if over(allowance.raw_response_bytes) || over(allowance.decoded_text_bytes) {
             // A response past the job's remainder spends the whole remainder, as the direct sender's collector records it.
