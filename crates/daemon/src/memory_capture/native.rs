@@ -108,6 +108,11 @@ struct NativePlan {
     /// one source; their answers are recorded for the source's
     /// extraction and write nothing.
     kind: PlanKind,
+    /// For each job, whether this dispatch is its last attempt
+    /// ([`is_last_attempt`]): a failure of it pauses the source, or the
+    /// dispatch is the ninth or a later one, at which a model or output
+    /// failure abandons the source.
+    last_attempt: Vec<bool>,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
     read: Vec<Vec<CapturedMemory>>,
@@ -668,11 +673,21 @@ pub(super) fn settle_batch_contests(batch: &mut [(Vec<CapturedMemory>, Vec<bool>
     }
 }
 
+/// Whether the dispatch about to be issued is the source's last attempt:
+/// a failure of it would be the source's third recorded failure, which
+/// pauses it, or the dispatch is the ninth or a later one, at which a
+/// model or output failure abandons the source.
+pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
+    job.failures.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_FAILURES
+        || job.attempts.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS
+}
+
 /// Widens each cut quotation of a user message to the whole sentence that
 /// holds it, so the stored statement keeps a lead-in, a negation, or a
 /// condition the extractor left out (see [`super::widened_statements`]).
-/// `evidence` holds the quotations a reading attributed to another source
-/// or to none, which no sentence a quotation widens to may hold.
+/// `evidence` holds the quotations settled as another source's or as
+/// nobody's that are no memory ([`super::CapturedMessage::evidence`]),
+/// which no sentence a quotation widens to may hold.
 ///
 /// Returns the widened quotations.
 fn widen_cut_quotations(
@@ -1001,6 +1016,7 @@ impl CaptureWork {
                         withheld: Vec::new(),
                         model,
                         kind: PlanKind::Reading,
+                        last_attempt: Vec::new(),
                         read: Vec::new(),
                     },
                     prompt,
@@ -1046,6 +1062,7 @@ impl CaptureWork {
                             withheld: Vec::new(),
                             model,
                             kind: PlanKind::Changes,
+                            last_attempt: Vec::new(),
                             read: Vec::new(),
                         },
                         prompt,
@@ -1124,6 +1141,7 @@ impl CaptureWork {
         } else {
             vec![Vec::new(); unprepared.len()]
         };
+        let last_attempt = unprepared.iter().map(is_last_attempt).collect();
         Ok(Some((
             NativePlan {
                 jobs: unprepared,
@@ -1132,6 +1150,7 @@ impl CaptureWork {
                 withheld,
                 model,
                 kind: PlanKind::Extraction,
+                last_attempt,
                 read,
             },
             prompt,
@@ -1157,14 +1176,20 @@ impl CaptureWork {
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
         let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
-        let decisions =
-            match parse_capture_batch(output, &plan.messages, &plan.existing, &states, &read) {
-                Ok(decisions) => decisions,
-                Err(reason) => {
-                    eprintln!("daemon: native memory capture output rejected: {reason}");
-                    return self.failed(&plan.jobs, "extraction_failed", now);
-                }
-            };
+        let decisions = match parse_capture_batch(
+            output,
+            &plan.messages,
+            &plan.existing,
+            &states,
+            &read,
+            &|index| plan.last_attempt.get(index).copied().unwrap_or(false),
+        ) {
+            Ok(decisions) => decisions,
+            Err(reason) => {
+                eprintln!("daemon: native memory capture output rejected: {reason}");
+                return self.failed(&plan.jobs, "extraction_failed", now);
+            }
+        };
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen.
         let mut accepted = Vec::new();
