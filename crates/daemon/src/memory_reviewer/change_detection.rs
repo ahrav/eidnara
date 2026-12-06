@@ -77,7 +77,7 @@ const DESCRIPTOR_PAGE: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
 /// The longest the pass's store reads and its eligibility judgement take: one read's scan and its selection of messages share one such budget, and each check before a request has its own.
 const READ_DEADLINE: Duration = Duration::from_secs(10);
 
-/// The fixed instructions of every request. They quote no project, so a provider can cache them.
+/// The fixed instructions of every request. They quote no project, so a provider can cache them. They state the exclusions of capture's instructions ([`memory_capture::CAPTURE_SYSTEM_PROMPT`]) in the same words, because a cited sentence can be recorded as a capture row.
 pub const SYSTEM_TEXT: &str = r#"You check whether the stored statements of a coding project still hold after the user's latest session.
 
 You receive one JSON object with two lists. `statements` is what the project's memory tells every new session now. Each statement has an id, its section, the day it was recorded, and its text; most are statements the user made earlier ("User stated: ..."). A statement with "work": true is work the user left in progress. A statement with "from" was taken from that message of the list. `messages` is what the user wrote in the latest session, oldest first, each with an id and its time.
@@ -91,6 +91,8 @@ For each statement, decide whether something the user wrote in `messages` change
 A statement no message changes is left out of your answer. A message that repeats a statement, agrees with it, applies it, adds a fact about something else, asks a question, or asks for a one-off task that leaves the standing statement in force does not change it. A statement taken from a message is not changed by that same message.
 
 Read who is speaking. A message can quote or paste the words of another person, a document, an issue, a tool's output, or an assistant. Words the user passes on from another source change a statement only where the user adopts them in their own words.
+
+The sentence you cite is stored as project memory. Leave out a change whose sentence holds credentials, personal data, or a request not to retain something.
 
 For each change give:
 - statement: the statement's id
@@ -2844,6 +2846,14 @@ mod tests {
             ),
             "a message written one millisecond after it"
         );
+    }
+
+    /// The instructions tell the model to leave out a change whose sentence holds what capture's instructions exclude, in capture's words, so the two writers of capture rows state one exclusion.
+    #[test]
+    fn the_instructions_exclude_what_captures_instructions_exclude() {
+        let excluded = "credentials, personal data, or a request not to retain something";
+        assert!(SYSTEM_TEXT.contains(excluded), "{SYSTEM_TEXT}");
+        assert!(memory_capture::CAPTURE_SYSTEM_PROMPT.contains(excluded));
     }
 
     /// The order a pass writes findings in does not follow the answer's: entries that repeat one another count once and keep their confidence, readings of one statement that differ at one message are all held to low confidence, and a statement's latest message comes first.

@@ -4616,6 +4616,33 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
+/// A user who states one rule in two messages leaves two delivered rows of the same text, recorded by one commit. A later message that replaces the rule changes both: each row's change has a key of its own, so the second is written and neither row stays delivered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_named_on_two_rows_of_one_text_changes_both() {
+    let rig = Rig::open_with(detection_config()).await;
+    rig.state_rules(&[THURSDAY, THURSDAY]).await;
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let block = rig.block().await;
+    assert_eq!(block.matches(&stated(THURSDAY)).count(), 2, "{block}");
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    let each = |alias: &str| {
+        json!({"statement": alias, "effect": "replaced", "message": "m1", "sentence": later,
+               "speaker": "user", "confidence": "high"})
+    };
+    rig.answers(&[&json!({"changes": [each("s1"), each("s2")]}).to_string()]);
+    rig.drain().await;
+    let block = rig.block().await;
+    assert!(
+        !block.contains(&stated(THURSDAY)),
+        "both rows left the block: {block}"
+    );
+    assert_eq!(block.matches(&stated(later)).count(), 1, "{block}");
+    assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
+}
+
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_names() {
