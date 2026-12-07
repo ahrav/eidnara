@@ -27,7 +27,7 @@ use crate::history_summarizer_producer::{
 };
 use crate::history_summarizer_prompt::{
     HistorySegmentPromptInputs, build_history_segment_agent_prompt,
-    build_reference_blocks_from_stored, render_history_summarizer_memory_block,
+    build_reference_blocks_from_stored, render_history_summarizer_memory_block_with,
 };
 use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
@@ -1026,7 +1026,7 @@ pub fn assemble_history_summarizer_firing(
         .as_ref()
         .filter(|_| config.memory_enabled);
     let memory_block = project_memory
-        .map(|read| render_history_summarizer_memory_block(read.rows()))
+        .map(|read| render_history_summarizer_memory_block_with(read.rows(), read.row_handle()))
         .unwrap_or_default();
     let prompt = build_history_segment_agent_prompt(&HistorySegmentPromptInputs {
         seed_examples: &reference_blocks.seed_examples,

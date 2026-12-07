@@ -13,11 +13,11 @@ use memory_store::ProjectMemoryComposition;
 
 use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, ReadResponse};
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
-use crate::m0_compose::trim_block_to_budget;
+use crate::m0_compose::trim_block_to_budget_with;
 use crate::memory_render::{
-    ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, SECTIONS_AFTER_FACTS, SECTIONS_BEFORE_FACTS,
-    also_in_memory_rows, delivers_an_object, is_positive_memory_category, keeps_supplied_order,
-    render_memory_line,
+    ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, RowHandle, SECTIONS_AFTER_FACTS,
+    SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
+    keeps_supplied_order, render_memory_line,
 };
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
@@ -43,6 +43,9 @@ pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
     truncated: bool,
     rows: Vec<CanonicalMemory>,
+    /// How the block's lines that stand for a stored object open: the
+    /// handle the trim that chose `rows` charged.
+    row_handle: RowHandle,
     revision: u64,
     /// The served-set digest of [`Self::served_ids`]: the identity a use-outcome record of this composition carries.
     served_set_digest: String,
@@ -56,9 +59,27 @@ impl CanonicalMemorySnapshot {
     /// last-change clause. Edits past the renderer's content cap, changes
     /// to `truncated`, and a file's last change preserve the digest.
     pub fn new(known_as_of: i64, truncated: bool, rows: Vec<CanonicalMemory>) -> Self {
+        Self::with_row_handle(known_as_of, truncated, rows, RowHandle::ObjectId)
+    }
+
+    /// [`Self::new`] for a block whose lines open with `row_handle`. A
+    /// numbered block adds its handle to the digest, so the same rows give
+    /// a numbered block and a block of ids two revisions, and digests each
+    /// numbered row's id and its line without the number as two fields; the
+    /// numbers follow from the rows and their order, which the digest holds.
+    pub fn with_row_handle(
+        known_as_of: i64,
+        truncated: bool,
+        rows: Vec<CanonicalMemory>,
+        row_handle: RowHandle,
+    ) -> Self {
         let objects = object_rows(&rows);
         let mut hasher = DefaultHasher::new();
         "eidnara-project-memory-revision-v1".hash(&mut hasher);
+        // A snapshot of no row renders no block under either handle.
+        if row_handle == RowHandle::Number && !rows.is_empty() {
+            "row-handle:number".hash(&mut hasher);
+        }
         // The digest's own order: the sections the block renders before the
         // facts, each in the supplied order, the facts by object id across
         // their categories, then the sections after the facts, each in the
@@ -81,6 +102,16 @@ impl CanonicalMemorySnapshot {
             .chain(in_sections(SECTIONS_AFTER_FACTS))
         {
             row.category.hash(&mut hasher);
+            // A numbered line's id and its text enter as two fields, so an
+            // id that holds the separator cannot pass for another row's id
+            // and text: the id orders the line and the text is what renders.
+            if row_handle == RowHandle::Number
+                && crate::memory_render::line_carries_handle(&row.category)
+            {
+                row.object_id.hash(&mut hasher);
+                crate::memory_render::render_memory_line_without_number(row).hash(&mut hasher);
+                continue;
+            }
             let line = render_memory_line(row);
             // A `NAMED_FILES` line enters the revision without its
             // last-change clause, which reads the work tree.
@@ -96,6 +127,7 @@ impl CanonicalMemorySnapshot {
             known_as_of,
             truncated,
             rows,
+            row_handle,
             revision: hasher.finish(),
             served_set_digest,
         }
@@ -230,6 +262,15 @@ impl CanonicalMemoryRead {
             Self::Withheld(_) => &[],
         }
     }
+
+    /// How the lines of the block of these rows open; object ids when the
+    /// read was withheld, which renders no row.
+    pub fn row_handle(&self) -> RowHandle {
+        match self {
+            Self::Available(snapshot) => snapshot.row_handle,
+            Self::Withheld(_) => RowHandle::ObjectId,
+        }
+    }
 }
 
 /// Reads the project's injectable memory at the kernel tip, trimmed to
@@ -250,35 +291,95 @@ impl CanonicalMemoryRead {
 /// Capture rows whose rationale names `session_id` are left out: the reading session holds those statements in its own conversation. They are judged before the row and byte caps apply (see [`read_other_sessions`]), so they spend neither cap, and the token budget trims what remains.
 ///
 /// The rows come from the canonical tables at the pinned tip, and outbox consumers maintain derived state, so the read is served at any consumer lag. The report marks a served read with the lag facts of the kernel health block the coordinator last published, while that block is fresh, and logs a read served while a consumer trails past the serving thresholds. Store-access, tip-read, and visible-row-read failures withhold the composition with the corresponding `KernelOutcome`, and so does a failed read of [`show_contests`], which rewrites the delivered line of a statement that carries a contest or a replacement record: the read of the contesting observations, and the commit-time read of the statements it rewrites. A commit the log holds no time for renders `unknown date` and withholds nothing. Each change of the project's verdict logs one line naming the project's digest.
+#[cfg(test)]
 pub(crate) fn read_project_memory(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
 ) -> CanonicalMemoryRead {
+    read_project_memory_with(
+        kernel,
+        project,
+        session_id,
+        memory_budget_tokens,
+        RowHandle::ObjectId,
+    )
+}
+
+/// The handle a session's block opens its lines with: numbers when the
+/// build numbers the block (`crate::config::NUMBERED_BLOCK`, carried as
+/// `DaemonConfig::memory_numbered_block`) and the session's harness is
+/// one whose plugin registers `eidnara_search` over project memory (Pi and
+/// OpenCode), the tool the numbered note sends the agent to for an entry's
+/// id; object ids otherwise. Another harness, such as a host that serves
+/// only the daemon's tool facade, whose `eidnara_search` reads session
+/// history and notes and no project memory, keeps the ids.
+pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHandle {
+    use crate::harness_sources::Harness;
+    // Each harness answers for itself, so a harness added later decides
+    // here whether its plugin searches project memory.
+    let searches_project_memory = match Harness::parse(harness) {
+        Some(Harness::Pi | Harness::OpenCode) => true,
+        None => false,
+    };
+    if numbered_block && searches_project_memory {
+        RowHandle::Number
+    } else {
+        RowHandle::ObjectId
+    }
+}
+
+/// `read_project_memory` for a block whose lines that stand for a stored
+/// object open with `row_handle`: the trim charges that handle, and the
+/// snapshot renders and digests it.
+pub(crate) fn read_project_memory_with(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    session_id: &str,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> CanonicalMemoryRead {
     report_read(
         kernel,
         project,
-        read_at_tip(kernel, project, session_id, memory_budget_tokens, true),
+        read_at_tip(
+            kernel,
+            project,
+            session_id,
+            memory_budget_tokens,
+            true,
+            row_handle,
+        ),
     )
 }
 
 /// Reads the project's facts at the kernel tip, trimmed to
-/// `memory_budget_tokens`, as [`read_project_memory`] does, without the
-/// `NAMED_FILES` lines. The summarizer reads its block this way when no pass
-/// read serves it, so the facts take the share the files would hold. The
-/// judgements of the `block-order` domain order the facts here as well, and
-/// a failed read of them withholds this composition too.
+/// `memory_budget_tokens`, as `read_project_memory_with` does under
+/// `row_handle`, without the `NAMED_FILES` lines. The summarizer reads its
+/// block this way when no pass read serves it, so the facts take the share
+/// the files would hold, and the trim charges the handle the summarizer's
+/// block renders. The judgements of the `block-order` domain order the
+/// facts here as well, and a failed read of them withholds this composition
+/// too.
 pub(crate) fn read_project_facts(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
+    row_handle: RowHandle,
 ) -> CanonicalMemoryRead {
     report_read(
         kernel,
         project,
-        read_at_tip(kernel, project, session_id, memory_budget_tokens, false),
+        read_at_tip(
+            kernel,
+            project,
+            session_id,
+            memory_budget_tokens,
+            false,
+            row_handle,
+        ),
     )
 }
 
@@ -303,6 +404,7 @@ fn read_at_tip(
     session_id: &str,
     memory_budget_tokens: f64,
     named_files: bool,
+    row_handle: RowHandle,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -338,11 +440,12 @@ fn read_at_tip(
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
-        Ok(injectable_snapshot(
+        Ok(injectable_snapshot_with(
             response,
             files,
             &marks,
             memory_budget_tokens,
+            row_handle,
         ))
     };
     match read() {
@@ -897,13 +1000,30 @@ impl ReadReport {
     }
 }
 
+/// [`injectable_snapshot_with`] for a block whose lines open with object ids.
+#[cfg(test)]
+fn injectable_snapshot(
+    response: ReadResponse,
+    named_files: Vec<CanonicalMemory>,
+    marks: &std::collections::HashMap<String, crate::block_order::Mark>,
+    memory_budget_tokens: f64,
+) -> CanonicalMemorySnapshot {
+    injectable_snapshot_with(
+        response,
+        named_files,
+        marks,
+        memory_budget_tokens,
+        RowHandle::ObjectId,
+    )
+}
+
 /// The domain filter the injectable memory surface applies to canonical rows:
 /// a row is injectable when it is live (the visible-row read already keeps only
 /// live rows), resolves visible on the surface, and carries a decision whose
 /// kind is a positive memory category. Labeled rows never reach `auto_inject`;
 /// the guard keeps a label-bearing row out of a block that has no label
 /// renderer. The rows are then trimmed to `memory_budget_tokens` by
-/// [`trim_block_to_budget`]: `named_files`, the rows the read of the
+/// [`trim_block_to_budget_with`] under `row_handle`: `named_files`, the rows the read of the
 /// named-files domain supplied, in their order, then the lasting rows in
 /// the order of [`crate::block_order::order`], then the work in progress
 /// ordered by the commit that first recorded each statement, newest first,
@@ -915,12 +1035,13 @@ impl ReadReport {
 /// line when it leaves out neither. A second trim that admits no row keeps
 /// the rows of the first trim, with no line of the element. A file line the
 /// trim leaves out starts no second trim. The snapshot holds only rows the
-/// block renders.
-fn injectable_snapshot(
+/// block renders, and it carries `row_handle`.
+fn injectable_snapshot_with(
     response: ReadResponse,
     named_files: Vec<CanonicalMemory>,
     marks: &std::collections::HashMap<String, crate::block_order::Mark>,
     memory_budget_tokens: f64,
+    row_handle: RowHandle,
 ) -> CanonicalMemorySnapshot {
     let ReadResponse {
         known_as_of,
@@ -972,7 +1093,14 @@ fn injectable_snapshot(
         work: bool,
     }
     let trim = |budget: f64| {
-        let rows = trim_block_to_budget(&named_files, &lasting, &current_work, budget, estimate);
+        let rows = trim_block_to_budget_with(
+            &named_files,
+            &lasting,
+            &current_work,
+            budget,
+            estimate,
+            row_handle,
+        );
         let kept_work = rows
             .iter()
             .filter(|row| row.category == CURRENT_WORK_SECTION)
@@ -1014,7 +1142,7 @@ fn injectable_snapshot(
             ));
         }
     }
-    CanonicalMemorySnapshot::new(known_as_of, truncated, rows)
+    CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
 }
 
 #[cfg(test)]
@@ -1025,6 +1153,7 @@ mod tests {
 
     use super::*;
     use crate::kernel_routes::UnavailableReason;
+    use crate::m0_compose::trim_block_to_budget;
 
     fn injectable_snapshot(response: ReadResponse, budget: f64) -> CanonicalMemorySnapshot {
         super::injectable_snapshot(response, Vec::new(), &HashMap::new(), budget)
@@ -1319,6 +1448,223 @@ mod tests {
 
     /// A budget no realistic block reaches, so trimming admits every row.
     const UNBOUNDED: f64 = 1_000_000.0;
+
+    /// The revision of a block of ids is the digest of its seed, then each
+    /// row's category and rendered line in the digest's order, computed here
+    /// from those literal fields; the constructor and the numbered form's
+    /// object-id arm both give it, so numbering leaves a block of ids its
+    /// revision.
+    #[test]
+    fn a_block_of_ids_keeps_the_revision_of_its_literal_fields() {
+        let rows = vec![
+            CanonicalMemory {
+                object_id: "mem_2".to_owned(),
+                category: "PROJECT_RULES".to_owned(),
+                content: "Use pnpm.".to_owned(),
+            },
+            CanonicalMemory {
+                object_id: "mem_1".to_owned(),
+                category: "NAMING".to_owned(),
+                content: "Name modules in snake_case.".to_owned(),
+            },
+        ];
+        let mut expected = DefaultHasher::new();
+        for field in [
+            "eidnara-project-memory-revision-v1",
+            "NAMING",
+            "mem_1: Name modules in snake_case.",
+            "PROJECT_RULES",
+            "mem_2: Use pnpm.",
+        ] {
+            field.hash(&mut expected);
+        }
+        let expected = expected.finish();
+        assert_eq!(
+            CanonicalMemorySnapshot::new(7, false, rows.clone()).revision(),
+            expected
+        );
+        assert_eq!(
+            CanonicalMemorySnapshot::with_row_handle(7, false, rows, RowHandle::ObjectId)
+                .revision(),
+            expected
+        );
+    }
+
+    /// A numbered revision digests a row's id and its text apart: an id that
+    /// holds the separator and another row's text cannot pass for each
+    /// other, while the two blocks of ids, whose lines read the same, share
+    /// a revision.
+    #[test]
+    fn a_numbered_revision_tells_an_id_from_the_text_after_it() {
+        let row = |object_id: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            content: content.to_owned(),
+        };
+        let one = vec![row("rule: old", "value")];
+        let other = vec![row("rule", "old: value")];
+        let revision = |rows: &[CanonicalMemory], handle| {
+            CanonicalMemorySnapshot::with_row_handle(7, false, rows.to_vec(), handle).revision()
+        };
+        assert_eq!(
+            revision(&one, RowHandle::ObjectId),
+            revision(&other, RowHandle::ObjectId)
+        );
+        assert_ne!(
+            revision(&one, RowHandle::Number),
+            revision(&other, RowHandle::Number)
+        );
+        assert_ne!(
+            crate::memory_render::render_delivered_memory_block_with(&one, RowHandle::Number),
+            crate::memory_render::render_delivered_memory_block_with(&other, RowHandle::Number)
+        );
+    }
+
+    /// Each input of a numbered revision moves it alone: a row's id with its
+    /// text and rendered block unchanged, and the handle tag of a block whose
+    /// only rows carry no handle, whose note is what the handle changes; a
+    /// snapshot of no row has one revision under either handle.
+    #[test]
+    fn each_input_of_a_numbered_revision_moves_it() {
+        let rule = |id: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            content: "Use pnpm.".to_owned(),
+        };
+        let revision = |rows: Vec<CanonicalMemory>, handle| {
+            CanonicalMemorySnapshot::with_row_handle(7, false, rows, handle).revision()
+        };
+        assert_eq!(
+            crate::memory_render::render_delivered_memory_block_with(
+                &[rule("mem_a")],
+                RowHandle::Number
+            ),
+            crate::memory_render::render_delivered_memory_block_with(
+                &[rule("mem_b")],
+                RowHandle::Number
+            )
+        );
+        assert_ne!(
+            revision(vec![rule("mem_a")], RowHandle::Number),
+            revision(vec![rule("mem_b")], RowHandle::Number)
+        );
+        let file = CanonicalMemory {
+            object_id: "nfu_1".to_owned(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_owned(),
+            content: "docs/guide.md (used once)".to_owned(),
+        };
+        assert_ne!(
+            revision(vec![file.clone()], RowHandle::Number),
+            revision(vec![file], RowHandle::ObjectId)
+        );
+        assert_eq!(
+            revision(Vec::new(), RowHandle::Number),
+            revision(Vec::new(), RowHandle::ObjectId)
+        );
+    }
+
+    /// A numbering build numbers the block of a Pi or OpenCode session,
+    /// whose plugin registers the project-memory search the numbered note
+    /// names, and leaves ids in the block of any other harness, and every
+    /// block keeps ids in a build that does not number.
+    #[test]
+    fn only_a_harness_with_project_memory_search_numbers_its_block() {
+        assert_eq!(session_row_handle(true, "pi"), RowHandle::Number);
+        assert_eq!(session_row_handle(true, "opencode"), RowHandle::Number);
+        for harness in ["claude-code", "cli", "", "Pi"] {
+            assert_eq!(
+                session_row_handle(true, harness),
+                RowHandle::ObjectId,
+                "{harness}"
+            );
+        }
+        for harness in ["pi", "opencode", "claude-code"] {
+            assert_eq!(session_row_handle(false, harness), RowHandle::ObjectId);
+        }
+    }
+
+    /// A numbered read serves the rows a read of object ids serves when the
+    /// budget holds them all: the same rows, ids, and served-set digest, so
+    /// a tool and a use-outcome record name the same objects. Its revision
+    /// differs, so switching the handle recomposes the block. Under a budget
+    /// that leaves rows out the numbered read serves more of them, and a
+    /// snapshot built with object ids is the snapshot of [`CanonicalMemorySnapshot::new`].
+    #[test]
+    fn a_numbered_read_serves_the_same_objects_under_another_revision() {
+        let ids: Vec<String> = (0..60).map(|n| format!("mem_{n:032x}")).collect();
+        let rows = || {
+            ids.iter()
+                .map(|id| visible_row(id, "decision", SurfaceVisibility::Visible))
+                .collect::<Vec<_>>()
+        };
+        let decisions = || {
+            ids.iter()
+                .enumerate()
+                .map(|(n, id)| {
+                    decision(
+                        id,
+                        "PROJECT_RULES",
+                        &format!("User stated: keep rule {n} of the release checklist."),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let read = |budget: f64, handle: RowHandle| {
+            injectable_snapshot_with(
+                response(rows(), decisions()),
+                Vec::new(),
+                &HashMap::new(),
+                budget,
+                handle,
+            )
+        };
+        let by_id = read(UNBOUNDED, RowHandle::ObjectId);
+        let numbered = read(UNBOUNDED, RowHandle::Number);
+        assert_eq!(numbered.rows(), by_id.rows());
+        assert_eq!(numbered.served_ids(), by_id.served_ids());
+        assert_eq!(numbered.served_set_digest(), by_id.served_set_digest());
+        assert_ne!(numbered.revision(), by_id.revision());
+        assert_eq!(
+            CanonicalMemoryRead::Available(numbered.clone()).row_handle(),
+            RowHandle::Number
+        );
+        assert_eq!(
+            by_id,
+            CanonicalMemorySnapshot::new(7, false, by_id.rows().to_vec())
+        );
+        assert_eq!(
+            by_id,
+            injectable_snapshot(response(rows(), decisions()), UNBOUNDED)
+        );
+
+        let tight_by_id = read(400.0, RowHandle::ObjectId);
+        let tight_numbered = read(400.0, RowHandle::Number);
+        assert!(
+            tight_numbered.served_ids().len() > tight_by_id.served_ids().len(),
+            "{} numbered against {} by id",
+            tight_numbered.served_ids().len(),
+            tight_by_id.served_ids().len()
+        );
+        assert!(
+            tight_numbered
+                .rows()
+                .iter()
+                .any(|row| row.category == ALSO_IN_MEMORY_SECTION),
+            "the narrowed numbered trim pays for the element that says rows were left out"
+        );
+        let block = crate::memory_render::render_delivered_memory_block_with(
+            tight_numbered.rows(),
+            RowHandle::Number,
+        );
+        assert!(
+            block.contains("\nfurther statements of the user\n"),
+            "{block}"
+        );
+        assert!(
+            crate::token_cache::cached_estimate_tokens(&block) <= 400,
+            "{block}"
+        );
+    }
 
     /// The contested line shows the day the statement was first recorded
     /// before the day of the contest, and names a day the commit log cannot

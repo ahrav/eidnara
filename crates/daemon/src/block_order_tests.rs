@@ -173,7 +173,14 @@ fn delivered(handler: &Handler, project: &Path, budget: f64) -> Vec<CanonicalMem
         .rows()
         .to_vec();
     assert_eq!(
-        canonical_memory::read_project_facts(&handler.kernel, &scope, "reader", budget).rows(),
+        canonical_memory::read_project_facts(
+            &handler.kernel,
+            &scope,
+            "reader",
+            budget,
+            memory_render::RowHandle::ObjectId,
+        )
+        .rows(),
         rows,
         "both reads order the lasting rows alike"
     );
