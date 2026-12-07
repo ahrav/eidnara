@@ -1387,12 +1387,14 @@ rows and 8 MiB of facts other than visible work in progress and, as an
 allowance of its own, up to 2,048 rows and 2 MiB of visible work in progress.
 A pasted block is a row
 of the first read, so in a project that holds more rows it can take the place
-of an older candidate. A later extraction request holds the same bytes
-as on a project without pasted blocks only when that read holds all of the
-project's rows and the Kernel commits before the request are the same: a
-reference memory carries its `created_commit_seq`, and a host whose search
-lifecycle publishes the claim descriptors of stored memories can add a commit
-for a pasted block, which moves the sequence of later memories. The store
+of an older candidate. When that read holds all of the project's rows, a
+pasted block does not itself displace a reference. A canonical reference
+carries `created_commit_seq`: publishing claim descriptors for a pasted block
+can move the sequence of later memories and change their prompt bytes. This
+also applies to a request that falls back to canonical ids. A compact row
+omits the sequence and revision. In either form prompt text is determined
+by the messages and the fields serialized for the ordered rows after
+selection and trimming. Equal prompt text does not mean equal leases. The store
 can refuse a plan, for its size or by its secret scan, for these memories or
 for the failure lines appended to a quotation (above), and a refusal does not
 say for which. A refused plan is frozen again with less, in this order, and
@@ -2110,7 +2112,43 @@ is live, belongs to the project, was written by capture or the host memory
 tool, is not served on `auto_inject`, and states the replaced fact: each of
 the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
-whole. The extractor is offered at most 64 reference memories. Up to
+whole. The extractor is offered at most 64 reference memories. The daemon
+sends their object ids. No runtime setting or Cargo feature selects a
+different encoding. A comparison build which changes the private constant
+`COMPACT_CAPTURE_REFERENCES` from false to true still selects and trims the
+same reference set. It may send `m1`, `m2`, and so on as the reference
+memories' `id` strings instead.
+A model names those ids in `replaces`, `also_replaces`, `contests` and
+`duplicate_of` as usual. The rows keep their order, category, text and policy
+flags. The canonical ids, source revisions and creation commit numbers stay
+with the daemon. An ordinal names a row only in the work item of the lease
+being answered. A submission for an expired or different lease cannot use
+a later lease's map. Only the offered ordinal strings name targets in a
+compact reply. Other strings are unknown targets, subject to the usual link
+checks below. Accepted links
+are restored to canonical ids before freezing the plan; later publication
+checks the original revision fences and never resolves an ordinal again.
+If a redacted source message or an offered row's content contains an offered
+object id or proposed ordinal verbatim, the daemon keeps the canonical form
+for the entire request. A literal name in the text then cannot acquire a new
+meaning from an ordinal. This check involves only the selected references;
+it does not look up other objects. The daemon also retains the canonical
+form for an empty set, if an offered id collides with an ordinal, or if
+encoding would not shrink the prompt. At issue, each offered object id as a
+JSON string must fit one of 384 equal shares, or the entire request keeps
+canonical ids. Together the shares take at most one output budget (128 KiB)
+and no more than the 512 KiB plan limit minus the canonical prompt, 128 KiB
+for metadata, and two copies of each possible quotation. For each copy the
+daemon reserves the smaller of the source's raw byte length and the 2,048-byte
+quotation limit, plus all of the source's JSON escape overhead and both
+string delimiters. It uses the largest such charge among the batch's sources.
+This reserve covers the extraction before optional failure lines and pasted
+blocks. The store still checks the actual size and secrets at freeze.
+No nonce or lease token enters the model text. The
+system instructions, source message ids, work envelope and durable plan
+format are unchanged.
+
+Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
 against each message of the batch on its own, a memory taking its best
 score, so the short statement a correction or an observation names ranks

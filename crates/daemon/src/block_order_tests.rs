@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::memory_auto_delivery_tests::{body, capture, classed, replacing};
+use super::memory_auto_delivery_tests::{body, capture, classed, offered_id, replacing};
 use super::*;
 use crate::block_order::{self, Mark};
 use crate::canonical_memory::CanonicalMemory;
@@ -1307,7 +1307,10 @@ async fn a_replacement_is_judged_anew_and_the_replaced_row_keeps_its_mark() {
         WRITER,
         "writer",
         &[("m2", "user", revised)],
-        |_, _| vec![replacing(revised, &replaced)],
+        |_, existing| {
+            let target = offered_id(existing, &stated(DB_SCHEMA), None);
+            vec![replacing(revised, &target)]
+        },
     )
     .await;
     let rows = delivered(&handler, &project, UNBOUNDED);

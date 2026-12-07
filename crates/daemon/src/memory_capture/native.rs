@@ -8,12 +8,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
+mod compact_references;
+use compact_references::ReferenceIds;
+
+// The comparison build flips only this policy. Keep canonical prompts until compact
+// references reduce extraction cost without losing standing facts or admitting local work.
+const COMPACT_CAPTURE_REFERENCES: bool = false;
+
 type LeaseKey = (String, String);
 
 #[derive(Default)]
 pub(crate) struct NativeCaptureState {
     leases: HashMap<LeaseKey, NativeLease>,
     waits: CaptureWaits,
+    #[cfg(test)]
+    pub(crate) compact_for_test: Option<bool>,
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -76,6 +85,7 @@ struct NativeLease {
 }
 
 struct NativePlan {
+    reference_ids: ReferenceIds,
     jobs: Vec<CaptureJob>,
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
@@ -243,7 +253,7 @@ impl HandlerCore {
             return respond(json!({"state":"unavailable"}));
         }
         let token: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
-        {
+        let compact_references = {
             let mut state = self
                 .native_capture
                 .lock()
@@ -263,7 +273,11 @@ impl HandlerCore {
                     plan: None,
                 },
             );
-        }
+            let compact = COMPACT_CAPTURE_REFERENCES;
+            #[cfg(test)]
+            let compact = state.compact_for_test.unwrap_or(compact);
+            compact
+        };
         let guard = LeaseGuard {
             state: Arc::clone(&self.native_capture),
             key,
@@ -281,7 +295,7 @@ impl HandlerCore {
         // records its own dispatch during the claim and keeps it.
         kernel_routes::blocking(move || {
             let mut guard = guard;
-            let (plan, prompt) = match work.claim(primary.as_deref()) {
+            let (plan, prompt) = match work.claim(primary.as_deref(), compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
                 NextStep::Done(outcome) => return outcome,
             };
@@ -613,8 +627,8 @@ impl CaptureWork {
         capture_project(&self.binding)
     }
 
-    fn claim(&self, primary: Option<&str>) -> NextStep {
-        match self.next_native_plan(primary) {
+    fn claim(&self, primary: Option<&str>, compact_references: bool) -> NextStep {
+        match self.next_native_plan(primary, compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -686,6 +700,7 @@ impl CaptureWork {
     fn next_native_plan(
         &self,
         primary: Option<&str>,
+        compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
         let jobs = self
@@ -770,8 +785,11 @@ impl CaptureWork {
                 messages = messages_for(&unprepared);
             }
         };
+        let (reference_ids, prompt) =
+            ReferenceIds::offer(compact_references, &messages, &existing, prompt);
         Ok(Some((
             NativePlan {
+                reference_ids,
                 jobs: unprepared,
                 messages,
                 existing,
@@ -800,13 +818,17 @@ impl CaptureWork {
             let (job, prose) = (&plan.jobs[index], &proses[index]);
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
-        let decisions = match parse_capture_batch(output, &plan.messages, &plan.existing, &states) {
-            Ok(decisions) => decisions,
-            Err(reason) => {
-                eprintln!("daemon: native memory capture output rejected: {reason}");
-                return self.failed(&plan.jobs, "extraction_failed", now);
-            }
-        };
+        let decisions =
+            match plan
+                .reference_ids
+                .parse(output, &plan.messages, &plan.existing, &states)
+            {
+                Ok(decisions) => decisions,
+                Err(reason) => {
+                    eprintln!("daemon: native memory capture output rejected: {reason}");
+                    return self.failed(&plan.jobs, "extraction_failed", now);
+                }
+            };
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen.
         let mut accepted = Vec::new();
