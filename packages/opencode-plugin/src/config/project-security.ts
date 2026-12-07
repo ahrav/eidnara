@@ -315,6 +315,14 @@ function bareBaseline<T extends number | undefined>(
     return { effective: effective ?? base.defaultValue, covered };
 }
 
+/** Delete a user-only block regardless of shape; warn only when its protected leaf was set. */
+function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: string): boolean {
+    if (!(key in parent)) return false;
+    const block = parent[key];
+    delete parent[key];
+    return isPlainObject(block) && leaf in block;
+}
+
 /**
  *
  * Closes:
@@ -398,14 +406,15 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring memory.auto_capture from project config (security: unattended conversation capture requires user-level configuration).",
         );
     }
-    if (isPlainObject(memory) && "auto_inject" in memory) {
-        const autoInject = memory.auto_inject;
-        delete memory.auto_inject;
-        if (isPlainObject(autoInject) && "enabled" in autoInject) {
-            warnings.push(
-                "Ignoring memory.auto_inject from project config (security: whether captured memory reaches the prompt automatically is a user-level choice; a repository cannot change it).",
-            );
-        }
+    if (isPlainObject(memory) && stripLeafBlock(memory, "pasted_text", "enabled")) {
+        warnings.push(
+            "Ignoring memory.pasted_text from project config (security: storing the blocks a user pastes into a conversation requires user-level consent).",
+        );
+    }
+    if (isPlainObject(memory) && stripLeafBlock(memory, "auto_inject", "enabled")) {
+        warnings.push(
+            "Ignoring memory.auto_inject from project config (security: whether captured memory reaches the prompt automatically is a user-level choice; a repository cannot change it).",
+        );
     }
     if (isPlainObject(memory) && "injection_budget_tokens" in memory) {
         delete memory.injection_budget_tokens;
@@ -512,38 +521,20 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
-    // The block holds only the user-level consent switch, so the strip removes it whole and warns
-    // when it sets that switch, as the daemon's tier merge does.
-    if ("source_capture" in projectRaw) {
-        const sourceCapture = projectRaw.source_capture;
-        delete projectRaw.source_capture;
-        if (isPlainObject(sourceCapture) && "enabled" in sourceCapture) {
-            warnings.push(
-                "Ignoring source_capture from project config (security: retaining exact conversation and tool bytes requires user-level consent).",
-            );
-        }
+    if (stripLeafBlock(projectRaw, "source_capture", "enabled")) {
+        warnings.push(
+            "Ignoring source_capture from project config (security: retaining exact conversation and tool bytes requires user-level consent).",
+        );
     }
-
-    // The block holds only the user-level consent switch, as `source_capture` does.
-    if ("contradiction_candidates" in projectRaw) {
-        const candidates = projectRaw.contradiction_candidates;
-        delete projectRaw.contradiction_candidates;
-        if (isPlainObject(candidates) && "enabled" in candidates) {
-            warnings.push(
-                "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
-            );
-        }
+    if (stripLeafBlock(projectRaw, "contradiction_candidates", "enabled")) {
+        warnings.push(
+            "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
+        );
     }
-
-    // The block holds only the user-level consent switch, as `source_capture` does.
-    if ("verifier" in projectRaw) {
-        const verifier = projectRaw.verifier;
-        delete projectRaw.verifier;
-        if (isPlainObject(verifier) && "enabled" in verifier) {
-            warnings.push(
-                "Ignoring verifier from project config (security: an unattended pass that writes attestations and stale marks requires user-level consent).",
-            );
-        }
+    if (stripLeafBlock(projectRaw, "verifier", "enabled")) {
+        warnings.push(
+            "Ignoring verifier from project config (security: an unattended pass that writes attestations and stale marks requires user-level consent).",
+        );
     }
 
     // The block holds the user-level review switch and its settings; the daemon reads them
@@ -558,16 +549,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         }
     }
 
-    // The daemon reads the document list from the user tier only, so the strip removes the
-    // block and warns when it sets the list, as the daemon's tier merge does.
-    if ("project_docs" in projectRaw) {
-        const projectDocs = projectRaw.project_docs;
-        delete projectRaw.project_docs;
-        if (isPlainObject(projectDocs) && "files" in projectDocs) {
-            warnings.push(
-                "Ignoring project_docs from project config (security: the repository documents the daemon reads and retains are a user-level choice).",
-            );
-        }
+    if (stripLeafBlock(projectRaw, "project_docs", "files")) {
+        warnings.push(
+            "Ignoring project_docs from project config (security: the repository documents the daemon reads and retains are a user-level choice).",
+        );
     }
 
     for (const field of ["host", "shadow_embedding"] as const) {

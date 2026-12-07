@@ -9,6 +9,11 @@ pub fn eligible(standing: &ClaimStanding, scope_names_project: bool) -> bool {
         return false;
     };
     standing.object.domain_id == MEMORY_DOMAIN_ID
+        // A pasted block states nothing a later message could contradict,
+        // and a review selects none, so it gets no scored place of a
+        // descriptor. It can still be a row of the bounded window of newest
+        // decisions a pass reads before it judges them.
+        && standing.decision.decision_kind != crate::memory_capture::PASTED_TEXT_CATEGORY
         && scope_names_project
         && served.explicit_search != SurfaceVisibility::Hidden
         && standing.object.superseded_by.is_none()

@@ -181,8 +181,10 @@ pub struct DaemonConfig {
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
     pub memory_auto_inject: bool,
-    /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
+    /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
+    /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
     /// With `auto_promote` and `memory_auto_capture` it is also the consent to record a failed command of a Pi session from its tool result, as a project memory fact that session deletion leaves in place and that has no retention deadline.
@@ -247,6 +249,7 @@ impl Default for DaemonConfig {
             memory_enabled: true,
             memory_auto_inject: true,
             memory_auto_capture: true,
+            memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
@@ -557,6 +560,7 @@ impl MergedConfig {
             memory_enabled: _,
             memory_auto_inject: _,
             memory_auto_capture: _,
+            memory_pasted_text: _,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
             verifier_enabled: _,
@@ -654,6 +658,28 @@ impl ConfigCache {
     ) -> Arc<DaemonConfig> {
         let user = user_config_base_from(xdg_config_home, home).map(discover_tier);
         self.effective_from_sources(user, Path::new("/")).0
+    }
+
+    /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
+    /// which asks when it freezes plans and when it publishes one
+    /// (`memory_capture::PastedTextKey`). No user file gives the key's default. A user tier the
+    /// merge cannot resolve, such as a file that cannot be read or parsed or one it rejects,
+    /// gives `false`: the merge keeps the last admitted document in effect for such a tier, and
+    /// consent to store verbatim text is not carried over from a file the daemon can no longer
+    /// read. The merge memoizes the tier by the identity of its file (path, inode, length, and
+    /// change times), so a call costs file status calls while the file is unchanged and reads
+    /// the file, bounded as every configuration read, only after it changed.
+    pub fn pasted_text_enabled(
+        &mut self,
+        xdg_config_home: Option<&str>,
+        home: Option<&str>,
+    ) -> bool {
+        const _: () = assert!(matches!(
+            ConfigKey::MemoryPastedTextEnabled.tier_class(),
+            TierClass::UserOnly
+        ));
+        let effective = self.user_tier(xdg_config_home, home);
+        effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -1101,6 +1127,7 @@ pub enum ConfigKey {
     MemoryEnabled,
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
+    MemoryPastedTextEnabled,
     SourceCaptureEnabled,
     ContradictionCandidatesEnabled,
     VerifierEnabled,
@@ -1146,6 +1173,7 @@ impl ConfigKey {
         Self::MemoryEnabled,
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
+        Self::MemoryPastedTextEnabled,
         Self::SourceCaptureEnabled,
         Self::ContradictionCandidatesEnabled,
         Self::VerifierEnabled,
@@ -1188,6 +1216,7 @@ impl ConfigKey {
             Self::MemoryEnabled => "/memory/enabled",
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
+            Self::MemoryPastedTextEnabled => "/memory/pasted_text/enabled",
             Self::SourceCaptureEnabled => "/source_capture/enabled",
             Self::ContradictionCandidatesEnabled => "/contradiction_candidates/enabled",
             Self::VerifierEnabled => "/verifier/enabled",
@@ -1243,6 +1272,7 @@ impl ConfigKey {
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
+            | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::VerifierEnabled
@@ -1285,6 +1315,7 @@ impl ConfigKey {
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
+            | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::VerifierEnabled
@@ -1429,6 +1460,11 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::MemoryAutoCapture => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_auto_capture = enabled;
+            }
+        }
+        ConfigKey::MemoryPastedTextEnabled => {
+            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.memory_pasted_text = enabled;
             }
         }
         ConfigKey::SourceCaptureEnabled => {
@@ -2546,6 +2582,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
                 ConfigKey::MemoryAutoCapture,
+                ConfigKey::MemoryPastedTextEnabled,
                 ConfigKey::SourceCaptureEnabled,
                 ConfigKey::ContradictionCandidatesEnabled,
                 ConfigKey::VerifierEnabled,
@@ -2887,7 +2924,8 @@ mod tests {
                 "budget_tokens": 999,
                 "user_profile_budget_tokens": 999,
                 "auto_promote": true,
-                "auto_capture": true
+                "auto_capture": true,
+                "pasted_text": { "enabled": true }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -2930,6 +2968,10 @@ mod tests {
         assert!(
             !cfg.memory_auto_capture,
             "project tier cannot enable unattended capture"
+        );
+        assert!(
+            !cfg.memory_pasted_text,
+            "project tier cannot enable the storing of pasted blocks"
         );
         assert!(
             cfg.memory_auto_inject,
@@ -3100,6 +3142,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn pasted_text_follows_the_user_tier_and_ignores_the_project_tier() {
+        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        assert!(!merge_tiers(None, None).memory_pasted_text);
+        assert!(merge_tiers(Some(&user), None).memory_pasted_text);
+        let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
+        assert!(!cfg.memory_pasted_text);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("/memory/pasted_text/enabled")),
+            "{warnings:?}"
+        );
+    }
+
     /// Every JSON pointer literal the production merge reads is a `ConfigKey`,
     /// and every `ConfigKey` is listed once in `ALL`.
     #[test]
@@ -3137,7 +3195,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 36);
+        assert_eq!(ConfigKey::ALL.len(), 37);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the

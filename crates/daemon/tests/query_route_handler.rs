@@ -596,6 +596,81 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     daemon.shutdown().await;
 }
 
+/// A decision of the kind of a pasted block of a user message (`PASTED_TEXT`) is a memory the claim sources publish and the route serves like any other: words of its stored text find it through the lexical lane with the canonical decision it validates to, served labeled, and words it does not hold do not. The row is committed here through `kernel.commit`, with the kind and the stored text of a pasted block and with that route's lineage and admission, not capture's; the handler tests of `memory.pasted_text.enabled` show the row capture writes and that explicit search serves it labeled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    daemon
+        .handler()
+        .set_query_route_limits(Some(QueryRouteLimits::production()))
+        .unwrap();
+    let created = daemon
+        .commit(
+            "create",
+            vec![
+                json!({"op": "insert_decision", "spec": {
+                    "decision_id": "paste-decision",
+                    "object_id": "paste",
+                    "domain_id": "memory",
+                    "decision_kind": "PASTED_TEXT",
+                    "payload": {
+                        "summary": "From a user message: The staging import stopped again after the schema change, this is what the worker printed:\n```\n14:02:12 row 8841: column \"region\" is null\n```",
+                        "rationale": "{\"source\":\"memory_capture\",\"session\":\"ses\",\"message\":\"native-user-1\",\"lifetime\":\"status\",\"speaker\":\"other\"}",
+                    },
+                    "source_id": "paste-lineage",
+                    "source_revision": 1,
+                }}),
+                json!({"op": "insert_decision", "spec": {
+                    "decision_id": "rule-decision",
+                    "object_id": "rule",
+                    "domain_id": "memory",
+                    "decision_kind": "PROJECT_RULES",
+                    "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
+                    "source_id": "rule-lineage",
+                    "source_revision": 1,
+                }}),
+            ],
+        )
+        .await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    daemon.handler().resume_claim_sources_for_test();
+    let project = daemon.project().to_owned();
+    let served = |query: &'static str| {
+        let (daemon, project) = (&daemon, &project);
+        async move {
+            let started = Instant::now();
+            loop {
+                let fused = body(daemon.outcome(request(project, query)).await);
+                // The family is briefly unavailable while the lifecycle catches up with the commit.
+                if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
+                    break fused;
+                }
+                assert!(
+                    started.elapsed() < Duration::from_secs(30),
+                    "no committed memory reached the route for {query:?}: {fused}"
+                );
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    };
+    // The lead-in's words and a word of the pasted line.
+    for query in ["staging import stopped", "region"] {
+        let found = served(query).await;
+        for entry in found["entries"].as_array().unwrap() {
+            assert_eq!(entry["canonical"]["decision_object_id"], "paste", "{found}");
+            assert_eq!(entry["canonical"]["source_revision"], 1, "{found}");
+            assert_eq!(entry["canonical"]["visibility"], "labeled", "{found}");
+            assert!(entry["lanes"].get("lexical").is_some(), "{found}");
+        }
+    }
+    // The other memory's words find that memory and not the block.
+    let other = served("explicit contract").await;
+    for entry in other["entries"].as_array().unwrap() {
+        assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{other}");
+    }
+    daemon.shutdown().await;
+}
+
 /// AC5 daemon cell: once the running daemon's family certifies its inventory at the tip, a whole-request `id:` selector is answered directly through the real handler, pin, and certificate, while the same identifier mentioned beside prose is resolved and served through hybrid retrieval. Both answers carry only the authored decision.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {

@@ -195,6 +195,7 @@ impl HandlerCore {
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
             judging: self.block_order_starter(),
+            pasted_text: self.pasted_text.clone(),
         }
     }
 
@@ -911,6 +912,10 @@ impl CaptureWork {
         }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
+        // The user's setting as it stands at this submission decides for
+        // every plan it freezes, whichever session sent the source and
+        // whatever this route's settings held when it was bound.
+        let pasted_text = self.pasted_text.enabled();
         let budget = Instant::now() + self.plan_commit_budget;
         for ((index, mut job), (quoted, _)) in accepted.into_iter().zip(settled) {
             let mut memories = quoted.clone();
@@ -947,35 +952,70 @@ impl CaptureWork {
                     .cloned()
                     .collect()
             };
-            link_withheld_copies(&mut memories);
-            let mut output = PreparedCapture {
-                version: super::CAPTURE_PLAN_VERSION,
-                model: plan.model.clone(),
-                existing: referenced(&memories),
-                memories,
-                head: head.clone(),
+            // The pasted blocks of a whole user message follow the source's
+            // other memories, so each of those keeps its place in the plan
+            // and with it the id publication gives it. They name no target,
+            // and a plan holds them only within the bound on one answer's
+            // memories. A fragment of a long message is no whole message
+            // and stores none; a whole message is bounded by the route
+            // that takes it (`validate_capture_messages`).
+            let blocks = if pasted_text && states_whole {
+                pasted_text::memories(&job.text)
+            } else {
+                Vec::new()
             };
-            let frozen = serde_json::to_string(&output).map_err(|_| "output_encoding_failed")?;
-            let mut prepared =
-                self.store
-                    .prepare_memory_capture(&job.project, &job.job_id, &frozen);
-            // Appended lines sit beside text they were not beside in the redacted
-            // source, so the store's secret scan or size bound may refuse a plan its
-            // quotations alone pass; that plan freezes without the appended lines.
-            if attached
-                && matches!(
+            let refused = |prepared: &Result<Option<String>, MemoryStoreError>| {
+                matches!(
                     prepared,
                     Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_))
                 )
-            {
-                output.memories = quoted;
-                link_withheld_copies(&mut output.memories);
-                output.existing = referenced(&output.memories);
-                let frozen =
-                    serde_json::to_string(&output).map_err(|_| "output_encoding_failed")?;
-                prepared = self
-                    .store
-                    .prepare_memory_capture(&job.project, &job.job_id, &frozen);
+            };
+            let freeze = |output: &PreparedCapture| {
+                let frozen = serde_json::to_string(output).map_err(|_| "output_encoding_failed")?;
+                Ok::<_, &'static str>(self.store.prepare_memory_capture(
+                    &job.project,
+                    &job.job_id,
+                    &frozen,
+                ))
+            };
+            // Freezes the plan of one set of the extractor's memories: with
+            // the pasted blocks after them, and, when the store refuses that
+            // plan, without the blocks. A plan holds its text JSON-escaped,
+            // where the store's secret scan can read a pasted block as it did
+            // not read the source, and the blocks add to the plan's size.
+            let freeze_with_blocks = |mut memories: Vec<CapturedMemory>| {
+                link_withheld_copies(&mut memories);
+                let existing = referenced(&memories);
+                let extracted = memories.len();
+                let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
+                memories.extend(blocks.iter().take(room).cloned());
+                let mut output = PreparedCapture {
+                    version: super::CAPTURE_PLAN_VERSION,
+                    model: plan.model.clone(),
+                    existing,
+                    memories,
+                    head: head.clone(),
+                };
+                let prepared = freeze(&output)?;
+                if output.memories.len() > extracted && refused(&prepared) {
+                    output.memories.truncate(extracted);
+                    return freeze(&output);
+                }
+                Ok(prepared)
+            };
+            // The store may refuse a plan for one of the two additions to
+            // the extractor's quotations, and a refusal does not say which.
+            // Appended lines sit beside text they were not beside in the
+            // redacted source, so the scan or the size bound may refuse a
+            // plan its quotations alone pass. The plans are tried in this
+            // order and the first one the store takes is the source's plan:
+            // the memories with their appended lines, with and then without
+            // the pasted blocks; the quotations alone, with and then without
+            // the pasted blocks. So an addition the store would take is
+            // dropped only where the other one is kept.
+            let mut prepared = freeze_with_blocks(memories)?;
+            if attached && refused(&prepared) {
+                prepared = freeze_with_blocks(quoted)?;
             }
             let prepared = match prepared {
                 Ok(prepared) => prepared,
@@ -1092,3 +1132,4 @@ pub(super) fn run_copy(
 
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
+pub(super) mod pasted_text;

@@ -49,7 +49,7 @@ bounded per run, repeat to a fixed point, and leave the Kernel untouched.
 - `crates/memory-store/src/contradiction_candidates.rs:742`
   `delete_candidates_as_read` deletes a row only while it holds the values
   the sweep read, so a rewrite after the read survives.
-- `crates/daemon/src/memory_reviewer/lifecycle.rs:448` `pass_then_sweep`
+- `crates/daemon/src/memory_reviewer/lifecycle.rs:482` `pass_then_sweep`
   runs the sweep after a cleanup pass that was not cancelled, isolates a
   sweep panic, and the loop carries the watermark between passes.
 
@@ -85,6 +85,12 @@ Kernel; a cancelled run; one held Kernel reader beside a free one. All are in
 - Findings: the predicate rejects only superseded, contradicted, rejected,
   and quarantined dispositions, a successor, a hidden explicit-search row,
   another domain, and a scope naming another project.
+- Later revision: the change that stores pasted blocks of user messages adds
+  one refusal, a decision of kind `PASTED_TEXT`
+  (`crates/daemon/src/contradiction_candidates/eligibility.rs:16`), which
+  `a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row`
+  (`crates/daemon/src/candidate_pass_tests.rs:3029`) constructs through the
+  sweep. The finding above is what was verified before that change.
 - Missing evidence: none.
 - Conclusion: resolved with answer (kept).
 
@@ -101,7 +107,7 @@ Kernel; a cancelled run; one held Kernel reader beside a free one. All are in
 
 ### Q: Page size and scheduling
 
-- Sources examined: `sweep.rs:24`, `lifecycle.rs:448`.
+- Sources examined: `sweep.rs:24`, `lifecycle.rs:482`.
 - Findings: 256 rows per run, one run per MemoryReviewer cleanup pass (30 s
   idle, 5 s after an advancing pass).
 - Missing evidence: none.
