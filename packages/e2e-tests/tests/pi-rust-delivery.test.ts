@@ -25,6 +25,13 @@ const active = rust.ok && pi.ok;
 
 const COMPACTION_OFF = { compaction: { enabled: false } };
 const PROJECT_MEMORY = "<project-memory>";
+
+/** The lines of `block` that hold `text` after a number and a colon, as a numbered block writes a statement. */
+function numberedLines(block: string, text: string): string[] {
+    return block
+        .split("\n")
+        .filter((line) => /^\d+: /.test(line) && line.replace(/^\d+: /, "") === text);
+}
 const FIRST = { category: "PROJECT_RULES", text: "Serve every Pi message after m0 and m1." };
 const SECOND = {
     category: "CONSTRAINTS",
@@ -163,20 +170,23 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                     expect(served[0]).toContain("<session-history></session-history>");
                     expect(occurrences(served[0] ?? "", PROJECT_MEMORY)).toBe(1);
                     expect(occurrences(JSON.stringify(request?.messages), PROJECT_MEMORY)).toBe(1);
-                    for (const line of lines) {
-                        expect(served[0]).toContain(line);
-                        expect(occurrences(JSON.stringify(request), line)).toBe(1);
+                    // A Pi session's block numbers its lines: each statement's line
+                    // opens with its number in the block, and no id is in the block.
+                    for (const text of lines) {
+                        expect(numberedLines(served[0] ?? "", text)).toHaveLength(1);
+                        expect(occurrences(JSON.stringify(request), `: ${text}`)).toBe(1);
                     }
+                    expect(served[0]).not.toMatch(/mem_[0-9a-f]{32}/);
                     expect(served.at(-1)).toBe(prompt);
                     return served;
                 };
-                const firstLine = `${first}: ${FIRST.text}`;
+                const firstLine = FIRST.text;
                 await turn("turn one", [firstLine]);
                 await turn("turn two", [firstLine]);
 
                 const second = memoryId("pi-delivery-second");
                 await stack.memorySeed(anchor, second, SECOND.category, SECOND.text);
-                const secondLine = `${second}: ${SECOND.text}`;
+                const secondLine = SECOND.text;
                 const beforeCompaction = await turn("turn three", [firstLine, secondLine]);
                 for (const prompt of prompts)
                     expect(beforeCompaction.filter((text) => text === prompt)).toHaveLength(1);

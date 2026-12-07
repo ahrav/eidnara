@@ -1736,7 +1736,8 @@ positive-category facts visible on `auto_inject`, selected newest first until
 and leaves out facts captured from that session's own messages. The agent
 guidance says that a line of the block which opens with a `mem_` id names
 an `eidnara_memory` handle, and that a line which opens with a number names
-none and `eidnara_search` on that entry's words returns it with its id. The lasting
+none and `eidnara_search` on a few distinctive words of that entry returns
+the matching entries with their ids, to confirm before using one. The lasting
 facts judged `episode` are selected after the other lasting facts, each
 group newest first, and a fact with no judgement or judged `standing` keeps
 its place among the others; the rendered order of the selected facts is the
@@ -1786,7 +1787,7 @@ session replays the m0 an earlier build composed until its next
 recomposition, and a block that recomposition composes ends with the
 sentence. A line of a fact or of work in progress opens with the fact's id
 and a colon. A build whose numbered block is on (the daemon's
-`NUMBERED_BLOCK`, off in this build; no configuration tier sets it) gives
+`NUMBERED_BLOCK`, on in this build; no configuration tier sets it) gives
 a session bound under the `pi` or `opencode` harness, whose plugin
 registers `eidnara_search` over project memory, a block whose such line
 opens with its number in the block instead, counted from 1 in the order

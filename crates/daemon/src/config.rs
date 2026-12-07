@@ -172,9 +172,9 @@ pub fn default_stage1_model(review_model: &str) -> Stage1Model {
 }
 
 /// Whether the `<project-memory>` block of a Pi or OpenCode session numbers
-/// its lines (`DaemonConfig::memory_numbered_block`). Off in this build: a
-/// block opens each line with its object id.
-pub(crate) const NUMBERED_BLOCK: bool = false;
+/// its lines (`DaemonConfig::memory_numbered_block`). On in this build: such
+/// a block opens each line that stands for a stored object with its number.
+pub(crate) const NUMBERED_BLOCK: bool = true;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaemonConfig {
