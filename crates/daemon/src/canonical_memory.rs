@@ -769,10 +769,14 @@ fn show_contests(
             }
         }
         for row in &served.rows {
+            // A pasted block is kept for explicit search alone, so a
+            // contest that names one shows nothing of it: the statement
+            // reads as one whose observation the Kernel does not serve.
             if row.visibility != SurfaceVisibility::Hidden
                 && row.object.sensitivity == kernel::Sensitivity::Normal
                 && crate::memory_capture::is_memory_decision(&row.object)
                 && let Some(decision) = served.decisions.get(&row.object.object_id)
+                && !crate::memory_capture::is_pasted_text(decision)
             {
                 observations.insert(decision.object_id.clone(), decision.payload.summary.clone());
             }

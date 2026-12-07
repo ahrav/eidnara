@@ -5,7 +5,7 @@ import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory"
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
 import type { KernelClientResolver } from "../eidnara-memory/types";
-import { MAX_RENDERED_RESULT_TOKENS } from "./bounds";
+import { MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
 import {
     createEidnaraSearchTools,
     EIDNARA_SEARCH_LIGHT_DESCRIPTION,
@@ -689,5 +689,91 @@ describe("eidnara_search while a consumer it serves from lags", () => {
         expect(kernelReads(harness).map((call) => (call.body as { gated: boolean }).gated)).toEqual(
             [true, false],
         );
+    });
+});
+
+describe("eidnara_search shows a stored pasted block whole", () => {
+    // The daemon stores a pasted block of a user message (decision kind PASTED_TEXT) in at most
+    // the bytes one result field shows. The field holds the stored text, a line feed, and the
+    // rationale, cut at that length, so the unchanged renderer shows the block whole and closed,
+    // and what it shows of the rationale follows the closing fence (host wire protocol, section
+    // 7.9).
+    const leadIn = "The staging import stopped again, this is what the worker printed:";
+    const fence = "```";
+    const closing = `\n${fence}`;
+
+    /** A stored pasted text of exactly `bytes` bytes that ends in its closing fence. */
+    function pastedSummary(bytes: number): string {
+        const head = `From a user message: ${leadIn}\n${fence}\n`;
+        const body = "14:02:12 loading the next batch of the import\n".repeat(40);
+        const summary = `${head}${body.slice(0, bytes - head.length - closing.length)}${closing}`;
+        expect(Buffer.byteLength(summary, "utf8")).toBe(bytes);
+        return summary;
+    }
+
+    const rationale =
+        '{"source":"memory_capture","session":"ses-1","message":"native-user-1","lifetime":"status","speaker":"other"}';
+
+    function seedPasteAndFollower(summary: string) {
+        const harness = kernelHarness();
+        // The follower is the older row, so it ranks after the paste on a tie.
+        seed(harness.kernel, OBJECT_B, "The staging import runs nightly at two.");
+        harness.kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: "PASTED_TEXT",
+            summary,
+            rationale,
+            source_id: "memory_capture",
+            labeled: true,
+        });
+        return harness;
+    }
+
+    async function search(harness: ReturnType<typeof seedPasteAndFollower>, query: string) {
+        const result = await executeEidnaraSearch(harness.deps, { query }, toolContext());
+        if (result.status !== "complete") throw new Error(result.text);
+        return result;
+    }
+
+    it("renders a block at the field bound with its closing fence before the next result", async () => {
+        const summary = pastedSummary(MAX_RENDER_FIELD_BYTES);
+        const harness = seedPasteAndFollower(summary);
+
+        const lexical = await search(harness, "staging import");
+        expect(lexical.delivered.map((row) => row.objectId)).toEqual([OBJECT_A, OBJECT_B]);
+        const paste = lexical.text.indexOf(summary);
+        const follower = lexical.text.indexOf("[2] [memory]");
+        expect(paste).toBeGreaterThan(-1);
+        expect(follower).toBeGreaterThan(paste);
+        // The stored text fills the field, so nothing of the rationale is shown: only the line
+        // break that separates two results stands between the closing fence and the next header.
+        expect(lexical.text.slice(paste + summary.length, follower).trim()).toBe("");
+
+        const exact = await search(harness, OBJECT_A);
+        expect(exact.text).toContain("match=exact");
+        expect(exact.text).toEndWith(summary);
+    });
+
+    it("renders a shorter block whole and the rationale after its closing fence", async () => {
+        const short = pastedSummary(400);
+        const harness = seedPasteAndFollower(short);
+        const lexical = await search(harness, "staging import");
+        const follower = lexical.text.indexOf("[2] [memory]");
+        // The whole rationale follows the closing fence on a line of its own.
+        expect(lexical.text.slice(0, follower)).toContain(`${short}\n${rationale}\n`);
+        expect((await search(harness, OBJECT_A)).text).toEndWith(`${short}\n${rationale}`);
+
+        // Two bytes below the bound the field has room for the line feed and the first byte
+        // of the rationale.
+        const near = pastedSummary(MAX_RENDER_FIELD_BYTES - 2);
+        const exact = await search(seedPasteAndFollower(near), OBJECT_A);
+        expect(exact.text).toEndWith(`${near}\n{`);
+    });
+
+    it("cuts a stored text one byte over the field bound, which the daemon never stores", async () => {
+        const summary = pastedSummary(MAX_RENDER_FIELD_BYTES + 1);
+        const result = await search(seedPasteAndFollower(summary), OBJECT_A);
+        expect(result.text).not.toContain(summary);
+        expect(result.text).toEndWith(summary.slice(0, MAX_RENDER_FIELD_BYTES));
     });
 });

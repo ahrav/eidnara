@@ -75,9 +75,11 @@ S-G 1, S-H 1, R5 cross-cutting 1.
 
 Vocabulary used below: "eligible decision" is the one shared predicate OQ-B
 fixed, built by #1166 as `eligible`
-(`crates/daemon/src/contradiction_candidates/eligibility.rs:7-24`: registry
-row served at the snapshot, `memory` domain, project scope term accepted,
-visible to explicit search, no successor, disposition not in {`superseded`,
+(`crates/daemon/src/contradiction_candidates/eligibility.rs:7-29`: registry
+row served at the snapshot, `memory` domain, decision kind other than
+`PASTED_TEXT` (a pasted block of a user message, which states nothing a
+later message could contradict), project scope term accepted, visible to
+explicit search, no successor, disposition not in {`superseded`,
 `contradicted`, `rejected`, `quarantined`}). "Scorer contract version V" names the constant
 that embeds `ANALYSIS_CONTRACT_EPOCH` (`crates/retrieval/src/lexical/mod.rs:40`),
 the fold function F, the formula, threshold, and K.
@@ -315,7 +317,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - `capture_after_response`
-(`crates/daemon/src/lib.rs:9291`) offers a pass only when the route's frozen
+(`crates/daemon/src/lib.rs:9456`) offers a pass only when the route's frozen
 `contradiction_candidates.enabled` and a memory store are both present.
 Status: active
 Exercised: partial - #1167, `crates/daemon/src/candidate_pass_tests.rs`:
@@ -424,10 +426,16 @@ hidden by explicit search; `a_superseded_decision_is_never_scored_and_the_defaul
 (`:713`) pins the production values (N = 4096) and shows a superseded
 decision unread; `the_summary_byte_cut_skips_payloads_before_any_load`
 (`:777`) cuts payloads before any load and counts their bytes. Not
-constructed at the production N: the tests cut at a reduced cap. No test
-shows the pass's `eligible` filter
+constructed at the production N: the tests cut at a reduced cap.
+`pasted_blocks_take_no_scored_place_from_a_statement` (`:2991`) shows the
+pass's `eligible` filter
 (`crates/daemon/src/contradiction_candidates/pass.rs:497-501`) as the reason a
-decision is dropped.
+decision is dropped, for the one refusal it constructs, the decision kind
+`PASTED_TEXT`: four visible pasted blocks that outscore a statement get no
+row and the statement keeps its row.
+`pasted_blocks_are_rows_of_the_newest_decisions_window` (`:3010`) shows that
+such decisions still count in the window, at a cap of four. No test shows
+the filter dropping a decision for another refusal in the pass.
 Guarantee: The pass's candidate set is built by the project scope term
 prefilter (`admission.rs:3138-3144`, `project.rs:106-111`) and the
 `ScopeFilter` judge, then cut to at most N visible, scope-matched decisions
@@ -645,8 +653,8 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only - the daemon starts the MemoryReviewer
 cleanup loop whenever the memory store opens
-(`crates/daemon/src/lib.rs:4011`), and each pass runs the sweep through
-`pass_then_sweep` (`crates/daemon/src/memory_reviewer/lifecycle.rs:448`),
+(`crates/daemon/src/lib.rs:4116`), and each pass runs the sweep through
+`pass_then_sweep` (`crates/daemon/src/memory_reviewer/lifecycle.rs:482`),
 which returns before any table statement unless the user tier sets
 `contradiction_candidates.enabled`.
 Status: active
@@ -687,7 +695,11 @@ judges a descriptor by its evidence row through the new budgeted
 `KernelStore::evidence_liveness_at_within_budget`
 (`crates/kernel/src/evidence_liveness.rs:50`), which answers `Live`,
 `Retired`, or `Unknown` at the target; `Unknown` drops the row because a row
-at or below the tip names evidence the tip should know. Not constructed: a
+at or below the tip names evidence the tip should know.
+`a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row`
+(`crates/daemon/src/candidate_pass_tests.rs:3029`) shows the sweep removing a
+row that names a decision of kind `PASTED_TEXT` and keeping the row of a
+statement beside it. Not constructed: a
 concurrent pass, a failed tip capture, evidence read, or scope-terms read,
 and the budget expiry.
 Guarantee: One sweep call examines at most one page of rows. Among the rows
@@ -774,7 +786,10 @@ decision with rows present answers `not_live` (`:2109`), an unknown decision
 answers `not_live` (`:2125`), and a foreign root answers `project_mismatch`
 (`:2150`), also with a bad body (`:2159`). The tip and the reviewer job facts
 are unchanged after the first read (`:1952`, `:1953`), and the table's rows
-are unchanged after the walk (`:2007`). Not constructed: the
+are unchanged after the walk (`:2007`). A live pasted block of a user
+message (decision kind `PASTED_TEXT`) that a row names answers `not_live`
+(`a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row`, `:3029`).
+Not constructed: the
 other `eligible` refusals (another domain, a foreign scope, hidden, or a
 contradicted, rejected, or quarantined disposition) through the read; the
 eligibility predicate's own test covers them
@@ -904,15 +919,17 @@ every counter at zero, then shows the same table fails the first statement an
 enabled sweep runs;
 `the_cleanup_pass_carries_the_watermark_and_reads_the_flag_each_pass` (`:1092`)
 drives `pass_then_sweep`
-(`crates/daemon/src/memory_reviewer/lifecycle.rs:448`) with the flag off and
+(`crates/daemon/src/memory_reviewer/lifecycle.rs:482`) with the flag off and
 then on. The key is `/contradiction_candidates/enabled`
-(`crates/daemon/src/config.rs:1044`), user-only and default false
+(`crates/daemon/src/config.rs:1221`), user-only and default false
 (`contradiction_candidates_default_off_and_only_the_user_tier_enables_them`,
-`config.rs:2299`); a configuration resolved before a user-tier rewrite keeps
-its value (`config.rs:2320`), and a bound route keeps the value it was bound
+`config.rs:2654`); a configuration resolved before a user-tier rewrite keeps
+its value
+(`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`,
+`config.rs:2858`), and a bound route keeps the value it was bound
 with
 (`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`,
-`crates/daemon/src/lib.rs:21515`), which also shows the status block carrying
+`crates/daemon/src/lib.rs:21700`), which also shows the status block carrying
 the key with every counter zero. Pass arm (#1167):
 `a_route_without_consent_offers_no_pass_and_writes_no_row`
 (`crates/daemon/src/candidate_pass_tests.rs:253`) sets the offer's consent off
@@ -946,9 +963,10 @@ Guarantee: With the route's frozen `contradiction_candidates.enabled` false
 written, and neither read surface opens the table; the flag is enabled only by
 explicit configuration at the `/contradiction_candidates/enabled` path and is
 frozen in the route's consent snapshot like `/source_capture/enabled`
-(`config.rs:105,158,1024`). The sweep is daemon-global: it reads the
+(`config.rs:194,254,1221`: the field, its default, the key). The sweep is
+daemon-global: it reads the
 daemon-level value again on every cleanup pass
-(`crates/daemon/src/memory_reviewer/lifecycle.rs:458`) and, while that value
+(`crates/daemon/src/memory_reviewer/lifecycle.rs:492`) and, while that value
 is false, runs no table statement and moves no counter.
 Check: `always(!X)` - X is "a pass counter increments, a row is written, or
 a table read statement executes for a route whose frozen flag is false"; a

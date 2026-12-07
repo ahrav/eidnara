@@ -1681,7 +1681,11 @@ describe("eidnara_memory candidates", () => {
         expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
             "Contradiction candidates are off in the daemon for this project.",
         );
-        expect(await h.execute({ action: "candidates", objectId: "m" })).toContain("not_live");
+        const refused = await h.execute({ action: "candidates", objectId: "m" });
+        expect(refused).toContain("not_live");
+        // The terminal does not say why: the text names every cause, a live pasted block among them, and does not call the memory retired.
+        expect(refused).toContain("no live memory of this project that takes candidates");
+        expect(refused).toContain("PASTED_TEXT");
         expect(await h.execute({ action: "candidates", objectId: "m" })).toContain(
             "store_unavailable",
         );

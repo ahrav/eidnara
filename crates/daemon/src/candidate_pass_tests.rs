@@ -2923,3 +2923,172 @@ async fn review_candidates_encodes_a_page_as_its_canonical_json_value() {
     }
     assert_eq!(next, Value::Null);
 }
+
+/// Seeds `decisions` as live pasted blocks (`PASTED_TEXT`) of the project, each an eligible memory decision but for its kind.
+fn seed_pasted(
+    kernel: &KernelStore,
+    project: &kernel_routes::ProjectBinding,
+    decisions: &[(&str, &str)],
+) {
+    kernel
+        .commit(intent(&format!("seed-{}", decisions[0].0)), |envelope| {
+            if !envelope.domain_exists(crate::canonical_memory::MEMORY_DOMAIN_ID)? {
+                envelope.insert_domain(memory_domain())?;
+            }
+            let scope = project.scope_spec(crate::canonical_memory::MEMORY_DOMAIN_ID);
+            if envelope.scope_terms(&scope.scope_id)?.is_none() {
+                envelope.insert_scope(scope)?;
+            }
+            for (name, summary) in decisions {
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: format!("decision-{name}"),
+                    object_id: format!("object-{name}"),
+                    domain_id: crate::canonical_memory::MEMORY_DOMAIN_ID.to_owned(),
+                    proposition_id: None,
+                    scope_id: Some(project.scope_id()),
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: "PASTED_TEXT".to_owned(),
+                    payload: DecisionPayload {
+                        summary: (*summary).to_owned(),
+                        rationale: "fixture".to_owned(),
+                    },
+                    source_kind: "fixture".to_owned(),
+                    source_id: format!("lineage-{name}"),
+                    source_revision: 1,
+                    sensitivity: kernel::Sensitivity::Normal,
+                })?;
+                envelope
+                    .record_admission(admission(&format!("object-{name}"), EventKind::Other))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// Four pasted blocks whose every term is a term of [`PASTED_MESSAGE`], so each scores the whole of its terms against it.
+fn four_pasted_blocks(kernel: &KernelStore, project: &kernel_routes::ProjectBinding) {
+    let pastes: Vec<(String, String)> = (0..4)
+        .map(|run| {
+            (
+                format!("paste{run}"),
+                format!("From a user message: {TOPIC} writer journal {run}"),
+            )
+        })
+        .collect();
+    let pasted: Vec<(&str, &str)> = pastes
+        .iter()
+        .map(|(name, summary)| (name.as_str(), summary.as_str()))
+        .collect();
+    seed_pasted(kernel, project, &pasted);
+}
+
+const PASTED_MESSAGE: &str =
+    "from a user message kernel snapshot ledger quorum lease writer journal";
+
+/// A pasted block gets no scored place of a descriptor. A descriptor keeps its four best-scoring decisions, and a pasted log repeats the words of the message it came from, so four pasted blocks would outscore the statement the message bears on and leave it no row. The pass passes them, and the statement, which holds one term the message lacks, keeps its row.
+#[test]
+fn pasted_blocks_take_no_scored_place_from_a_statement() {
+    let core = Core::open(PassBounds::default());
+    four_pasted_blocks(&core.kernel, &core.project);
+    seed(
+        &core.kernel,
+        &core.project,
+        &[("rule", &format!("{TOPIC} eviction"), EventKind::Other)],
+    );
+    let descriptor = core.descriptor("d0", PASTED_MESSAGE);
+    assert_eq!(core.score(&[descriptor]), CandidateCount::Completed);
+    let held: Vec<String> = rows(&core.store)
+        .into_iter()
+        .map(|row| row.decision_object_id)
+        .collect();
+    assert_eq!(held, ["object-rule"]);
+}
+
+/// A pasted block is still a row of the window of newest decisions a pass reads before it judges them: the window is cut over registry rows, which carry no decision kind. With a window of four and four pasted blocks newer than the statement, the statement is outside the window and gets no row.
+#[test]
+fn pasted_blocks_are_rows_of_the_newest_decisions_window() {
+    let core = Core::open(PassBounds {
+        decisions: 4,
+        ..PassBounds::default()
+    });
+    seed(
+        &core.kernel,
+        &core.project,
+        &[("rule", &format!("{TOPIC} eviction"), EventKind::Other)],
+    );
+    four_pasted_blocks(&core.kernel, &core.project);
+    let descriptor = core.descriptor("d0", PASTED_MESSAGE);
+    assert_eq!(core.score(&[descriptor]), CandidateCount::Completed);
+    assert!(rows(&core.store).is_empty());
+    assert_eq!(core.count("candidates_truncated"), 1);
+}
+
+/// A pasted block is judged by the one rule the pass, the read and the sweep share. A row that names one, as a build without the rule could have written, is read as `not_live` and removed by the sweep, and the statement's row beside it is read and kept.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row() {
+    let (handler, store, _dir, project) = candidate_handler(candidate_config(true, true)).await;
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    let kernel = kernel_of(&handler);
+    seed_pasted(
+        &kernel,
+        &binding,
+        &[("paste", &format!("From a user message: {TOPIC}"))],
+    );
+    seed(&kernel, &binding, &[("rule", TOPIC, EventKind::Other)]);
+    activate_memories_authority(&store, &project);
+    let incarnation = kernel
+        .capture_identified_commit_read_target_within_budget(
+            &kernel::applicability::EvalBudget::unbounded(),
+        )
+        .unwrap()
+        .database_incarnation_id;
+    let digest = crate::contradiction_candidates::scorer::matcher_digest();
+    let (for_paste, for_rule) = (ingest(&kernel, "e0"), ingest(&kernel, "e1"));
+    let tip = kernel.tip().unwrap();
+    write_row(
+        &store,
+        &binding,
+        &for_paste,
+        "paste",
+        4,
+        (&incarnation, digest, tip),
+    );
+    write_row(
+        &store,
+        &binding,
+        &for_rule,
+        "rule",
+        4,
+        (&incarnation, digest, tip),
+    );
+    let held = || -> Vec<String> {
+        rows(&store)
+            .into_iter()
+            .map(|row| row.decision_object_id)
+            .collect()
+    };
+    assert_eq!(held(), ["object-paste", "object-rule"]);
+    let ask = |decision: &str| {
+        route_call(
+            &handler,
+            candidates_request(&project, json!({ "decision_object_id": decision })),
+        )
+    };
+    assert_eq!(
+        ask("object-paste").await,
+        Ok(json!({ "kind": "terminal", "terminal": "not_live" }))
+    );
+    let page = ask("object-rule").await.unwrap();
+    assert_eq!(page["kind"], "page", "{page}");
+    assert_eq!(page["items"].as_array().unwrap().len(), 1, "{page}");
+    crate::contradiction_candidates::sweep::CandidateSweep::default().run(
+        &store,
+        Some(&kernel),
+        true,
+        &handler.contradiction_candidates,
+        now_ms(),
+        &|| false,
+    );
+    assert_eq!(held(), ["object-rule"]);
+}

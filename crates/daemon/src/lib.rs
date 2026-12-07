@@ -2866,6 +2866,11 @@ pub struct HandlerCore {
     config: Mutex<ConfigCache>,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
+    /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
+    pasted_text: memory_capture::PastedTextKey,
+    /// What `pasted_text` reads in a handler built with a fixed configuration.
+    #[cfg(test)]
+    pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
     reattaching_sessions: Arc<Mutex<HashMap<String, CancellationToken>>>,
     live_history_summarizer_sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     wrapup_sessions: Arc<Mutex<HashMap<String, LiveWrapupSession>>>,
@@ -3916,6 +3921,14 @@ impl Handler {
             config: Mutex::new(ConfigCache::default()),
             #[cfg(test)]
             fixed_config: None,
+            pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
+                (
+                    std::env::var("XDG_CONFIG_HOME").ok(),
+                    std::env::var("HOME").ok(),
+                )
+            }),
+            #[cfg(test)]
+            pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4458,6 +4471,9 @@ impl Handler {
         session_resolver: Arc<dyn SessionResolver>,
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
+            config.memory_pasted_text,
+        ));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4494,6 +4510,8 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
             config: Mutex::new(ConfigCache::default()),
+            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            pasted_text_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -19450,6 +19468,8 @@ mod tests {
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
     mod named_files_tests;
+    #[path = "pasted_text_tests.rs"]
+    mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
     mod pi_native_serving_tests;
     #[path = "transform/recorded_goldens.rs"]
@@ -27205,6 +27225,7 @@ mod tests {
             memory_enabled: true,
             memory_auto_inject: true,
             memory_auto_capture: false,
+            memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,

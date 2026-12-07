@@ -302,10 +302,11 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
     return row.labeled ? {} : { state: "live" };
 }
 
-/** Whether a reader is shown this memory as a contesting observation: a live memory decision the daemon serves on explicit search, labeled or not, with normal sensitivity. */
+/** Whether a reader is shown this memory as a contesting observation: a live memory decision the daemon serves on explicit search, labeled or not, with normal sensitivity, that is no pasted block of a user message (`PASTED_TEXT`). A pasted block is text the user passed on and contests no statement; the daemon records no contest that names one. */
 function servesAsObservation(row: ReadRow): boolean {
     return (
         isMemoryDecisionRow(row) &&
+        row.decision.decision_kind !== "PASTED_TEXT" &&
         row.object.invalidated_commit_seq === null &&
         row.visibility !== "hidden" &&
         row.object.sensitivity === "normal"

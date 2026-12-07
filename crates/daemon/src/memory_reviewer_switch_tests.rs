@@ -1983,6 +1983,374 @@ async fn a_revise_with_no_later_memory_leaves_the_statement_as_it_is() {
     }
 }
 
+/// A later message whose only captured memory is a pasted block contests no statement. The block is kept for explicit search alone, and a contest shows an excerpt of the contesting memory in every session's block. So a `revise` that cites such a message leaves the statement delivered as it is, in `contest` and in `apply`, as when capture stored no memory for the message, and the pasted block stays a labeled row on search.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_later_message_that_stored_only_a_pasted_block_contests_no_statement() {
+    let report = format!("{TUESDAY}\n```\nrelease-cut: tuesday 09:00\n```");
+    for apply in [ReviewApply::Contest, ReviewApply::Apply] {
+        let rig = Rig::open_with(DaemonConfig {
+            memory_pasted_text: true,
+            ..switch_config(apply)
+        })
+        .await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, &report)
+            .await;
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            SECOND,
+            "s2",
+            &[("later-1", "user", &report)],
+            |_, _| Vec::new(),
+        )
+        .await;
+        let pasted = format!("From a user message: {report}");
+        assert!(
+            rig.search()
+                .await
+                .contains(&(pasted.clone(), "labeled".to_string())),
+            "{apply:?}: the later message stored its pasted block"
+        );
+        rig.flagged(&[REVISE_CITING_LATER]);
+        assert_eq!(rig.drain().await, 1, "{apply:?}");
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{apply:?}: {block}");
+        assert!(!block.contains("contested"), "{apply:?}: {block}");
+        assert!(!block.contains("release-cut"), "{apply:?}: {block}");
+        assert_eq!(
+            rig.search().await,
+            [
+                (pasted, "labeled".to_string()),
+                (stated(THURSDAY), "visible".to_string()),
+                (stated(LINTER), "visible".to_string()),
+            ],
+            "{apply:?}"
+        );
+        assert_eq!(rig.active_review_holds(), 0, "{apply:?}");
+    }
+}
+
+/// A later message that stored the user's correction and a pasted block contests the statement by the correction, whichever of the two shares more of the statement's subject. Here the pasted log repeats the old rule word for word and the correction shares one term with it; the statement's line names the correction, in `contest` and in `apply`, and nothing of the pasted block.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction() {
+    const CORRECTION: &str = "Tuesday is the release day now.";
+    let log = "The release job printed this:\n```\ncut release branches from main every thursday: skipped\n```";
+    let report = format!("{CORRECTION}\n\n{log}");
+    for apply in [ReviewApply::Contest, ReviewApply::Apply] {
+        let rig = Rig::open_with(DaemonConfig {
+            memory_pasted_text: true,
+            ..switch_config(apply)
+        })
+        .await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, &report)
+            .await;
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            SECOND,
+            "s2",
+            &[("later-1", "user", &report)],
+            |_, _| vec![memory_auto_delivery_tests::classed(CORRECTION, "lasting")],
+        )
+        .await;
+        let correction = memory_id(&rig, &stated(CORRECTION)).await;
+        let pasted = memory_id(&rig, &format!("From a user message: {log}")).await;
+        rig.flagged(&[REVISE_CITING_LATER]);
+        assert_eq!(rig.drain().await, 1, "{apply:?}");
+        let block = rig.block().await;
+        let line = block
+            .lines()
+            .find(|line| line.contains(THURSDAY))
+            .unwrap_or_else(|| panic!("{apply:?}: the rule left the block: {block}"));
+        assert!(line.contains("; contested "), "{apply:?}: {line}");
+        assert!(line.contains(&correction), "{apply:?}: {line}");
+        assert!(
+            !block.contains(&pasted) && !block.contains("skipped"),
+            "{apply:?}: {block}"
+        );
+    }
+}
+
+/// A pasted block is no subject of a review. The key that stores it says no model judges the copy, so selection passes it whatever later memory shares its subject, while the same later statement brings to review the user's rule and the labeled fact the assistant reported: two reviews run, and the stored copy is the memory of none of their requests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pasted_block_is_no_subject_of_a_review() {
+    const REPORTED_CUT: &str = "The release job cuts the branch from main on Thursday.";
+    let report = "The release cut from main failed on Thursday, this is the job log:\n```\ncut-release: branch main is behind origin\n```";
+    let rig = Rig::open_with(DaemonConfig {
+        memory_pasted_text: true,
+        ..switch_config(ReviewApply::Contest)
+    })
+    .await;
+    rig.state_rules(&[THURSDAY]).await;
+    rig.report_facts(&[REPORTED_CUT]).await;
+    rig.publish("s1", "m9", "user", STATED_AT_MS + 9, report)
+        .await;
+    rig.settle_capture().await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        FIRST,
+        "s1",
+        &[("m9", "user", report)],
+        |_, _| Vec::new(),
+    )
+    .await;
+    let labeled = "labeled".to_string();
+    let stored = rig.search().await;
+    assert!(stored.contains(&(format!("From a user message: {report}"), labeled.clone())));
+    assert!(stored.contains(&(format!("Assistant reported: {REPORTED_CUT}"), labeled)));
+    // The user's later statement shares its subject with the rule, with
+    // the reported fact, and with the pasted report, and a later memory
+    // brings to review each earlier one that shares its subject.
+    rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.decides(&[KEEP, KEEP]);
+    assert_eq!(
+        rig.drain().await,
+        2,
+        "the rule and the reported fact are reviewed"
+    );
+    // The user's message is a source like any other and may be read as
+    // evidence; the stored copy, which its label opens, is the memory of
+    // no request.
+    let attempts = rig.attempts();
+    assert_eq!(attempts.len(), 2);
+    assert!(
+        attempts.iter().any(|attempt| attempt
+            .prompt
+            .contains(&format!("Assistant reported: {REPORTED_CUT}"))),
+        "the labeled fact is a subject"
+    );
+    for attempt in &attempts {
+        assert!(
+            !attempt.prompt.contains("From a user message: "),
+            "{}",
+            attempt.prompt
+        );
+    }
+    assert_eq!(rig.drain().await, 0);
+    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+}
+
+/// The reviewer's write of a contest takes a live memory that is no pasted block. Named as the contesting memory, a live pasted block and a retired one each leave the approved statement's row as it is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pasted_block_live_or_retired_is_written_as_no_contest() {
+    let live = format!("{TUESDAY}\n```\nrelease-cut: tuesday 09:00\n```");
+    let retired = format!("{TUESDAY}\n```\nrelease-cut: tuesday 10:00\n```");
+    let rig = Rig::open_with(DaemonConfig {
+        memory_pasted_text: true,
+        ..switch_config(ReviewApply::Contest)
+    })
+    .await;
+    rig.state_rules(&[THURSDAY]).await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        SECOND,
+        "s2",
+        &[("later-1", "user", &live), ("later-2", "user", &retired)],
+        |_, _| Vec::new(),
+    )
+    .await;
+    let statement_id = memory_id(&rig, &stated(THURSDAY)).await;
+    let live_id = memory_id(&rig, &format!("From a user message: {live}")).await;
+    let retired_id = memory_id(&rig, &format!("From a user message: {retired}")).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let commit =
+        |key: &str,
+         write: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<String, kernel::KernelError>| {
+            kernel
+                .commit(
+                    kernel::CommitIntent {
+                        producer: "pasted-text-test".to_owned(),
+                        operation_key: key.to_owned(),
+                        request_digest: kernel::source_identity::identity_digest(key.as_bytes()),
+                        actor: "test".to_owned(),
+                        cause: "fixture".to_owned(),
+                    },
+                    |envelope| write(envelope),
+                )
+                .unwrap()
+                .result
+        };
+    commit("retire", &|envelope| {
+        envelope.retire_decision(&retired_id)?;
+        Ok(String::new())
+    });
+    let statement = kernel
+        .decisions_for_objects_as_of(std::slice::from_ref(&statement_id), kernel.tip().unwrap())
+        .unwrap()
+        .pop()
+        .expect("the statement's row");
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    for (key, later) in [("live", &live_id), ("retired", &retired_id)] {
+        let written = commit(key, &|envelope| {
+            crate::memory_capture::contest_reviewed_statement(
+                envelope,
+                &project,
+                &statement,
+                later,
+                crate::now_ms(),
+            )
+            .map(Option::unwrap_or_default)
+        });
+        assert!(written.is_empty(), "{key}: a pasted block contests nothing");
+        assert_eq!(
+            memory_id(&rig, &stated(THURSDAY)).await,
+            statement_id,
+            "{key}: the statement keeps its row"
+        );
+    }
+    assert!(!rig.block().await.contains("contested"));
+}
+
+/// The reviewer's write of a contest judges the contesting memory in the commit that writes: a live memory decision of the bound project. A decision of another domain, a memory of another project, an id that names no object, and a memory the same commit retired first each leave the approved statement's row as it is. A live memory of the project contests the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_observer_that_is_no_live_memory_of_the_project_is_written_as_no_contest() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let memory = crate::canonical_memory::MEMORY_DOMAIN_ID;
+    commit_decision(
+        &rig,
+        "observer-architecture",
+        "architecture",
+        "repo",
+        TUESDAY,
+    );
+    commit_decision(&rig, "observer-retired", memory, "repo", TUESDAY);
+    commit_decision(&rig, "observer-live", memory, "repo", TUESDAY);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let commit =
+        |key: &str,
+         write: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<String, kernel::KernelError>| {
+            kernel
+                .commit(
+                    kernel::CommitIntent {
+                        producer: "contest-observer-test".to_owned(),
+                        operation_key: key.to_owned(),
+                        request_digest: kernel::source_identity::identity_digest(key.as_bytes()),
+                        actor: "test".to_owned(),
+                        cause: "fixture".to_owned(),
+                    },
+                    |envelope| write(envelope),
+                )
+                .unwrap()
+                .result
+        };
+    commit("elsewhere", &|envelope| {
+        let (_, scope) = kernel_route_fixtures::ensure_route_scope(envelope, elsewhere.path())?;
+        envelope.insert_decision(kernel_route_fixtures::decision_spec_in_domain(
+            "observer-elsewhere",
+            &scope,
+            memory,
+            "lasting",
+            TUESDAY,
+        ))?;
+        Ok(String::new())
+    });
+    let statement_id = memory_id(&rig, &stated(THURSDAY)).await;
+    let statement = kernel
+        .decisions_for_objects_as_of(std::slice::from_ref(&statement_id), kernel.tip().unwrap())
+        .unwrap()
+        .pop()
+        .expect("the statement's row");
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let contest = |envelope: &mut kernel::Envelope<'_>, later: &str| {
+        crate::memory_capture::contest_reviewed_statement(
+            envelope,
+            &project,
+            &statement,
+            later,
+            crate::now_ms(),
+        )
+        .map(Option::unwrap_or_default)
+    };
+    for later in [
+        "observer-architecture",
+        "observer-elsewhere",
+        "observer-missing",
+    ] {
+        let written = commit(later, &|envelope| contest(envelope, later));
+        assert!(written.is_empty(), "{later} contests nothing");
+        assert_eq!(
+            memory_id(&rig, &stated(THURSDAY)).await,
+            statement_id,
+            "{later}: the statement keeps its row"
+        );
+    }
+    let written = commit("retired-first", &|envelope| {
+        envelope.retire_decision("observer-retired")?;
+        contest(envelope, "observer-retired")
+    });
+    assert!(
+        written.is_empty(),
+        "a memory the commit retired first contests nothing"
+    );
+    assert_eq!(memory_id(&rig, &stated(THURSDAY)).await, statement_id);
+    let written = commit("live", &|envelope| contest(envelope, "observer-live"));
+    assert_ne!(written, statement_id);
+    assert_eq!(
+        memory_id(&rig, &stated(THURSDAY)).await,
+        written,
+        "a live memory of the project contests the statement"
+    );
+}
+
+/// A contest that names a pasted block shows nothing of the block. No review records such a contest; a row that carries one, as a build without that rule could have written, is delivered as a statement whose contesting memory the Kernel does not serve: its line holds neither an excerpt of the block nor the block's id.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stored_contest_that_names_a_pasted_block_shows_nothing_of_it() {
+    let report = format!("{TUESDAY}\n```\nrelease-cut: tuesday 09:00\n```");
+    let rig = Rig::open_with(DaemonConfig {
+        memory_pasted_text: true,
+        ..switch_config(ReviewApply::Contest)
+    })
+    .await;
+    rig.state_rules(&[THURSDAY]).await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        SECOND,
+        "s2",
+        &[("later-1", "user", &report)],
+        |_, _| Vec::new(),
+    )
+    .await;
+    let statement_id = memory_id(&rig, &stated(THURSDAY)).await;
+    let pasted_id = memory_id(&rig, &format!("From a user message: {report}")).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let statement = kernel
+        .decisions_for_objects_as_of(std::slice::from_ref(&statement_id), kernel.tip().unwrap())
+        .unwrap()
+        .pop()
+        .expect("the statement's row");
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let contested = kernel
+        .commit(
+            kernel::CommitIntent {
+                producer: "pasted-text-test".to_owned(),
+                operation_key: "contest".to_owned(),
+                request_digest: kernel::source_identity::identity_digest(b"contest"),
+                actor: "test".to_owned(),
+                cause: "fixture".to_owned(),
+            },
+            |envelope| {
+                crate::memory_capture::contest_statement_unchecked(
+                    envelope,
+                    &project,
+                    &statement,
+                    &pasted_id,
+                    crate::now_ms(),
+                )
+                .map(Option::unwrap_or_default)
+            },
+        )
+        .unwrap();
+    assert!(!contested.result.is_empty(), "the row records the contest");
+    let block = rig.block().await;
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    assert!(!block.contains("contested"), "{block}");
+    assert!(!block.contains("release-cut"), "{block}");
+    assert!(!block.contains(&pasted_id), "{block}");
+}
+
 /// The memory capture stored for the later message a `revise` cites is found wherever the store's descriptor order places it: the lookup reads the claim descriptors to their end, one walk after another. Here one walk examines a single descriptor and two statements are each replaced by a later statement of their own, so at most one of the two later memories lies in the first walk, and both statements are marked contested, each by its own later statement.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_memory_past_the_first_walk_contests_the_statement() {

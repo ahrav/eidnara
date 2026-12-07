@@ -112,8 +112,8 @@ refuses a store at the prior baseline untouched (`:496`).
 | `the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadline` | `crates/kernel/tests/kernel_scope.rs:460` | `scope_terms_within_budget` equals `scope_terms`, answers `None` for a missing scope, and returns `Deadline` on an expired budget and on a fully held reader pool | sweep | unaudited |
 | `every_standing_equals_the_claim_facts_of_its_claim_at_every_snapshot`, `standing_refusals_match_the_claim_facts_refusals` | `crates/kernel/tests/kernel_claim_standing.rs:111`, `:168` | the sweep's claim standing read equals the registry row, decision row, own admission row, and served standing of claim facts at every snapshot, and refuses as claim facts does | sweep | unaudited |
 
-Also: `crates/daemon/src/config.rs:2328` and `:2349` (default, tier, and
-resolved-config freezing), `crates/daemon/src/lib.rs:21515` (bound route and
+Also: `crates/daemon/src/config.rs:2654` and `:2858` (default, tier, and
+resolved-config freezing), `crates/daemon/src/lib.rs:21700` (bound route and
 status block), `crates/host-runtime/src/control.rs:2017` (host forwarding
 allowlist against `docs/host-wire-protocol.md`), and
 `a_delete_as_read_spares_a_row_rewritten_since_the_read`
@@ -150,6 +150,8 @@ allowlist against `docs/host-wire-protocol.md`), and
 | `a_visible_decision_read_behind_held_kernel_readers_ends_at_the_pass_deadline` | `:1720` | both Kernel readers held from the target capture: the visible-decision read ends the pass `deadline` within the budget | partial result | unaudited |
 | `a_scope_term_read_behind_held_kernel_readers_ends_at_the_pass_deadline` | `:1725` | both Kernel readers held from the first scope-filter check: the scope-term read ends the pass `deadline` within the budget | partial result | unaudited |
 | `a_payload_size_read_behind_held_kernel_readers_ends_at_the_pass_deadline` | `:1730` | both Kernel readers held after the eligibility judgment: the payload-size read ends the pass `deadline` within the budget | partial result | unaudited |
+| `pasted_blocks_take_no_scored_place_from_a_statement` | `:2991` | four pasted blocks (`PASTED_TEXT`) that outscore a statement get no row; the statement keeps its row: the pass's `eligible` filter drops a decision | candidate set | unaudited |
+| `pasted_blocks_are_rows_of_the_newest_decisions_window` | `:3010` | at a reduced N of four, four pasted blocks newer than a statement fill the window: no row, one decision counted cut | candidate set | unaudited |
 
 ## S-F read, S-G read and pass arms, S-H confirm (#1168)
 
@@ -169,6 +171,7 @@ checks are named with their files.
 | `a_listed_candidate_confirms_through_dispute_while_its_evidence_lives` | `:2630` | listed evidence id is a published descriptor's; confirm lands `disputed` with the table truncated; after retention the row is filtered and the earlier form is `not_found` | confirm linkage | unaudited |
 | `the_confirm_path_never_reads_the_candidate_table` | `:2770` | `commit.rs` and `dispute.rs` name no candidate store method (lexical) | confirm linkage | unaudited |
 | `a_publication_without_consent_runs_no_candidate_table_statement` | `:2788` | consent-off publications succeed with the table hidden and every counter zero; a consenting publication's pass fails on it | flag off (pass arm) | unaudited |
+| `a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row` | `:3029` | a row that names a live pasted block (`PASTED_TEXT`) reads `not_live` and the sweep removes it; the statement's row beside it is read and kept | read terminals, sweep | unaudited |
 | `eidnara_memory candidates` | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1582` | default read without a tool-call id; request body; confirm form; terminals by name; extra-key refusal; dispute-admission note; foreign-decision and paging refusals | read serves (client), confirm linkage | unaudited |
 | `Pi eidnara_memory candidates` | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:532` | default schema with paging fields; `disabled` rendered; dispute-admission note from the Pi allowlist | read terminals, flag off (read arm) | unaudited |
 | `review.candidates is a listed method whose items and terminals are the ones the parser admits` | `packages/cli/src/commands/review-wire.contract.test.ts:120` | section 7.8 lists the method; its item keys and terminals equal the parser's | read serves (wire) | unaudited |
