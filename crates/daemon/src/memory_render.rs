@@ -421,7 +421,7 @@ pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial reco
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` returns each entry with its id, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -1333,8 +1333,8 @@ mod tests {
         assert_eq!(
             added,
             " The number that opens a line counts the entries of this block and is no memory id: \
-             `eidnara_search` returns each entry with its id, and an id written inside a line \
-             names another memory, such as one that contests it."
+             `eidnara_search` on an entry's words returns the entries that match with their ids, \
+             and an id written inside a line names another memory, such as one that contests it."
         );
         assert!(!NUMBERED_PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']));
         for handle in [RowHandle::ObjectId, RowHandle::Number] {

@@ -303,13 +303,14 @@ describe("A1 prompt-surface golden", () => {
             expect(guidance).toContain("`objectId`/`objectIds`");
             expect(guidance).toMatch(/No other ID form exists\./);
 
-            // `<project-memory>` lines render kernel object IDs, so the guidance must
-            // present them as direct `objectId` handles.
+            // A `<project-memory>` line opens with a kernel object ID or, numbered, with its
+            // number, so the guidance must say which one is a direct `objectId` handle.
             const projectMemoryLine = guidance
                 .split("\n")
                 .find((line) => line.includes("`<project-memory>`") && line.includes("ID"));
             expect(projectMemoryLine).toContain("`mem_<32hex>`");
-            expect(projectMemoryLine).toMatch(/use them directly/);
+            expect(projectMemoryLine).toMatch(/use it directly/);
+            expect(projectMemoryLine).toMatch(/opens with a number names no ID/);
 
             const sourceScopeLine = guidance
                 .split("\n")

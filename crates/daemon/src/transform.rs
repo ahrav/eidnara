@@ -602,17 +602,16 @@ impl ProducerContext<'_> {
             .filter(|_| self.injects_memory())
     }
 
-    /// The injectable rows of the pinned read; empty when no read was taken, it was withheld, or automatic injection is off. Callers rely on this gate and apply none of their own.
-    fn project_memory_rows(&self) -> &[CanonicalMemory] {
+    /// The injectable rows of the pinned read and the handle its trim
+    /// charged them under, taken together so a block renders the handle its
+    /// rows were chosen for; empty rows and object ids when no read was
+    /// taken, it was withheld, or automatic injection is off. Callers rely on
+    /// this gate and apply none of their own.
+    fn project_memory_block(&self) -> (&[CanonicalMemory], crate::memory_render::RowHandle) {
         self.injected_memory()
-            .map_or(&[], CanonicalMemoryRead::rows)
-    }
-
-    /// How the lines of the pinned read's block open: the handle the read
-    /// trimmed its rows for, or object ids when no read serves the block.
-    fn project_memory_row_handle(&self) -> crate::memory_render::RowHandle {
-        self.injected_memory()
-            .map_or_else(Default::default, CanonicalMemoryRead::row_handle)
+            .map_or((&[], crate::memory_render::RowHandle::ObjectId), |read| {
+                (read.rows(), read.row_handle())
+            })
     }
 
     /// The row digest the m1 revision signal folds in; `None` when no read was taken, it was withheld, or automatic injection is off.
@@ -1927,7 +1926,8 @@ fn compose_m0_for_context(
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
     ctx: &ProducerContext<'_>,
 ) -> Result<crate::m0_compose::M0Composition, MemoryStoreError> {
-    compose_m0(store, inputs, ctx.project_memory_rows(), estimate_tokens)
+    let (rows, row_handle) = ctx.project_memory_block();
+    compose_m0(store, inputs, rows, row_handle, estimate_tokens)
 }
 
 /// The CAS retry reloads and reclassifies because classification depends on freshly loaded state.
@@ -2848,7 +2848,7 @@ fn compose_additive_m0(
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
 ) -> Result<AdditiveM0Composition, TransformError> {
-    let selected_memories = ctx.project_memory_rows();
+    let (selected_memories, row_handle) = ctx.project_memory_block();
     let user_profile = if ctx.injects_memory() {
         store.load_active_user_memories()?
     } else {
@@ -2876,8 +2876,7 @@ fn compose_additive_m0(
         },
         crate::decay_render::counting(estimate_tokens),
     );
-    let project_memory =
-        render_delivered_memory_block_with(selected_memories, ctx.project_memory_row_handle());
+    let project_memory = render_delivered_memory_block_with(selected_memories, row_handle);
     if !project_memory.is_empty() {
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
@@ -4571,7 +4570,6 @@ fn apply_once(
                         document_reads: ctx.document_reads,
                         temporal_awareness: ctx.temporal_awareness,
                         legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
-                        row_handle: ctx.project_memory_row_handle(),
                     },
                     estimate_tokens,
                     ctx,
@@ -4668,7 +4666,6 @@ fn apply_once(
                                     legacy_history_segment_seqs: meta
                                         .legacy_history_segment_seqs
                                         .as_deref(),
-                                    row_handle: ctx.project_memory_row_handle(),
                                 },
                                 estimate_tokens,
                                 ctx,
@@ -4865,7 +4862,6 @@ fn apply_once(
                             legacy_history_segment_seqs: meta
                                 .legacy_history_segment_seqs
                                 .as_deref(),
-                            row_handle: ctx.project_memory_row_handle(),
                         },
                         estimate_tokens,
                         ctx,
@@ -14286,6 +14282,42 @@ pub(crate) mod tests {
         assert_eq!(back.action, "HARD");
         assert!(
             served_bytes(&back).contains("\\nmem_00000000000000000000000000000001: First rule.")
+        );
+    }
+
+    /// The additive engine renders a numbered read as numbered lines with the
+    /// numbered note, as the folding engine does: both take the rows and the
+    /// handle from the same accessor of the pinned read.
+    #[test]
+    fn an_additive_pass_renders_a_numbered_read_as_numbered_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.fold_authority.eidnara_folds = false;
+        let rows = [(
+            "mem_00000000000000000000000000000001",
+            "PROJECT_RULES",
+            "First rule.",
+        )];
+        ctx.project_memory = Some(CanonicalMemoryRead::Available(
+            crate::canonical_memory::CanonicalMemorySnapshot::with_row_handle(
+                5,
+                false,
+                canonical_read(5, &rows).unwrap().rows().to_vec(),
+                crate::memory_render::RowHandle::Number,
+            ),
+        ));
+        let request = req(
+            "memory-numbered-additive",
+            "cfg",
+            vec![item("u1", 1, "live prompt")],
+        );
+        let bytes = served_bytes(&transform(&store, &request, &ctx).unwrap());
+        assert!(bytes.contains("\\n1: First rule.\\n"), "{bytes}");
+        assert!(!bytes.contains("mem_0000"), "{bytes}");
+        assert!(
+            bytes.contains(crate::memory_render::NUMBERED_PROJECT_MEMORY_NOTE),
+            "{bytes}"
         );
     }
 

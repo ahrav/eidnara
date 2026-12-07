@@ -76,7 +76,8 @@ impl CanonicalMemorySnapshot {
         let objects = object_rows(&rows);
         let mut hasher = DefaultHasher::new();
         "eidnara-project-memory-revision-v1".hash(&mut hasher);
-        if row_handle == RowHandle::Number {
+        // A snapshot of no row renders no block under either handle.
+        if row_handle == RowHandle::Number && !rows.is_empty() {
             "row-handle:number".hash(&mut hasher);
         }
         // The digest's own order: the sections the block renders before the
@@ -315,7 +316,14 @@ pub(crate) fn read_project_memory(
 /// only the daemon's tool facade, whose `eidnara_search` reads session
 /// history and notes and no project memory, keeps the ids.
 pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHandle {
-    if numbered_block && crate::harness_sources::Harness::parse(harness).is_some() {
+    use crate::harness_sources::Harness;
+    // Each harness answers for itself, so a harness added later decides
+    // here whether its plugin searches project memory.
+    let searches_project_memory = match Harness::parse(harness) {
+        Some(Harness::Pi | Harness::OpenCode) => true,
+        None => false,
+    };
+    if numbered_block && searches_project_memory {
         RowHandle::Number
     } else {
         RowHandle::ObjectId
@@ -1509,6 +1517,49 @@ mod tests {
         assert_ne!(
             crate::memory_render::render_delivered_memory_block_with(&one, RowHandle::Number),
             crate::memory_render::render_delivered_memory_block_with(&other, RowHandle::Number)
+        );
+    }
+
+    /// Each input of a numbered revision moves it alone: a row's id with its
+    /// text and rendered block unchanged, and the handle tag of a block whose
+    /// only rows carry no handle, whose note is what the handle changes; a
+    /// snapshot of no row has one revision under either handle.
+    #[test]
+    fn each_input_of_a_numbered_revision_moves_it() {
+        let rule = |id: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            content: "Use pnpm.".to_owned(),
+        };
+        let revision = |rows: Vec<CanonicalMemory>, handle| {
+            CanonicalMemorySnapshot::with_row_handle(7, false, rows, handle).revision()
+        };
+        assert_eq!(
+            crate::memory_render::render_delivered_memory_block_with(
+                &[rule("mem_a")],
+                RowHandle::Number
+            ),
+            crate::memory_render::render_delivered_memory_block_with(
+                &[rule("mem_b")],
+                RowHandle::Number
+            )
+        );
+        assert_ne!(
+            revision(vec![rule("mem_a")], RowHandle::Number),
+            revision(vec![rule("mem_b")], RowHandle::Number)
+        );
+        let file = CanonicalMemory {
+            object_id: "nfu_1".to_owned(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_owned(),
+            content: "docs/guide.md (used once)".to_owned(),
+        };
+        assert_ne!(
+            revision(vec![file.clone()], RowHandle::Number),
+            revision(vec![file], RowHandle::ObjectId)
+        );
+        assert_eq!(
+            revision(Vec::new(), RowHandle::Number),
+            revision(Vec::new(), RowHandle::ObjectId)
         );
     }
 

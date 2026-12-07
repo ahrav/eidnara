@@ -1728,7 +1728,10 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. The lasting
+and leaves out facts captured from that session's own messages. The agent
+guidance says that a line of the block which opens with a `mem_` id names
+an `eidnara_memory` handle, and that a line which opens with a number names
+none and `eidnara_search` on that entry's words returns it with its id. The lasting
 facts judged `episode` are selected after the other lasting facts, each
 group newest first, and a fact with no judgement or judged `standing` keeps
 its place among the others; the rendered order of the selected facts is the
@@ -1785,16 +1788,18 @@ opens with its number in the block instead, counted from 1 in the order
 the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line
 takes none. The last line then adds
 one sentence: the number counts the block's entries and is no memory id,
-`eidnara_search` returns each entry with its id, and an id written inside a
-line, such as the one a contest names, names another memory. The budget
+`eidnara_search` on an entry's words returns the entries that match with
+their ids, and an id written inside a line, such as the one a contest
+names, names another memory. The budget
 charges each numbered line its text without the number, its line break
-apart, and a bound on the tokens of its number: the most tokens any of the
-numbers 1 to the smaller of 999 and the count of candidate lines costs and,
-for more than 999 candidates, no fewer than the decimal digits of that
-count; and the frame with the added sentence. A numbered block writes no id, so its trim also keeps
-the ids of the rows it serves, each with 32 bytes of overhead, within
-512 KiB together, the bytes a block of ids could hold; a row past that
-leaves the block and the served set. The handle enters the block's
+apart, and the tokens of the number k for the k-th such line it admits; the
+block numbers those lines 1 to their count in its own order, so the numbers
+it renders are the numbers it charged. The frame is charged with the added
+sentence. A numbered block writes no id, so its trim also admits a row only
+while the ids of the rows it serves, each with 32 bytes of overhead, stay
+within 512 KiB together, the bytes a block of ids could hold; a row past
+that is skipped before its tokens are charged and stays out of the block
+and the served set. The handle enters the block's
 revision, which digests a numbered row's id and its text apart, so a build
 that numbers the block recomposes the m0 a build of ids composed. A session of another harness, such as a host
 that serves only the daemon's tool facade, whose `eidnara_search` reads

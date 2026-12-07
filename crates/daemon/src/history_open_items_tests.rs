@@ -992,9 +992,9 @@ fn composed_baseline(store: &MemoryStore) -> String {
             document_reads: None,
             temporal_awareness: false,
             legacy_history_segment_seqs: None,
-            row_handle: crate::memory_render::RowHandle::ObjectId,
         },
         &[],
+        crate::memory_render::RowHandle::ObjectId,
         tokenizer::estimate_tokens,
     )
     .unwrap()

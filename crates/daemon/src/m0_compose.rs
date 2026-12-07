@@ -7,6 +7,8 @@
 //! This module returns identical bytes for identical store contents, `now_ms`, and `budget`.
 //! The caller supplies frozen `now_ms`; this module never reads a live clock.
 
+use retrieval::packing::skip_and_continue;
+
 use memory_store::{MemoryStore, MemoryStoreError};
 
 use crate::canonical_memory::CanonicalMemory;
@@ -69,76 +71,45 @@ pub struct M0ComposeInputs<'a> {
     pub temporal_awareness: bool,
     /// The persisted legacy sequence list; `None` captures it with one scan.
     pub legacy_history_segment_seqs: Option<&'a [i64]>,
-    /// How each line of the `<project-memory>` block that stands for a
-    /// stored object opens: the handle the read that trimmed `memories`
-    /// charged.
-    pub row_handle: RowHandle,
 }
 
-/// The numbers a numbered trim counts one by one: every number of at most
-/// three digits.
-const COUNTED_NUMBERS: usize = 999;
-
-/// What a trim charges for the handles of the lines it admits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What one trim of a block charges for the handles of the lines it
+/// admits, and what it has admitted so far. A trim makes one and passes it
+/// through its scans in selection order: the files, the lasting rows, the
+/// work; the narrowed trim of the `ALSO_IN_MEMORY` element makes its own.
+#[derive(Debug)]
 pub(crate) struct HandleCharge {
     handle: RowHandle,
-    /// Under [`RowHandle::Number`], a bound on the tokens of any number a
-    /// block of the candidate rows can render: the most tokens any of the
-    /// numbers 1 to the smaller of 999 and the candidate count costs, and,
-    /// past 999 candidates, no fewer than the decimal digits of the count.
-    /// A line is charged its text less the number and these tokens.
-    number_tokens: u64,
+    /// Under [`RowHandle::Number`], the lines that carry a handle admitted
+    /// so far. The block numbers those lines 1 to their count in its own
+    /// order, so the numbers it renders are exactly 1 to the count whatever
+    /// the order: the k-th line admitted is charged the tokens of the number
+    /// k, and the numbers together cost what they were charged.
+    numbered: std::cell::Cell<usize>,
+    /// Under [`RowHandle::Number`], the served-id bytes still free of
+    /// [`NUMBERED_SERVED_ID_BYTES`].
+    ids_left: std::cell::Cell<u64>,
 }
 
 impl HandleCharge {
-    /// Lines that open with their object ids.
-    pub(crate) const OBJECT_IDS: Self = Self {
-        handle: RowHandle::ObjectId,
-        number_tokens: 0,
-    };
-
-    /// The charge of `handle` for a block chosen from `candidates` rows that
-    /// carry a handle: a numbered block renders the numbers 1 to at most
-    /// `candidates`, and the charge takes the costliest of them. The numbers
-    /// up to [`COUNTED_NUMBERS`] are counted one by one; a larger number has
-    /// at least four digits and costs no more tokens than its digits, a byte
-    /// each, so the digits of `candidates` bound the rest. The work is at
-    /// most [`COUNTED_NUMBERS`] counts whatever the store holds.
-    pub(crate) fn new(
-        handle: RowHandle,
-        candidates: usize,
-        estimate_tokens: impl Fn(&str) -> usize,
-    ) -> Self {
-        match handle {
-            RowHandle::ObjectId => Self::OBJECT_IDS,
-            RowHandle::Number => {
-                let counted = (1..=candidates.min(COUNTED_NUMBERS))
-                    .map(|number| estimate_tokens(&number.to_string()) as u64)
-                    .max()
-                    .unwrap_or(0);
-                let digits = if candidates > COUNTED_NUMBERS {
-                    candidates.to_string().len() as u64
-                } else {
-                    0
-                };
-                Self {
-                    handle,
-                    number_tokens: counted.max(digits),
-                }
-            }
+    /// The charge of a trim whose block opens its lines with `handle`.
+    pub(crate) fn new(handle: RowHandle) -> Self {
+        Self {
+            handle,
+            numbered: std::cell::Cell::new(0),
+            ids_left: std::cell::Cell::new(NUMBERED_SERVED_ID_BYTES),
         }
     }
 
     /// The frame a block under this charge's handle is charged.
-    fn frame(self) -> &'static str {
+    fn frame(&self) -> &'static str {
         delivered_memory_frame_for(self.handle)
     }
 
     /// The served-id bytes admitting `memory` spends under a numbered
     /// block: its id and [`crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES`];
     /// nothing under object ids, whose block holds every id it serves.
-    fn id_bytes(self, memory: &CanonicalMemory) -> u64 {
+    fn id_bytes(&self, memory: &CanonicalMemory) -> u64 {
         match self.handle {
             RowHandle::Number => {
                 memory.object_id.len() as u64 + crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES
@@ -147,21 +118,38 @@ impl HandleCharge {
         }
     }
 
-    /// The tokens a line of `memory` is charged with its line break: its
-    /// rendered line under [`RowHandle::ObjectId`], and under
-    /// [`RowHandle::Number`] the line less its number, its line break
-    /// counted apart, and the tokens of the costliest number. In the block a
-    /// number or a closing tag follows the break, so a line that ends in
-    /// whitespace does not merge that whitespace with the break there; the
-    /// break is charged apart for that reason.
-    fn line(self, memory: &CanonicalMemory, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
+    /// Whether the served-id bytes left cannot hold the id of `memory`: such
+    /// a row is skipped before its tokens are charged and spends nothing.
+    fn refuses(&self, memory: &CanonicalMemory) -> bool {
+        self.id_bytes(memory) > self.ids_left.get()
+    }
+
+    /// The tokens admitting `memory` costs with its line break. Under
+    /// [`RowHandle::ObjectId`] a line costs its rendered line. Under
+    /// [`RowHandle::Number`] a line that carries a handle costs its line less
+    /// the number, its line break counted apart, and the tokens of the number
+    /// it is admitted as; in the block a number or a closing tag follows the
+    /// break, so a line that ends in whitespace does not merge that
+    /// whitespace with the break there.
+    fn line(&self, memory: &CanonicalMemory, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
         match self.handle {
             RowHandle::Number if line_carries_handle(&memory.category) => {
                 estimate_tokens(&render_memory_line_without_number(memory)) as u64
                     + estimate_tokens("\n") as u64
-                    + self.number_tokens
+                    + estimate_tokens(&(self.numbered.get() + 1).to_string()) as u64
             }
             _ => estimate_tokens(&(render_memory_line(memory) + "\n")) as u64,
+        }
+    }
+
+    /// Records that `memory`, whose [`Self::line`] fit, is admitted: its id
+    /// bytes leave the allowance and a line that carries a handle takes the
+    /// next number.
+    fn admit(&self, memory: &CanonicalMemory) {
+        self.ids_left
+            .set(self.ids_left.get().saturating_sub(self.id_bytes(memory)));
+        if self.handle == RowHandle::Number && line_carries_handle(&memory.category) {
+            self.numbered.set(self.numbered.get() + 1);
         }
     }
 }
@@ -181,21 +169,19 @@ pub(crate) fn trim_memories_to_budget(
         memories,
         budget_tokens,
         estimate_tokens,
-        HandleCharge::OBJECT_IDS,
-        &std::cell::Cell::new(NUMBERED_SERVED_ID_BYTES),
+        &HandleCharge::new(RowHandle::ObjectId),
     )
 }
 
-/// `trim_memories_to_budget` charging each line and the frame as `charge`
-/// does, and each admitted row's served-id bytes to `ids_left`: a row whose
-/// id bytes `ids_left` cannot hold is skipped before its tokens are charged,
-/// so it spends neither budget and a later row can take its place.
+/// `trim_memories_to_budget` charging each line, its admission and the
+/// frame as `charge` does: a row whose id bytes the allowance cannot hold is
+/// skipped before its tokens are charged, so it spends neither budget and a
+/// later row can take its place.
 fn trim_memories_to_budget_charged(
     memories: &[CanonicalMemory],
     budget_tokens: f64,
     estimate_tokens: impl Fn(&str) -> usize + Copy,
-    charge: HandleCharge,
-    ids_left: &std::cell::Cell<u64>,
+    charge: &HandleCharge,
 ) -> (Vec<CanonicalMemory>, u64) {
     let budget = budget_tokens.max(1.0);
     let wrapper = estimate_tokens(charge.frame());
@@ -206,37 +192,39 @@ fn trim_memories_to_budget_charged(
         .iter()
         .filter(|memory| is_positive_memory_category(&memory.category))
         .collect();
-    // Each row in serving order: a row whose served-id bytes the allowance
-    // cannot hold is skipped before its tokens are charged, and a row whose
-    // tokens do not fit is skipped, so a later row can still be admitted;
-    // an admitted row spends both. `retrieval::packing::skip_and_continue`
-    // scans one budget and can refuse a row only by its cost, so this scan
-    // of two budgets is its own loop; for object ids, which spend no id
-    // bytes, it admits the rows that scan admits.
-    let mut remaining = budget.floor() as u64 - wrapper as u64;
     let mut open_categories: Vec<&str> = Vec::new();
-    let mut kept = Vec::new();
-    for memory in positive {
-        let Some(ids_after) = ids_left.get().checked_sub(charge.id_bytes(memory)) else {
-            continue;
-        };
-        let opens = !open_categories.contains(&memory.category.as_str());
-        let mut cost = charge.line(memory, estimate_tokens);
-        if opens {
-            cost +=
-                estimate_tokens(&format!("<{}>\n</{}>\n", memory.category, memory.category)) as u64;
-        }
-        let Some(left) = remaining.checked_sub(cost) else {
-            continue;
-        };
-        remaining = left;
-        ids_left.set(ids_after);
-        if opens {
-            open_categories.push(&memory.category);
-        }
-        kept.push(memory.clone());
-    }
-    (kept, remaining)
+    // An id refusal is the cost `u64::MAX`, which the scan's budget, held
+    // below it, never admits, so the row is skipped and spends nothing.
+    let scan = skip_and_continue(
+        (budget.floor() as u64 - wrapper as u64).min(u64::MAX - 1),
+        positive.len(),
+        &mut open_categories,
+        |open_categories, index| {
+            let memory = positive[index];
+            if charge.refuses(memory) {
+                return u64::MAX;
+            }
+            let mut cost = charge.line(memory, estimate_tokens);
+            if !open_categories.contains(&memory.category.as_str()) {
+                cost += estimate_tokens(&format!("<{}>\n</{}>\n", memory.category, memory.category))
+                    as u64;
+            }
+            cost
+        },
+        |open_categories, index| {
+            let category = positive[index].category.as_str();
+            if !open_categories.contains(&category) {
+                open_categories.push(category);
+            }
+            charge.admit(positive[index]);
+        },
+    );
+    let kept = scan
+        .admitted
+        .iter()
+        .map(|index| positive[*index].clone())
+        .collect();
+    (kept, scan.remaining)
 }
 
 pub(crate) const CURRENT_WORK_BUDGET_SHARE: f64 = 0.25;
@@ -250,7 +238,7 @@ pub(crate) const NAMED_FILES_BUDGET_SHARE: f64 = 0.125;
 /// them, the block's revision; any other line as `charge` charges it.
 fn charged_tokens(
     memory: &CanonicalMemory,
-    charge: HandleCharge,
+    charge: &HandleCharge,
     estimate_tokens: impl Fn(&str) -> usize,
 ) -> u64 {
     if memory.category == NAMED_FILES_SECTION {
@@ -264,32 +252,29 @@ fn charged_tokens(
 
 /// The rows of `rows`, in the supplied order, that fit `room` tokens with
 /// the opening and closing tags of `section`, and the tokens they cost.
-/// The prefix ends at the first row that exceeds the room.
+/// A row whose id bytes `charge` refuses is skipped and spends nothing; the
+/// prefix ends at the first row that exceeds the room.
 fn section_prefix(
     rows: &[CanonicalMemory],
     section: &str,
     room: u64,
     estimate_tokens: impl Fn(&str) -> usize + Copy,
-    charge: HandleCharge,
-    ids_left: &std::cell::Cell<u64>,
+    charge: &HandleCharge,
 ) -> (Vec<CanonicalMemory>, u64) {
     let Some(mut left) = room.checked_sub(section_tags_cost(section, estimate_tokens)) else {
         return (Vec::new(), 0);
     };
     let mut kept = Vec::new();
     for memory in rows {
-        // A row whose id bytes the allowance cannot hold is skipped and
-        // spends nothing; the prefix still ends at the first row past the
-        // room.
-        let Some(ids_after) = ids_left.get().checked_sub(charge.id_bytes(memory)) else {
+        if charge.refuses(memory) {
             continue;
-        };
+        }
         let cost = charged_tokens(memory, charge, estimate_tokens);
         let Some(rest) = left.checked_sub(cost) else {
             break;
         };
         left = rest;
-        ids_left.set(ids_after);
+        charge.admit(memory);
         kept.push(memory.clone());
     }
     if kept.is_empty() {
@@ -314,9 +299,10 @@ pub(crate) fn section_cost(
     section: &str,
     estimate_tokens: impl Fn(&str) -> usize + Copy,
 ) -> u64 {
+    let charge = HandleCharge::new(RowHandle::ObjectId);
     rows.iter()
         .fold(section_tags_cost(section, estimate_tokens), |cost, row| {
-            cost + charged_tokens(row, HandleCharge::OBJECT_IDS, estimate_tokens)
+            cost + charged_tokens(row, &charge, estimate_tokens)
         })
 }
 
@@ -344,9 +330,9 @@ pub(crate) fn trim_block_to_budget(
 }
 
 /// `trim_block_to_budget` for a block whose lines open with `handle`: the
-/// frame is charged with the note of that handle, and a line that carries a
-/// handle as [`HandleCharge::new`] charges it for the rows of `lasting` and
-/// `current_work`, the rows that carry one.
+/// frame is charged with the note of that handle, and one [`HandleCharge`]
+/// charges and admits the files, the lasting rows and the work in that
+/// order, so the numbers and the served-id allowance run across the three.
 pub(crate) fn trim_block_to_budget_with(
     named_files: &[CanonicalMemory],
     lasting: &[CanonicalMemory],
@@ -355,10 +341,7 @@ pub(crate) fn trim_block_to_budget_with(
     estimate_tokens: impl Fn(&str) -> usize + Copy,
     handle: RowHandle,
 ) -> Vec<CanonicalMemory> {
-    let charge = HandleCharge::new(handle, lasting.len() + current_work.len(), estimate_tokens);
-    // One served-id allowance for the whole selection, in its order: the
-    // files, the lasting rows, then the work.
-    let ids_left = std::cell::Cell::new(NUMBERED_SERVED_ID_BYTES);
+    let charge = HandleCharge::new(handle);
     let budget = budget_tokens.max(1.0);
     let wrapper = estimate_tokens(charge.frame()) as f64;
     let files_room = ((budget * NAMED_FILES_BUDGET_SHARE).floor()).min((budget - wrapper).floor());
@@ -368,8 +351,7 @@ pub(crate) fn trim_block_to_budget_with(
             NAMED_FILES_SECTION,
             files_room as u64,
             estimate_tokens,
-            charge,
-            &ids_left,
+            &charge,
         )
     } else {
         (Vec::new(), 0)
@@ -378,8 +360,7 @@ pub(crate) fn trim_block_to_budget_with(
         lasting,
         budget_tokens - files_cost as f64,
         estimate_tokens,
-        charge,
-        &ids_left,
+        &charge,
     );
     kept.extend(lasting);
     let share = (budget * CURRENT_WORK_BUDGET_SHARE).floor() as u64;
@@ -388,8 +369,7 @@ pub(crate) fn trim_block_to_budget_with(
         CURRENT_WORK_SECTION,
         unspent.min(share),
         estimate_tokens,
-        charge,
-        &ids_left,
+        &charge,
     );
     kept.extend(work);
     kept
@@ -472,6 +452,7 @@ pub fn compose_m0(
     store: &MemoryStore,
     inputs: &M0ComposeInputs<'_>,
     memories: &[CanonicalMemory],
+    row_handle: RowHandle,
     tokens: impl TokenCount + Copy,
 ) -> Result<M0Composition, MemoryStoreError> {
     // Read only rows the curve can render: newest non-legacy rows up to the budget's horizon,
@@ -529,7 +510,7 @@ pub fn compose_m0(
         },
         tokens,
     );
-    let project_memory = render_delivered_memory_block_with(selected_memories, inputs.row_handle);
+    let project_memory = render_delivered_memory_block_with(selected_memories, row_handle);
     if !project_memory.is_empty() {
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
@@ -1037,7 +1018,6 @@ mod bounded_read_tests {
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
-            row_handle: RowHandle::ObjectId,
         }
     }
 
@@ -1112,6 +1092,7 @@ mod bounded_read_tests {
             store,
             &inputs(budget, legacy),
             &[],
+            RowHandle::ObjectId,
             tokenizer::estimate_tokens,
         )
         .expect("compose m0")
@@ -1764,9 +1745,9 @@ mod correction_compose_tests {
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,
-                row_handle: RowHandle::ObjectId,
             },
             &[],
+            RowHandle::ObjectId,
             tokenizer::estimate_tokens,
         )
         .expect("compose m0")
@@ -2267,23 +2248,37 @@ mod numbered_block_tests {
         assert_eq!(every.len(), 1 + lasting.len() + current.len());
     }
 
-    /// Under the exact tokenizer, each numbered line costs no more than the
-    /// trim charges it, whatever number it renders among the candidates.
+    /// The numbers a trim charges are the numbers the block renders: the
+    /// k-th line admitted is charged the tokens of the number k, the block
+    /// numbers its lines 1 to their count in its own order, so under the
+    /// exact tokenizer the charged and the rendered numbers cost the same,
+    /// across the digit boundaries and with work in progress after the facts.
     #[test]
-    fn a_numbered_line_costs_no_more_than_its_charge() {
+    fn the_numbers_charged_are_the_numbers_rendered() {
         let estimate = tokenizer::estimate_tokens;
-        for candidates in [1, 9, 10, 99, 100, 999, 1_000, 2_500] {
-            let charge = HandleCharge::new(RowHandle::Number, candidates, estimate);
-            for memory in statements(6).iter().chain(work(1).iter()) {
-                let charged = charge.line(memory, estimate);
-                for number in 1..=candidates {
-                    let line = format!("{number}: {}\n", memory.content);
-                    assert!(
-                        estimate(&line) as u64 <= charged,
-                        "{line:?} costs more than {charged} among {candidates}"
-                    );
-                }
-            }
+        for (facts, open) in [(1, 0), (9, 1), (8, 3), (98, 3), (995, 10)] {
+            let lasting = statements(facts);
+            let current = work(open);
+            let kept = trim_block_to_budget_with(
+                &[],
+                &lasting,
+                &current,
+                1e9,
+                estimate,
+                RowHandle::Number,
+            );
+            assert_eq!(kept.len(), (facts + open) as usize);
+            let block = render_delivered_memory_block_with(&kept, RowHandle::Number);
+            let rendered: usize = block
+                .lines()
+                .filter_map(|line| line.split_once(": "))
+                .filter(|(number, _)| {
+                    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+                })
+                .map(|(number, _)| estimate(number))
+                .sum();
+            let charged: usize = (1..=kept.len()).map(|k| estimate(&k.to_string())).sum();
+            assert_eq!(rendered, charged, "{facts} facts and {open} work rows");
         }
     }
 
@@ -2378,6 +2373,39 @@ mod numbered_block_tests {
         );
     }
 
+    /// One served-id allowance runs across the files, the lasting rows and
+    /// the work: a file's id spends what a later fact needed, and a work row
+    /// whose id the allowance cannot hold is skipped while a later work row
+    /// still enters the prefix.
+    #[test]
+    fn the_served_id_allowance_runs_across_the_sections() {
+        let bytes = |text: &str| text.len();
+        let mut named = files();
+        named[0].object_id = "f".repeat(300 * 1024);
+        let mut facts = statements(2);
+        facts[0].object_id = "a".repeat(200 * 1024);
+        facts[1].object_id = "b".repeat(200 * 1024);
+        assert_eq!(
+            trim_block_to_budget_with(&named, &facts, &[], 1e9, bytes, RowHandle::Number),
+            vec![named[0].clone(), facts[0].clone()],
+            "the file's id spends the allowance the second fact needed"
+        );
+        let short = statements(2);
+        let mut current = work(2);
+        current[0].object_id = "w".repeat(600 * 1024);
+        assert_eq!(
+            trim_block_to_budget_with(&[], &short, &current, 1e9, bytes, RowHandle::Number),
+            vec![short[0].clone(), short[1].clone(), current[1].clone()],
+            "a refused work row is skipped and a later one still enters"
+        );
+        assert_eq!(
+            trim_block_to_budget_with(&named, &facts, &current, 1e9, bytes, RowHandle::ObjectId)
+                .len(),
+            1 + facts.len() + current.len(),
+            "under object ids no id is refused"
+        );
+    }
+
     /// A line that ends in whitespace is charged its line break apart, so a
     /// numbered block of such lines fits every budget that admits a row
     /// under the exact tokenizer, rendered whole with its frame.
@@ -2415,32 +2443,23 @@ mod numbered_block_tests {
         }
     }
 
-    /// Past the numbers counted one by one, the charge is the digits of the
-    /// candidate count: under a counter of bytes a block of 12,345
-    /// candidates is charged five tokens a number, and the count stays at
-    /// the counted numbers however many candidates there are.
+    /// A candidate the budget cannot hold changes no number the kept rows
+    /// are charged: the charge follows the rows admitted, not the rows
+    /// offered, so one more oversized statement past the thousandth leaves
+    /// the kept rows as they were.
     #[test]
-    fn a_numbered_charge_past_the_counted_numbers_takes_the_digits() {
-        let bytes = |text: &str| text.len();
+    fn a_candidate_that_does_not_fit_changes_no_charge() {
+        let estimate = tokenizer::estimate_tokens;
+        let lasting = statements(999);
+        let budget = 6_000.0;
+        let kept =
+            trim_block_to_budget_with(&[], &lasting, &[], budget, estimate, RowHandle::Number);
+        let mut offered = lasting.clone();
+        offered.push(row(5_000, "PROJECT_RULES", &"x ".repeat(10_000)));
         assert_eq!(
-            HandleCharge::new(RowHandle::Number, 12_345, bytes).number_tokens,
-            5
+            trim_block_to_budget_with(&[], &offered, &[], budget, estimate, RowHandle::Number),
+            kept
         );
-        assert_eq!(
-            HandleCharge::new(RowHandle::Number, 999, bytes).number_tokens,
-            3
-        );
-        assert_eq!(
-            HandleCharge::new(RowHandle::Number, 0, bytes).number_tokens,
-            0
-        );
-        let counts = std::cell::Cell::new(0usize);
-        let counting = |text: &str| {
-            counts.set(counts.get() + 1);
-            text.len()
-        };
-        HandleCharge::new(RowHandle::Number, 1_000_000, counting);
-        assert_eq!(counts.get(), COUNTED_NUMBERS);
     }
 
     /// The same rows cost fewer tokens numbered, and a budget that leaves

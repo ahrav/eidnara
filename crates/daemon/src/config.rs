@@ -189,7 +189,8 @@ pub struct DaemonConfig {
     /// Whether a Pi or OpenCode session's `<project-memory>` block opens each
     /// line that stands for a stored object with its number in the block in
     /// place of its object id; the block's note then says that
-    /// `eidnara_search` returns an entry's id. No tier sets it: it holds
+    /// `eidnara_search` on an entry's words returns the matching entries
+    /// with their ids. No tier sets it: it holds
     /// [`NUMBERED_BLOCK`], the build's choice, and is a field so the read of
     /// each pass takes it with the rest of the binding's configuration and a
     /// test can build a binding of either form.

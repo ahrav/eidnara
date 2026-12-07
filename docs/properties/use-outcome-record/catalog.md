@@ -131,15 +131,15 @@ pass.
 Confidence: high -
 [evidence](evidence/uo-served-rows-are-the-frozen-m0-rows-between-hard-folds.md).
 the m0 unit is built only in `Hard | MigrateHard` arms
-(`crates/daemon/src/transform.rs:3160`); the per-pass Kernel read feeds the
+(`crates/daemon/src/transform.rs:3159`); the per-pass Kernel read feeds the
 revision signal that requests a HARD fold
 (`project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs:14113`)).
+(`crates/daemon/src/transform.rs:14109`)).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:46`) (third pass keeps
 `project_memory`); `project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs:14113`). Status: unaudited.
+(`crates/daemon/src/transform.rs:14109`). Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.
 Open questions: None.
@@ -161,10 +161,10 @@ order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
 the numbered handle (a build whose `NUMBERED_BLOCK` is on) the digest also
-takes a handle tag after its seed and each numbered row's id and its line
-without the number as two fields, so the same rows give one revision under
-object ids and another numbered; under object ids the inputs are the ones
-above.
+takes a handle tag after its seed when the snapshot holds a row, and each
+numbered row's id and its line without the number as two fields, so the
+same rows give one revision under object ids and another numbered; under
+object ids the inputs are the ones above.
 Check: `always` - two snapshots with equal ordered digest inputs and one
 handle have equal revisions, the same rows under the two handles have two,
 and a change to any rendered row outside a last-change clause, or
@@ -183,27 +183,27 @@ input order of two rows of one id in two categories, or the presence,
 wording, and order of the `ALSO_IN_MEMORY` lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
-read at `crates/daemon/src/canonical_memory.rs:61-133`; the revision is a
+read at `crates/daemon/src/canonical_memory.rs:61-134`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:2049`);
+(`crates/daemon/src/canonical_memory.rs:2100`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2374`);
+(`crates/daemon/src/canonical_memory.rs:2425`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2391`);
+(`crates/daemon/src/canonical_memory.rs:2442`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2412-2413`);
+(`crates/daemon/src/canonical_memory.rs:2463-2464`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2340`);
+(`crates/daemon/src/canonical_memory.rs:2391`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2279`);
+(`crates/daemon/src/canonical_memory.rs:2330`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2494`);
+(`crates/daemon/src/canonical_memory.rs:2545`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2541`);
+(`crates/daemon/src/canonical_memory.rs:2592`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2874`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2925`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -236,20 +236,20 @@ Required faults and enabling state: A HARD fold on each engine, a pressure
 refold on the folding engine, and a CAS conflict inside one pass.
 Confidence: high -
 [evidence](evidence/uo-composition-freeze-persists-at-every-hard-fold-site.md).
-the three assignments are `crates/daemon/src/transform.rs:3160`,
-`crates/daemon/src/transform.rs:4787`, and
-`crates/daemon/src/transform.rs:4943`. Reachability per site: the additive site
+the three assignments are `crates/daemon/src/transform.rs:3159`,
+`crates/daemon/src/transform.rs:4784`, and
+`crates/daemon/src/transform.rs:4939`. Reachability per site: the additive site
 is default-production; the two folding sites are explicit-config-only
 (`eidnara_folds`).
 Existing check:
 `canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot`
-(`crates/daemon/src/transform.rs:14006`);
+(`crates/daemon/src/transform.rs:14002`);
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:46`);
 `a_failed_write_changes_nothing_the_harness_receives_and_a_later_fold_repairs_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:282`);
 `a_pressure_refold_reports_its_frozen_composition`
-(`crates/daemon/src/transform.rs:21081`). Status: unaudited.
+(`crates/daemon/src/transform.rs:21113`). Status: unaudited.
 Impact: A site that skipped the assignment would leave the writer (#1155) with
 no composition to record.
 Open questions:
@@ -278,15 +278,15 @@ a model chain) and a subagent request; the same request under native authority.
 Confidence: medium -
 [evidence](evidence/uo-subagent-pass-serves-no-composition-under-eidnara-folds.md).
 the folding engine sets the subagent plan at
-`crates/daemon/src/transform.rs:4281` and steps Soft with reduction units at
-`crates/daemon/src/transform.rs:4520`; the additive engine reads `is_subagent`
-only as scheduler inputs (`crates/daemon/src/transform.rs:3018`), so a subagent
+`crates/daemon/src/transform.rs:4280` and steps Soft with reduction units at
+`crates/daemon/src/transform.rs:4519`; the additive engine reads `is_subagent`
+only as scheduler inputs (`crates/daemon/src/transform.rs:3017`), so a subagent
 pass on the default engine can enter a HARD arm (lead L1).
 Existing check:
 `a_subagent_pass_under_native_authority_reports_native_authority`
 (`crates/daemon/src/fold_authority_handler_tests.rs:143`);
 `subagent_first_active_render_commits_tagged_bytes_before_replay`
-(`crates/daemon/src/transform.rs:23970`);
+(`crates/daemon/src/transform.rs:24002`);
 `the_session_role_follows_the_pass_subagent_flag_on_each_engine`
 (`crates/daemon/src/use_outcome_writer_tests.rs:420`). Status: unaudited.
 Impact: The record's `subagent` rows would be attributed to the wrong engine.
@@ -294,8 +294,8 @@ Open questions:
 - OQ3-13: is the additive engine's subagent serve intended? Owner: product owner
   with #1142 (needs human input).
 - Correction: a native subagent lineage switch routes to `apply_once`
-  (`crates/daemon/src/transform.rs:3401`) and answers a passthrough
-  (`crates/daemon/src/transform.rs:3416-3422`), so "no subagent
+  (`crates/daemon/src/transform.rs:3400`) and answers a passthrough
+  (`crates/daemon/src/transform.rs:3415-3421`), so "no subagent
   rule applies under native authority" holds for the plan, not for routing.
 
 ### uo-known-as-of-is-the-tip-bound-read-sequence
@@ -317,7 +317,7 @@ commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
-(`read_at_tip` (`crates/daemon/src/canonical_memory.rs:393`)); the route
+(`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
 (`crates/daemon/src/kernel_routes/read.rs:544`).
 Existing check:
@@ -630,7 +630,7 @@ Required faults and enabling state: A session with committed passes, then
 Confidence: high -
 [evidence](evidence/uo-per-session-pass-timestamps-die-with-the-session.md).
 field `crates/memory-store/src/lib.rs:2514`; writes
-`crates/daemon/src/transform.rs:3300`; delete `delete_session`
+`crates/daemon/src/transform.rs:3299`; delete `delete_session`
 (`crates/memory-store/src/lib.rs:8999`).
 Existing check:
 `delete_session_sweeps_every_session_table_once_and_scopes_notes`
@@ -1131,19 +1131,19 @@ retry.
 Confidence: high -
 [evidence](evidence/uo-p-served-ids-equal-frozen-composition.md). the ids and
 digest come from the pinned snapshot the same fold froze (`served_ids`
-(`crates/daemon/src/canonical_memory.rs:136`), `served_set_digest`
-(`crates/daemon/src/canonical_memory.rs:146`)), and the Kernel refuses ids that
+(`crates/daemon/src/canonical_memory.rs:137`), `served_set_digest`
+(`crates/daemon/src/canonical_memory.rs:147`)), and the Kernel refuses ids that
 disagree with the digest.
 Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs:70`);
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:2011`);
+(`crates/daemon/src/canonical_memory.rs:2062`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2412-2413`);
+(`crates/daemon/src/canonical_memory.rs:2463-2464`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2874`);
+(`crates/daemon/src/canonical_memory.rs:2925`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:1246`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
