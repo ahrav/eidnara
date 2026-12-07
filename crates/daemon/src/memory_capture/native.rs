@@ -11,9 +11,9 @@ const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 mod compact_references;
 use compact_references::ReferenceIds;
 
-// The comparison build flips only this policy. Keep canonical prompts until compact
-// references reduce extraction cost without losing standing facts or admitting local work.
-const COMPACT_CAPTURE_REFERENCES: bool = false;
+// The comparison build changes this encoding policy to measure extraction cost and
+// quality; canonical fallbacks still protect individual requests.
+const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 type LeaseKey = (String, String);
 

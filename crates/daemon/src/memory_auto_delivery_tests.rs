@@ -13325,17 +13325,18 @@ fn enable_compact_references(handler: &Handler) {
 }
 
 #[tokio::test]
-async fn the_default_capture_offer_carries_the_stored_object_id_and_fences() {
+async fn the_default_capture_offer_shortens_an_eligible_id_and_withholds_its_fences() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     write_agent_note_with_id(&handler, &project, THURSDAY, "mem-note").await;
-    let (created, _) = stored(&handler, &project, THURSDAY);
+    assert_eq!(memory_id(&handler, &project, THURSDAY), "mem-note");
     enqueue(&handler, SECOND, "s2", &[("change", "user", TUESDAY)]).await;
     let (_, prompt) = issue(&handler, SECOND, "s2").await;
     let rows = prompt["existing_memories"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["id"], "mem-note");
-    assert_eq!(rows[0]["source_revision"], 1);
-    assert_eq!(rows[0]["created_commit_seq"], created);
+    assert_eq!(rows[0]["content"], THURSDAY);
+    assert_eq!(rows[0]["id"], "m1");
+    assert!(rows[0].get("source_revision").is_none());
+    assert!(rows[0].get("created_commit_seq").is_none());
 }
 
 #[tokio::test]
