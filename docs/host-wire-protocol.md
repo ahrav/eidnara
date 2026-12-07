@@ -2146,12 +2146,12 @@ is live, belongs to the project, was written by capture or the host memory
 tool, is not served on `auto_inject`, and states the replaced fact: each of
 the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
-whole. The extractor is offered at most 64 reference memories. The daemon
-sends their object ids. No runtime setting or Cargo feature selects a
-different encoding. A comparison build which changes the private constant
-`COMPACT_CAPTURE_REFERENCES` from false to true still selects and trims the
-same reference set. It may send `m1`, `m2`, and so on as the reference
-memories' `id` strings instead.
+whole. The extractor is offered at most 64 reference memories. In this
+comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`
+is true. No runtime setting or Cargo feature selects the encoding. The
+daemon selects and trims the same reference set as the canonical build and
+may send `m1`, `m2`, and so on as the reference memories' `id` strings
+instead of their object ids.
 A model names those ids in `replaces`, `also_replaces`, `contests` and
 `duplicate_of` as usual. The rows keep their order, category, text and policy
 flags. The canonical ids, source revisions and creation commit numbers stay
