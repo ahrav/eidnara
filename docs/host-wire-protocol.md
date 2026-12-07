@@ -1803,10 +1803,8 @@ else: the served set, use-outcome records, judging, and search. The
 summarizer's block renders the handle of the read that chose its facts,
 the pass's read or the summarizer's own facts-only read under the same
 handle, so it is no longer than the trim allowed for; the summarizer names
-no memory by its id. The agent guidance says that a line which opens with
-a `mem_` id names an `eidnara_memory` handle and that a line which opens
-with a number names none, and a numbered block's own last line says where
-the ids are. A
+no memory by its id. A numbered block's own last line says where the ids
+are. A
 session's own facts
 are judged before the bounds of the newest 8,192 facts and 8 MiB apply, so
 they take no place from another session's facts. The read loads at most
