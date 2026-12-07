@@ -171,6 +171,11 @@ pub fn default_stage1_model(review_model: &str) -> Stage1Model {
     }
 }
 
+/// Whether the `<project-memory>` block of a Pi or OpenCode session numbers
+/// its lines (`DaemonConfig::memory_numbered_block`). Off in this build: a
+/// block opens each line with its object id.
+pub(crate) const NUMBERED_BLOCK: bool = false;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaemonConfig {
     pub model_chain: Vec<String>,
@@ -181,6 +186,14 @@ pub struct DaemonConfig {
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
     pub memory_auto_inject: bool,
+    /// Whether a Pi or OpenCode session's `<project-memory>` block opens each
+    /// line that stands for a stored object with its number in the block in
+    /// place of its object id; the block's note then says that
+    /// `eidnara_search` returns an entry's id. No tier sets it: it holds
+    /// [`NUMBERED_BLOCK`], the build's choice, and is a field so the read of
+    /// each pass takes it with the rest of the binding's configuration and a
+    /// test can build a binding of either form.
+    pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
@@ -248,6 +261,7 @@ impl Default for DaemonConfig {
             compaction_enabled: true,
             memory_enabled: true,
             memory_auto_inject: true,
+            memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -559,6 +573,7 @@ impl MergedConfig {
             compaction_enabled: _,
             memory_enabled: _,
             memory_auto_inject: _,
+            memory_numbered_block: _,
             memory_auto_capture: _,
             memory_pasted_text: _,
             source_capture_enabled: _,

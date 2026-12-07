@@ -743,6 +743,61 @@ async fn a_block_past_the_durable_text_bound_commits_nothing_and_hands_off_no_se
     assert!(served(&handler, &project).is_empty());
 }
 
+/// A numbered block writes no id, so the Memory Store commit no longer bounds the served ids; the numbered trim does: a
+/// memory whose id alone passes the durable-text bound leaves the block and the served set, the pass commits, and the
+/// memory of a short id beside it is served, rendered by its number, and recorded alone, so a serve job never retains
+/// more id bytes than `RETAINED_SERVED_SET_BYTES_BOUND` declares.
+#[tokio::test(flavor = "current_thread")]
+async fn a_numbered_block_serves_no_id_past_the_durable_text_bound() {
+    let producer = Arc::new(ProducerState::default());
+    let config = DaemonConfig {
+        memory_budget_tokens: 50_000_000.0,
+        memory_numbered_block: true,
+        ..default_test_config()
+    };
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(producer, config.clone()).await;
+    let binding = SessionBinding {
+        config,
+        ..binding_with_harness(project.to_str().unwrap(), "opencode", "ses")
+    };
+    handler.bind_route(test_route(7), binding.clone());
+    let kernel = handler.kernel.kernel_store().unwrap();
+    // The short memory is committed first, so the long one is newer and the
+    // trim meets it first: a trim that stopped at the first id refusal would
+    // serve nothing.
+    seed_memories(
+        &kernel,
+        &project,
+        &[("mem-short", "Keep the public contract.")],
+    );
+    let id = format!(
+        "0{}",
+        "m".repeat(context_core::redaction::MAX_REDACTABLE_BYTES - 1)
+    );
+    assert!(id.len() >= memory_store::MAX_DURABLE_TEXT_BYTES);
+    seed_long_id_memories(&kernel, &project, &[id]);
+    let response = call_transform(&handler, vec![ck("m1", 1, "hello")]).await;
+    assert_eq!(response["action"], "HARD", "{response}");
+    let m0 = synthetic_text(&response, 0);
+    let block = crate::decay_render::m0_block(&m0, "project-memory").expect("the block");
+    assert!(
+        block.contains("\n1: Keep the public contract.\n"),
+        "{block}"
+    );
+    assert!(
+        !block.contains("Rule.") && !block.contains("mmmm"),
+        "{block}"
+    );
+    let records = kernel
+        .served_set(binding.kernel_project.digest(), "opencode", "ses")
+        .unwrap()
+        .unwrap_or_default();
+    assert_eq!(records.len(), 1, "{:?}", counts(&handler));
+    assert_eq!(records[0].decision_object_ids, ["mem-short"]);
+    assert_eq!(counts(&handler), [("written", 1)]);
+}
+
 /// The outcome vocabulary is closed: the counters and the log line carry these names and nothing else.
 #[test]
 fn the_write_outcomes_are_a_closed_vocabulary() {
