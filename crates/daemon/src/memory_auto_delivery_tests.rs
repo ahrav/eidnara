@@ -1017,7 +1017,7 @@ async fn a_user_correction_retires_a_memory_the_host_memory_tool_wrote() {
                 let replaces = ids_containing(existing, "Thursdays");
                 assert_eq!(
                     replaces,
-                    ["mem-agent"],
+                    [offered_id(existing, note, None)],
                     "{note}: the memory is offered as replaceable"
                 );
                 assert!(existing[0]["can_replace"].as_bool().unwrap());
@@ -1869,12 +1869,18 @@ async fn an_ended_statement_keeps_the_record_of_the_observation_it_replaced() {
         planned["replaces_observation"],
         json!({"recorded_seq": report_seq})
     );
-    capture(&handler, SECOND, "s2", &[("m3", "user", done)], |_, _| {
-        vec![Extracted {
-            replaces: vec![plan.clone()],
-            ..classed(done, "status")
-        }]
-    })
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "user", done)],
+        |_, existing| {
+            vec![Extracted {
+                replaces: vec![offered_id(existing, &stated(RETRY_PLAN), Some(true))],
+                ..classed(done, "status")
+            }]
+        },
+    )
     .await;
     let rows = memory_rows(&handler, &project);
     let ended = rows
@@ -4130,7 +4136,7 @@ async fn a_short_lived_correction_retires_labeled_copies_and_contests_the_approv
             |text, _| vec![config_value(text, None)],
         )
         .await;
-        let approved_id = std::cell::RefCell::new(String::new());
+        let approved_id = memory_id(&handler, &project, &stated(value));
         capture(
             &handler,
             SECOND,
@@ -4142,7 +4148,6 @@ async fn a_short_lived_correction_retires_labeled_copies_and_contests_the_approv
                     assert_eq!(ids.len(), 1, "{needle}: {existing:?}");
                     ids.into_iter().next().unwrap()
                 };
-                approved_id.replace(id(&stated(value)));
                 vec![Extracted {
                     replaces: vec![id(report), id(&stated(value)), id(echo)],
                     ..config_value(change, Some(lifetime))
@@ -4156,11 +4161,7 @@ async fn a_short_lived_correction_retires_labeled_copies_and_contests_the_approv
             .into_iter()
             .find(|row| row.1 == stated(change))
             .expect("the correction is stored");
-        assert_eq!(
-            correction.3["contests"],
-            json!([approved_id.borrow().as_str()]),
-            "{lifetime}"
-        );
+        assert_eq!(correction.3["contests"], json!([approved_id]), "{lifetime}");
 
         let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
         rows.sort();
@@ -4435,10 +4436,10 @@ async fn ended_by_a_later_statement(done: &str, lifetime: &'static str) {
                 .filter(|memory| memory["current_work"] == true)
                 .collect();
             assert_eq!(offered.len(), 1, "{existing:?}");
-            assert_eq!(offered[0]["id"], plan.as_str());
+            assert_eq!(offered[0]["content"], stated(RETRY_PLAN).as_str());
             assert_eq!(offered[0]["user_statement"], true);
             vec![Extracted {
-                replaces: vec![plan.clone()],
+                replaces: vec![offered[0]["id"].as_str().unwrap().to_owned()],
                 ..classed(done, lifetime)
             }]
         },
@@ -4827,12 +4828,18 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
         );
 
         // A completion remark that names the plan ends the plan alone.
-        capture(&handler, SECOND, "s2", &[("m5", "user", done)], |_, _| {
-            vec![Extracted {
-                replaces: vec![plan.clone()],
-                ..classed(done, "status")
-            }]
-        })
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m5", "user", done)],
+            |_, existing| {
+                vec![Extracted {
+                    replaces: vec![offered_id(existing, &stated(RETRY_PLAN), Some(true))],
+                    ..classed(done, "status")
+                }]
+            },
+        )
         .await;
         let stored_rows = memory_rows(&handler, &project);
         let kept = stored_rows
@@ -4952,8 +4959,13 @@ async fn a_completion_remark_extracted_without_stored_rows_leaves_work_in_progre
         enqueue_after_failures(&handler, &store, &project, (FIRST, "s1"), remark, failures).await;
         drain(&handler, FIRST, "s1", &[remark], |_, existing| {
             assert_eq!(existing.is_empty(), failures == 2, "{existing:?}");
+            let target = if existing.is_empty() {
+                plan.clone()
+            } else {
+                offered_id(existing, &stated(RETRY_PLAN), Some(true))
+            };
             vec![Extracted {
-                replaces: vec![plan.clone()],
+                replaces: vec![target],
                 ..classed(done, "status")
             }]
         })
@@ -11318,6 +11330,7 @@ const LIMIT_NOTE: &str =
 #[tokio::test]
 async fn an_observation_the_store_already_holds_contests_the_statement_it_contradicts() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    enable_compact_references(&handler);
     capture(
         &handler,
         FIRST,
@@ -11352,11 +11365,12 @@ async fn an_observation_the_store_already_holds_contests_the_statement_it_contra
     let report = "I saved the new figure: src/limits.rs sets the gateway client limit to 500, not the 300 clients you told me.";
     let repeated = |contest: bool| {
         move |_: &str, existing: &[Value]| {
+            assert_eq!(existing[0]["id"], "m1");
             let statement = ids_containing(existing, &stated(LIMIT_300));
             assert_eq!(statement.len(), 1, "{existing:?}");
             vec![Extracted {
                 quote: report.to_string(),
-                duplicate_of: Some("mem-agent".to_string()),
+                duplicate_of: Some(offered_id(existing, LIMIT_NOTE, None)),
                 contests: if contest { statement } else { Vec::new() },
                 ..Extracted::default()
             }]
@@ -11452,12 +11466,13 @@ async fn a_correction_retires_search_only_and_agent_written_earlier_values() {
             }
             vec![Extracted {
                 quote: THURSDAY.to_string(),
-                duplicate_of: Some("mem-agent".to_string()),
+                duplicate_of: Some(offered_id(
+                    existing,
+                    "Release branches are cut from main on Thursdays.",
+                    None,
+                )),
                 ..Extracted::default()
             }]
-            .into_iter()
-            .filter(|_| ids_containing(existing, "on Thursdays") == ["mem-agent"])
-            .collect()
         },
     )
     .await;
@@ -12245,15 +12260,21 @@ async fn two_corrections_of_one_statement_in_a_batch_are_stored_in_order() {
 /// stored as the user's own statement.
 #[tokio::test]
 async fn a_different_sentence_named_as_a_repeat_settles_no_contest() {
-    let (handler, _dir, project, statement, _) = contested_limit().await;
+    let (handler, _dir, project, _, _) = contested_limit().await;
     let other = "The gateway admits at most 500 clients at once.";
-    capture(&handler, SECOND, "s2", &[("m3", "user", other)], |_, _| {
-        vec![Extracted {
-            quote: other.to_string(),
-            duplicate_of: Some(statement.clone()),
-            ..Extracted::default()
-        }]
-    })
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "user", other)],
+        |_, existing| {
+            vec![Extracted {
+                quote: other.to_string(),
+                duplicate_of: Some(offered_id(existing, &stated(LIMIT_300), None)),
+                ..Extracted::default()
+            }]
+        },
+    )
     .await;
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
     assert!(
@@ -12406,10 +12427,10 @@ async fn a_restated_note_is_retired_after_the_plans_targets_are_checked_and_only
             FIRST,
             "s1",
             &[("m1", "user", THURSDAY)],
-            |_, _| {
+            |_, existing| {
                 vec![Extracted {
                     quote: THURSDAY.to_string(),
-                    duplicate_of: Some("mem-agent".to_string()),
+                    duplicate_of: Some(offered_id(existing, note, None)),
                     ..Extracted::default()
                 }]
             },
@@ -12437,9 +12458,9 @@ async fn a_restated_note_is_retired_after_the_plans_targets_are_checked_and_only
                         contests: if duplicates {
                             Vec::new()
                         } else {
-                            vec!["mem-agent".to_string()]
+                            vec![offered_id(existing, note, None)]
                         },
-                        duplicate_of: duplicates.then(|| "mem-agent".to_string()),
+                        duplicate_of: duplicates.then(|| offered_id(existing, note, None)),
                         ..Extracted::default()
                     },
                 ]
@@ -12480,6 +12501,7 @@ async fn a_restated_note_is_retired_after_the_plans_targets_are_checked_and_only
 #[tokio::test]
 async fn a_statement_retired_as_a_further_target_takes_its_restated_note_with_it() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    enable_compact_references(&handler);
     let written = body(
         handler
             .dispatch_value_for_test(
@@ -12509,13 +12531,17 @@ async fn a_statement_retired_as_a_further_target_takes_its_restated_note_with_it
         FIRST,
         "s1",
         &[("m1", "user", THURSDAY), ("m2", "assistant", report)],
-        |text, _| {
+        |text, existing| {
             if text == report {
                 return vec![fact(report)];
             }
             vec![Extracted {
                 quote: THURSDAY.to_string(),
-                duplicate_of: Some("mem-agent".to_string()),
+                duplicate_of: Some(offered_id(
+                    existing,
+                    "Release branches are cut from main every Thursday morning.",
+                    None,
+                )),
                 ..Extracted::default()
             }]
         },
@@ -12528,6 +12554,7 @@ async fn a_statement_retired_as_a_further_target_takes_its_restated_note_with_it
         "s2",
         &[("m3", "user", TUESDAY)],
         |_, existing| {
+            assert_eq!(existing[0]["id"], "m1");
             let report = ids_containing(existing, "Assistant reported");
             let statement = ids_containing(existing, &stated(THURSDAY));
             assert_eq!((report.len(), statement.len()), (1, 1), "{existing:?}");
@@ -12608,10 +12635,10 @@ async fn a_contest_through_a_note_the_commit_retires_is_not_recorded() {
             FIRST,
             "s1",
             &[("m1", "user", THURSDAY)],
-            |_, _| {
+            |_, existing| {
                 vec![Extracted {
                     quote: THURSDAY.to_string(),
-                    duplicate_of: Some("mem-agent".to_string()),
+                    duplicate_of: Some(offered_id(existing, note, None)),
                     ..Extracted::default()
                 }]
             },
@@ -12650,7 +12677,7 @@ async fn a_contest_through_a_note_the_commit_retires_is_not_recorded() {
                     },
                     Extracted {
                         quote: question.to_string(),
-                        duplicate_of: Some("mem-agent".to_string()),
+                        duplicate_of: Some(offered_id(existing, note, None)),
                         contests: contested,
                         ..Extracted::default()
                     },
@@ -12738,7 +12765,7 @@ async fn a_contesting_id_that_is_not_plain_is_shown_quoted() {
         |_, existing| {
             vec![Extracted {
                 quote: report.to_string(),
-                duplicate_of: Some(hostile.to_string()),
+                duplicate_of: Some(offered_id(existing, LIMIT_NOTE, None)),
                 contests: ids_containing(existing, &stated(LIMIT_300)),
                 ..Extracted::default()
             }]
@@ -12759,26 +12786,27 @@ async fn a_contesting_id_that_is_not_plain_is_shown_quoted() {
 /// Writes `summary` as the agent's note `mem-agent` with the host memory
 /// tool. The Kernel serves it labeled.
 async fn write_agent_note(handler: &Handler, project: &Path, summary: &str) {
+    write_agent_note_with_id(handler, project, summary, "mem-agent").await;
+}
+
+async fn write_agent_note_with_id(handler: &Handler, project: &Path, summary: &str, id: &str) {
+    write_agent_notes(handler, project, [(id, summary)]).await;
+}
+
+async fn write_agent_notes<'a>(
+    handler: &Handler,
+    project: &Path,
+    notes: impl IntoIterator<Item = (&'a str, &'a str)>,
+) {
+    let operations = notes.into_iter().enumerate().map(|(i,(id,summary))| json!({"op":"insert_decision","spec":{
+        "decision_id":format!("dec-agent-{i}"),"object_id":id,"domain_id":"memory","decision_kind":"PROJECT_RULES",
+        "payload":{"summary":summary,"rationale":""},"source_id":"eidnara_memory","source_revision":1,
+    }})).collect();
+    let request =
+        kernel_route_fixtures::commit_request(project, "s1", "agent-write", operations, Vec::new());
     let written = body(
         handler
-            .dispatch_value_for_test(
-                test_route(FIRST),
-                kernel_route_fixtures::commit_request(
-                    project,
-                    "s1",
-                    "agent-write",
-                    vec![json!({"op": "insert_decision", "spec": {
-                        "decision_id": "dec-agent",
-                        "object_id": "mem-agent",
-                        "domain_id": "memory",
-                        "decision_kind": "PROJECT_RULES",
-                        "payload": {"summary": summary, "rationale": ""},
-                        "source_id": "eidnara_memory",
-                        "source_revision": 1,
-                    }})],
-                    Vec::new(),
-                ),
-            )
+            .dispatch_value_for_test(test_route(FIRST), request)
             .await,
     );
     assert_eq!(written["state"]["kind"], "available", "{written}");
@@ -12816,12 +12844,18 @@ async fn the_rule_outlives_the_plan(
     let work = block_element(&block, "CURRENT_WORK").expect("the plan's section renders");
     assert!(work.contains(plan), "{case}: {block}");
 
-    capture(handler, SECOND, "s2", &[("done", "user", done)], |_, _| {
-        vec![Extracted {
-            replaces: vec![plan.to_string()],
-            ..classed(done, "status")
-        }]
-    })
+    capture(
+        handler,
+        SECOND,
+        "s2",
+        &[("done", "user", done)],
+        |_, existing| {
+            vec![Extracted {
+                replaces: vec![offered_id(existing, &stated(RETRY_PLAN), Some(true))],
+                ..classed(done, "status")
+            }]
+        },
+    )
     .await;
     let rows = memory_rows(handler, project);
     let kept = rows
@@ -12900,10 +12934,18 @@ async fn a_statement_beside_a_note_takes_the_approved_copy_of_its_own_delivery_c
             |_, existing| {
                 assert_eq!(
                     ids_containing(existing, RETRY_PLAN),
-                    std::slice::from_ref(&first)
+                    [offered_id(
+                        existing,
+                        &stated(RETRY_PLAN),
+                        Some(stored == "current_work")
+                    )]
                 );
                 vec![Extracted {
-                    duplicate_of: Some("mem-agent".to_string()),
+                    duplicate_of: Some(offered_id(
+                        existing,
+                        "Retry budget moves into the client config.",
+                        None,
+                    )),
                     lifetime: repeated,
                     ..fact(RETRY_PLAN)
                 }]
@@ -12964,9 +13006,13 @@ async fn a_statement_beside_a_note_takes_the_approved_copy_of_its_own_delivery_c
             SECOND,
             "s2",
             &[("m2", "user", RETRY_PLAN)],
-            |_, _| {
+            |_, existing| {
                 vec![Extracted {
-                    duplicate_of: Some(first.clone()),
+                    duplicate_of: Some(offered_id(
+                        existing,
+                        &stated(RETRY_PLAN),
+                        Some(stored == "current_work"),
+                    )),
                     ..classed(RETRY_PLAN, repeated)
                 }]
             },
@@ -13023,11 +13069,15 @@ async fn a_widened_statement_takes_the_approved_copy_of_its_own_delivery_class()
             |_, existing| {
                 assert_eq!(
                     ids_containing(existing, RETRY_PLAN),
-                    std::slice::from_ref(&first)
+                    [offered_id(
+                        existing,
+                        &stated(RETRY_PLAN),
+                        Some(stored == "current_work")
+                    )]
                 );
                 vec![Extracted {
                     quote: clause.to_string(),
-                    duplicate_of: Some(clause_row.clone()),
+                    duplicate_of: Some(offered_id(existing, &stated(named), None)),
                     lifetime: repeated,
                     ..Extracted::default()
                 }]
@@ -13268,4 +13318,377 @@ fn the_budget_oracle_counts_the_decoded_bytes_of_the_delivered_block() {
 
     let longer = served(&block(&row.replace("retry limit 3", "retry limit 3 now")));
     assert!(block_tokens(&delivered_block(&longer).unwrap()) > budget);
+}
+
+fn enable_compact_references(handler: &Handler) {
+    handler.native_capture.lock().unwrap().compact_for_test = Some(true);
+}
+
+#[tokio::test]
+async fn the_default_capture_offer_carries_the_stored_object_id_and_fences() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    write_agent_note_with_id(&handler, &project, THURSDAY, "mem-note").await;
+    let (created, _) = stored(&handler, &project, THURSDAY);
+    enqueue(&handler, SECOND, "s2", &[("change", "user", TUESDAY)]).await;
+    let (_, prompt) = issue(&handler, SECOND, "s2").await;
+    let rows = prompt["existing_memories"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], "mem-note");
+    assert_eq!(rows[0]["source_revision"], 1);
+    assert_eq!(rows[0]["created_commit_seq"], created);
+}
+
+#[tokio::test]
+async fn a_shorter_encoding_does_not_admit_the_canonical_prompts_trimmed_tail() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let notes: Vec<_> = (0..64)
+        .map(|i| {
+            (
+                format!("mem-note-{i:02}"),
+                format!("Archive sample {i:02}: {}", "\"".repeat(1850)),
+            )
+        })
+        .collect();
+    write_agent_notes(
+        &handler,
+        &project,
+        notes.iter().map(|(id, text)| (id.as_str(), text.as_str())),
+    )
+    .await;
+    let live = memory_rows(&handler, &project);
+    assert_eq!(live.len(), notes.len());
+    assert!(
+        live.iter()
+            .any(|r| r.0 == notes[63].0 && r.1 == notes[63].1)
+    );
+    let jobs = enqueue(
+        &handler,
+        SECOND,
+        "s2",
+        &[("ask", "user", "Keep an index of the archive samples.")],
+    )
+    .await;
+    handler.native_capture.lock().unwrap().compact_for_test = Some(false);
+    let (_, canon) = issue(&handler, SECOND, "s2").await;
+    let rows = canon["existing_memories"].as_array().unwrap();
+    assert_eq!(rows.len(), 63);
+    for (row, (id, text)) in rows.iter().zip(&notes) {
+        assert_eq!(row["id"], *id);
+        assert_eq!(row["content"], *text);
+    }
+    let projected = |mut r: Value, i: usize| {
+        let obj = r.as_object_mut().unwrap();
+        obj.remove("source_revision").unwrap();
+        obj.remove("created_commit_seq").unwrap();
+        r["id"] = json!(format!("m{}", i + 1));
+        r
+    };
+    let expected: Vec<_> = rows
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(i, row)| projected(row, i))
+        .collect();
+    // All notes have equal metadata and a single commit. The eligible last row
+    // would fit if the encoder ran before the canonical size check.
+    let mut tail = rows[62].clone();
+    tail["id"] = json!(notes[63].0);
+    tail["content"] = json!(notes[63].1);
+    let mut all = canon.clone();
+    all["existing_memories"]
+        .as_array_mut()
+        .unwrap()
+        .push(tail.clone());
+    assert!(all.to_string().len() > 240 * 1024);
+    all["existing_memories"] = json!(expected);
+    all["existing_memories"]
+        .as_array_mut()
+        .unwrap()
+        .push(projected(tail, 63));
+    assert!(all.to_string().len() <= 240 * 1024);
+    handler
+        .native_capture
+        .lock()
+        .unwrap()
+        .expire_ready_for_test();
+    set_retry_at(&store, &[&jobs[0]], 0);
+    enable_compact_references(&handler);
+    let (_, compact) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(compact["messages"], canon["messages"]);
+    assert_eq!(compact["existing_memories"], json!(expected));
+}
+
+#[tokio::test]
+async fn a_retired_compact_target_is_not_rebound_to_the_next_offer() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enable_compact_references(&handler);
+    let old = "mem-amber";
+    let other = "mem-violet";
+    let prior = "Amber export retention is seven days.";
+    let sibling = "Violet export retention is seven days.";
+    let correction = "Amber export retention is now thirty days.";
+    write_agent_notes(&handler, &project, [(old, prior), (other, sibling)]).await;
+    let (seq, _) = stored(&handler, &project, prior);
+    let job = enqueue(&handler, SECOND, "s2", &[("change", "user", correction)])
+        .await
+        .remove(0);
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    let rows = prompt["existing_memories"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(offered_id(rows, prior, None), "m1");
+    assert_eq!(offered_id(rows, sibling, None), "m2");
+    assert!(rows.iter().all(|r| r["can_replace"] == true));
+    let retired = commit_operation(
+        &handler,
+        &project,
+        "retire-after-issue",
+        json!({"op":"retire_decision","object_id":old}),
+    )
+    .await;
+    assert_eq!(retired["state"]["kind"], "available", "{retired}");
+    let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","quote":correction,"content":correction,"speaker":"user","lifetime":"lasting","replaces":"m1"}]}]});
+    let submit = json!({"method":"memory.capture.submit","session_id":"s2","lease":work["lease"],"model":work["model"],"output":output.to_string()});
+    assert_eq!(
+        body(
+            handler
+                .handle_native_capture_submit(test_route(SECOND), &submit)
+                .await
+        )["state"],
+        "processed"
+    );
+    let frozen: Value = serde_json::from_str(&queue_row(&store, &job).5.unwrap()).unwrap();
+    assert_eq!(frozen["memories"][0]["replaces"], old);
+    assert_eq!(frozen["existing"][0]["id"], old);
+    assert_eq!(frozen["existing"][0]["source_revision"], 1);
+    assert_eq!(frozen["existing"][0]["created_commit_seq"], seq);
+    production_waits(&handler);
+    set_retry_at(&store, &[&job], 0);
+    let next =
+        json!({"method":"memory.capture.next","session_id":"s2","model":"custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    let (_, _, error, _, _, plan) = queue_row(&store, &job);
+    assert_eq!(error.as_deref(), Some("reconciliation_conflict"));
+    assert!(plan.is_none());
+    let live = memory_rows(&handler, &project);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].0, other);
+    assert_eq!(live[0].1, sibling);
+}
+
+#[tokio::test]
+async fn a_reissued_compact_capture_freezes_the_offered_targets_canonical_fences() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enable_compact_references(&handler);
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("release", "user", THURSDAY), ("install", "user", PNPM)],
+        |text, _| vec![classed(text, "lasting")],
+    )
+    .await;
+    let before = memory_rows(&handler, &project);
+    let old = memory_id(&handler, &project, &stated(THURSDAY));
+    let unrelated = memory_id(&handler, &project, &stated(PNPM));
+    let (_, states) = handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .object_states(std::slice::from_ref(&old))
+        .unwrap();
+    let original = &states[0].as_ref().unwrap().object;
+    let job = enqueue(&handler, SECOND, "s2", &[("change", "user", TUESDAY)])
+        .await
+        .remove(0);
+    let next =
+        json!({"method":"memory.capture.next","session_id":"s2","model":"custom-native/model"});
+    let first = body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    assert_eq!(first["state"], "work");
+    handler
+        .native_capture
+        .lock()
+        .unwrap()
+        .expire_ready_for_test();
+    set_retry_at(&store, &[&job], 0);
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    let second = body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    assert_eq!(second["state"], "work");
+    assert_ne!(first["lease"], second["lease"]);
+    let prompt: Value = serde_json::from_str(second["prompt"].as_str().unwrap()).unwrap();
+    let rows = prompt["existing_memories"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], "m1");
+    assert_eq!(rows[1]["id"], "m2");
+    let target = offered_id(rows, &stated(THURSDAY), None);
+    let output = json!({"version":1,"decisions":[{"message_id":prompt["messages"][0]["id"],"memories":[{"category":"PROJECT_RULES","content":TUESDAY,"quote":TUESDAY,"speaker":"user","lifetime":"lasting","replaces":target}]}]});
+    let mut submit = json!({"method":"memory.capture.submit","session_id":"s2","model":second["model"],"lease":first["lease"],"output":output.to_string()});
+    assert_eq!(
+        body(
+            handler
+                .handle_native_capture_submit(test_route(SECOND), &submit)
+                .await
+        )["state"],
+        "stale"
+    );
+    assert_eq!(memory_rows(&handler, &project), before);
+    assert!(queue_row(&store, &job).5.is_none());
+    submit["lease"] = second["lease"].clone();
+    assert_eq!(
+        body(
+            handler
+                .handle_native_capture_submit(test_route(SECOND), &submit)
+                .await
+        )["state"],
+        "processed"
+    );
+    let frozen: Value = serde_json::from_str(
+        &queue_row(&store, &job)
+            .5
+            .expect("a plan awaits publication"),
+    )
+    .unwrap();
+    assert_eq!(frozen["memories"][0]["replaces"], old);
+    let targets = frozen["existing"].as_array().unwrap();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0]["id"], old);
+    assert_eq!(targets[0]["source_revision"], original.source_revision);
+    assert_eq!(
+        targets[0]["created_commit_seq"],
+        original.created_commit_seq
+    );
+    production_waits(&handler);
+    set_retry_at(&store, &[&job], 0);
+    body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    assert_eq!(
+        successor_summaries(&handler, &project, &[old]),
+        [stated(TUESDAY)]
+    );
+    assert_eq!(memory_id(&handler, &project, &stated(PNPM)), unrelated);
+}
+
+#[tokio::test]
+async fn an_escaped_reference_and_an_unlinked_source_freeze_and_publish_independently() {
+    let quoted_id = format!("mem_{}", "a\"".repeat(112));
+    for (id, compact) in [(quoted_id.as_str(), false), ("mem-note", true)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        enable_compact_references(&handler);
+        write_agent_note_with_id(&handler, &project, THURSDAY, id).await;
+        let turns = [("change", "user", TUESDAY), ("install", "user", PNPM)];
+        let jobs = enqueue(&handler, SECOND, "s2", &turns).await;
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        drain(&handler, SECOND, "s2", &turns, |text, rows| {
+            let target = offered_id(rows, THURSDAY, None);
+            assert_eq!(target, if compact { "m1" } else { id });
+            if text == TUESDAY {
+                vec![replacing(text, &target)]
+            } else {
+                vec![classed(text, "lasting")]
+            }
+        })
+        .await;
+        for job in &jobs {
+            let raw = queue_row(&store, job)
+                .5
+                .expect("each job has its own frozen plan");
+            assert!(raw.len() <= memory_store::memory_capture::MAX_CAPTURE_PREPARED_BYTES);
+            let plan: Value = serde_json::from_str(&raw).unwrap();
+            let memory = &plan["memories"][0];
+            if memory["quote"] == TUESDAY {
+                assert_eq!(memory["replaces"], id);
+                assert_eq!(plan["existing"][0]["id"], id);
+            } else {
+                assert_eq!(memory["quote"], PNPM);
+                assert!(memory["replaces"].is_null());
+                assert!(plan["existing"].as_array().unwrap().is_empty());
+            }
+        }
+        production_waits(&handler);
+        set_retry_at(
+            &store,
+            &jobs.iter().map(String::as_str).collect::<Vec<_>>(),
+            0,
+        );
+        let next =
+            json!({"method":"memory.capture.next","session_id":"s2","model":"custom-native/model"});
+        body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+        assert_eq!(queue_counts(&store, &project), (0, 0, 2));
+        let rows = memory_rows(&handler, &project);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|r| r.1 == stated(TUESDAY)));
+        assert!(rows.iter().any(|r| r.1 == stated(PNPM)));
+        assert!(rows.iter().all(|r| r.0 != id));
+    }
+}
+
+#[tokio::test]
+async fn a_machine_named_m1_does_not_turn_a_new_fact_into_a_duplicate() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    enable_compact_references(&handler);
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("release", "user", THURSDAY)],
+        |text, _| vec![classed(text, "lasting")],
+    )
+    .await;
+    let old = memory_id(&handler, &project, &stated(THURSDAY));
+    let fact = "The nightly copy runs on machine m1.";
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("machine", "user", fact)],
+        |text, rows| {
+            assert_eq!(offered_id(rows, &stated(THURSDAY), None), old);
+            vec![Extracted {
+                duplicate_of: Some("m1".into()),
+                ..classed(text, "lasting")
+            }]
+        },
+    )
+    .await;
+    let current = memory_rows(&handler, &project);
+    assert_eq!(current.len(), 2);
+    assert!(current.iter().any(|r| r.0 == old));
+    let new = current.iter().find(|r| r.1 == stated(fact)).unwrap();
+    assert!(new.3.get("restates").is_none());
+}
+
+/// Select a unique fact by the text and class the scripted extractor sees. The
+/// name it can propose need not be the canonical id the store must later hold.
+pub(super) fn offered_id(rows: &[Value], text: &str, work: Option<bool>) -> String {
+    let mut matching = rows.iter().filter(|r| {
+        r["content"] == text
+            && work.is_none_or(|w| w == r["current_work"].as_bool().unwrap_or(false))
+    });
+    let row = matching
+        .next()
+        .unwrap_or_else(|| panic!("no offer for {text:?} {work:?}: {rows:?}"));
+    assert!(
+        matching.next().is_none(),
+        "ambiguous offer: {text:?} {work:?}"
+    );
+    row["id"].as_str().unwrap().to_owned()
 }
