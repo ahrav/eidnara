@@ -450,10 +450,10 @@ impl DaemonConfig {
 #[derive(Debug, Clone, Default)]
 struct TierConfig {
     path: PathBuf,
-    mtime: Option<SystemTime>,
-    /// The stamp of the file whose contents `value` holds: from the opened
-    /// descriptor when it was read, and from the followed `stat` that matched
-    /// `mtime` on a cache hit.
+    /// The stamp of the opened descriptor whose bytes `value` holds. A cache
+    /// hit needs the `lstat` stamp of `path` to equal it and its ctime to
+    /// precede [`RECENT_CHANGE_MARGIN`], so a rewrite that restores the mtime
+    /// still reloads the file.
     stamp: Option<FileStamp>,
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
@@ -1008,15 +1008,15 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
 }
 
 fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
-    let metadata = fs::metadata(&path).ok();
-    let mtime = metadata.as_ref().and_then(|m| m.modified().ok());
-    // `chmod` restores readability without changing mtime, so a failed read is re-attempted.
-    if cache.path == path && cache.mtime == mtime && cache.warning.is_none() {
-        cache.stamp = metadata.as_ref().map(FileStamp::of);
+    let identity = SourceIdentity::of(&path);
+    let settled = SystemTime::now()
+        .checked_sub(RECENT_CHANGE_MARGIN)
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    // A failed read sets `warning`, so it is read again until a read succeeds.
+    if cache.path == path && identity.describes(cache) && identity.changed_before(settled) {
         return cache.value.clone();
     }
     cache.path = path.clone();
-    cache.mtime = mtime;
     let (value, stamp, warning) = match read_bounded_config(&path) {
         Ok((raw, stamp)) => match serde_json::from_str(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
@@ -3607,7 +3607,7 @@ mod tests {
     }
 
     #[test]
-    fn mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change() {
+    fn tier_cache_reloads_a_rewrite_that_keeps_its_mtime() {
         let dir = tempfile::tempdir().unwrap();
         let user = dir.path().join("user.jsonc");
         let project = dir.path().join("project");
@@ -3624,13 +3624,13 @@ mod tests {
         let first = cache.effective_for_paths(&user, &project);
         assert_eq!(first.model_chain, vec!["model-a"]);
 
-        // Without an mtime change, the cache ignores a different file body.
+        // A rewrite that restores the mtime still moves the ctime, so the cache reads the new body.
         let original_mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
         std::fs::write(&user, r#"{ "history_summarizer": { "model": "model-b" } }"#).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(original_mtime))
             .unwrap();
-        let unchanged = cache.effective_for_paths(&user, &project);
-        assert_eq!(unchanged.model_chain, vec!["model-a"]);
+        let rewritten = cache.effective_for_paths(&user, &project);
+        assert_eq!(rewritten.model_chain, vec!["model-b"]);
 
         // An mtime change reloads the cached file.
         let newer = filetime::FileTime::from_unix_time(
@@ -3968,14 +3968,14 @@ mod tests {
         cache.effective_with_warnings(Some(&user), &project);
         assert!(cache.merged.is_some());
 
-        // The rename keeps the target's mtime, so the tier cache's followed
-        // `stat` matches the cached mtime and the tier cache returns its
-        // cached value.
+        // The link's `lstat` stamp differs from the read file's, and the bounded
+        // read opens with `NOFOLLOW`, so the relinked tier reads as unreadable.
         std::fs::rename(&user, &target).unwrap();
         std::os::unix::fs::symlink("target.jsonc", &user).unwrap();
         settle();
-        let (relinked, _) = cache.effective_with_warnings(Some(&user), &project);
-        assert_eq!(relinked.model_chain, vec!["model-a"]);
+        let (relinked, warned) = cache.effective_with_warnings(Some(&user), &project);
+        let unresolved = matches!(relinked.admission, ConfigAdmission::Unresolved { .. });
+        assert!(unresolved, "{warned:?}");
         assert!(cache.merged.is_none(), "a link entry describes no read");
 
         std::fs::write(
@@ -4792,5 +4792,27 @@ mod verifier_parity {
                 "{model}: {warnings:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tier_cache_consent {
+    use super::*;
+
+    #[test]
+    fn pasted_text_consent_ends_with_a_rewrite_that_keeps_its_mtime() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        std::fs::write(&user, on).unwrap();
+        let mut cache = ConfigCache::default();
+        assert!(cache.pasted_text_enabled(home.path().to_str(), None));
+
+        let mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        std::fs::write(&user, off).unwrap();
+        filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
+        assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
     }
 }
