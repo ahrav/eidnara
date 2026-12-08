@@ -357,6 +357,46 @@ describe("stripUnsafeProjectConfigFields", () => {
         ]);
     });
 
+    it("strips memory.pasted_text from project config in either direction", () => {
+        for (const enabled of [true, false]) {
+            const raw: Record<string, unknown> = {
+                memory: { pasted_text: { enabled }, enabled: true },
+            };
+            expect(stripUnsafeProjectConfigFields(raw)).toEqual([
+                expect.stringContaining("Ignoring memory.pasted_text from project config"),
+            ]);
+            expect(raw).toEqual({ memory: { enabled: true } });
+        }
+        for (const pastedText of [{}, true]) {
+            const unset: Record<string, unknown> = { memory: { pasted_text: pastedText } };
+            expect(stripUnsafeProjectConfigFields(unset)).toEqual([]);
+            expect(unset).toEqual({ memory: {} });
+        }
+    });
+
+    it("keeps warning order while removing empty or malformed user-only blocks silently", () => {
+        const raw = {
+            memory: {
+                pasted_text: { enabled: false },
+                auto_inject: { enabled: true },
+                enabled: true,
+            },
+            source_capture: {},
+            contradiction_candidates: null,
+            verifier: { enabled: false },
+            memory_reviewer: { model: "reader" },
+            project_docs: { files: [] },
+        };
+        expect(stripUnsafeProjectConfigFields(raw)).toEqual([
+            expect.stringContaining("Ignoring memory.pasted_text from project config"),
+            expect.stringContaining("Ignoring memory.auto_inject from project config"),
+            expect.stringContaining("Ignoring verifier from project config"),
+            expect.stringContaining("Ignoring memory_reviewer from project config"),
+            expect.stringContaining("Ignoring project_docs from project config"),
+        ]);
+        expect(raw).toEqual({ memory: { enabled: true } });
+    });
+
     it("strips top-level enabled and history_summarizer_timeout_ms from project config", () => {
         for (const enabled of [true, false]) {
             const raw: Record<string, unknown> = {

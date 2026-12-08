@@ -1236,101 +1236,118 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
         ..default_test_config()
     };
     const ELEMENT: &str = "\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
-    let (mut pinned_revision, mut facts_only_revision) = (None, None);
-    for auto_inject in [false, true] {
-        let producer = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&producer), config()).await;
-        std::fs::create_dir_all(project.join("docs")).unwrap();
-        std::fs::write(project.join(NOTES), BODY).unwrap();
-        let kernel = handler.kernel.kernel_store().unwrap();
-        let session = binding(project.to_str().unwrap(), "ses");
-        named_files::record(
-            &kernel,
-            &session.kernel_project,
-            "s1",
-            NOTES,
-            1_000,
-            Instant::now() + Duration::from_secs(5),
-        )
-        .unwrap();
-        kernel_route_fixtures::commit_verified_memory(
-            &kernel,
-            "rule",
-            "mem-rule",
-            &session.kernel_project.scope_id(),
-            "PROJECT_RULES",
-            "Keep the public contract.",
-        );
-        // A fact of more tokens than the whole budget: either read leaves it out.
-        kernel_route_fixtures::commit_verified_memory(
-            &kernel,
-            "long",
-            "mem-long",
-            &session.kernel_project.scope_id(),
-            "PROJECT_RULES",
-            &"x ".repeat(3_000),
-        );
-        assert_eq!(delivered_paths(&handler, &project, "ses"), [NOTES]);
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_inject: auto_inject,
-                    ..config()
+    // Under an opencode binding with the numbered block on, the pass's read
+    // and the summarizer's own facts-only read both number the prompt's lines.
+    for numbered in [false, true] {
+        let (mut pinned_revision, mut facts_only_revision) = (None, None);
+        for auto_inject in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), config()).await;
+            std::fs::create_dir_all(project.join("docs")).unwrap();
+            std::fs::write(project.join(NOTES), BODY).unwrap();
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let session = binding_with_harness(
+                project.to_str().unwrap(),
+                if numbered { "opencode" } else { "daemon-test" },
+                "ses",
+            );
+            named_files::record(
+                &kernel,
+                &session.kernel_project,
+                "s1",
+                NOTES,
+                1_000,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+            kernel_route_fixtures::commit_verified_memory(
+                &kernel,
+                "rule",
+                "mem-rule",
+                &session.kernel_project.scope_id(),
+                "PROJECT_RULES",
+                "Keep the public contract.",
+            );
+            // A fact of more tokens than the whole budget: either read leaves it out.
+            kernel_route_fixtures::commit_verified_memory(
+                &kernel,
+                "long",
+                "mem-long",
+                &session.kernel_project.scope_id(),
+                "PROJECT_RULES",
+                &"x ".repeat(3_000),
+            );
+            assert_eq!(delivered_paths(&handler, &project, "ses"), [NOTES]);
+            handler.bind_route(
+                test_route(7),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_inject: auto_inject,
+                        memory_numbered_block: numbered,
+                        ..config()
+                    },
+                    ..session
                 },
-                ..session
-            },
-        );
-        let response = call_transform(&handler, big_messages()).await;
-        assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
-        // The served messages as JSON text, where a line break reads `\n`.
-        let served = serde_json::to_string(&response["messages"]).unwrap();
-        assert_eq!(
-            served.contains("<NAMED_FILES note="),
-            auto_inject,
-            "{response}"
-        );
-        assert_eq!(
-            served.contains(&ELEMENT.replace('\n', "\\n")),
-            auto_inject,
-            "{response}"
-        );
-        // The firing reports the read its prompt's block came from. With a pass read it is
-        // that read, whose revision holds the file's line; without one it is the firing's own.
-        let summarizers = &response["history_summarizer"]["project_memory"];
-        assert_eq!(summarizers["kind"], "canonical", "{response}");
-        if auto_inject {
+            );
+            let response = call_transform(&handler, big_messages()).await;
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+            // The served messages as JSON text, where a line break reads `\n`.
+            let served = serde_json::to_string(&response["messages"]).unwrap();
             assert_eq!(
-                summarizers["revision"], response["project_memory"]["revision"],
+                served.contains("<NAMED_FILES note="),
+                auto_inject,
                 "{response}"
             );
-            pinned_revision = Some(summarizers["revision"].clone());
-        } else {
-            facts_only_revision = Some(summarizers["revision"].clone());
+            assert_eq!(
+                served.contains(&ELEMENT.replace('\n', "\\n")),
+                auto_inject,
+                "{response}"
+            );
+            // The firing reports the read its prompt's block came from. With a pass read it is
+            // that read, whose revision holds the file's line; without one it is the firing's own.
+            let summarizers = &response["history_summarizer"]["project_memory"];
+            assert_eq!(summarizers["kind"], "canonical", "{response}");
+            if auto_inject {
+                assert_eq!(
+                    summarizers["revision"], response["project_memory"]["revision"],
+                    "{response}"
+                );
+                pinned_revision = Some(summarizers["revision"].clone());
+            } else {
+                facts_only_revision = Some(summarizers["revision"].clone());
+            }
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            if numbered {
+                assert!(
+                    prompt.contains("\n1: Keep the public contract.\n")
+                        && !prompt.contains("mem-rule"),
+                    "{auto_inject}: {prompt}"
+                );
+            } else {
+                assert!(
+                    prompt.contains("mem-rule: Keep the public contract."),
+                    "{prompt}"
+                );
+            }
+            assert!(
+                prompt.contains("<ALSO_IN_MEMORY note=\"")
+                    && prompt.contains(&format!("{ELEMENT}</project-memory>")),
+                "{auto_inject}: {prompt}"
+            );
+            assert!(
+                !prompt.contains("NAMED_FILES")
+                    && !prompt.contains(NOTES)
+                    && !prompt.contains("mem-long"),
+                "{auto_inject}: {prompt}"
+            );
         }
-        wait_for_count(&producer.starts, 1).await;
-        let prompt = producer.prompts.lock().unwrap()[0].clone();
         assert!(
-            prompt.contains("mem-rule: Keep the public contract."),
-            "{prompt}"
-        );
-        assert!(
-            prompt.contains("<ALSO_IN_MEMORY note=\"")
-                && prompt.contains(&format!("{ELEMENT}</project-memory>")),
-            "{auto_inject}: {prompt}"
-        );
-        assert!(
-            !prompt.contains("NAMED_FILES")
-                && !prompt.contains(NOTES)
-                && !prompt.contains("mem-long"),
-            "{auto_inject}: {prompt}"
+            pinned_revision.is_some() && pinned_revision != facts_only_revision,
+            "the pass's read lists the file, so its revision differs from the facts-only read's"
         );
     }
-    assert!(
-        pinned_revision.is_some() && pinned_revision != facts_only_revision,
-        "the pass's read lists the file, so its revision differs from the facts-only read's"
-    );
 }
 
 /// A summarizer read that no pass read serves sets aside no share of the budget for files:
@@ -1385,6 +1402,7 @@ async fn the_facts_only_read_holds_no_named_file_and_the_facts_its_share_displac
         &binding.kernel_project,
         "reader",
         budget,
+        memory_render::RowHandle::ObjectId,
     ));
     assert_eq!((files, no_files), (1, 0));
     assert!(
@@ -1394,6 +1412,24 @@ async fn the_facts_only_read_holds_no_named_file_and_the_facts_its_share_displac
         alone.len()
     );
     assert!(beside_the_file.iter().all(|id| alone.contains(id)));
+    // The facts-only read of a numbered session charges and carries the
+    // numbered handle, so its block holds at least the facts of ids.
+    let numbered = canonical_memory::read_project_facts(
+        &handler.kernel,
+        &binding.kernel_project,
+        "reader",
+        budget,
+        memory_render::RowHandle::Number,
+    );
+    assert_eq!(numbered.row_handle(), memory_render::RowHandle::Number);
+    let (numbered_files, numbered_facts) = rows_of(numbered);
+    assert_eq!(numbered_files, 0);
+    assert!(
+        numbered_facts.len() > alone.len(),
+        "{} numbered facts against {} by id",
+        numbered_facts.len(),
+        alone.len()
+    );
 }
 
 const WRITER: u16 = 31;
@@ -1807,6 +1843,7 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
         &binding.kernel_project,
         "reader",
         binding.config.memory_budget_tokens,
+        memory_render::RowHandle::ObjectId,
     )
     .rows()
     .iter()

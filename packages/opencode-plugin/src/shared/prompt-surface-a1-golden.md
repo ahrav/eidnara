@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 8849 chars
+### PRIMARY full (reduce=on): 9047 chars
 
 ```markdown
 ## Eidnara
@@ -28,7 +28,7 @@ Do not announce or narrate `eidnara_reduce` drops — just call the tool silentl
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
 Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: use only `mem_<32hex>` object IDs from `eidnara_memory` replies or `eidnara_search` hits. No other ID form exists.
-Lines in `<project-memory>` carry `mem_<32hex>` object IDs; they are valid `eidnara_memory` handles, so use them directly.
+A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle, so use it directly; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -67,7 +67,7 @@ Before your turn finishes, consider using `eidnara_reduce` to drop large tool ou
 Prefer many small targeted operations over one large blanket operation, and keep the working set tidy as routine maintenance.
 ```
 
-### PRIMARY full (reduce=off): 6284 chars
+### PRIMARY full (reduce=off): 6482 chars
 
 ```markdown
 ## Eidnara
@@ -85,7 +85,7 @@ Because of this:
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
 Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: use only `mem_<32hex>` object IDs from `eidnara_memory` replies or `eidnara_search` hits. No other ID form exists.
-Lines in `<project-memory>` carry `mem_<32hex>` object IDs; they are valid `eidnara_memory` handles, so use them directly.
+A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle, so use it directly; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -103,7 +103,7 @@ Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 6551 chars
+### PRIMARY light (reduce=on): 6756 chars
 
 ```markdown
 ## Eidnara
@@ -125,7 +125,7 @@ In primary sessions, NEVER narrate eidnara_reduce; call it silently after extrac
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
 Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: `mem_<32hex>` object IDs from tool results. No other ID form exists.
-The `mem_<32hex>` IDs in `<project-memory>` are valid `eidnara_memory` handles; use them directly.
+A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -138,7 +138,7 @@ For primary eidnara_reduce choices, NEVER blanket-drop a large range because mix
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
-### PRIMARY light (reduce=off): 5541 chars
+### PRIMARY light (reduce=off): 5746 chars
 
 ```markdown
 ## Eidnara
@@ -158,7 +158,7 @@ When eidnara_reduce is unavailable, context is automatic; never prune, heed redu
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction AND restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
 Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: `mem_<32hex>` object IDs from tool results. No other ID form exists.
-The `mem_<32hex>` IDs in `<project-memory>` are valid `eidnara_memory` handles; use them directly.
+A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -504,9 +504,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 8911 | `85292c02d4bb4e5d9b5338f641543cc6` |
-| PRIMARY full (reduce=off) | 6320 | `9ea4a886cbd91514a3bc3b59858e9ce6` |
-| PRIMARY light (reduce=on) | 6587 | `e9718c944ec74425e4f2cc4049359dc1` |
-| PRIMARY light (reduce=off) | 5569 | `35c92a842276a019c9fda0e663e5afad` |
+| PRIMARY full (reduce=on) | 9109 | `cb25e3ba4327c97bce253c9af9a16cad` |
+| PRIMARY full (reduce=off) | 6518 | `70bc4978a46c751d95be3429538fcec2` |
+| PRIMARY light (reduce=on) | 6792 | `6deb0912cffbb1b33e01657f82ebb60c` |
+| PRIMARY light (reduce=off) | 5774 | `6a8e35cd00ba29b759772c364ab6111d` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.

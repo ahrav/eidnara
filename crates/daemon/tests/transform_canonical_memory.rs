@@ -13,7 +13,9 @@ use kernel::{
 };
 use serde_json::{Value, json};
 use support::applied::applied_messages;
-use support::kernel_daemon::{DOMAIN, KernelDaemon, SESSION, insert_decision, state_kind};
+use support::kernel_daemon::{
+    DOMAIN, KernelDaemon, SESSION, StartOptions, insert_decision, state_kind,
+};
 
 fn transform_request() -> Value {
     json!({
@@ -564,4 +566,50 @@ async fn a_lagging_claim_consumer_counts_on_a_host_with_a_search_lifecycle_owner
     assert_eq!(kernel["lag_threshold_tripped"], true);
     assert_eq!(health.status, host_runtime::HealthStatus::Degraded);
     daemon.shutdown().await;
+}
+
+/// This build numbers the block of a session bound under the `opencode`
+/// harness: a pass renders the fact's line with its number in the block and
+/// no id, and a pass of a session bound under another harness keeps the id;
+/// the binding's harness decides, before the trim, through the production
+/// read of every pass.
+#[tokio::test]
+async fn the_block_of_an_opencode_session_is_numbered_and_another_keeps_ids() {
+    for (harness, numbered) in [("opencode", true), ("test", false)] {
+        let daemon = KernelDaemon::start_with(StartOptions {
+            harness: harness.to_owned(),
+            ..StartOptions::default()
+        })
+        .await;
+        let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
+        assert_eq!(state_kind(&asserted), "available", "{harness}");
+        let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        commit_verified_memory(
+            &daemon.store(),
+            "short",
+            "mem-short",
+            &scope_id,
+            "PROJECT_RULES",
+            "Keep the public contract.",
+        );
+        let served = daemon.call(transform_request()).await;
+        assert_eq!(served["status"], "ok", "{harness}: {served}");
+        let text = served_text(&served);
+        assert!(text.contains("<project-memory>"), "{harness}: {text}");
+        if numbered {
+            assert!(
+                text.contains(r"\n1: Keep the public contract.\n"),
+                "{harness}: {text}"
+            );
+            assert!(!text.contains("mem-short"), "{harness}: {text}");
+        } else {
+            assert!(
+                text.contains(r"\nmem-short: Keep the public contract.\n"),
+                "{harness}: {text}"
+            );
+        }
+    }
 }

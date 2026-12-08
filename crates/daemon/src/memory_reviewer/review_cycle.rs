@@ -177,9 +177,10 @@ pub fn publish_claims(
 /// Decision kinds a recorder writes from a tool event and keeps current itself: the record of a command's failure, which its next run replaces or resolves, and the record of a project file's use.
 const RECORDER_KINDS: [&str; 2] = ["TOOL_FAILURE", "named_file_use"];
 
-/// Whether selection may bring `decision` to review. A review weighs a statement against later statements; a recorder's record states none and has its own writer, so selection passes it whatever later text shares its words.
+/// Whether selection may bring `decision` to review. A review weighs a statement against later statements; a recorder's record states none and has its own writer, so selection passes it whatever later text shares its words. A pasted block is a verbatim copy of message text that states nothing either, and the key that stores it promises that no model judges the copy, so selection passes it as well.
 fn reviewable(decision: &DecisionRow) -> bool {
     !RECORDER_KINDS.contains(&decision.decision_kind.as_str())
+        && !crate::memory_capture::is_pasted_text(decision)
 }
 
 /// What brought a memory to review. A memory is reviewed on evidence that it may have changed, and at its creation it has none.
@@ -1500,7 +1501,10 @@ fn later_memory_citing(
             .decisions_for_objects_as_of_within_budget(&citing, tip, &budget)
             .map_err(CycleError::Kernel)?
             .into_iter()
-            .filter(|row| row.created_commit_seq > stated)
+            // A pasted block is kept for explicit search alone, and a contest shows an excerpt of the contesting memory in the block, so a pasted block contests nothing.
+            .filter(|row| {
+                row.created_commit_seq > stated && !crate::memory_capture::is_pasted_text(row)
+            })
             .map(|row| {
                 (
                     subject_terms(&row.payload.summary)
@@ -2327,7 +2331,7 @@ mod tests {
         );
     }
 
-    /// A record a recorder keeps current itself is no subject of a review: the record of a failed command and the record of a named file's use are passed, and a statement capture filed under any of its categories is reviewed.
+    /// A record a recorder keeps current itself is no subject of a review, and neither is a pasted block: the record of a failed command, the record of a named file's use, and a pasted block are passed, and a statement capture filed under any of its categories is reviewed.
     #[test]
     fn a_recorders_record_is_passed_by_selection() {
         let failure = decision(
@@ -2337,8 +2341,15 @@ mod tests {
             1,
         );
         let named = decision("named", "named_file_use", "docs/release.md", 2);
+        let pasted = decision(
+            "pasted",
+            "PASTED_TEXT",
+            "From a user message: The build stops here:\n```\nexit status 2\n```",
+            4,
+        );
         assert!(!reviewable(&failure));
         assert!(!reviewable(&named));
+        assert!(!reviewable(&pasted));
         for category in [
             "PROJECT_RULES",
             "ARCHITECTURE",

@@ -546,6 +546,19 @@ impl crate::Envelope<'_> {
         load_decisions_for_objects(self.tx, self.commit_seq - 1, object_ids)
     }
 
+    /// The decision rows of `object_ids` live in the envelope's transaction with this commit's
+    /// writes and retirements applied, in unspecified order, one row per id with a live decision.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::CorruptCanonicalRow`] for a stored payload that fails to decode.
+    pub fn decisions_for_objects_in_commit(
+        &self,
+        object_ids: &[String],
+    ) -> Result<Vec<DecisionRow>, KernelError> {
+        load_decisions_for_objects(self.tx, self.commit_seq, object_ids)
+    }
+
     /// `linked_decision_evidence` reads the decision's cited evidence in the envelope's
     /// transaction at the committed tip the envelope extends.
     pub fn linked_decision_evidence(

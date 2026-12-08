@@ -1064,6 +1064,23 @@ describe("loadPluginConfigDetailed — prompt-surface registration owner", () =>
     });
 });
 
+it("keeps user pasted-text consent through the production merge for every project wrapper shape", () => {
+    for (const enabled of [true, false]) {
+        for (const pastedText of [undefined, {}, null, { enabled: true }, { enabled: false }]) {
+            const result = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { pasted_text: { enabled } } }) },
+                { "eidnara.jsonc": JSON.stringify({ memory: { pasted_text: pastedText } }) },
+            );
+            expect(result.config.memory.pasted_text?.enabled).toBe(enabled);
+            expect(
+                (result.config.configWarnings ?? []).filter((warning) =>
+                    warning.includes("Ignoring memory.pasted_text from project config"),
+                ),
+            ).toHaveLength(pastedText && "enabled" in pastedText ? 1 : 0);
+        }
+    }
+});
+
 describe("source-capture parity fixture", () => {
     interface SourceCaptureRow {
         name: string;

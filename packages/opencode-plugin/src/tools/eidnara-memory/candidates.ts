@@ -97,7 +97,7 @@ export async function executeCandidates(input: ExecuteCandidatesArgs): Promise<s
                 case "disabled":
                     return "Contradiction candidates are off in the daemon for this project.";
                 case "not_live":
-                    return `Error: ${objectId} is not a live memory of this project, so it has no candidates (not_live).`;
+                    return `Error: ${objectId} has no candidates (not_live): it is no live memory of this project that takes candidates. A retired, hidden, or other project's memory takes none, and neither does a pasted block of a user message (category PASTED_TEXT), which stays a search result.`;
                 case "store_unavailable":
                     return "Error: the candidate store is unavailable (store_unavailable); retry later.";
             }

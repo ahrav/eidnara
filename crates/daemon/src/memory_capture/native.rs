@@ -8,6 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
+mod compact_references;
+use compact_references::ReferenceIds;
+
+// The comparison build changes this encoding policy to measure extraction cost and
+// quality; canonical fallbacks still protect individual requests.
+const COMPACT_CAPTURE_REFERENCES: bool = true;
+
 type LeaseKey = (String, String);
 
 #[derive(Default)]
@@ -16,6 +23,8 @@ pub(crate) struct NativeCaptureState {
     waits: CaptureWaits,
     /// The statement readings of sources awaiting extraction.
     readings: super::reading::Readings,
+    #[cfg(test)]
+    pub(crate) compact_for_test: Option<bool>,
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -95,6 +104,7 @@ struct NativeLease {
 }
 
 struct NativePlan {
+    reference_ids: ReferenceIds,
     jobs: Vec<CaptureJob>,
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
@@ -238,6 +248,7 @@ impl HandlerCore {
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
             judging: self.block_order_starter(),
+            pasted_text: self.pasted_text.clone(),
         }
     }
 
@@ -285,7 +296,7 @@ impl HandlerCore {
             return respond(json!({"state":"unavailable"}));
         }
         let token: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
-        {
+        let compact_references = {
             let mut state = self
                 .native_capture
                 .lock()
@@ -305,7 +316,11 @@ impl HandlerCore {
                     plan: None,
                 },
             );
-        }
+            let compact = COMPACT_CAPTURE_REFERENCES;
+            #[cfg(test)]
+            let compact = state.compact_for_test.unwrap_or(compact);
+            compact
+        };
         let guard = LeaseGuard {
             state: Arc::clone(&self.native_capture),
             key,
@@ -323,7 +338,7 @@ impl HandlerCore {
         // records its own dispatch during the claim and keeps it.
         kernel_routes::blocking(move || {
             let mut guard = guard;
-            let (plan, prompt) = match work.claim(primary.as_deref()) {
+            let (plan, prompt) = match work.claim(primary.as_deref(), compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
                 NextStep::Done(outcome) => return outcome,
             };
@@ -711,8 +726,8 @@ impl CaptureWork {
         capture_project(&self.binding)
     }
 
-    fn claim(&self, primary: Option<&str>) -> NextStep {
-        match self.next_native_plan(primary) {
+    fn claim(&self, primary: Option<&str>, compact_references: bool) -> NextStep {
+        match self.next_native_plan(primary, compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -908,6 +923,7 @@ impl CaptureWork {
     fn next_native_plan(
         &self,
         primary: Option<&str>,
+        compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
         let jobs = self
@@ -1010,6 +1026,7 @@ impl CaptureWork {
                 let model = self.reading.model.clone().unwrap_or(model);
                 return Ok(Some((
                     NativePlan {
+                        reference_ids: ReferenceIds::Canonical,
                         jobs: vec![job.clone()],
                         messages: Vec::new(),
                         existing: Vec::new(),
@@ -1056,6 +1073,7 @@ impl CaptureWork {
                     let model = self.reading.model.clone().unwrap_or(model);
                     return Ok(Some((
                         NativePlan {
+                            reference_ids: ReferenceIds::Canonical,
                             jobs: vec![job.clone()],
                             messages: Vec::new(),
                             existing: delivered,
@@ -1142,8 +1160,21 @@ impl CaptureWork {
             vec![Vec::new(); unprepared.len()]
         };
         let last_attempt = unprepared.iter().map(is_last_attempt).collect();
+        // `read` names link targets by canonical id, and `ReferenceIds::parse`
+        // maps offered names alone back to canonical ids, so a batch whose read
+        // statements set `replaces`, `also_replaces`, `duplicate_of` or
+        // `contests` is offered canonical ids.
+        let linked = read.iter().flatten().any(|statement| {
+            statement.replaces.is_some()
+                || !statement.also_replaces.is_empty()
+                || statement.duplicate_of.is_some()
+                || !statement.contests.is_empty()
+        });
+        let (reference_ids, prompt) =
+            ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
         Ok(Some((
             NativePlan {
+                reference_ids,
                 jobs: unprepared,
                 messages,
                 existing,
@@ -1176,7 +1207,7 @@ impl CaptureWork {
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
         let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
-        let decisions = match parse_capture_batch(
+        let decisions = match plan.reference_ids.parse(
             output,
             &plan.messages,
             &plan.existing,
@@ -1339,6 +1370,10 @@ impl CaptureWork {
         }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
+        // The user's setting as it stands at this submission decides for
+        // every plan it freezes, whichever session sent the source and
+        // whatever this route's settings held when it was bound.
+        let pasted_text = self.pasted_text.enabled();
         let budget = Instant::now() + self.plan_commit_budget;
         // The rows the plans frozen so far replace or retire, in the order
         // they commit. Publication supersedes such a row, so a later
@@ -1441,34 +1476,70 @@ impl CaptureWork {
                     .cloned()
                     .collect()
             };
-            let memories = finish(memories);
-            let mut output = PreparedCapture {
-                version: super::CAPTURE_PLAN_VERSION,
-                model: plan.model.clone(),
-                existing: referenced(&memories),
-                memories,
-                head: head.clone(),
+            // The pasted blocks of a whole user message follow the source's
+            // other memories, so each of those keeps its place in the plan
+            // and with it the id publication gives it. They name no target,
+            // and a plan holds them only within the bound on one answer's
+            // memories. A fragment of a long message is no whole message
+            // and stores none; a whole message is bounded by the route
+            // that takes it (`validate_capture_messages`).
+            let blocks = if pasted_text && states_whole {
+                pasted_text::memories(&job.text)
+            } else {
+                Vec::new()
             };
-            let frozen = serde_json::to_string(&output).map_err(|_| "output_encoding_failed")?;
-            let mut prepared =
-                self.store
-                    .prepare_memory_capture(&job.project, &job.job_id, &frozen);
-            // Appended lines sit beside text they were not beside in the redacted
-            // source, so the store's secret scan or size bound may refuse a plan its
-            // quotations alone pass; that plan freezes without the appended lines.
-            if attached
-                && matches!(
+            let refused = |prepared: &Result<Option<String>, MemoryStoreError>| {
+                matches!(
                     prepared,
                     Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_))
                 )
-            {
-                output.memories = finish(quoted);
-                output.existing = referenced(&output.memories);
-                let frozen =
-                    serde_json::to_string(&output).map_err(|_| "output_encoding_failed")?;
-                prepared = self
-                    .store
-                    .prepare_memory_capture(&job.project, &job.job_id, &frozen);
+            };
+            let freeze = |output: &PreparedCapture| {
+                let frozen = serde_json::to_string(output).map_err(|_| "output_encoding_failed")?;
+                Ok::<_, &'static str>(self.store.prepare_memory_capture(
+                    &job.project,
+                    &job.job_id,
+                    &frozen,
+                ))
+            };
+            // Freezes the plan of one set of the extractor's memories: with
+            // the pasted blocks after them, and, when the store refuses that
+            // plan, without the blocks. A plan holds its text JSON-escaped,
+            // where the store's secret scan can read a pasted block as it did
+            // not read the source, and the blocks add to the plan's size.
+            let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
+                let mut memories = finish(memories);
+                let existing = referenced(&memories);
+                let extracted = memories.len();
+                let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
+                memories.extend(blocks.iter().take(room).cloned());
+                let mut output = PreparedCapture {
+                    version: super::CAPTURE_PLAN_VERSION,
+                    model: plan.model.clone(),
+                    existing,
+                    memories,
+                    head: head.clone(),
+                };
+                let prepared = freeze(&output)?;
+                if output.memories.len() > extracted && refused(&prepared) {
+                    output.memories.truncate(extracted);
+                    return freeze(&output);
+                }
+                Ok(prepared)
+            };
+            // The store may refuse a plan for one of the two additions to
+            // the extractor's quotations, and a refusal does not say which.
+            // Appended lines sit beside text they were not beside in the
+            // redacted source, so the scan or the size bound may refuse a
+            // plan its quotations alone pass. The plans are tried in this
+            // order and the first one the store takes is the source's plan:
+            // the memories with their appended lines, with and then without
+            // the pasted blocks; the quotations alone, with and then without
+            // the pasted blocks. So an addition the store would take is
+            // dropped only where the other one is kept.
+            let mut prepared = freeze_with_blocks(memories)?;
+            if attached && refused(&prepared) {
+                prepared = freeze_with_blocks(quoted)?;
             }
             let prepared = match prepared {
                 Ok(prepared) => prepared,
@@ -1754,3 +1825,4 @@ pub(super) fn run_copy(
 
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
+pub(super) mod pasted_text;

@@ -985,6 +985,42 @@ describe("eidnara_search through the fused route", () => {
         }
     });
 
+    it("shows no contest line for a stored contest that names a pasted block, on the route and on the fallback, and serves the block as a result of its own", async () => {
+        // The daemon records no contest that names a pasted block; a row that carries one, as another writer could have stored it, is rendered as a statement nothing contests.
+        const pasted =
+            "From a user message: The gateway printed this:\n```\nclients admitted: 500\n```";
+        const routes = [
+            () => fused([{ object: id(1) }, { object: id(2) }]),
+            () => ({ kind: "terminal", terminal: "disabled" }) as const,
+        ];
+        for (const routeReply of routes) {
+            const { kernel, run } = harness();
+            kernel.seedDecision({
+                object_id: id(2),
+                decision_kind: "PASTED_TEXT",
+                summary: pasted,
+                source_id: "memory_capture",
+            });
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "CONFIG_VALUES",
+                summary: "User stated: The gateway admits at most 300 clients.",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    contested_by: { memory: id(2), stated_seq: 1 },
+                }),
+                source_id: "memory_capture",
+                labeled: false,
+            });
+            kernel.routeReply = routeReply;
+            const execution = await run({ query: "gateway clients" });
+            if (execution.status !== "complete") throw new Error(execution.text);
+            expect(execution.text).toContain("The gateway admits at most 300 clients.");
+            expect(execution.text).not.toContain("Contested by");
+            expect(execution.text).toContain(pasted);
+        }
+    });
+
     it("serves a current-work statement with its class and state on the route and on the fallback", async () => {
         const plan = "User stated: Next, move the retry budget into the client config.";
         const older = "User stated: Next, move the retry budget into the server config.";

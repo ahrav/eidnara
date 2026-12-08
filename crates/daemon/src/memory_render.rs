@@ -221,17 +221,54 @@ fn memory_line_content(memory: &CanonicalMemory) -> &str {
     &memory.content[..end]
 }
 
+/// How a delivered line that stands for a stored object opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowHandle {
+    /// The object's id, the handle the memory tools take.
+    #[default]
+    ObjectId,
+    /// The line's number in the block: the lines that stand for a stored
+    /// object count from 1 in the order the block renders them. The number
+    /// is no handle of the memory tools, and the block's note says how to
+    /// reach an entry's id.
+    Number,
+}
+
+/// Whether a line of `category` opens with a handle. A fact's line and a
+/// line of work in progress stand for a stored object. A `NAMED_FILES` line
+/// is the path and its use alone: its record is no memory the tools
+/// address. An `ALSO_IN_MEMORY` line names a kind of entry.
+pub(crate) fn line_carries_handle(category: &str) -> bool {
+    category != NAMED_FILES_SECTION && category != ALSO_IN_MEMORY_SECTION
+}
+
 fn push_memory_line(out: &mut String, memory: &CanonicalMemory) {
-    // A fact's line opens with its id, the handle the memory tools take. A `NAMED_FILES` line is
-    // the path and its use alone: its record is no memory the tools address. An
-    // `ALSO_IN_MEMORY` line names a kind of entry.
-    if memory.category != NAMED_FILES_SECTION && memory.category != ALSO_IN_MEMORY_SECTION {
-        // The object id is caller-supplied text; escaping it and folding line breaks keeps it from closing the block or forging a sibling element.
-        for (i, piece) in memory.object_id.split(['\n', '\r']).enumerate() {
-            if i > 0 {
-                out.push(' ');
+    push_handled_line(out, memory, LineHandle::ObjectId);
+}
+
+/// The handle one rendered line opens with.
+#[derive(Clone, Copy)]
+enum LineHandle {
+    ObjectId,
+    Number(usize),
+    /// The separator alone, the line a numbered row renders less its number.
+    Separator,
+}
+
+fn push_handled_line(out: &mut String, memory: &CanonicalMemory, handle: LineHandle) {
+    if line_carries_handle(&memory.category) {
+        match handle {
+            LineHandle::ObjectId => {
+                // The object id is caller-supplied text; escaping it and folding line breaks keeps it from closing the block or forging a sibling element.
+                for (i, piece) in memory.object_id.split(['\n', '\r']).enumerate() {
+                    if i > 0 {
+                        out.push(' ');
+                    }
+                    push_escaped_xml_content(out, piece);
+                }
             }
-            push_escaped_xml_content(out, piece);
+            LineHandle::Number(number) => out.push_str(&number.to_string()),
+            LineHandle::Separator => {}
         }
         out.push_str(": ");
     }
@@ -253,6 +290,15 @@ pub fn render_memory_line(memory: &CanonicalMemory) -> String {
     line
 }
 
+/// The line [`RowHandle::Number`] renders for `memory`, less its number: a
+/// line that carries a handle opens with the separator alone. A trim charges
+/// this text and, apart, the tokens of the number.
+pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> String {
+    let mut line = String::with_capacity(memory_line_content(memory).len() + 8);
+    push_handled_line(&mut line, memory, LineHandle::Separator);
+    line
+}
+
 /// Renders the rows of the categories that rank: the `NAMED_FILES` rows first, in the supplied
 /// order, the positive memories grouped in deterministic category and object-id order, then the
 /// `CURRENT_WORK` rows, and the `ALSO_IN_MEMORY` lines as the last element, each in the supplied
@@ -262,15 +308,47 @@ pub fn render_memory_line(memory: &CanonicalMemory) -> String {
 /// [`CanonicalMemory`] directly and native surfaces lack a warning renderer.
 /// Category names are escaped for XML attributes, while `wrapper` is interpolated as written, so callers must pass a valid element name.
 /// Memory content is escaped by [`render_memory_line`].
+#[cfg(test)]
 pub fn render_memory_block(memories: &[CanonicalMemory], wrapper: &str) -> String {
-    render_block(memories, wrapper, None)
+    render_block(memories, wrapper, None, RowHandle::ObjectId)
 }
 
-/// `render_block` uses the [`render_memory_block`] format and places a
-/// supplied `note`, as written, on its own line before the closing tag.
-fn render_block(memories: &[CanonicalMemory], wrapper: &str, note: Option<&str>) -> String {
+/// `render_memory_block` of the rows other than `NAMED_FILES` lines, each
+/// line that stands for a stored object opened by `handle`; the rows are read
+/// in place.
+pub(crate) fn render_memory_block_without_named_files(
+    memories: &[CanonicalMemory],
+    wrapper: &str,
+    handle: RowHandle,
+) -> String {
+    render_block_of(memories, wrapper, None, handle, |memory| {
+        memory.category != NAMED_FILES_SECTION
+    })
+}
+
+/// `render_block` uses the `render_memory_block` format and places a
+/// supplied `note`, as written, on its own line before the closing tag, and
+/// opens each line that carries a handle with `handle`.
+fn render_block(
+    memories: &[CanonicalMemory],
+    wrapper: &str,
+    note: Option<&str>,
+    handle: RowHandle,
+) -> String {
+    render_block_of(memories, wrapper, note, handle, |_| true)
+}
+
+/// `render_block` of the rows `keep` admits, read in place.
+fn render_block_of(
+    memories: &[CanonicalMemory],
+    wrapper: &str,
+    note: Option<&str>,
+    handle: RowHandle,
+    keep: impl Fn(&CanonicalMemory) -> bool,
+) -> String {
     let mut ordered = memories
         .iter()
+        .filter(|memory| keep(memory))
         .filter_map(|memory| Some((memory_category_rank(&memory.category)?, memory)))
         .collect::<Vec<_>>();
     if ordered.is_empty() {
@@ -278,13 +356,16 @@ fn render_block(memories: &[CanonicalMemory], wrapper: &str, note: Option<&str>)
     }
     ordered.sort_by(memory_render_order);
     // Unescaped bytes, with every row opening and closing its category; escapes can grow past it.
+    // A line counts the handle it writes: its id, at most 20 digits of a number, or none.
+    let handle_bytes = |memory: &CanonicalMemory| match handle {
+        _ if !line_carries_handle(&memory.category) => 0,
+        RowHandle::ObjectId => memory.object_id.len(),
+        RowHandle::Number => 20,
+    };
     let len_hint = ordered
         .iter()
         .map(|(_, memory)| {
-            memory.object_id.len()
-                + memory_line_content(memory).len()
-                + 2 * memory.category.len()
-                + 9
+            handle_bytes(memory) + memory_line_content(memory).len() + 2 * memory.category.len() + 9
         })
         .sum::<usize>()
         + 2 * wrapper.len()
@@ -295,6 +376,7 @@ fn render_block(memories: &[CanonicalMemory], wrapper: &str, note: Option<&str>)
     block.push_str(wrapper);
     block.push('>');
     let mut open_category: Option<&str> = None;
+    let mut numbered = 0usize;
     for (_, memory) in ordered {
         if open_category != Some(memory.category.as_str()) {
             if let Some(category) = open_category {
@@ -307,7 +389,15 @@ fn render_block(memories: &[CanonicalMemory], wrapper: &str, note: Option<&str>)
             push_category_open(&mut block, &memory.category);
         }
         block.push('\n');
-        push_memory_line(&mut block, memory);
+        let line_handle = match handle {
+            RowHandle::ObjectId => LineHandle::ObjectId,
+            RowHandle::Number if line_carries_handle(&memory.category) => {
+                numbered += 1;
+                LineHandle::Number(numbered)
+            }
+            RowHandle::Number => LineHandle::Separator,
+        };
+        push_handled_line(&mut block, memory, line_handle);
     }
     if let Some(category) = open_category {
         block.push_str("\n</");
@@ -328,27 +418,70 @@ fn render_block(memories: &[CanonicalMemory], wrapper: &str, note: Option<&str>)
 /// before its closing tag.
 pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
+/// The note of a delivered block whose lines open with their numbers
+/// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
+/// a number is no memory id and where an entry's id is.
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+
+/// The note a delivered block ends with under `handle`.
+pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
+    match handle {
+        RowHandle::ObjectId => PROJECT_MEMORY_NOTE,
+        RowHandle::Number => NUMBERED_PROJECT_MEMORY_NOTE,
+    }
+}
+
 /// The first line of a delivered block.
 const DELIVERED_OPEN: &str = "<project-memory>\n";
 const DELIVERED_CLOSE: &str = "</project-memory>";
 
 /// The frame of a delivered block: its opening line, [`PROJECT_MEMORY_NOTE`],
 /// and its closing tag. The budget charges these bytes for a block that
-/// holds a row, and [`render_delivered_memory_block`] writes the rows'
+/// holds a row, and `render_delivered_memory_block` writes the rows'
 /// elements after the opening line.
+#[cfg(test)]
 pub(crate) fn delivered_memory_frame() -> &'static str {
-    static FRAME: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        format!("{DELIVERED_OPEN}{PROJECT_MEMORY_NOTE}\n{DELIVERED_CLOSE}")
+    delivered_memory_frame_for(RowHandle::ObjectId)
+}
+
+/// The frame of a delivered block under `handle`, with the note of
+/// [`project_memory_note`].
+pub(crate) fn delivered_memory_frame_for(handle: RowHandle) -> &'static str {
+    static FRAMES: std::sync::LazyLock<[String; 2]> = std::sync::LazyLock::new(|| {
+        [RowHandle::ObjectId, RowHandle::Number].map(|handle| {
+            format!(
+                "{DELIVERED_OPEN}{}\n{DELIVERED_CLOSE}",
+                project_memory_note(handle)
+            )
+        })
     });
-    &FRAME
+    match handle {
+        RowHandle::ObjectId => &FRAMES[0],
+        RowHandle::Number => &FRAMES[1],
+    }
 }
 
 /// The `<project-memory>` block of a session's m0: the rows' elements as
-/// [`render_memory_block`] writes them, then [`PROJECT_MEMORY_NOTE`] on the
+/// `render_memory_block` writes them, then [`PROJECT_MEMORY_NOTE`] on the
 /// line before the closing tag. The block is an empty string when it renders
 /// no row.
+#[cfg(test)]
 pub fn render_delivered_memory_block(memories: &[CanonicalMemory]) -> String {
-    render_block(memories, "project-memory", Some(PROJECT_MEMORY_NOTE))
+    render_delivered_memory_block_with(memories, RowHandle::ObjectId)
+}
+
+/// `render_delivered_memory_block` with each line that stands for a stored
+/// object opened by `handle`, and the note of [`project_memory_note`].
+pub fn render_delivered_memory_block_with(
+    memories: &[CanonicalMemory],
+    handle: RowHandle,
+) -> String {
+    render_block(
+        memories,
+        "project-memory",
+        Some(project_memory_note(handle)),
+        handle,
+    )
 }
 
 /// The caller token-trims user memories; an empty set renders as an empty string.
@@ -1107,6 +1240,115 @@ mod tests {
         assert_eq!(
             MEMORY_CATEGORY_ORDER[..],
             POSITIVE_MEMORY_CATEGORIES[..MEMORY_CATEGORY_ORDER.len()]
+        );
+    }
+
+    /// A numbered block opens each line that stands for a stored object with
+    /// its number, counted from 1 in the order the block renders the lines,
+    /// across categories and the work in progress. A `NAMED_FILES` line and
+    /// an `ALSO_IN_MEMORY` line take no number, and the block ends with the
+    /// note that says where an entry's id is. Under object ids the block is
+    /// the block `render_delivered_memory_block` renders.
+    #[test]
+    fn a_numbered_block_counts_its_lines_that_stand_for_an_object() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_string(),
+            category: category.to_string(),
+            content: content.to_string(),
+        };
+        let mut rows = vec![
+            row("mem_2", CURRENT_WORK_SECTION, "newest request"),
+            row("mem_9", "WORKFLOW_RULES", "a workflow rule"),
+            row("nfu_1", NAMED_FILES_SECTION, "docs/guide.md (used once)"),
+            row("mem_7", "PROJECT_RULES", "a later project rule"),
+            row(
+                "mem_5",
+                "PROJECT_RULES",
+                "a project rule\nwith a second line",
+            ),
+        ];
+        rows.extend(also_in_memory_rows(true, false));
+        let numbered = render_delivered_memory_block_with(&rows, RowHandle::Number);
+        let by_id = render_delivered_memory_block(&rows);
+        assert_eq!(
+            render_delivered_memory_block_with(&rows, RowHandle::ObjectId),
+            by_id
+        );
+        assert_eq!(
+            numbered,
+            by_id
+                .replace("\nmem_5: ", "\n1: ")
+                .replace("\nmem_7: ", "\n2: ")
+                .replace("\nmem_9: ", "\n3: ")
+                .replace("\nmem_2: ", "\n4: ")
+                .replace(PROJECT_MEMORY_NOTE, NUMBERED_PROJECT_MEMORY_NOTE)
+        );
+        assert!(
+            numbered.contains("\ndocs/guide.md (used once)\n"),
+            "{numbered}"
+        );
+        assert!(
+            numbered.contains(&format!("\n{MORE_STATEMENTS_LINE}\n")),
+            "{numbered}"
+        );
+        assert!(!numbered.contains("mem_"), "{numbered}");
+        assert!(numbered.ends_with(&format!(
+            "\n{NUMBERED_PROJECT_MEMORY_NOTE}\n</project-memory>"
+        )));
+        assert_eq!(
+            render_delivered_memory_block_with(&[], RowHandle::Number),
+            ""
+        );
+    }
+
+    /// A numbered block sizes its buffer by the handles it writes, not by
+    /// the ids it leaves out: rows of long ids and short text ask for
+    /// about the text, while the block of ids asks for the ids.
+    #[test]
+    fn a_numbered_block_reserves_no_room_for_ids_it_does_not_write() {
+        let long_id = "m".repeat(64 * 1024);
+        let rows: Vec<CanonicalMemory> = (0..8)
+            .map(|n| CanonicalMemory {
+                object_id: format!("{long_id}{n}"),
+                category: "PROJECT_RULES".to_string(),
+                content: format!("rule {n}"),
+            })
+            .collect();
+        let numbered = render_delivered_memory_block_with(&rows, RowHandle::Number);
+        let by_id = render_delivered_memory_block_with(&rows, RowHandle::ObjectId);
+        assert!(!numbered.contains(&long_id));
+        assert!(numbered.capacity() < 4 * 1024, "{}", numbered.capacity());
+        assert!(by_id.capacity() >= 8 * long_id.len());
+    }
+
+    /// The numbered note is the delivered note and one sentence more, which
+    /// names the tool that returns an entry's id and says that an id inside a
+    /// line names another memory. The frame of each handle is its note
+    /// between the block's tags.
+    #[test]
+    fn the_numbered_note_extends_the_delivered_note() {
+        let added = NUMBERED_PROJECT_MEMORY_NOTE
+            .strip_prefix(PROJECT_MEMORY_NOTE)
+            .expect("the numbered note opens with the delivered note");
+        assert_eq!(
+            added,
+            " The number that opens a line counts the entries of this block and is no memory id: \
+             `eidnara_search` on an entry's words returns the entries that match with their ids, \
+             and an id written inside a line names another memory, such as one that contests it."
+        );
+        assert!(!NUMBERED_PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']));
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            assert_eq!(
+                delivered_memory_frame_for(handle),
+                format!(
+                    "<project-memory>\n{}\n</project-memory>",
+                    project_memory_note(handle)
+                )
+            );
+        }
+        assert_eq!(
+            delivered_memory_frame(),
+            delivered_memory_frame_for(RowHandle::ObjectId)
         );
     }
 }

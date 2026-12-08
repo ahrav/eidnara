@@ -50,6 +50,11 @@ function memoryBlock(delivery: Delivery): string {
     return PROJECT_MEMORY.exec(captureTexts(delivery.capture).join("\n"))?.[0] ?? "";
 }
 
+/** The lines of `block` that contain `text` anywhere: the one of an admitted row and any line of an excluded row that holds the text with more after it. */
+function linesHolding(block: string, text: string): string[] {
+    return block.split("\n").filter((line) => line.includes(text));
+}
+
 function memoryId(label: string): string {
     return `mem_${createHash("sha256").update(label).digest("hex").slice(0, 32)}`;
 }
@@ -137,9 +142,19 @@ describe.skipIf(!rustPrereqs.ok)("compression fidelity memory, hint, and recover
                     const delivery = await driver.observeCold(label, AGING_SERVING);
                     expect(delivery.verdict.refusals).toEqual([]);
                     expect(delivery.verdict.tier).toBe("p3");
+                    // The block numbers its lines and holds no id. Every excluded row carries
+                    // the example's text, so the admitted row is the one line that holds it,
+                    // and that line is its number and the text with nothing after it.
                     const block = memoryBlock(delivery);
-                    expect(block).toContain(`${objectId}: ${example.text}`);
+                    const holding = linesHolding(block, example.text);
+                    expect(holding).toHaveLength(1);
+                    expect(holding[0]).toMatch(/^\d+: /);
+                    expect(holding[0]?.replace(/^\d+: /, "")).toBe(example.text);
+                    expect(block).not.toContain(objectId);
+                    expect(block).not.toMatch(/mem_[0-9a-f]{32}/);
                     expect(block).not.toContain(OTHER_PROJECT_SUFFIX);
+                    // A block of ids would show an excluded row by its id; a numbered block shows
+                    // none, so this holds and the line count above is what excludes such a row.
                     for (const excluded of excludedIds) expect(block).not.toContain(excluded);
                     record(label, admittedScenario.id, delivery, true, [
                         "cf-delivery-memory-positive-input",
