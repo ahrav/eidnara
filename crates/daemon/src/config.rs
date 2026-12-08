@@ -235,7 +235,7 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
-    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
@@ -304,7 +304,7 @@ impl Default for DaemonConfig {
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
-            memory_pasted_text: true,
+            memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
@@ -728,11 +728,6 @@ impl ConfigCache {
     /// read. The merge memoizes the tier by the identity of its file (path, inode, length, and
     /// change times), so a call costs file status calls while the file is unchanged and reads
     /// the file, bounded as every configuration read, only after it changed.
-    ///
-    /// The key is on by default, so a user document that names the key's place in a shape the
-    /// merge does not read gives `false` as well ([`pasted_text_entry_is_read`]): `memory` or
-    /// `memory.pasted_text` that is no object, and `enabled` with a value that is no boolean.
-    /// A member of another name, such as a misspelled `enable`, is not detected.
     pub fn pasted_text_enabled(
         &mut self,
         xdg_config_home: Option<&str>,
@@ -743,17 +738,7 @@ impl ConfigCache {
             TierClass::UserOnly
         ));
         let effective = self.user_tier(xdg_config_home, home);
-        // The user document this load rests on: the one the cache holds for the load's own
-        // user configuration path. A load with no such path read none, and what the cache
-        // holds from an earlier load is no word of this one.
-        let document = effective
-            .user_config_path
-            .as_deref()
-            .filter(|path| *path == self.user.path)
-            .and(self.user.value.as_ref());
-        effective.admission == ConfigAdmission::Admitted
-            && effective.memory_pasted_text
-            && document.is_none_or(pasted_text_entry_is_read)
+        effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -933,30 +918,6 @@ impl ConfigCache {
             }
         }
         (effective, warnings)
-    }
-}
-
-/// Whether the merge reads what `user`, a user document, holds at the place of
-/// `memory.pasted_text.enabled`: no `memory` member, a `memory` object with no `pasted_text`
-/// member, or a `pasted_text` object whose `enabled` member is absent or a boolean.
-///
-/// The merge takes a boolean at the key's pointer and leaves the default for anything else it
-/// finds on the way. With the key on by default that would store pasted blocks for a user who
-/// wrote the opt-out with a value of another type or one member too high, as in
-/// `"enabled": "false"` or `"pasted_text": false`, so [`ConfigCache::pasted_text_enabled`]
-/// gives off for a document this refuses. A member of another name is not looked for: a
-/// document with a misspelled `enable` holds no entry for the key, and the default stands.
-fn pasted_text_entry_is_read(user: &Value) -> bool {
-    let Some(memory) = user.get("memory") else {
-        return true;
-    };
-    let Some(memory) = memory.as_object() else {
-        return false;
-    };
-    match memory.get("pasted_text") {
-        None => true,
-        Some(Value::Object(entry)) => entry.get("enabled").is_none_or(Value::is_boolean),
-        Some(_) => false,
     }
 }
 
@@ -3097,7 +3058,7 @@ mod tests {
                 "auto_promote": true,
                 "auto_capture": true,
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
-                "pasted_text": { "enabled": false }
+                "pasted_text": { "enabled": true }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -3142,8 +3103,8 @@ mod tests {
             "project tier cannot enable unattended capture"
         );
         assert!(
-            cfg.memory_pasted_text,
-            "project tier cannot turn off the storing of pasted blocks"
+            !cfg.memory_pasted_text,
+            "project tier cannot enable the storing of pasted blocks"
         );
         assert!(
             cfg.memory_auto_inject,
@@ -3314,74 +3275,14 @@ mod tests {
         );
     }
 
-    /// The key that stores pasted blocks is on by default, and its reader takes a user document
-    /// that names the key's place in a shape the merge does not read for the opt-out it most
-    /// likely is. Each document is read by a fresh cache from a file of its own.
-    #[test]
-    fn a_pasted_text_entry_of_the_wrong_shape_reads_as_off() {
-        assert!(DaemonConfig::default().memory_pasted_text);
-        let ask = |document: Option<&str>| {
-            let home = tempfile::tempdir().unwrap();
-            if let Some(document) = document {
-                let directory = home.path().join("eidnara");
-                std::fs::create_dir_all(&directory).unwrap();
-                std::fs::write(directory.join("eidnara.jsonc"), document).unwrap();
-            }
-            ConfigCache::default().pasted_text_enabled(home.path().to_str(), None)
-        };
-        assert!(ask(None), "no user document");
-        for on in [
-            r#"{}"#,
-            r#"{ "memory": {} }"#,
-            r#"{ "memory": { "injection_budget_tokens": 4000 } }"#,
-            r#"{ "memory": { "pasted_text": {} } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
-        ] {
-            assert!(ask(Some(on)), "{on}");
-        }
-        for off in [
-            r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": "false" } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": null } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": 0 } } }"#,
-            r#"{ "memory": { "pasted_text": false } }"#,
-            r#"{ "memory": { "pasted_text": null } }"#,
-            r#"{ "memory": false }"#,
-            r#"{ "memory": "off" }"#,
-        ] {
-            assert!(!ask(Some(off)), "{off}");
-        }
-        // A misspelled member name is not detected: the document holds no entry of the key's
-        // name, and the default stands.
-        for misspelled in [
-            r#"{ "memory": { "pasted_text": { "enable": false } } }"#,
-            r#"{ "memory": { "pasted-text": { "enabled": false } } }"#,
-        ] {
-            assert!(ask(Some(misspelled)), "{misspelled}");
-        }
-        // The document judged is the one of the load that is asked: a cache that read a
-        // document of the wrong shape answers the default for a load with no user document.
-        let home = tempfile::tempdir().unwrap();
-        let directory = home.path().join("eidnara");
-        std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(
-            directory.join("eidnara.jsonc"),
-            r#"{ "memory": { "pasted_text": false } }"#,
-        )
-        .unwrap();
-        let mut cache = ConfigCache::default();
-        assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
-        assert!(cache.pasted_text_enabled(None, None));
-    }
-
     #[test]
     fn pasted_text_follows_the_user_tier_and_ignores_the_project_tier() {
-        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": false } } });
-        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": false } } });
-        assert!(merge_tiers(None, None).memory_pasted_text);
-        assert!(!merge_tiers(Some(&user), None).memory_pasted_text);
+        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        assert!(!merge_tiers(None, None).memory_pasted_text);
+        assert!(merge_tiers(Some(&user), None).memory_pasted_text);
         let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
-        assert!(cfg.memory_pasted_text);
+        assert!(!cfg.memory_pasted_text);
         assert!(
             warnings
                 .iter()

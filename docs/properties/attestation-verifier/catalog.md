@@ -727,7 +727,7 @@ Check: `unreachable` for the pass body, a code location that must not execute wh
 Fault/timing angle: a reload between two passes
 Required faults and enabling state: F12: flag absent, reload true to false, a project-tier flag
 Confidence: high - [evidence](evidence/p6-new-flag-off-nothing-runs.md). Read `Verifier::pass` (`crates/daemon/src/attestation_verifier/bounded_pass.rs:351`), whose flag filter (`:379`) precedes every repository identity derivation, Kernel read, and `verify` call; `ConfigKey::VerifierEnabled`, user-only and privileged, and its default (`crates/daemon/src/config.rs:310`)
-Existing check: `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442`, `:825`, `:1336`; `crates/daemon/src/config.rs:4209`, `:4249`, `:4291`; `packages/opencode-plugin/src/config/index.test.ts:1118`; `packages/pi-plugin/src/config/index.test.ts:754`; `packages/opencode-plugin/src/config/project-security.test.ts:145` (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442`, `:825`, `:1336`; `crates/daemon/src/config.rs:4110`, `:4150`, `:4192`; `packages/opencode-plugin/src/config/index.test.ts:1118`; `packages/pi-plugin/src/config/index.test.ts:754`; `packages/opencode-plugin/src/config/project-security.test.ts:145` (unaudited)
 Impact: falsifier: a pass before the flag is read, or a verifier row in a default store
 Open questions: None.
 

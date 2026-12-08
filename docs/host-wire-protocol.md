@@ -1496,7 +1496,7 @@ The canonical plan freezes before publication, and replay uses its exact
 intent. A kernel receipt completes the source and clears source/plan payloads
 while retaining replay identity.
 
-With the user-only `memory.pasted_text.enabled` (default true; the daemon
+With the user-only `memory.pasted_text.enabled` (default false; the daemon
 ignores a project-tier value with a warning, and each plugin strips it from
 the project tier), a submission also freezes memories for fenced blocks of a
 source, at most four a source, in source order. The key acts inside a capture
@@ -1518,12 +1518,7 @@ undone, and turning the key off erases nothing. A plan the Kernel already
 committed stays as committed, and a stored pasted block stays stored. The
 value is read from the user tier alone (the user's `eidnara.jsonc`): no user
 file gives the default; a user file the daemon cannot read or parse, or one
-it rejects, gives off, and not the value of the last file it admitted. So
-does a user file that holds `memory` or `memory.pasted_text` as anything but
-an object, or `enabled` with a value that is no boolean: with the key on by
-default, an opt-out written in the wrong type or one member too high is read
-as the opt-out. A member of another name, such as a misspelled `enable`, is
-not detected, and the default then applies. The
+it rejects, gives off, and not the value of the last file it admitted. The
 daemon memoizes the tier by the identity of its file, so asking costs file
 status calls while the file is unchanged, and the file is read again, under
 the bound of every configuration read, only after it changed. A plan that holds these
