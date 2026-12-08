@@ -10062,6 +10062,9 @@ impl MemoryStore {
         received_at_ms: Option<i64>,
         completed_at_ms: Option<i64>,
     ) -> Result<(), MemoryStoreError> {
+        if received_at_ms.is_none() && completed_at_ms.is_none() {
+            return Ok(());
+        }
         let mut write = PreparedWrite::new(DurableWriteFamily::TransformDiagnostics);
         write.domain_owner("session", session_id, "pass_trace");
         write.existing_identity("session_id", session_id)?;
@@ -10097,10 +10100,12 @@ impl MemoryStore {
                       WHERE EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)
                          OR EXISTS(SELECT 1 FROM pass_trace WHERE session_id = ?1)
                      ON CONFLICT(session_id) DO UPDATE SET
-                         last_received_at_ms =
-                             MAX(pass_trace.last_received_at_ms, excluded.last_received_at_ms),
-                         last_completed_at_ms =
-                             MAX(pass_trace.last_completed_at_ms, excluded.last_completed_at_ms),
+                         last_received_at_ms = CASE WHEN ?2 IS NULL
+                             THEN pass_trace.last_received_at_ms
+                             ELSE MAX(pass_trace.last_received_at_ms, ?2) END,
+                         last_completed_at_ms = CASE WHEN ?3 IS NULL
+                             THEN pass_trace.last_completed_at_ms
+                             ELSE MAX(pass_trace.last_completed_at_ms, ?3) END,
                          receive_count = pass_trace.receive_count + excluded.receive_count",
                 )?
                 .execute(params![

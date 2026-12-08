@@ -128,8 +128,12 @@ pub(crate) struct AfterPassJobs {
 }
 
 /// After-pass jobs that may run at once; a pass that finds none free does the same work on its
-/// own thread before its response returns.
+/// own thread before it returns its response.
 const AFTER_PASS_JOBS: usize = 8;
+
+/// What started after-pass jobs retain after their passes' responses released their charges:
+/// the identity strings of [`JOB_IDENTITY_BYTES`] and two times, for each of [`AFTER_PASS_JOBS`].
+pub(crate) const AFTER_PASS_RETAINED_BYTES_BOUND: u64 = AFTER_PASS_JOBS as u64 * JOB_IDENTITY_BYTES;
 
 impl Default for AfterPassJobs {
     fn default() -> Self {
