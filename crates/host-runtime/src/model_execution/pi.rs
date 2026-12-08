@@ -601,7 +601,7 @@ const PI_STDOUT_FILTER: StdoutFilter = StdoutFilter {
 };
 
 /// `parse_pi_transcript` skips the content of these event types.
-const PI_IGNORED_EVENT_TYPES: [&str; 8] = [
+const PI_IGNORED_EVENT_TYPES: [&str; 13] = [
     "session",
     "turn_end",
     "message_update",
@@ -610,6 +610,14 @@ const PI_IGNORED_EVENT_TYPES: [&str; 8] = [
     "queue_update",
     "session_info_changed",
     "thinking_level_changed",
+    // Pi 1.8 ends every run with `agent_settled` after `agent_end`, appends a `context_edit`
+    // entry with `entry_appended` when it omits a failed attempt before a retry, and reports a
+    // compaction's summary retries.
+    "agent_settled",
+    "entry_appended",
+    "summarization_retry_scheduled",
+    "summarization_retry_attempt_start",
+    "summarization_retry_finished",
 ];
 
 fn pi_line_discardable(line: &[u8]) -> bool {
@@ -1003,6 +1011,61 @@ mod tests {
             "]".repeat(200)
         );
         assert!(!pi_line_discardable(deep.as_bytes()));
+    }
+
+    /// A Pi 1.8.0 print-mode run records its system message, ends with `agent_settled` after
+    /// `agent_end`, and appends an `entry_appended` line when it omits a failed attempt; the
+    /// final assistant message still decides the run.
+    #[test]
+    fn a_pi_1_8_transcript_settles_on_its_final_answer() {
+        let usage = r#"{"input":4,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":5}"#;
+        let answer = format!(
+            r#"{{"role":"assistant","content":[{{"type":"text","text":"ok"}}],"provider":"amazon-bedrock","model":"global.anthropic.claude-haiku-5-5","usage":{usage},"stopReason":"stop","timestamp":3}}"#
+        );
+        let system = r#"{"role":"system","content":"","sections":{"preamble":"p"},"timestamp":1}"#;
+        let user = r#"{"role":"user","content":[{"type":"text","text":"q"}],"timestamp":2}"#;
+        let transcript = [
+            r#"{"type":"session","version":3,"id":"s","timestamp":"t","cwd":"/w"}"#.to_owned(),
+            r#"{"type":"agent_start"}"#.to_owned(),
+            r#"{"type":"turn_start"}"#.to_owned(),
+            format!(r#"{{"type":"message_start","message":{system}}}"#),
+            format!(r#"{{"type":"message_end","message":{system}}}"#),
+            format!(r#"{{"type":"message_start","message":{user}}}"#),
+            format!(r#"{{"type":"message_end","message":{user}}}"#),
+            r#"{"type":"entry_appended","entry":{"type":"context_edit","id":"e","parentId":"p","timestamp":"t","targetId":"a","replacement":null}}"#.to_owned(),
+            format!(r#"{{"type":"message_end","message":{answer}}}"#),
+            format!(r#"{{"type":"turn_end","message":{answer},"toolResults":[]}}"#),
+            format!(r#"{{"type":"agent_end","messages":[{system},{user},{answer}]}}"#),
+            r#"{"type":"agent_settled","aborted":false}"#.to_owned(),
+        ]
+        .join("\n");
+        let (events, terminal) =
+            parse_pi_transcript(transcript.as_bytes()).expect("a Pi 1.8 transcript parses");
+        assert_eq!(
+            events,
+            [
+                BackendEvent::AnsweringModel {
+                    model: "global.anthropic.claude-haiku-5-5".to_owned(),
+                },
+                BackendEvent::AssistantText {
+                    text: "ok".to_owned(),
+                    finish_reason: None,
+                },
+            ]
+        );
+        assert_eq!(
+            terminal,
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Completed,
+            }
+        );
+        assert!(pi_line_discardable(
+            br#"{"type":"agent_settled","aborted":false}"#
+        ));
+        assert_eq!(
+            pi_terminal_probe(transcript.as_bytes()),
+            pi_terminal_probe(transcript.rsplit_once('\n').unwrap().0.as_bytes())
+        );
     }
 
     #[test]
