@@ -721,12 +721,22 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
     )
     .await;
     assert_eq!(response["status"], "ok", "{response}");
-    let status = request_json(
-        &client,
-        primary,
-        json!({"kind": "status", "session_id": session}),
-    )
-    .await;
+    // A settled pass's receipt is written by its after-pass job, after the response.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let status = loop {
+        let status = request_json(
+            &client,
+            primary,
+            json!({"kind": "status", "session_id": session}),
+        )
+        .await;
+        if status["pass_trace"]["receive_count"].as_u64().unwrap_or(0) > 0
+            || std::time::Instant::now() > deadline
+        {
+            break status;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    };
     assert_eq!(
         status["pass_trace"]["receive_count"], 1,
         "{}",

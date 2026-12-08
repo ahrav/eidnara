@@ -2838,6 +2838,8 @@ pub struct HandlerCore {
     /// Serve writes transform passes hand off after freezing a composition, and their outcome counts.
     use_outcome_writes: Arc<use_outcome_writer::UseOutcomeWrites>,
     use_outcome_lifecycle: Arc<use_outcome_writer::LifecycleCounts>,
+    /// Jobs that write a settled pass's breadcrumbs and touch after its response.
+    after_pass_jobs: Arc<use_outcome_writer::AfterPassJobs>,
     /// The MemoryReviewer sampler's published block; `health()` and status read it and never touch the ledger.
     memory_reviewer_status: Arc<memory_reviewer::lifecycle::MemoryReviewerStatus>,
     /// The attestation verifier task's counters, reported as `metrics.verifier`.
@@ -3562,12 +3564,13 @@ struct PassEnv {
     /// `use_outcome_settled` records this pass's serve-write handoff to a Ready Kernel, regardless of outcome. If the Kernel is
     /// not Ready, `use_outcome_settled` remains clear so a rerun can retry.
     use_outcome_settled: std::sync::atomic::AtomicBool,
-    /// What remains of the pass's Kernel wait for the touch it makes on its own thread.
-    kernel_writes: use_outcome_writer::PassWriteBudget,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
     pass_now: i64,
+    /// The pass's receive breadcrumb, written once: after the response by the job of a
+    /// settled pass, or on the pass thread when the pass ends any other way.
+    receipt: PassReceipt,
     timings: PassTimings,
     // Fields drop in declaration order, so request-owned bytes go before their charges.
     _held: PassHold,
@@ -3609,6 +3612,88 @@ struct EntryTimings {
     /// The derivation of a native profile's CK from its native window, as `(start, end)`.
     derive_ck: Option<(Instant, Instant)>,
     core_started_at: Instant,
+}
+
+/// The receive breadcrumb of one pass. A settled pass's after-pass job writes it with the
+/// completion; an Emergency95 pass writes it on its unit thread before its waits; a reject writes
+/// it before its reject breadcrumb. Dropped unwritten, it writes itself, so a pass that ends any
+/// other way is counted too. A settled pass's receipt lives only in its job until the job
+/// commits: a graceful shutdown waits for the job, an abrupt stop loses that one receive.
+struct PassReceipt {
+    store: Arc<MemoryStore>,
+    session_id: String,
+    received_at_ms: i64,
+    owed: std::sync::atomic::AtomicBool,
+}
+
+impl PassReceipt {
+    /// Writes the receipt on this thread unless it was written or handed off, as the receive
+    /// breadcrumb before the transform always was: it clears `first_divergence`.
+    fn write_now(&self) {
+        if self.take() {
+            let _ = self
+                .store
+                .trace_pass_received(&self.session_id, self.received_at_ms);
+        }
+    }
+
+    /// Writes the receipt on this thread unless it was written or handed off, leaving the
+    /// divergence the pass's transform wrote.
+    fn write_accepted(&self) {
+        if self.take() {
+            let _ =
+                self.store
+                    .trace_pass_settled(&self.session_id, Some(self.received_at_ms), None);
+        }
+    }
+
+    /// Takes the receipt for a writer; `false` when it was written or taken already.
+    fn take(&self) -> bool {
+        self.owed.swap(false, std::sync::atomic::Ordering::AcqRel)
+    }
+}
+
+impl Drop for PassReceipt {
+    fn drop(&mut self) {
+        self.write_now();
+    }
+}
+
+/// What a settled pass writes after its response: its breadcrumbs and, for a committed pass
+/// whose thread would touch, the `last_transform_at` touch.
+struct AfterPass {
+    store: Arc<MemoryStore>,
+    kernel: Arc<kernel_routes::KernelOpenCoordinator>,
+    lifecycle: Arc<use_outcome_writer::LifecycleCounts>,
+    project: kernel_routes::ProjectBinding,
+    harness: String,
+    session_id: String,
+    received_at_ms: Option<i64>,
+    completed_at_ms: i64,
+    touch_at: Option<i64>,
+}
+
+impl AfterPass {
+    /// The breadcrumbs first, so a touch that waits on the Kernel writer holds them back from
+    /// no reader.
+    fn run(self) {
+        let _ = self.store.trace_pass_settled(
+            &self.session_id,
+            self.received_at_ms,
+            Some(self.completed_at_ms),
+        );
+        if let Some(at) = self.touch_at
+            && let Some(write) = use_outcome_writer::touch_after_serve(
+                &self.kernel,
+                &self.project,
+                &self.harness,
+                &self.session_id,
+                at,
+            )
+        {
+            self.lifecycle.record(write);
+        }
+    }
 }
 
 /// The handler-side timing brackets taken before the transform, reported with the response.
@@ -3763,8 +3848,9 @@ impl Handler {
         let outcome = self
             .handle_transform_with_runner(route, request, &runner)
             .await;
-        // Callers read settled serve writes when this returns.
+        // Callers read settled serve writes and after-pass breadcrumbs when this returns.
         self.use_outcome_writes.settled().await;
+        self.after_pass_jobs.settled().await;
         outcome
     }
 
@@ -3914,6 +4000,7 @@ impl Handler {
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
+            after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
             named_files: Arc::default(),
@@ -4505,6 +4592,7 @@ impl Handler {
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
+            after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
             named_files: Arc::default(),
@@ -9631,6 +9719,9 @@ impl HandlerCore {
                 diagnostics
             }
             action => {
+                // The waits run on async tasks that may drop the pass; its receipt is written
+                // here, on the unit thread, so no drop writes it there.
+                env.receipt.write_accepted();
                 return UnitOutcome::Continue(Box::new(PassContinuation {
                     pass,
                     action,
@@ -9833,9 +9924,15 @@ impl HandlerCore {
             HISTORY_SUMMARIZER_SIDE_CHANNEL_DRAIN_PER_KIND,
         );
         let side_channel_drain_ms = side_channel_drain_started_at.elapsed().as_secs_f64() * 1_000.0;
-        let trace_received_started_at = Instant::now();
-        let _ = store.trace_pass_received(&parsed.session_id, pass_now);
-        let trace_received_ms = trace_received_started_at.elapsed().as_secs_f64() * 1_000.0;
+        // The receipt is written after the response, or when the pass ends another way.
+        // The receipt is written when the pass ends; `trace_received` stays in the timing line.
+        let receipt = PassReceipt {
+            store: Arc::clone(&store),
+            session_id: parsed.session_id.clone(),
+            received_at_ms: pass_now,
+            owed: std::sync::atomic::AtomicBool::new(true),
+        };
+        let trace_received_ms = 0.0;
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned
@@ -9858,10 +9955,10 @@ impl HandlerCore {
             project_memory,
             named_files,
             use_outcome_settled: std::sync::atomic::AtomicBool::new(false),
-            kernel_writes: Default::default(),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
+            receipt,
             timings: PassTimings {
                 entry,
                 side_channel_drain_ms,
@@ -10058,64 +10155,17 @@ impl HandlerCore {
             }
             write
         });
-        if self.admission().spawn_blocking(job).is_none() {
+        if self
+            .admission()
+            .spawn_blocking(move || host_runtime::redact_panics(job))
+            .is_none()
+        {
             self.use_outcome_writes
                 .record(use_outcome_writer::UseOutcomeWrite::KernelUnavailable);
             return;
         }
         env.touch_delegated
             .store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// The Kernel to advance `last_transform_at` in after a settled committed pass, when a live record of the session needs it: the check reads within what remains of the pass's Kernel wait, and a skip is counted. A route with memory disabled takes no Kernel read, so it writes no record and touches none.
-    fn use_outcomes_to_touch(&self, env: &PassEnv) -> Option<Arc<kernel::KernelStore>> {
-        if !self.kernel.expected()
-            || !env.binding.config.memory_enabled
-            || env
-                .touch_delegated
-                .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            return None;
-        }
-        let Ok(kernel) = self.kernel.kernel_store() else {
-            self.use_outcome_lifecycle
-                .record(use_outcome_writer::LifecycleWrite::TransformSkippedUnavailable);
-            return None;
-        };
-        let needed = env.kernel_writes.spend(|budget| {
-            use_outcome_writer::touch_needed(
-                &kernel,
-                budget,
-                &env.binding.kernel_project,
-                &env.binding.harness,
-                &env.parsed.session_id,
-                env.pass_now,
-            )
-        });
-        match needed {
-            Ok(needed) => needed.then_some(kernel),
-            Err(skipped) => {
-                self.use_outcome_lifecycle.record(skipped);
-                None
-            }
-        }
-    }
-
-    /// The touch advances `last_transform_at` on the session's live records using the remainder of the pass's 250 ms Kernel wait budget and counts failed writes as skips. The update runs only after [`Self::use_outcomes_to_touch`] found a stale record, and its filter leaves a record another pass already advanced.
-    fn touch_use_outcomes(&self, env: &PassEnv, kernel: &kernel::KernelStore) {
-        let write = env.kernel_writes.spend(|budget| {
-            use_outcome_writer::touch_session(
-                kernel,
-                budget,
-                &env.binding.kernel_project,
-                &env.binding.harness,
-                &env.parsed.session_id,
-                env.pass_now,
-            )
-        });
-        if let Some(write) = write {
-            self.use_outcome_lifecycle.record(write);
-        }
     }
 
     #[cfg(test)]
@@ -10162,6 +10212,8 @@ impl HandlerCore {
     }
 
     fn reject_transform(env: &PassEnv, error: crate::transform::TransformError) -> PreparedOutcome {
+        // The receipt lands before the reject breadcrumb, as a received pass's did.
+        env.receipt.write_now();
         if let transform::TransformError::BoundaryUnknown
         | transform::TransformError::InvalidWindow(_) = error
         {
@@ -10381,27 +10433,54 @@ impl HandlerCore {
                 return outcome;
             }
         }
-        if pass.result.response.committed
-            && let Some(kernel) = self.use_outcomes_to_touch(env)
-        {
-            // A scoped thread makes the touch's Kernel write while this thread builds the response
-            // and makes its memory-store writes, so the two stores' waits overlap; neither reads
-            // the other's state, and both finish before the response returns.
-            return std::thread::scope(|scope| {
-                let touch =
-                    || host_runtime::redact_panics(|| self.touch_use_outcomes(env, &kernel));
-                let Ok(touching) = std::thread::Builder::new().spawn_scoped(scope, touch) else {
-                    self.touch_use_outcomes(env, &kernel);
-                    return self.respond_to_settled_pass(env, pass, diagnostics);
-                };
-                let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
-                touching
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-                outcome
-            });
+        let touch = pass.result.response.committed && self.touch_wanted(env);
+        let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
+        // A pass whose response failed leaves its receipt to its drop and records no completion.
+        if matches!(outcome, PreparedOutcome::Response(_)) {
+            self.after_pass(env, touch, now_ms());
         }
-        self.respond_to_settled_pass(env, pass, diagnostics)
+        outcome
+    }
+
+    /// Whether a committed pass's thread would touch the session's use-outcome records: a
+    /// Kernel is expected, the route has memory on, and no serve job took the touch.
+    fn touch_wanted(&self, env: &PassEnv) -> bool {
+        self.kernel.expected()
+            && env.binding.config.memory_enabled
+            && !env
+                .touch_delegated
+                .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Writes the settled pass's receipt (unless an earlier unit wrote it) and completion in one
+    /// write and, when `touch`, then advances `last_transform_at` with a Kernel wait of its own,
+    /// counting a skip as the pass thread did. A tracked job does it after the response when an
+    /// after-pass slot is free; otherwise, or when admission refuses the job, this thread does.
+    fn after_pass(&self, env: &PassEnv, touch: bool, completed_at_ms: i64) {
+        let received_at_ms = env.receipt.take().then_some(env.receipt.received_at_ms);
+        let job = || AfterPass {
+            store: Arc::clone(&env.store),
+            kernel: Arc::clone(&self.kernel),
+            lifecycle: Arc::clone(&self.use_outcome_lifecycle),
+            project: env.binding.kernel_project.clone(),
+            harness: env.binding.harness.clone(),
+            session_id: env.parsed.session_id.clone(),
+            received_at_ms,
+            completed_at_ms,
+            touch_at: touch.then_some(env.pass_now),
+        };
+        if let Some(slot) = self.after_pass_jobs.reserve() {
+            let detached = job();
+            let spawned = self.admission().spawn_blocking(move || {
+                host_runtime::redact_panics(|| detached.run());
+                // The slot is released after the job dropped its store and Kernel handles.
+                drop(slot);
+            });
+            if spawned.is_some() {
+                return;
+            }
+        }
+        job().run();
     }
 
     /// Builds the settled pass's response from the window it served and records its timings.
@@ -10411,7 +10490,6 @@ impl HandlerCore {
         pass: TransformedPass,
         diagnostics: HistorySummarizerDiagnostics,
     ) -> PreparedOutcome {
-        let store = &env.store;
         let TransformedPass {
             mut result,
             trigger_timings,
@@ -10525,7 +10603,6 @@ impl HandlerCore {
             .as_secs_f64()
             * 1_000.0;
         let trace_complete_started_at = Instant::now();
-        let _ = store.trace_pass_completed(&parsed.session_id, now_ms());
         let trace_complete_ms = trace_complete_started_at.elapsed().as_secs_f64() * 1_000.0;
         let response_observation_started_at = Instant::now();
         self.record_response_observation(&parsed.session_id, now_ms());
