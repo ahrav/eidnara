@@ -2,8 +2,8 @@
 //!
 //! A row is `{"id": <plugin-assigned id>, "message": <AgentMessage>}`. The id is the persisted Pi
 //! entry id for a host message and a reserved id for a synthetic entry. The role set is closed to
-//! Pi 0.80.2's `AgentMessage` union; a row with any other role makes [`derive_pi_window`]
-//! decline the window. Encoding reads the window's rows directly: a served message equal to its row's
+//! Pi 1.8.0's `AgentMessage` union less `system`, which Pi's `context` event omits; a row with any
+//! other role makes [`derive_pi_window`] decline the window. Encoding reads the window's rows directly: a served message equal to its row's
 //! decoded content replays the row's exact value, and an edited message updates the edited native
 //! parts in place and removes deleted ones. The replay check compares served blocks with the
 //! native fields the decoder reads, so only an edited message whose shape needs alignment decodes
@@ -37,17 +37,17 @@ const HARNESS: &str = "pi";
 /// hyphenated, so no host id contains the `:` this prefix carries.
 pub(crate) const PI_RESERVED_ID_PREFIX: &str = "eidnara:";
 
-/// Text Pi 0.80.2 renders around a compaction summary (`COMPACTION_SUMMARY_PREFIX` and
+/// Text Pi 1.8.0 renders around a compaction summary (`COMPACTION_SUMMARY_PREFIX` and
 /// `COMPACTION_SUMMARY_SUFFIX` in `core/messages.js`).
 const COMPACTION_SUMMARY_PREFIX: &str = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
 const COMPACTION_SUMMARY_SUFFIX: &str = "\n</summary>";
-/// Text Pi 0.80.2 renders around a branch summary (`BRANCH_SUMMARY_PREFIX` and
+/// Text Pi 1.8.0 renders around a branch summary (`BRANCH_SUMMARY_PREFIX` and
 /// `BRANCH_SUMMARY_SUFFIX`).
 const BRANCH_SUMMARY_PREFIX: &str =
     "The following is a summary of a branch that this conversation came back from:\n\n<summary>\n";
 const BRANCH_SUMMARY_SUFFIX: &str = "</summary>";
 
-/// The closed Pi 0.80.2 `AgentMessage` role set.
+/// The closed set of Pi 1.8.0 `AgentMessage` roles that Pi's `context` event carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PiRole {
     User,
@@ -322,7 +322,7 @@ fn classify_row(index: usize, row: &Value) -> Result<(&str, &Value, PiRole), PiD
     Ok((id, message, role))
 }
 
-/// Pi 0.80.2 `bashExecutionToText`.
+/// Pi 1.8.0 `bashExecutionToText`, with `bashTruncationNote` for a truncated result.
 fn bash_execution_text(message: &Value) -> String {
     let field = |key| message.get(key).and_then(Value::as_str);
     let command = field("command").unwrap_or_default();
@@ -333,21 +333,21 @@ fn bash_execution_text(message: &Value) -> String {
     } else {
         exit_code.map(|code| format!("\n\nCommand exited with code {code}"))
     };
-    let path = (message.get("truncated").and_then(Value::as_bool) == Some(true))
-        .then(|| field("fullOutputPath"))
-        .flatten()
-        .filter(|path| !path.is_empty());
+    let saved = |key| field(key).filter(|value| !value.is_empty());
+    let note = match (saved("fullOutputPath"), saved("fullOutputError")) {
+        (Some(path), _) => [". Full output: ", path],
+        (None, Some(error)) => [". Could not save the full output: ", error],
+        (None, None) => ["", ""],
+    };
     // The pieces borrow the row and the text is sized once, so a long output is copied once.
     let mut pieces = vec!["Ran `", command, "`\n"];
     match output {
         Some(output) => pieces.extend(["```\n", output, "\n```"]),
         None => pieces.push("(no output)"),
     }
-    if let Some(status) = &status {
-        pieces.push(status);
-    }
-    if let Some(path) = path {
-        pieces.extend(["\n\n[Output truncated. Full output: ", path, "]"]);
+    pieces.extend(status.as_deref());
+    if message.get("truncated").and_then(Value::as_bool) == Some(true) {
+        pieces.extend(["\n\n[Output truncated", note[0], note[1], "]"]);
     }
     pieces.concat()
 }
@@ -3214,5 +3214,39 @@ mod tests {
         let encoded = encode_pi_rows([&message], std::slice::from_ref(&row), &[]);
         assert!(!Arc::ptr_eq(&encoded[0], &row));
         assert_eq!(Some(encoded[0].as_ref().clone()), aligned(&message, &row));
+    }
+
+    /// A truncated result names its saved output, or why Pi could not save it, as Pi 1.8.0's
+    /// `bashTruncationNote` does; an untruncated result carries no note.
+    #[test]
+    fn a_truncated_bash_result_carries_the_note_pi_renders() {
+        for (fields, note) in [
+            (
+                r#""truncated":true,"fullOutputPath":"/tmp/out""#,
+                "\n\n[Output truncated. Full output: /tmp/out]",
+            ),
+            (
+                r#""truncated":true,"fullOutputPath":"/tmp/out","fullOutputError":"disk full""#,
+                "\n\n[Output truncated. Full output: /tmp/out]",
+            ),
+            (
+                r#""truncated":true,"fullOutputError":"disk full""#,
+                "\n\n[Output truncated. Could not save the full output: disk full]",
+            ),
+            (
+                r#""truncated":true,"fullOutputPath":"","fullOutputError":"""#,
+                "\n\n[Output truncated]",
+            ),
+            (r#""truncated":true"#, "\n\n[Output truncated]"),
+            (r#""truncated":false,"fullOutputPath":"/tmp/out""#, ""),
+        ] {
+            let message: Value =
+                serde_json::from_str(&format!(r#"{{"command":"c",{fields}}}"#)).unwrap();
+            assert_eq!(
+                bash_execution_text(&message),
+                format!("Ran `c`\n(no output){note}"),
+                "{fields}"
+            );
+        }
     }
 }

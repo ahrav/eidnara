@@ -632,6 +632,42 @@
         "role": "user"
       },
       "mid": "a0000011"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `cat big`\n```\ntail\n```\n\n[Output truncated. Could not save the full output: disk full]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 12,
+          "harness_id": "a0000012"
+        },
+        "role": "user"
+      },
+      "mid": "a0000012"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `cat bigger`\n```\ntail\n```\n\n[Output truncated]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 13,
+          "harness_id": "a0000013"
+        },
+        "role": "user"
+      },
+      "mid": "a0000013"
     }
   ],
   "rows": [
@@ -1132,6 +1168,35 @@
         "role": "bashExecution",
         "timestamp": 11,
         "truncated": false
+      }
+    },
+    {
+      "id": "a0000012",
+      "type": "message",
+      "parentId": "a0000011",
+      "message": {
+        "cancelled": false,
+        "command": "cat big",
+        "exitCode": 0,
+        "fullOutputError": "disk full",
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 12,
+        "truncated": true
+      }
+    },
+    {
+      "id": "a0000013",
+      "type": "message",
+      "parentId": "a0000012",
+      "message": {
+        "cancelled": false,
+        "command": "cat bigger",
+        "exitCode": 0,
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 13,
+        "truncated": true
       }
     }
   ]

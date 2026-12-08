@@ -34,7 +34,7 @@ export interface PiCkMessage {
 /** Prefix of every reserved row id; Pi entry ids are hexadecimal, so none carries the `:`. */
 export const PI_RESERVED_ID_PREFIX = "eidnara:";
 
-/** Pi 0.80.2's `AgentMessage` roles, closed as the daemon codec closes them. */
+/** The `AgentMessage` roles a Pi `context` event carries; the daemon codec accepts the same set. */
 export const PI_ROLES = [
     "user",
     "assistant",
@@ -65,7 +65,6 @@ function stringField(value: Json, key: string): string | undefined {
     return typeof field === "string" ? field : undefined;
 }
 
-/** Pi 0.80.2 `bashExecutionToText`. */
 function bashExecutionText(message: Json): string {
     let text = `Ran \`${stringField(message, "command") ?? ""}\`\n`;
     const output = stringField(message, "output");
@@ -74,9 +73,14 @@ function bashExecutionText(message: Json): string {
     if (message.cancelled === true) text += "\n\n(command cancelled)";
     else if (typeof exitCode === "number" && Number.isInteger(exitCode) && exitCode !== 0)
         text += `\n\nCommand exited with code ${exitCode}`;
-    const fullOutputPath = stringField(message, "fullOutputPath");
-    if (message.truncated === true && fullOutputPath)
-        text += `\n\n[Output truncated. Full output: ${fullOutputPath}]`;
+    if (message.truncated === true) {
+        const fullOutputPath = stringField(message, "fullOutputPath");
+        const fullOutputError = stringField(message, "fullOutputError");
+        if (fullOutputPath) text += `\n\n[Output truncated. Full output: ${fullOutputPath}]`;
+        else if (fullOutputError)
+            text += `\n\n[Output truncated. Could not save the full output: ${fullOutputError}]`;
+        else text += "\n\n[Output truncated]";
+    }
     return text;
 }
 

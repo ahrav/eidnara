@@ -2869,11 +2869,11 @@ mark reports no failure, whatever its text holds: a status line, a status the
 command line echoes, a failure line, a test runner's or a build's summary, and
 a shell's report of a missing program state no failure. A Pi result row that
 carries no boolean error mark is read as unmarked. The daemon follows the mark
-and reads the text that Pi emits for the result. In Pi 0.80, the release this
+and reads the text that Pi emits for the result. In Pi 1.8, the release this
 daemon's Pi plugin is built against, the built-in shell tool marks a command
-whose process ends with a numeric nonzero status, one it aborted, and one it
-timed out; a process that ends with no exit code, as one ended by a signal
-outside Pi does, leaves its result unmarked. An extension's `tool_result`
+whose process ends with a nonzero status, one it aborted, one it timed out, and
+one whose shell reports no exit code. A process ended by a signal ends with the
+status 128 plus the signal number, so its result is marked. An extension's `tool_result`
 handler runs after the tool and can change the mark and the text; the daemon
 reads the result as it stands after those handlers. An unmarked
 result writes no fact and, as an unmarked result of its command line, resolves
