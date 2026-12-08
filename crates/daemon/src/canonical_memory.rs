@@ -458,16 +458,16 @@ fn read_at_tip(
 }
 
 /// The rows a new session of the project receives in a block whose lines
-/// open with object ids, each with its decision row as stored: the project's
+/// open with `handle`, each with its decision row as stored: the project's
 /// memory at the tip, read for no session so the newest session's own rows
 /// are among them, trimmed to `memory_budget_tokens`, without the
-/// `NAMED_FILES` lines. A row's content is its delivered line, a contested
-/// statement's with its contest; the decision row keeps the statement's own
-/// text and rationale, which a writer rewrites.
+/// `NAMED_FILES` lines. A row's content is its delivered line, a contested statement's
+/// with its contest; the decision row keeps its own text and rationale, which a writer rewrites.
 pub(crate) fn delivered_rows(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     memory_budget_tokens: f64,
+    handle: RowHandle,
 ) -> Result<Vec<(CanonicalMemory, kernel::DecisionRow)>, kernel::KernelError> {
     let tip = store.tip()?;
     let mut response = read_other_sessions(
@@ -481,7 +481,7 @@ pub(crate) fn delivered_rows(
     show_contests(store, project, &mut response)?;
     // The block orders its rows by the project's marks, so the rows the budget keeps are the ones a session's read keeps.
     let marks = crate::block_order::marks(store, project, response.known_as_of)?;
-    let snapshot = injectable_snapshot(response, Vec::new(), &marks, memory_budget_tokens);
+    let snapshot = injectable_snapshot_with(response, vec![], &marks, memory_budget_tokens, handle);
     Ok(snapshot
         .rows()
         .iter()
@@ -1055,8 +1055,8 @@ impl ReadReport {
     }
 }
 
-/// [`injectable_snapshot_with`] for a block whose lines open with object ids,
-/// the block whose rows [`delivered_rows`] returns.
+/// [`injectable_snapshot_with`] for a block whose lines open with object ids.
+#[cfg(test)]
 fn injectable_snapshot(
     response: ReadResponse,
     named_files: Vec<CanonicalMemory>,

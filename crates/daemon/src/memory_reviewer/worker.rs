@@ -110,6 +110,8 @@ pub struct ReviewSwitch {
     pub review: crate::config::ReviewScope,
     /// The user tier's memory budget, as `f64` bits: a session review reads the block a new session receives under it.
     pub memory_budget_bits: u64,
+    /// `DaemonConfig::memory_numbered_block`: when true, a session review of a Pi or OpenCode session reads the rows of the numbered block that session receives under the budget.
+    pub numbered_block: bool,
     /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): a session review records a user's sentence as a row of its own only then.
     pub record_sentences: bool,
     pub harness: String,
@@ -284,6 +286,7 @@ pub(crate) fn module_projects(
                 classifier: config.memory_reviewer_classifier().map(str::to_string),
                 review: config.memory_reviewer.review,
                 memory_budget_bits: config.memory_budget_tokens.to_bits(),
+                numbered_block: config.memory_numbered_block,
                 // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn memory or promotion off.
                 record_sentences: config.memory_enabled
                     && config.auto_promote
@@ -714,6 +717,7 @@ impl Worker {
                     super::change_detection::PassSettings {
                         moment,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
+                        numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
                             record_sentences: switch.record_sentences,
                         },
@@ -1388,6 +1392,7 @@ mod tests {
             classifier: None,
             review: crate::config::ReviewScope::Memory,
             memory_budget_bits: crate::config::DEFAULT_MEMORY_BUDGET_TOKENS.to_bits(),
+            numbered_block: crate::config::NUMBERED_BLOCK,
             record_sentences: true,
             harness: "pi".to_string(),
             credential_fingerprints: BTreeMap::new(),

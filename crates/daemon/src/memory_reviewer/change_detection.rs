@@ -36,10 +36,10 @@ use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
-use crate::canonical_memory::{CanonicalMemory, delivered_rows};
+use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::{self, Change, ReviewedSentence};
-use crate::memory_render::CURRENT_WORK_SECTION;
+use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
 /// The producer of every commit a pass makes.
 pub const PRODUCER: &str = "eidnara-daemon/memory-reviewer-change-detection";
@@ -1372,6 +1372,7 @@ fn still_allowed(
     statements: &[DeliveredStatement],
     chunk: &[usize],
     memory_budget_tokens: f64,
+    row_handle: RowHandle,
 ) -> Recheck {
     let candidates: Vec<EligibilityCandidate> = messages
         .iter()
@@ -1388,7 +1389,7 @@ fn still_allowed(
         }
         Some(_) => {}
     }
-    let Ok(delivered) = read_statements(store, project, memory_budget_tokens) else {
+    let Ok(delivered) = read_statements(store, project, memory_budget_tokens, row_handle) else {
         return Recheck::Unread("the delivered block");
     };
     let lines: HashMap<&str, &str> = delivered
@@ -1410,22 +1411,25 @@ fn still_allowed(
     }
 }
 
-/// The statements the block delivers now under `memory_budget_tokens` that pass the render check, each with the commit that first recorded it.
+/// The statements a block whose lines open with `row_handle` delivers now under `memory_budget_tokens` that pass the render check, each with the commit that first recorded it.
 pub fn read_statements(
     store: &KernelStore,
     project: &ProjectBinding,
     memory_budget_tokens: f64,
+    row_handle: RowHandle,
 ) -> Result<Vec<DeliveredStatement>, KernelError> {
-    Ok(delivered_rows(store, project, memory_budget_tokens)?
-        .into_iter()
-        .filter(|(row, _)| check_render(row.content.as_bytes(), None).is_ok())
-        .map(|(row, decision)| DeliveredStatement {
-            work: row.category == CURRENT_WORK_SECTION,
-            stated_seq: memory_capture::stated_commit(&decision),
-            row,
-            decision,
-        })
-        .collect())
+    Ok(
+        delivered_rows(store, project, memory_budget_tokens, row_handle)?
+            .into_iter()
+            .filter(|(row, _)| check_render(row.content.as_bytes(), None).is_ok())
+            .map(|(row, decision)| DeliveredStatement {
+                work: row.category == CURRENT_WORK_SECTION,
+                stated_seq: memory_capture::stated_commit(&decision),
+                row,
+                decision,
+            })
+            .collect(),
+    )
 }
 
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
@@ -1661,6 +1665,8 @@ fn apply(
 pub struct PassSettings {
     pub moment: Moment,
     pub memory_budget_tokens: f64,
+    /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
+    pub numbered_block: bool,
     pub writes: Writes,
 }
 
@@ -1749,15 +1755,17 @@ pub async fn pass(
                 return Ok(Err(false));
             }
         };
-        let statements = read_statements(store, project, settings.memory_budget_tokens)?;
+        let row_handle = session_row_handle(settings.numbered_block, &read.harness);
+        let statements =
+            read_statements(store, project, settings.memory_budget_tokens, row_handle)?;
         let seqs: Vec<i64> = statements
             .iter()
             .map(|statement| statement.stated_seq)
             .collect();
         let recorded: HashMap<i64, i64> = store.commits_recorded_at(&seqs)?.into_iter().collect();
-        Ok::<_, KernelError>(Ok((read, statements, recorded)))
+        Ok::<_, KernelError>(Ok((read, row_handle, statements, recorded)))
     });
-    let (read, statements, recorded) = match read {
+    let (read, row_handle, statements, recorded) = match read {
         Ok(Ok(found)) => found,
         // Nothing to read at this tip; a waiting session is read once it is quiet, whatever the tip.
         Ok(Err(nothing)) => {
@@ -1809,6 +1817,7 @@ pub async fn pass(
                     &statements,
                     &chunk,
                     settings.memory_budget_tokens,
+                    row_handle,
                 )
             });
             match recheck {
@@ -1854,6 +1863,7 @@ pub async fn pass(
                         &statements,
                         &chunk,
                         settings.memory_budget_tokens,
+                        row_handle,
                     )
                 });
                 *locked(&gated) = recheck;
