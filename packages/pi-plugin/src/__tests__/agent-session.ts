@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import {
     type FauxResponseStep,
     fauxAssistantMessage,
@@ -26,7 +27,7 @@ export interface TestAgentSession {
 }
 
 export function openSessionFile(path: string, cwd: string): SessionManager {
-    return SessionManager.open(path, undefined, cwd);
+    return SessionManager.open(path, dirname(path), cwd);
 }
 
 export async function createTestAgentSession(args: {

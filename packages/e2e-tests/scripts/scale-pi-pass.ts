@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -91,7 +91,7 @@ async function loadRuntime() {
     const shared = join(pluginRoot, "../opencode-plugin/src");
     const [pi, ai, plugin, transport, client] = await Promise.all([
         import(resolveFrom("@earendil-works/pi-coding-agent")),
-        import(resolveFrom("@earendil-works/pi-ai/compat")),
+        import(resolveFrom("@earendil-works/pi-ai")),
         import(join(pluginRoot, "src/index.ts")),
         import(join(shared, "hooks/context/module-transport.ts")),
         import(join(shared, "hooks/context/transform-session-client.ts")),
@@ -287,19 +287,24 @@ async function measureSession(
     );
     process.env.XDG_CONFIG_HOME = configHome;
     const { pi, ai, plugin } = runtime;
-    const faux = ai.registerFauxProvider({
+    const faux = ai.fauxProvider({
         provider: "faux",
         models: [{ id: "faux-model", contextWindow, maxTokens: 8_192 }],
     });
     const model = faux.getModel();
     faux.setResponses(Array.from({ length: samples + 8 }, () => ai.fauxAssistantMessage("ok")));
     const loadStartedAt = performance.now();
-    const sessionManager = pi.SessionManager.open(file, undefined, project);
+    const sessionManager = pi.SessionManager.open(file, dirname(file), project);
     const loadMs = performance.now() - loadStartedAt;
     // Pi's compaction settings stay at their defaults, as a Pi user's do.
     const settingsManager = pi.SettingsManager.inMemory({});
-    const authStorage = pi.AuthStorage.inMemory();
-    authStorage.setRuntimeApiKey("faux", "scale-key");
+    const modelRuntime = await pi.ModelRuntime.create({
+        credentials: new ai.InMemoryCredentialStore(),
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    modelRuntime.registerNativeProvider(faux.provider);
+    await modelRuntime.setRuntimeApiKey("faux", "scale-key");
     plugin.__test?.clearPiEidnaraActive?.();
     const resourceLoader = new pi.DefaultResourceLoader({
         cwd: project,
@@ -315,8 +320,7 @@ async function measureSession(
     const { session } = await pi.createAgentSession({
         cwd: project,
         agentDir: root,
-        authStorage,
-        modelRegistry: pi.ModelRegistry.inMemory(authStorage),
+        modelRuntime,
         model,
         settingsManager,
         sessionManager,
@@ -469,7 +473,6 @@ async function measureSession(
         unobserve();
         await runner.emit({ type: "session_shutdown", reason: "quit" }).catch(() => undefined);
         session.dispose();
-        faux.unregister();
         await stack.stop();
         rmSync(root, { recursive: true, force: true });
     }
