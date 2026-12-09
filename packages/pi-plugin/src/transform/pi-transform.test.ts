@@ -33,10 +33,10 @@ const assistant = (text: string, stopReason: "stop" | "error" = "stop") => ({
     timestamp: clock++,
 });
 
-/** Models Pi's agent context by filtering assistant messages with `stopReason: "error"`. */
+/** Models Pi's `context` event: no system messages, and no assistant with `stopReason: "error"`. */
 function agentMessages(manager: SessionManager): Json[] {
     return (manager.buildSessionContext().messages as unknown as Json[]).filter(
-        (message) => !(message.role === "assistant" && message.stopReason === "error"),
+        (m) => m.role !== "system" && !(m.role === "assistant" && m.stopReason === "error"),
     );
 }
 
@@ -1225,5 +1225,59 @@ describe("Pi eviction at a reserved boundary row", () => {
         });
         manager.appendCompaction("m0", entry, 42, { sequence: 3 }, true);
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+    });
+});
+
+describe("Pi id alignment past entries the context event omits", () => {
+    it("skips the system message entries Pi keeps out of the context event", () => {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage({ role: "system", content: "prompt", timestamp: clock++ });
+        const first = manager.appendMessage(user("one"));
+        const answer = manager.appendMessage(assistant("two"));
+        manager.appendMessage({
+            role: "system",
+            content: "",
+            sections: { rules: "<rules>new</rules>" },
+            timestamp: clock++,
+        });
+        const next = manager.appendMessage(user("three"));
+        const messages = agentMessages(manager);
+        expect(messages.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+        expect(idsOf(messages, manager)).toEqual([first, answer, next]);
+    });
+
+    it("skips the entries a context edit omits, as for a failed attempt and its tool results", () => {
+        const manager = SessionManager.inMemory("/project");
+        const first = manager.appendMessage(user("question"));
+        const attempt = manager.appendMessage({
+            ...assistant("calling", "error"),
+            content: [{ type: "toolCall", id: "call-1", name: "probe", arguments: {} }],
+        });
+        const result = manager.appendMessage({
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "probe",
+            content: [{ type: "text", text: "probed" }],
+            isError: false,
+            timestamp: clock++,
+        });
+        manager.appendContextEdit(attempt, null);
+        manager.appendContextEdit(result, null);
+        const retry = manager.appendMessage(assistant("answer"));
+        const next = manager.appendMessage(user("follow-up"));
+        const branch = new PiBranchIndex();
+        const messages = agentMessages(manager);
+        expect(messages.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+        expect(idsOf(messages, manager, branch)).toEqual([first, retry, next]);
+        expect(branch.omits(attempt)).toBe(true);
+        expect(branch.omits(first)).toBe(false);
+        // A later edit with content restores the entry's message, so it is no longer omitted.
+        manager.appendContextEdit(result, { content: [{ type: "text", text: "kept" }] });
+        branch.sync(manager);
+        expect(branch.omits(result)).toBe(false);
+        // Navigating to before the restoring edit omits the entry again.
+        manager.branch(retry);
+        branch.sync(manager);
+        expect(branch.omits(result)).toBe(true);
     });
 });

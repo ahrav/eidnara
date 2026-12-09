@@ -126,7 +126,7 @@ function served(request: { messages: unknown[] } | undefined): string[] {
 function messageEntryIds(h: TestAgentSession): string[] {
     return h.sessionManager
         .getEntries()
-        .filter((entry) => entry.type === "message")
+        .filter((entry) => entry.type === "message" && entry.message.role !== "system")
         .map((entry) => entry.id);
 }
 
@@ -493,7 +493,7 @@ describe("Pi context handler in compaction-off mode", () => {
             const rows = rowsOf(transforms.at(-1) ?? {});
             expect(rows[0]?.id).toBe(`eidnara:compactionSummary:${native?.id}`);
             expect(rows.slice(1).map((row) => row.message)).toEqual(
-                h.session.messages.slice(1, -1),
+                h.session.messages.filter((message) => message.role !== "system").slice(1, -1),
             );
             const request = h.requests.at(-1);
             expect(served(request).slice(0, 2)).toEqual([M0, M1]);
@@ -776,7 +776,7 @@ describe("Pi tag strips at the edges of a message", () => {
                 ],
                 settings: PI_SETTINGS,
             });
-            harness.authStorage.setRuntimeApiKey("anthropic", "test-key");
+            await harness.modelRuntime.setRuntimeApiKey("anthropic", "test-key");
             await harness.session.setModel({
                 id: "claude-test",
                 name: "claude-test",

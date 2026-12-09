@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "bun:test";
+import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import {
     type Api,
     type AssistantMessage,
@@ -50,7 +51,11 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
         options,
     ) => {
         calls++;
-        expect(context.tools).toEqual([]);
+        expect(getCurrentSystemPrompt(context.messages)).toBe("system");
+        expect(getCurrentTools(context.messages)).toEqual([]);
+        expect(context.messages.filter((message) => message.role !== "system")).toMatchObject([
+            { role: "user", content: "source" },
+        ]);
         expect(options?.apiKey).toBe("native-refreshed-access");
         expect(options?.headers).toEqual({ "x-native-account": "account" });
         expect(options?.maxTokens).toBe(8000);

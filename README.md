@@ -25,7 +25,7 @@ sessions, and a long session keeps working inside its context window.
 
 | Harness | Package | State |
 |---|---|---|
-| Pi 0.80.2 (`@earendil-works/pi-coding-agent`) | `@eidnara/pi` | supported |
+| Pi 1.8.0 (`@earendil-works/pi-coding-agent`) | `@eidnara/pi` | supported |
 | OpenCode 1.18.22 | `@eidnara/opencode` | supported |
 | Oh My Pi | `@eidnara/pi` | set up by `eidnara setup --harness omp` |
 

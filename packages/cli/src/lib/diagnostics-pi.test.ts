@@ -382,7 +382,7 @@ describe("renderDiagnosticsMarkdown", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: "/usr/bin/pi",
-            piVersion: "0.80.2",
+            piVersion: "1.8.0",
             settings: {
                 path: "/x/settings.json",
                 exists: true,
@@ -588,7 +588,7 @@ describe("collectDiagnostics Pi path resolution", () => {
         const pi = join(binDir, "pi");
         writeFileSync(
             pi,
-            `#!/bin/sh\necho "warning: config at ${home}/.pi/agent token=abc123"\necho 0.80.2\n`,
+            `#!/bin/sh\necho "warning: config at ${home}/.pi/agent token=abc123"\necho 1.8.0\n`,
         );
         chmodSync(pi, 0o755);
         process.env.PATH = binDir;
@@ -597,7 +597,7 @@ describe("collectDiagnostics Pi path resolution", () => {
 
         expect(report.settings.hasEidnaraPackage).toBe(true);
         expect(report.conflicts.otherPiExtensions).toEqual(["npm:other-pi-extension"]);
-        expect(report.piVersion).toBe("0.80.2");
+        expect(report.piVersion).toBe("1.8.0");
         expect(renderDiagnosticsMarkdown(report)).not.toContain("abc123");
     });
 

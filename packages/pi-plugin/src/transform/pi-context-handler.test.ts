@@ -137,7 +137,7 @@ describe("Pi context handler under createAgentSession", () => {
             expect(sent.serializer_profile).toBe("pi");
             const userEntry = harness.sessionManager
                 .getEntries()
-                .find((entry) => entry.type === "message");
+                .find((entry) => entry.type === "message" && entry.message.role === "user");
             expect((sent.native_messages as { id: string }[]).map((row) => row.id)).toEqual([
                 userEntry?.id as string,
             ]);

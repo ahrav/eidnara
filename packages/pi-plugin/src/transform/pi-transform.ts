@@ -30,17 +30,17 @@ function rowEntry(id: string): { entryId: string; role?: string } | undefined {
 
 /**
  * The id of the message `entry` contributes to Pi's context when `message` is that message,
- * `null` when it is another, and `undefined` when the entry contributes none. A live custom
- * message is stamped before its entry is written, so custom and branch summary messages match
- * by content rather than by timestamp. The tool results of one batch can share a millisecond,
- * so a tool result matches the entry that answers the same tool call.
+ * `null` when it is another, and `undefined` when the entry contributes none, as a system message
+ * entry does because Pi's `context` event omits system messages. A live custom message is stamped
+ * before its entry is written, so custom and branch summary messages match by content. The tool
+ * results of one batch can share a millisecond, so a tool result matches the entry that answers it.
  */
 function entryIdFor(entry: SessionEntry, message: Json): string | null | undefined {
     const record = entry as unknown as Json;
     switch (entry.type) {
         case "message": {
             const own = record.message as Json | undefined;
-            if (!own) return undefined;
+            if (!own || own.role === "system") return undefined;
             const same =
                 own.role === message.role &&
                 own.timestamp === message.timestamp &&
@@ -90,10 +90,10 @@ export function entryRow(
     return { id, type: entry.type, parentId: entry.parentId ?? null, message };
 }
 
-function isToolResultEntry(entry: SessionEntry | undefined): boolean {
+function isMessageEntry(entry: SessionEntry | undefined, role: string): boolean {
     return (
         entry?.type === "message" &&
-        ((entry as unknown as Json).message as Json | undefined)?.role === "toolResult"
+        ((entry as unknown as Json).message as Json | undefined)?.role === role
     );
 }
 
@@ -101,7 +101,7 @@ function separatesResultFromCall(entry: SessionEntry | undefined): boolean {
     if (entry === undefined) return false;
     switch (entry.type) {
         case "message":
-            return isToolResultEntry(entry);
+            return isMessageEntry(entry, "toolResult") || isMessageEntry(entry, "system");
         case "custom_message":
         case "branch_summary":
         case "compaction":
@@ -171,7 +171,7 @@ export class PiAlignment {
             this.entriesRead += 1;
             const entry = id === undefined ? undefined : this.reader.getEntry(id);
             if (!entry) break;
-            const matched = entryIdFor(entry, message);
+            const matched = this.branch.omits(entry.id) ? undefined : entryIdFor(entry, message);
             if (matched === undefined) continue;
             if (matched !== null) {
                 this.fromEnd.push(matched);

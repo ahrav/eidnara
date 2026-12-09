@@ -5,9 +5,8 @@ import {
 } from "@eidnara/opencode/shared/memory-review-classifier";
 
 /**
- * The classifier surface of Pi's model registry, as Pi 1.6.0 has it. The Pi this package is
- * built against predates it, so the plugin reads it structurally and treats a registry without
- * it as a harness that has no classifier.
+ * The classifier surface of Pi's model registry, as Pi 1.6.0 and later have it. The plugin reads
+ * it structurally and treats a registry without it as a harness that has no classifier.
  */
 interface ClassifierRegistry {
     getModelOfType(type: "classifier", provider: string, id: string): unknown;

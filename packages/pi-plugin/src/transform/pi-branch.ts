@@ -18,6 +18,10 @@ export class PiBranchIndex {
     private readonly positions = new Map<string, number>();
     /** Indexes of compaction entries in `ids`, ascending. */
     private compactions: number[] = [];
+    /** Context edits on the branch, ascending by index in `ids`. */
+    private edits: { index: number; targetId: string; omits: boolean }[] = [];
+    /** Per target entry id, the indexes in `edits` of the edits naming it, ascending. */
+    private readonly editsByTarget = new Map<string, number[]>();
 
     /** Returns the count of entries the walk read. */
     sync(reader: PiBranchReader): number {
@@ -37,6 +41,7 @@ export class PiBranchIndex {
             const entry = fresh[index] as SessionEntry;
             this.positions.set(entry.id, this.ids.length);
             if (entry.type === "compaction") this.compactions.push(this.ids.length);
+            if (entry.type === "context_edit") this.recordEdit(entry);
             this.ids.push(entry.id);
         }
         return fresh.length;
@@ -58,10 +63,37 @@ export class PiBranchIndex {
         return this.compactions.at(-1);
     }
 
+    /**
+     * Whether the latest context edit on the branch naming entry `id` has a `null` replacement,
+     * which removes the entry's message from Pi's context.
+     */
+    omits(id: string): boolean {
+        const at = this.editsByTarget.get(id)?.at(-1);
+        return at !== undefined && this.edits[at]?.omits === true;
+    }
+
+    private recordEdit(entry: SessionEntry & { type: "context_edit" }): void {
+        const at = this.edits.length;
+        this.edits.push({
+            index: this.ids.length,
+            targetId: entry.targetId,
+            omits: entry.replacement === null,
+        });
+        const named = this.editsByTarget.get(entry.targetId);
+        if (named) named.push(at);
+        else this.editsByTarget.set(entry.targetId, [at]);
+    }
+
     private truncate(length: number): void {
         for (let index = length; index < this.ids.length; index += 1)
             this.positions.delete(this.ids[index] as string);
         this.ids.length = length;
         while ((this.compactions.at(-1) ?? -1) >= length) this.compactions.pop();
+        while ((this.edits.at(-1)?.index ?? -1) >= length) {
+            const edit = this.edits.pop() as { targetId: string };
+            const named = this.editsByTarget.get(edit.targetId);
+            named?.pop();
+            if (named?.length === 0) this.editsByTarget.delete(edit.targetId);
+        }
     }
 }
