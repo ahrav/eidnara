@@ -2300,12 +2300,21 @@ should be holds it, or a file system that stops answering, is left parked
 in the read, and what it finds when the read returns is dropped. A root
 with a parked worker gets no worker, and its questions are answered with
 no commit time, until the worker returns; while four workers are parked,
-no root gets one, so the daemon holds at most six such threads. Four
-questions wait in a queue beside the one the reader works on, a pass that
-finds the queue full asks nothing, and the reader takes one question at a
-time: while it waits the three quarters of a second on a worker that
-blocks, a pass of another root can spend its own wait in the queue and
-show modification times, and a later pass of that root is read. The
+no root gets one, so at most four workers exist at once and the daemon
+holds at most five such threads with the reader. A worker's heap is
+charged as four times the object allocation limit for the object it reads
+and its decode, and 64 KiB for the repository's metadata; that metadata
+(its parsed configuration, its HEAD and reference text, its alternates and
+pack lists, and a second repository a walk opens) is read with no byte
+cap, as the daemon's single history reader of earlier builds read it, so a
+repository with larger metadata holds more than its charge while its
+worker runs or stays parked. Four questions wait in a queue beside the one
+the reader works on, a pass that finds the queue full asks nothing, and
+the reader takes one question at a time: from the moment it starts a
+worker that blocks, it waits for it up to a second and a quarter (the
+pass's half second, the worker's half second, and the quarter second),
+and in that time a pass of another root can spend its own wait in the
+queue and show modification times; a later pass of that root is read. The
 reader keeps the answers that a HEAD settles, which are a commit time, a
 path HEAD holds other bytes or nothing for, and a walk the parent bound
 ended, for the path and the blob, for the 64 project roots answered at a

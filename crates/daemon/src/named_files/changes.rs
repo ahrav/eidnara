@@ -80,10 +80,11 @@ const MAX_HASHED_BYTES: u64 = 256 * 1024;
 /// pass's first unit, beside an emergency pass's
 /// [`crate::history_summarizer::EMERGENCY_WAIT_BUDGET`].
 pub(crate) const WAIT: Duration = Duration::from_millis(500);
-/// How long past a pass's wait the reader works on the pass's files, so a
+/// How long past a pass's wait a worker works on the pass's files, so a
 /// walk that needs longer than the wait settles for the next pass. The
-/// reader takes up no job whose pass has stopped waiting, and checks the
-/// time before it opens the repository and before each object it reads.
+/// reader takes up no job whose pass has stopped waiting, and the worker
+/// checks the time before it opens the repository and before each object it
+/// reads.
 const GRACE: Duration = Duration::from_millis(500);
 /// Jobs that wait in the queue beside the one the reader works on. A pass
 /// that finds the queue full asks nothing.
@@ -99,25 +100,31 @@ const KEPT_FILES: usize = 64;
 const KEPT_ROOT_BYTES: u64 = 8 * 1024 + (KEPT_FILES as u64) * 512;
 /// The bytes one job holds: a root path and eight files.
 const JOB_BYTES: u64 = 16 * 1024;
-/// The heap one worker's read of a repository holds at most: gix refuses a
-/// commit, a tree or a delta base above [`ALLOCATION_LIMIT`] before it
-/// allocates it, and its delta work buffer for an admitted chain reaches
-/// about twice the limit plus the delta bytes, so four limits cover the
-/// object being read and its decode; a further 64 KiB covers the opened
-/// repository's configuration and the HEAD and reference text it reads.
-/// The pack and index files the object store maps are file-backed and
-/// outside this figure, as they are for capture's and the verifier's reads.
+/// The object heap one worker's read of a repository holds at most: gix
+/// refuses a commit, a tree or a delta base above [`ALLOCATION_LIMIT`]
+/// before it allocates it, and its delta work buffer for an admitted chain
+/// reaches about twice the limit plus the delta bytes, so four limits cover
+/// the object being read and its decode, and 64 KiB more stands for the
+/// repository's metadata in an ordinary repository. That metadata (the
+/// parsed configuration, HEAD and reference text, the alternates and pack
+/// lists, and a second repository a walk or a resize opens) is read with
+/// no byte cap, as the single reader of earlier builds read it and as
+/// capture's head observation and the verifier read it, so a repository
+/// with larger metadata holds more than this figure; at most
+/// [`MAX_PARKED`] workers hold such a read at once. The pack and index
+/// files the object store maps are file-backed and outside this figure, as
+/// they are for capture's and the verifier's reads.
 const WORKER_GIT_BYTES: u64 = 4 * ALLOCATION_LIMIT.get() + 64 * 1024;
 
 /// The resident bytes the kept answers, the queue and the workers hold at
 /// their bounds: [`KEPT_ROOTS`] roots' kept answers; for each of [`QUEUE`]
-/// waiting jobs and the one the reader works on, a job; and for the running
-/// worker and each of [`MAX_PARKED`] parked ones, which a blocking read can
-/// hold after it has allocated, a copy of its job and of one root's kept
-/// answers and its read's heap.
+/// waiting jobs and the one the reader works on, a job; and for each of the
+/// at most [`MAX_PARKED`] workers, running or parked, which a blocking read
+/// can hold after it has allocated, a copy of its job and of one root's
+/// kept answers and its read's heap.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (KEPT_ROOTS as u64) * KEPT_ROOT_BYTES
     + (QUEUE as u64 + 1) * JOB_BYTES
-    + (MAX_PARKED as u64 + 1) * (JOB_BYTES + KEPT_ROOT_BYTES + WORKER_GIT_BYTES);
+    + (MAX_PARKED as u64) * (JOB_BYTES + KEPT_ROOT_BYTES + WORKER_GIT_BYTES);
 
 /// What HEAD's history says of one file: the path and the blob a pass read
 /// on disk.
@@ -167,17 +174,21 @@ struct Kept {
     files: HashMap<String, (gix::ObjectId, Found)>,
 }
 
-/// The settled answers the reader keeps, for the [`KEPT_ROOTS`] roots it
-/// answered at a HEAD commit last. An answer stands for its path and blob
-/// while the root is the same directory at the same HEAD commit, so a job
-/// at an unchanged HEAD costs the reader its reads of HEAD and of the work
-/// tree's identity, and a walk for the paths and blobs it keeps no answer
-/// for. The reader thread alone reads and writes them.
+/// The settled answers kept for the [`KEPT_ROOTS`] roots answered at a
+/// HEAD commit last. An answer stands for its path and blob while the root
+/// is the same directory at the same HEAD commit, so a job at an unchanged
+/// HEAD costs its worker the reads of HEAD and of the work tree's identity,
+/// and a walk for the paths and blobs no answer is kept for. The reader
+/// thread owns them; a worker reads and writes a copy of one root's, which
+/// the reader takes back.
 #[derive(Default)]
 struct Answers {
     roots: HashMap<PathBuf, Kept>,
     /// The kept roots, the one answered at a HEAD commit longest ago first.
     order: VecDeque<PathBuf>,
+    /// Whether a job was answered at a HEAD commit with these answers, so a
+    /// worker's copy that was not is not taken back.
+    answered_at_head: bool,
 }
 
 impl Answers {
@@ -205,6 +216,7 @@ impl Answers {
         directory: Directory,
         head: gix::ObjectId,
     ) -> &mut HashMap<String, (gix::ObjectId, Found)> {
+        self.answered_at_head = true;
         self.order.retain(|kept| kept != root);
         if self.order.len() == KEPT_ROOTS
             && let Some(oldest) = self.order.pop_front()
@@ -237,8 +249,12 @@ impl Answers {
     }
 
     /// Takes in the answers a worker kept for `root`, made the root
-    /// answered last.
+    /// answered last, when the worker answered at a HEAD commit; a copy
+    /// the worker never answered with changes nothing.
     fn take_in(&mut self, root: &Path, mut worked: Answers) {
+        if !worked.answered_at_head {
+            return;
+        }
         if let Some(kept) = worked.roots.remove(root) {
             *self.at(root, kept.directory, kept.head) = kept.files;
         }
@@ -343,7 +359,8 @@ fn read_jobs(queued: &Receiver<Job>) {
 }
 
 /// Workers left reading a repository past their job's time, across every
-/// root. At the bound, jobs are answered unread until one of them returns.
+/// root. At the bound, jobs are answered unread until one of them returns,
+/// so no more than this many workers, running or parked, exist at once.
 const MAX_PARKED: usize = 4;
 /// How long past a job's end the reader still waits for its worker. A
 /// worker that reads no blocking file stops its walks at the job's end
@@ -404,7 +421,8 @@ fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<O
             let found = answer(&mut copy, &asked);
             let _ = answer_to.send((found, copy));
         });
-    if started.is_err() {
+    if let Err(error) = started {
+        eprintln!("daemon: named file history worker did not start: {error}");
         return None;
     }
     let end = job.until + GRACE + WORKER_SLACK;
@@ -427,7 +445,7 @@ fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<O
 /// [`Found::NotHeld`] when [`observe_head_in`] reads no SHA-1 commit at
 /// HEAD. A mismatch between `work_tree(&observed)` and
 /// `Some(job.directory)` yields `Some(Found::NotHeld)` for every file,
-/// before the reader checks any kept answer. [`work_tree_repository`] runs
+/// before the worker checks any kept answer. [`work_tree_repository`] runs
 /// only for a job with a file to walk, and its `None` yields
 /// `Some(Found::NotHeld)` for every file. If the job expires during the
 /// HEAD read, every file's answer is `None`.
