@@ -33,9 +33,11 @@ these hold on `main`:
 
 ## Next, in order
 
-1. Run the long-horizon comparison: Pi alone against Pi with Eidnara at `eval/w15`, with `eval/w15r` as an
-   exploratory arm.
-2. Take the first item of the list below.
+1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
+2. Configuration lookup that tells a missing file from an unreadable one, in the daemon and both plugin loaders,
+   with an unreadable file reading as off for every consent key. It closes the limits of #1266 and is the condition
+   of D16.
+3. Take the first item of the list below.
 
 ## After the MVP
 
@@ -44,7 +46,7 @@ evaluator, of 1,268 failing among 3,709 at the default budget with the build of 
 (`w2/lp/REPORT.md`, parts d and h; `docs/DECISIONS.md` says where the `w2/` reports are); items without a count are
 unsized.
 
-1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row.
+1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row. Taken by #1266 (D16).
 2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (`w2/lp/REPORT.md`,
    part l); 99 probes fail with their row out at the budget.
 3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
@@ -58,6 +60,13 @@ unsized.
 6. The history fold: 12 failing probes; it needs harder evaluation items before a loop can size it.
 
 ## Maintenance debts
+
+- The named-files git reader is one shared thread with an unbounded repository open: a read that blocks through a
+  gitfile pointer, `commondir`, or `objects/info/alternates` reaching a pipe holds it for every project root until
+  the daemon restarts (`crates/daemon/src/named_files/changes.rs`, test
+  `a_repository_that_blocks_the_reader_costs_a_pass_its_wait`).
+- `confined_path::open_beneath` calls `openat2` with no fallback, so features that sample files through it are
+  absent on a kernel or seccomp profile that refuses that call.
 
 - Line citations in `docs/properties/` conflict on every merge of two branches that touch the same source file. A
   citation by symbol name would remove that cost.
