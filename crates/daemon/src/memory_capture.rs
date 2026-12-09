@@ -1460,6 +1460,24 @@ fn release_unsupported_targets(
         {
             memory.duplicate_of = None;
         }
+        // A user's quotation that is no whole statement, which an offered
+        // unapproved memory already holds as the user's words, names that
+        // memory as its duplicate in place of another unapproved one, so a
+        // repeat beside an agent's note writes no second copy.
+        if user
+            && !whole
+            && memory
+                .duplicate_of
+                .as_deref()
+                .and_then(provided)
+                .is_some_and(|target| !target.automatic)
+            && let Some(held) = existing.iter().find(|previous| {
+                !previous.automatic
+                    && after_user_label(&previous.content) == Some(memory.quote.as_str())
+            })
+        {
+            memory.duplicate_of = Some(held.id.clone());
+        }
         released += named.saturating_sub(links(memory));
     }
     released
@@ -2694,6 +2712,21 @@ fn is_replaceable(object: &kernel::ObjectRow) -> bool {
         || (object.object_kind == "decision"
             && object.domain_id == "memory"
             && object.source_id == AGENT_MEMORY_SOURCE_ID)
+}
+
+/// Whether `target` is a live memory decision of the project that the agent
+/// wrote with the host memory tool.
+fn is_agent_note(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    target: &str,
+) -> Result<bool, kernel::KernelError> {
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    let state = kernel_routes::commit::scoped_object_state(envelope, &mut filter, target)?;
+    Ok(state.object.object_kind == "decision"
+        && state.object.domain_id == "memory"
+        && state.object.source_id == AGENT_MEMORY_SOURCE_ID
+        && state.object.invalidated_commit_seq.is_none())
 }
 
 /// The decision kind of a pasted block's memory ([`native::pasted_text`]).
@@ -5593,11 +5626,24 @@ fn write_captured_memories(
                 && earlier
                     .get(target)
                     .is_some_and(|held| holds_user_quotation(held, &memory.quote));
+            // A lasting rule in the user's words that an agent's note
+            // already holds is kept beside the note as the user's own
+            // labeled row, as it would be with no note there. It is not
+            // stated, so it is not approved. A memory that contests through
+            // the note keeps the contest path; a repeat of the quotation
+            // names the user's row ([`release_unsupported_targets`]).
+            let keeps_user_words = !stated
+                && user_source
+                && memory.speaker == Some(Speaker::User)
+                && memory.lifetime == Some(Lifetime::Lasting)
+                && memory.contests.is_empty()
+                && is_agent_note(envelope, project, target)?;
             // A fact the store already holds is written again only as the
             // user's own statement of it, beside a memory that is not one.
             // The memory that holds it is then the observation that
             // contests what the message contradicts.
-            if !stated || repeats_stored_words || approved(envelope, target)? {
+            if (!stated && !keeps_user_words) || repeats_stored_words || approved(envelope, target)?
+            {
                 if earlier.contains_key(target) {
                     pending.push(PendingContest {
                         targets: &memory.contests,
