@@ -42,7 +42,7 @@ use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
 use crate::{HandlerCore, SessionBinding};
 
-mod changes;
+pub(crate) mod changes;
 
 /// How long a pass waits for the history reader's answer about its listed
 /// files, for the test that fits the wait inside the plugins' transform
@@ -223,7 +223,7 @@ fn is_path_char(ch: char) -> bool {
 /// element lists: at most [`MAX_PATH_BYTES`] of ASCII letters, digits, and
 /// `._-/+@`, which the confined-path check admits. The check admits no `.`
 /// or `..` component, so a recordable path is its own lexical form.
-fn is_recordable(path: &str) -> bool {
+pub(crate) fn is_recordable(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= MAX_PATH_BYTES
         && path.chars().all(is_path_char)
@@ -485,7 +485,7 @@ fn used_by_calls(
 }
 
 /// The project's root directory, opened once for a batch of file probes.
-fn open_root(root: &Path) -> Option<OwnedFd> {
+pub(crate) fn open_root(root: &Path) -> Option<OwnedFd> {
     use rustix::fs::{Mode, OFlags};
     rustix::fs::open(
         root,
@@ -511,7 +511,7 @@ fn is_project_file(root: BorrowedFd<'_>, relative: &str) -> bool {
 
 /// Whether the Kernel stores `text` as written: its durable-text redaction
 /// finds nothing to replace in it.
-fn is_stored_as_written(text: &str) -> bool {
+pub(crate) fn is_stored_as_written(text: &str) -> bool {
     context_core::redaction::redact_durable_text(text)
         .detections
         .is_empty()
@@ -615,6 +615,32 @@ pub(crate) fn record(
         used_ms,
         deadline,
         SOURCE_KIND,
+        DECISION_KIND,
+        "agent:named_file_use",
+        "a project file the user named and the agent used",
+    )
+}
+
+/// One decision that marks when this daemon first composed a block for a
+/// project that had a candidate markdown file and no memory or named-file
+/// row. A second call replays the first. The row's commit time is the
+/// beginning the unread listing measures from.
+pub(crate) fn record_project_began(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    deadline: Instant,
+) -> Result<(), kernel::KernelError> {
+    record_as(
+        kernel,
+        project,
+        "project",
+        "began",
+        0,
+        deadline,
+        "unread_doc_recorder",
+        "unread_project_began",
+        "agent:unread_doc_listing",
+        "the first block composed for a project with a candidate document",
     )
 }
 
@@ -628,6 +654,9 @@ fn record_as(
     used_ms: i64,
     deadline: Instant,
     source_kind: &str,
+    decision_kind: &str,
+    actor: &str,
+    cause: &str,
 ) -> Result<(), kernel::KernelError> {
     let identity = digest(&[project.digest(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
@@ -637,8 +666,8 @@ fn record_as(
             .operation_key(SOURCE_ID, &object_id)
             .ok_or(kernel::KernelError::InvalidInput)?,
         request_digest: identity.clone(),
-        actor: "agent:named_file_use".into(),
-        cause: "a project file the user named and the agent used".into(),
+        actor: actor.into(),
+        cause: cause.into(),
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
@@ -660,7 +689,7 @@ fn record_as(
             scope_id: Some(project.scope_id()),
             anchor_id: None,
             evidence_id: None,
-            decision_kind: DECISION_KIND.into(),
+            decision_kind: decision_kind.into(),
             payload: kernel::DecisionPayload {
                 summary: path.to_owned(),
                 rationale: rationale(session, used_ms),
@@ -707,6 +736,9 @@ impl NamedFiles {
             1_000,
             deadline,
             "repository",
+            DECISION_KIND,
+            "agent:named_file_use",
+            "a project file the user named and the agent used",
         )
         .unwrap();
     }

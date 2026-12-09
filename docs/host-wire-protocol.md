@@ -2129,8 +2129,16 @@ they take no place from another session's facts. The read loads at most
 eight pages of that size, the payloads of up to 64 MiB of a session's own
 newer facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and
 leaves the older facts out of the block. A fact whose stored payload alone
-passes 8 MiB is left unloaded and ends the read the same way. The block's
-first element, `<NAMED_FILES note="...">`, lists project files that a
+passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a beginning and a
+governed markdown file committed after it, is `<UNREAD_DOCS note="Changed during this project and not read since. This memory holds none of their text. Open one before writing code it may govern.">`:
+at most three paths, newest commit first, each the path and the day of
+that commit, and none of the file's text. A path is a markdown file at
+the repository root or one level under `docs/`, whose name the named-file
+recorder would store as written. A project with no memory row and no
+named-file row gets one beginning row, off the reply path, the first time
+such a file is in the tree; the pass that writes it lists nothing, and a
+later pass lists from that commit's time. A read of the file does not
+clear the line. The next element, `<NAMED_FILES note="...">`, lists project files that a
 message of the user named and the agent then used. Each transform pass of a
 primary Pi session whose configuration permits memory capture, and whose
 request carries the empty `working_directory` (the session works in the

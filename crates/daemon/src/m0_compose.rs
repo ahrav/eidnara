@@ -111,10 +111,10 @@ impl HandleCharge {
     /// nothing under object ids, whose block holds every id it serves.
     fn id_bytes(&self, memory: &CanonicalMemory) -> u64 {
         match self.handle {
-            RowHandle::Number => {
+            RowHandle::Number if crate::memory_render::delivers_an_object(&memory.category) => {
                 memory.object_id.len() as u64 + crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES
             }
-            RowHandle::ObjectId => 0,
+            RowHandle::Number | RowHandle::ObjectId => 0,
         }
     }
 
@@ -329,11 +329,32 @@ pub(crate) fn trim_block_to_budget(
     )
 }
 
-/// `trim_block_to_budget` for a block whose lines open with `handle`: the
-/// frame is charged with the note of that handle, and one [`HandleCharge`]
-/// charges and admits the files, the lasting rows and the work in that
-/// order, so the numbers and the served-id allowance run across the three.
+/// `trim_block_to_budget` for a block whose lines open with `handle`.
+#[cfg(test)]
 pub(crate) fn trim_block_to_budget_with(
+    named_files: &[CanonicalMemory],
+    lasting: &[CanonicalMemory],
+    current_work: &[CanonicalMemory],
+    budget_tokens: f64,
+    estimate_tokens: impl Fn(&str) -> usize + Copy,
+    handle: RowHandle,
+) -> Vec<CanonicalMemory> {
+    trim_block_charging(
+        &[],
+        named_files,
+        lasting,
+        current_work,
+        budget_tokens,
+        estimate_tokens,
+        handle,
+    )
+}
+
+/// [`trim_block_to_budget_with`], with `unread_docs` paid for first out of
+/// the named-file share. An empty `unread_docs` leaves that share to the
+/// named files.
+pub(crate) fn trim_block_charging(
+    unread_docs: &[CanonicalMemory],
     named_files: &[CanonicalMemory],
     lasting: &[CanonicalMemory],
     current_work: &[CanonicalMemory],
@@ -345,17 +366,32 @@ pub(crate) fn trim_block_to_budget_with(
     let budget = budget_tokens.max(1.0);
     let wrapper = estimate_tokens(charge.frame()) as f64;
     let files_room = ((budget * NAMED_FILES_BUDGET_SHARE).floor()).min((budget - wrapper).floor());
-    let (mut kept, files_cost) = if files_room >= 1.0 {
+    let files_room = files_room.max(0.0) as u64;
+    let (mut kept, unread_cost) = if files_room >= 1 && !unread_docs.is_empty() {
         section_prefix(
-            named_files,
-            NAMED_FILES_SECTION,
-            files_room as u64,
+            unread_docs,
+            crate::memory_render::UNREAD_DOCS_SECTION,
+            files_room,
             estimate_tokens,
             &charge,
         )
     } else {
         (Vec::new(), 0)
     };
+    let files_left = files_room.saturating_sub(unread_cost);
+    let (files, files_cost) = if files_left >= 1 {
+        section_prefix(
+            named_files,
+            NAMED_FILES_SECTION,
+            files_left,
+            estimate_tokens,
+            &charge,
+        )
+    } else {
+        (Vec::new(), 0)
+    };
+    kept.extend(files);
+    let files_cost = unread_cost + files_cost;
     let (lasting, unspent) = trim_memories_to_budget_charged(
         lasting,
         budget_tokens - files_cost as f64,

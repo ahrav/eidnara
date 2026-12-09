@@ -87,6 +87,10 @@ pub(crate) const CURRENT_WORK_SECTION: &str = "CURRENT_WORK";
 
 const CURRENT_WORK_NOTE: &str = "Work the user left open in earlier sessions, newest first, which no later statement of the user ended. It sets no standing rule and may be finished already: check the repository before resuming it.";
 
+pub(crate) const UNREAD_DOCS_SECTION: &str = "UNREAD_DOCS";
+
+const UNREAD_DOCS_NOTE: &str = "Changed during this project and not read since. This memory holds none of their text. Open one before writing code it may govern.";
+
 pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 
 const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
@@ -128,9 +132,13 @@ pub(crate) fn renders_in_block(category: &str) -> bool {
 }
 
 /// Whether a rendered row of `category` delivers a stored object: every
-/// rendered row outside [`ALSO_IN_MEMORY_SECTION`].
+/// rendered row outside [`ALSO_IN_MEMORY_SECTION`] and [`UNREAD_DOCS_SECTION`].
+/// An unread-document line names a path, not a kernel object, so it is not
+/// part of the served set a use-outcome record writes.
 pub(crate) fn delivers_an_object(category: &str) -> bool {
-    renders_in_block(category) && category != ALSO_IN_MEMORY_SECTION
+    renders_in_block(category)
+        && category != ALSO_IN_MEMORY_SECTION
+        && category != UNREAD_DOCS_SECTION
 }
 
 /// Appends the opening tag of `category`. The tags of
@@ -142,6 +150,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
     let note = match category {
         CURRENT_WORK_SECTION => Some(CURRENT_WORK_NOTE),
         NAMED_FILES_SECTION => Some(NAMED_FILES_NOTE),
+        UNREAD_DOCS_SECTION => Some(UNREAD_DOCS_NOTE),
         ALSO_IN_MEMORY_SECTION => Some(ALSO_IN_MEMORY_NOTE),
         _ => None,
     };
@@ -157,7 +166,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
 /// the files by use and the work by recency, and supplies the `ALSO_IN_MEMORY` lines in the
 /// order of [`also_in_memory_rows`].
-pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[NAMED_FILES_SECTION];
+pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[UNREAD_DOCS_SECTION, NAMED_FILES_SECTION];
 pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[CURRENT_WORK_SECTION, ALSO_IN_MEMORY_SECTION];
 
 pub(crate) fn keeps_supplied_order(category: &str) -> bool {
@@ -239,7 +248,9 @@ pub enum RowHandle {
 /// is the path and its use alone: its record is no memory the tools
 /// address. An `ALSO_IN_MEMORY` line names a kind of entry.
 pub(crate) fn line_carries_handle(category: &str) -> bool {
-    category != NAMED_FILES_SECTION && category != ALSO_IN_MEMORY_SECTION
+    category != NAMED_FILES_SECTION
+        && category != ALSO_IN_MEMORY_SECTION
+        && category != UNREAD_DOCS_SECTION
 }
 
 fn push_memory_line(out: &mut String, memory: &CanonicalMemory) {
@@ -322,7 +333,7 @@ pub(crate) fn render_memory_block_without_named_files(
     handle: RowHandle,
 ) -> String {
     render_block_of(memories, wrapper, None, handle, |memory| {
-        memory.category != NAMED_FILES_SECTION
+        memory.category != NAMED_FILES_SECTION && memory.category != UNREAD_DOCS_SECTION
     })
 }
 

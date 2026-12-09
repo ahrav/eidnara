@@ -106,6 +106,7 @@ mod tail_hygiene;
 pub mod terse_text_compression;
 mod token_cache;
 pub(crate) mod transform_unit;
+mod unread_docs;
 pub mod window_coverage;
 pub mod wire;
 
@@ -9568,6 +9569,7 @@ impl HandlerCore {
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
         }
+        self.begin_unread_docs(&env.binding);
         if pass.result.fold_authority.settles_first_pass
             && let Some(bind_seq) = env.fold_authority.bind_seq
         {
