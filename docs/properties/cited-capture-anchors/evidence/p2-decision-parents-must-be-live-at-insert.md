@@ -38,12 +38,12 @@ A decision naming a missing domain; a decision naming an anchor inserted after i
   At U3 the capture publish inserts the job's anchor before the job's first
   decision and names it on every memory decision of the job
   (`crates/daemon/src/memory_capture.rs:5675`); a statement record names no
-  anchor (`crates/daemon/src/memory_capture.rs:3019`). So the clause is reached on
+  anchor (`crates/daemon/src/memory_capture.rs:3033`). So the clause is reached on
   every publish of a job with a readable frozen HEAD that writes a decision
   (`crates/daemon/src/source_capture_tests.rs:3528`); a job whose plan froze
   no HEAD writes its decisions with `anchor_id: None`, and a job whose memories
   publication all skips as duplicates inserts no capture decision and no anchor
-  (`crates/daemon/src/memory_capture.rs:5507`). A user's statement that names
+  (`crates/daemon/src/memory_capture.rs:5585`). A user's statement that names
   a memory the Kernel does not serve as approved under `duplicate_of` is
   written as a decision (`crates/daemon/src/memory_capture.rs:5600`), so its
   job reaches the clause when its plan froze a readable HEAD; a statement

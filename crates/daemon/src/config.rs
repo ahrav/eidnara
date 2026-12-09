@@ -450,11 +450,11 @@ impl DaemonConfig {
 #[derive(Debug, Clone, Default)]
 struct TierConfig {
     path: PathBuf,
-    /// The stamp of the opened descriptor whose bytes `value` holds. A cache
-    /// hit needs the `lstat` stamp of `path` to equal it and its ctime to
-    /// precede [`RECENT_CHANGE_MARGIN`], so a rewrite that restores the mtime
-    /// still reloads the file.
+    /// The stamp of the opened descriptor whose bytes `value` holds. A cache hit needs `settled`
+    /// and the `lstat` stamp of `path` equal to it, so a rewrite that restores the mtime reloads.
     stamp: Option<FileStamp>,
+    /// True when the read file kept the `lstat` stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`].
+    settled: bool,
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
     warning: Option<String>,
@@ -766,7 +766,7 @@ impl ConfigCache {
 
     /// Loads and merges config from explicit user and project paths.
     ///
-    /// Each tier is cached by path and modification time. User values apply first, then permitted
+    /// Each tier is cached by path and [`FileStamp`]. User values apply first, then permitted
     /// project values. User guidance paths resolve relative to `user_path`.
     #[cfg(test)]
     pub fn effective_for_paths(&mut self, user_path: &Path, project_root: &Path) -> DaemonConfig {
@@ -1009,11 +1009,9 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
 
 fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
     let identity = SourceIdentity::of(&path);
-    let settled = SystemTime::now()
-        .checked_sub(RECENT_CHANGE_MARGIN)
-        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
     // A failed read sets `warning`, so it is read again until a read succeeds.
-    if cache.path == path && identity.describes(cache) && identity.changed_before(settled) {
+    if cache.path == path && cache.settled && identity.describes(cache) {
         return cache.value.clone();
     }
     cache.path = path.clone();
@@ -1029,7 +1027,8 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
                 )),
             ),
         },
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (None, None, None),
+        // A dangling final link names no file, so it reads as a missing one.
+        Err(_) if fs::exists(&path).ok() == Some(false) => (None, None, None),
         Err(error) => (
             None,
             None,
@@ -1039,6 +1038,7 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
             )),
         ),
     };
+    cache.settled = stamp == identity.stamp && identity.changed_before(settled);
     cache.value = value;
     cache.stamp = stamp;
     cache.warning = warning;
@@ -4799,20 +4799,44 @@ mod verifier_parity {
 mod tier_cache_consent {
     use super::*;
 
+    fn settle() {
+        std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
+    }
+
+    /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
+    /// the length and the mtime: the ctime alone tells the cache the bytes changed.
     #[test]
     fn pasted_text_consent_ends_with_a_rewrite_that_keeps_its_mtime() {
         let home = tempfile::tempdir().unwrap();
         let user = home.path().join("eidnara").join("eidnara.jsonc");
         std::fs::create_dir_all(user.parent().unwrap()).unwrap();
-        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true  } } }"#;
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        assert_eq!(on.len(), off.len());
         std::fs::write(&user, on).unwrap();
+        settle();
         let mut cache = ConfigCache::default();
         assert!(cache.pasted_text_enabled(home.path().to_str(), None));
+        assert!(cache.user.settled);
 
         let mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
-        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    /// Whether a read may serve later lookups is decided when the bytes are read: a file
+    /// changed within [`RECENT_CHANGE_MARGIN`] before its read is read again at the next lookup.
+    #[test]
+    fn a_tier_read_within_the_margin_of_its_last_change_is_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::fs::write(&path, r#"{ "memory": {} }"#).unwrap();
+        let mut tier = TierConfig::default();
+        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        assert!(!tier.settled);
+        settle();
+        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        assert!(tier.settled);
     }
 }
