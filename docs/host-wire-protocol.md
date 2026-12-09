@@ -2004,7 +2004,7 @@ excerpt on a contested statement's line (below).
 Each reference memory offered to the extractor carries `user_statement`, true
 when the Kernel serves it on automatic surfaces, which a user's recorded
 statement is, and `current_work: true` when it is live work in progress. A proposal that names
-`duplicate_of` writes no fact, with one exception, may still record a
+`duplicate_of` writes no fact, with two exceptions, may still record a
 contest through the fact it duplicates, and can settle a contest when it is the
 user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (both below): a user's statement that
 duplicates a memory the Kernel does not serve as approved, such as
@@ -2020,11 +2020,10 @@ statement, whose `speaker` is `user`, whose `lifetime` is `lasting`, which
 names no contest, and whose duplicate is a live memory the host memory tool
 wrote that the Kernel does not serve as approved, is stored as its own labeled
 fact for explicit search, with no statement record, no `restates`, and no
-automatic delivery, and the note stays. A later quotation of a user source
-that is not a whole statement, names no contest, and names an unapproved
-duplicate is retargeted to an offered unapproved fact capture wrote from the
-user's own words with the same `quote`, so a repeat writes no second fact; the
-name records which memory
+automatic delivery, and the note stays. A repeat of the quotation that names
+the user's kept fact as its duplicate writes nothing, since that fact is
+capture's; one that names the note again is kept again, so the host does not
+merge repeats of a quotation across facts. Under `duplicate_of`, the name records which memory
 the extractor matched and carries no Kernel dependency. A memory is served as
 approved when it is visible, not labeled, on `explicit_search`; a fact
 reclassified as sensitive stays approved there while `auto_inject` hides it,

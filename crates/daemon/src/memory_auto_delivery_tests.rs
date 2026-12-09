@@ -9459,7 +9459,7 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
     const ITEM: &str = "squash merge every pull request";
     const NOTE: &str = "Team rules: squash merges; lint before pushing.";
     let message = "Team rules for this repo:\n- squash merge every pull request\n- run the linter before pushing";
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let written = body(
         handler
             .dispatch_value_for_test(
@@ -9534,14 +9534,31 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
         "a kept quotation that is no statement names no note, so its correction retires none: {kept:?}"
     );
 
+    // A repeat that names the user's own kept row as its duplicate writes
+    // nothing new: the row is capture's, so the kept path does not apply.
     capture(
         &handler,
         SECOND,
         "s2",
         &[("m2", "user", message)],
-        |_, existing| names_the_note(existing),
+        |_, existing| {
+            let own = existing
+                .iter()
+                .find(|memory| memory["content"] == format!("User stated: {ITEM}"))
+                .unwrap_or_else(|| panic!("the capture offers the user's row: {existing:?}"));
+            vec![Extracted {
+                quote: ITEM.to_string(),
+                duplicate_of: Some(own["id"].as_str().unwrap().to_string()),
+                lifetime: Some("lasting"),
+                ..Extracted::default()
+            }]
+        },
     )
     .await;
+    let status = store
+        .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+        .unwrap();
+    assert_eq!((status.pending, status.failed), (0, 0), "the repeat completed");
     let mut repeated = explicit_search(&handler, (SECOND, "s2"), &project).await;
     repeated.sort();
     assert_eq!(repeated, rows, "a repeat writes no second row");

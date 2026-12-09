@@ -533,12 +533,6 @@ struct ExistingCaptureMemory {
     /// extractor's prompt and a frozen plan carry the memory without it.
     #[serde(skip)]
     lead: Option<String>,
-    /// The quotation of an unapproved row capture wrote from the user's own
-    /// words (rationale speaker `user`, text the label and the quotation
-    /// alone), read when the candidates are built. Neither the extractor's
-    /// prompt nor a frozen plan holds it.
-    #[serde(default, skip_serializing)]
-    own_user_quote: Option<String>,
 }
 
 /// The batch parser's view: whole-document shape is typed once, and each
@@ -1465,25 +1459,6 @@ fn release_unsupported_targets(
                 .is_some_and(|held| !same_fact(&memory.quote, held))
         {
             memory.duplicate_of = None;
-        }
-        // A user's quotation that is no whole statement and contests nothing,
-        // which an offered unapproved row capture wrote from the user's own
-        // words already holds, names that row as its duplicate in place of
-        // another unapproved memory, so a repeat beside an agent's note
-        // writes no second copy.
-        if user
-            && !whole
-            && memory.contests.is_empty()
-            && memory
-                .duplicate_of
-                .as_deref()
-                .and_then(provided)
-                .is_some_and(|target| !target.automatic)
-            && let Some(held) = existing
-                .iter()
-                .find(|previous| previous.own_user_quote.as_deref() == Some(memory.quote.as_str()))
-        {
-            memory.duplicate_of = Some(held.id.clone());
         }
         released += named.saturating_sub(links(memory));
     }
@@ -4411,22 +4386,8 @@ fn select_existing_memories(
                 && decision.payload.rationale.contains("\"lead\""))
             .then(|| capture_rationale(decision).lead)
             .flatten(),
-            own_user_quote: own_user_quote(row, decision),
         })
         .collect())
-}
-
-/// The quotation of `decision` when capture wrote it from the user's own
-/// words and the Kernel does not serve it as approved.
-fn own_user_quote(row: &kernel::VisibleRow, decision: &kernel::DecisionRow) -> Option<String> {
-    if !is_capture_memory(&row.object) || row.visibility == kernel::SurfaceVisibility::Visible {
-        return None;
-    }
-    let rationale = capture_rationale(decision);
-    let quote = rationale
-        .quote
-        .filter(|_| rationale.speaker == Some(Speaker::User))?;
-    (after_user_label(&decision.payload.summary) == Some(quote.as_str())).then_some(quote)
 }
 
 fn checked_capture_target(
@@ -4488,12 +4449,6 @@ pub(crate) struct CaptureRationale {
     /// The span of the source message delivery shows before the statement.
     #[serde(default)]
     lead: Option<String>,
-    /// The words of the source the row quotes.
-    #[serde(default)]
-    quote: Option<String>,
-    /// Whose words the quotation holds.
-    #[serde(default)]
-    speaker: Option<Speaker>,
 }
 
 /// The rationale key of a user statement that replaced an observation.
@@ -5657,8 +5612,7 @@ fn write_captured_memories(
             // already holds is kept beside the note as the user's own
             // labeled row, as it would be with no note there. It is not
             // stated, so it is not approved. A memory that contests through
-            // the note keeps the contest path; a repeat of the quotation
-            // names the user's row ([`release_unsupported_targets`]).
+            // the note keeps the contest path.
             let keeps_user_words = !stated
                 && user_source
                 && memory.speaker == Some(Speaker::User)
@@ -6316,7 +6270,6 @@ mod tests {
             },
         ];
         let existing = vec![ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_old".into(),
             category: "CONFIG_VALUES".into(),
             content: "Staging uses port 1234.".into(),
@@ -6368,7 +6321,6 @@ mod tests {
             },
         ];
         let target = |automatic: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_old".into(),
             category: "CONFIG_VALUES".into(),
             content: "User stated: Use port 1234 for staging.".into(),
@@ -8411,7 +8363,6 @@ mod tests {
     #[test]
     fn a_contest_names_a_provided_memory_about_the_same_fact_from_any_role() {
         let target = |id: &str, content: &str| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONFIG_VALUES".into(),
             content: content.into(),
@@ -8551,7 +8502,6 @@ mod tests {
     #[test]
     fn a_proposals_links_are_settled_before_its_plan_freezes() {
         let target = |id: &str, content: &str, automatic: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONFIG_VALUES".into(),
             content: content.into(),
@@ -8681,7 +8631,6 @@ mod tests {
     #[test]
     fn a_short_lived_statement_replaces_labeled_memories_and_contests_approved_ones() {
         let copy = |id: &str, attribution: &str, automatic: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONFIG_VALUES".into(),
             content: format!("{attribution}: The staging port is 1234."),
@@ -8772,7 +8721,6 @@ mod tests {
     #[test]
     fn a_statement_of_any_class_replaces_live_work_in_progress() {
         let plan = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_plan".into(),
             category: "CONSTRAINTS".into(),
             content: format!("{USER_STATED}: Next, move the retry budget into the client config."),
@@ -8785,33 +8733,28 @@ mod tests {
             lead: None,
         };
         let plan_copy = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_plan_copy".into(),
             content: format!("{USER_STATED}: Move the retry budget into the client config next."),
             ..plan.clone()
         };
         let rule = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_rule".into(),
             content: format!("{USER_STATED}: The retry budget is five attempts."),
             current_work: false,
             ..plan.clone()
         };
         let rule_copy = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_rule_copy".into(),
             content: format!("{USER_STATED}: The client config holds the retry budget."),
             current_work: false,
             ..plan.clone()
         };
         let plan_elsewhere = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_plan_elsewhere".into(),
             category: "ARCHITECTURE".into(),
             ..plan.clone()
         };
         let rule_elsewhere = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_rule_elsewhere".into(),
             category: "ARCHITECTURE".into(),
             ..rule.clone()
@@ -8948,7 +8891,6 @@ mod tests {
     fn work_in_progress_that_contests_an_automatic_memory_takes_the_request_class() {
         let stored =
             |id: &str, content: &str, automatic: bool, current_work: bool| ExistingCaptureMemory {
-                own_user_quote: None,
                 id: id.into(),
                 category: "CONSTRAINTS".into(),
                 content: content.into(),
@@ -9117,7 +9059,6 @@ mod tests {
     #[test]
     fn a_quotation_that_is_no_statement_leaves_the_replacement_claim_to_a_correction() {
         let existing = [ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_port".into(),
             category: "CONFIG_VALUES".into(),
             content: "User stated: The staging port is 1234.".into(),
@@ -9198,7 +9139,6 @@ mod tests {
         quotes: &[(&str, &str, Option<&str>)],
     ) -> Vec<CapturedMemory> {
         let approved = |id: &str, category: &str, content: &str| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: category.into(),
             content: content.into(),
@@ -9810,7 +9750,6 @@ mod tests {
     fn a_joined_statement_duplicates_an_approved_statement_only_word_for_word() {
         let paragraph = format!("{OPEN_TASKS} {RETRY_COUNTER} {DRY_RUN}");
         let memory = |id: &str, content: &str, automatic: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONSTRAINTS".into(),
             content: content.into(),
@@ -10946,7 +10885,6 @@ mod tests {
         proposals: &[(&str, Option<&str>, Option<&str>)],
     ) -> Vec<CapturedMemory> {
         let stored = |id: &str, content: &str, automatic: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "PROJECT_RULES".into(),
             content: content.into(),
@@ -11111,7 +11049,6 @@ mod tests {
             own_id: true,
         }];
         let approved = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_branch".into(),
             category: "PROJECT_RULES".into(),
             content: "User stated: Cut release branches from main.".into(),
@@ -12258,7 +12195,6 @@ mod tests {
     #[test]
     fn further_targets_need_a_replacement_and_each_must_be_replaceable() {
         let target = |id: &str, can_replace: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONFIG_VALUES".into(),
             content: "Staging port was 1234.".into(),
@@ -12275,32 +12211,26 @@ mod tests {
             target("mem_echo", true),
             target("mem_kept", false),
             ExistingCaptureMemory {
-                own_user_quote: None,
                 content: "Assistant reported: The staging port was 1234 last week.".into(),
                 ..target("mem_restated", true)
             },
             ExistingCaptureMemory {
-                own_user_quote: None,
                 content: "Releases are cut on Thursdays.".into(),
                 ..target("mem_unrelated", true)
             },
             ExistingCaptureMemory {
-                own_user_quote: None,
                 category: "NAMING".into(),
                 ..target("mem_other_kind", true)
             },
             ExistingCaptureMemory {
-                own_user_quote: None,
                 content: "Go 1.22".into(),
                 ..target("mem_wordless", true)
             },
             ExistingCaptureMemory {
-                own_user_quote: None,
                 content: "User stated: Use tabs for indentation.".into(),
                 ..target("mem_filler", true)
             },
             ExistingCaptureMemory {
-                own_user_quote: None,
                 content: "User stated: Use npm.".into(),
                 ..target("mem_npm", true)
             },
@@ -14210,7 +14140,6 @@ mod tests {
         let row = &read.rows[0];
         let decision = &read.decisions[&row.object.object_id];
         ExistingCaptureMemory {
-            own_user_quote: None,
             id: row.object.object_id.clone(),
             category: decision.decision_kind.clone(),
             content: decision.payload.summary.clone(),
@@ -14397,7 +14326,6 @@ mod tests {
             .unwrap();
             let (source, mut output) = stated_job("job-repeat", std::slice::from_ref(&statement));
             output.existing = vec![ExistingCaptureMemory {
-                own_user_quote: None,
                 id: target.into(),
                 category: "CONFIG_VALUES".into(),
                 content: stored.memories[0].content.clone(),
@@ -14538,7 +14466,6 @@ mod tests {
     #[test]
     fn extractor_may_only_reconcile_provided_replaceable_targets() {
         let existing = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_old".into(),
             category: "CONFIG_VALUES".into(),
             content: "Staging port was 1234.".into(),
@@ -14580,7 +14507,6 @@ mod tests {
             "an unprovided target is released"
         );
         let protected = ExistingCaptureMemory {
-            own_user_quote: None,
             can_replace: false,
             ..existing
         };
@@ -14594,7 +14520,6 @@ mod tests {
     #[test]
     fn a_replacement_target_is_claimed_at_most_once_across_a_batch() {
         let existing = ExistingCaptureMemory {
-            own_user_quote: None,
             id: "mem_old".into(),
             category: "CONFIG_VALUES".into(),
             content: "Staging port was 1234.".into(),
@@ -14727,7 +14652,6 @@ mod tests {
     #[test]
     fn targets_that_become_contests_follow_the_named_contests_under_the_limit() {
         let copy = |id: &str| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONFIG_VALUES".into(),
             content: format!("{USER_STATED}: The staging port is 1234."),
@@ -14842,7 +14766,6 @@ mod tests {
     fn a_joined_statement_duplicates_an_approved_statement_of_its_own_delivery_class() {
         let paragraph = format!("{OPEN_TASKS} {RETRY_COUNTER} {DRY_RUN}");
         let memory = |id: &str, content: &str, current_work: bool| ExistingCaptureMemory {
-            own_user_quote: None,
             id: id.into(),
             category: "CONSTRAINTS".into(),
             content: content.into(),
