@@ -14,10 +14,17 @@
 //! whole, and a file of a project whose root is the work tree of no
 //! SHA-1 repository or whose HEAD names no commit the reader reads.
 //!
-//! A pass reads the file and no repository. One thread, the reader, reads
-//! the repository for every pass, and a pass waits at most [`WAIT`] for its
-//! answer, so a repository that blocks or spins a read costs a pass that
-//! wait and the line its commit time. The pass's own reads of the listed
+//! A pass reads the file and no repository. One thread, the reader, takes
+//! every pass's question, and a pass waits at most [`WAIT`] for its
+//! answer. The reader reads no repository itself: a worker thread reads it
+//! for each question, and the reader waits for the worker until the
+//! question's time ends. A repository that blocks or spins a read, at a
+//! pipe where HEAD or a reference should be or on a file system that stops
+//! answering, costs its pass that wait and the line its commit time, and
+//! leaves one worker parked in the read; that root's later questions go
+//! unread until the worker returns, and every other root is still read. At
+//! [`MAX_PARKED`] parked workers, every question goes unread until one of
+//! them returns. The pass's own reads of the listed
 //! files have no deadline, as its reads of the project's documents have
 //! none. The reader takes HEAD through
 //! [`crate::memory_capture::observe_head_in`], the read behind
@@ -79,13 +86,17 @@ const KEPT_ROOTS: usize = 64;
 /// Paths of one root whose answers the reader keeps.
 const KEPT_FILES: usize = 64;
 
-/// The resident bytes the kept answers and the queue hold at their bounds:
-/// for each of [`KEPT_ROOTS`] roots its path and, for each of
+/// The resident bytes the kept answers, the queue and the workers hold at
+/// their bounds: for each of [`KEPT_ROOTS`] roots its path and, for each of
 /// [`KEPT_FILES`] files, a path of at most 256 bytes, a blob id, and an
 /// answer; for each of [`QUEUE`] waiting jobs and the one the reader works
-/// on, a root path and eight files.
-pub(crate) const RETAINED_BYTES_BOUND: u64 =
-    (KEPT_ROOTS as u64) * (8 * 1024 + (KEPT_FILES as u64) * 512) + (QUEUE as u64 + 1) * 16 * 1024;
+/// on, a root path and eight files; and for the running worker and each of
+/// [`MAX_PARKED`] parked ones, a copy of its job and of one root's kept
+/// answers.
+pub(crate) const RETAINED_BYTES_BOUND: u64 = (KEPT_ROOTS as u64)
+    * (8 * 1024 + (KEPT_FILES as u64) * 512)
+    + (QUEUE as u64 + 1) * 16 * 1024
+    + (MAX_PARKED as u64 + 1) * (16 * 1024 + 8 * 1024 + (KEPT_FILES as u64) * 512);
 
 /// What HEAD's history says of one file: the path and the blob a pass read
 /// on disk.
@@ -128,6 +139,7 @@ type Directory = (u64, u64);
 
 /// The settled answers of one root: the directory and the HEAD commit they
 /// were read at and, for a path, the blob and the answer.
+#[derive(Clone)]
 struct Kept {
     directory: Directory,
     head: gix::ObjectId,
@@ -191,6 +203,25 @@ impl Answers {
         }
         &mut kept.files
     }
+
+    /// A copy of the answers kept for `root`, for a worker that reads its
+    /// repository.
+    fn copy_of(&self, root: &Path) -> Answers {
+        let mut copy = Answers::default();
+        if let Some(kept) = self.roots.get(root) {
+            copy.roots.insert(root.to_owned(), kept.clone());
+            copy.order.push_back(root.to_owned());
+        }
+        copy
+    }
+
+    /// Takes in the answers a worker kept for `root`, made the root
+    /// answered last.
+    fn take_in(&mut self, root: &Path, mut worked: Answers) {
+        if let Some(kept) = worked.roots.remove(root) {
+            *self.at(root, kept.directory, kept.head) = kept.files;
+        }
+    }
 }
 
 /// Keeps `found` for `path` and `blob`. A root at its file bound starts
@@ -211,6 +242,7 @@ fn keep(
 /// opened as `directory`, whose bytes on disk hash to these blobs. The
 /// pass waits for the answer until `until`, and the reader works on the
 /// job until [`GRACE`] after that.
+#[derive(Clone)]
 struct Job {
     root: PathBuf,
     directory: Directory,
@@ -279,11 +311,88 @@ impl History {
 /// keeps the answers a HEAD settles.
 fn read_jobs(queued: &Receiver<Job>) {
     let mut answers = Answers::default();
+    let mut parked = Parked::default();
     for job in queued {
         if Instant::now() < job.until {
-            let found = answer(&mut answers, &job);
+            let found = worked(&mut answers, &mut parked, &job)
+                .unwrap_or_else(|| vec![None; job.files.len()]);
             let _ = job.answer.try_send(found);
         }
+    }
+}
+
+/// Workers left reading a repository past their job's time, across every
+/// root. At the bound, jobs are answered unread until one of them returns.
+const MAX_PARKED: usize = 4;
+/// How long past a job's end the reader still waits for its worker. A
+/// worker that reads no blocking file stops its walks at the job's end
+/// ([`Reader`]'s deadline), so it answers within this slack and its settled
+/// answers are kept; one that has not answered by then is held by a read
+/// that blocks.
+const WORKER_SLACK: Duration = Duration::from_millis(250);
+
+/// What a worker sends back: its answer for each file and the answers it
+/// kept for the job's root.
+type WorkerAnswer = (Vec<Option<Found>>, Answers);
+
+/// The workers the reader stopped waiting for: for each root, the channel
+/// its worker answers on when its blocking read returns.
+#[derive(Default)]
+struct Parked {
+    roots: HashMap<PathBuf, Receiver<WorkerAnswer>>,
+}
+
+impl Parked {
+    /// Forgets the workers that have returned, so their roots are read
+    /// again. What such a worker found is dropped unread: its job was
+    /// answered already.
+    fn reap(&mut self) {
+        self.roots
+            .retain(|_, done| matches!(done.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+    }
+
+    /// Whether the reader starts no worker for `root` now: one of its
+    /// workers is still parked, or [`MAX_PARKED`] are.
+    fn refuses(&self, root: &Path) -> bool {
+        self.roots.contains_key(root) || self.roots.len() >= MAX_PARKED
+    }
+}
+
+/// [`answer`] for `job`, run on a worker thread with a copy of the answers
+/// kept for the job's root, which the reader takes back when the worker
+/// answers by the job's end ([`GRACE`] after its `until`) and
+/// [`WORKER_SLACK`] more. `None` when no worker runs for the root
+/// ([`Parked::refuses`]), when the worker cannot start or panics, and when
+/// it has not answered by then: the job is then answered unread, and a
+/// late worker is left parked until its read returns.
+fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<Option<Found>>> {
+    parked.reap();
+    if parked.refuses(&job.root) {
+        return None;
+    }
+    let (answer_to, answered) = sync_channel(1);
+    let mut copy = answers.copy_of(&job.root);
+    let asked = job.clone();
+    let started = std::thread::Builder::new()
+        .name("named-file-history-walk".to_owned())
+        .spawn(move || {
+            let found = answer(&mut copy, &asked);
+            let _ = answer_to.send((found, copy));
+        });
+    if started.is_err() {
+        return None;
+    }
+    let end = job.until + GRACE + WORKER_SLACK;
+    match answered.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        Ok((found, worked)) => {
+            answers.take_in(&job.root, worked);
+            Some(found)
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            parked.roots.insert(job.root.clone(), answered);
+            None
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
     }
 }
 
@@ -1306,50 +1415,141 @@ mod tests {
         assert_eq!(changes_of(&history, root, &["a.md"]), [committed(3 * DAY)]);
     }
 
-    /// A repository whose HEAD is a pipe nobody writes blocks the reader and
-    /// no pass: the pass waits half a second and shows the modification
-    /// time, and once four jobs wait beside the one the reader holds a pass
-    /// waits for nothing.
-    #[test]
-    fn a_repository_that_blocks_the_reader_costs_a_pass_its_wait() {
-        let (dir, repo) = repository();
-        let root = dir.path();
-        let files = [("a.md", "same\n")];
-        let head = commit(&repo, DAY, &[], &files);
-        check_out(root, head, &files);
-        std::fs::remove_file(root.join(".git/HEAD")).unwrap();
+    /// Makes `path` a pipe nobody writes.
+    fn fifo_at(path: &Path) {
+        let _ = std::fs::remove_file(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         rustix::fs::mknodat(
             rustix::fs::CWD,
-            root.join(".git/HEAD"),
+            path,
             rustix::fs::FileType::Fifo,
             rustix::fs::Mode::from_raw_mode(0o600),
             0,
         )
         .unwrap();
+    }
+
+    /// A repository at `files` whose HEAD is the symbolic `refs/heads/main`,
+    /// with that loose reference a pipe nobody writes; the commit it should
+    /// name.
+    fn repository_with_a_piped_ref(files: &[(&str, &str)]) -> (tempfile::TempDir, gix::ObjectId) {
+        let (dir, repo) = repository();
+        let head = commit(&repo, DAY, &[], files);
+        check_out(dir.path(), head, files);
+        std::fs::write(dir.path().join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fifo_at(&dir.path().join(".git/refs/heads/main"));
+        (dir, head)
+    }
+
+    /// A repository that blocks a read, at a pipe where HEAD, a loose
+    /// reference, or a linked work tree's administrative HEAD should be,
+    /// costs its pass its wait and holds one worker, not the reader: the
+    /// root's next pass is answered at once, and another root still gets its
+    /// commit from the same reader. No path asks nothing and waits for
+    /// nothing.
+    #[test]
+    fn a_repository_that_blocks_a_read_holds_one_worker_and_not_the_reader() {
+        let files = [("a.md", "same\n")];
+        let (head_dir, repo) = repository();
+        let piped_head = head_dir.path();
+        let first = commit(&repo, DAY, &[], &files);
+        check_out(piped_head, first, &files);
+        fifo_at(&piped_head.join(".git/HEAD"));
+        let (ref_dir, _) = repository_with_a_piped_ref(&files);
+        let (main_dir, main_repo) = repository();
+        let main_head = commit(&main_repo, DAY, &[], &files);
+        check_out(main_dir.path(), main_head, &files);
+        let admin = main_dir.path().join(".git/worktrees/linked");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(admin.join("commondir"), "../..\n").unwrap();
+        fifo_at(&admin.join("HEAD"));
+        let linked_dir = tempfile::tempdir().unwrap();
+        let linked = linked_dir.path();
+        std::fs::write(
+            linked.join(".git"),
+            format!("gitdir: {}\n", admin.display()),
+        )
+        .unwrap();
+        std::fs::write(
+            admin.join("gitdir"),
+            format!("{}\n", linked.join(".git").display()),
+        )
+        .unwrap();
+        std::fs::write(linked.join("a.md"), "same\n").unwrap();
+        let (other_dir, other_repo) = repository();
+        let other = other_dir.path();
+        let other_head = commit(&other_repo, 2 * DAY, &[], &files);
+        check_out(other, other_head, &files);
+
         let history = History::start();
-        let ask = || changes_of(&history, root, &["a.md"]);
-        let started = Instant::now();
-        assert_eq!(ask(), [on_disk(root, "a.md")]);
-        let waited = started.elapsed();
-        let half_a_second = Duration::from_millis(500);
-        assert!(
-            waited >= half_a_second && waited < Duration::from_millis(1_500),
-            "{waited:?}"
-        );
-        // The reader holds the first job; four more fill the queue, and each
-        // of their passes waits its half second.
-        for _ in 0..4 {
+        for root in [piped_head, ref_dir.path(), linked] {
             let started = Instant::now();
-            assert_eq!(ask(), [on_disk(root, "a.md")]);
-            assert!(started.elapsed() >= half_a_second);
+            assert_eq!(
+                changes_of(&history, root, &["a.md"]),
+                [on_disk(root, "a.md")]
+            );
+            assert!(started.elapsed() < WAIT + GRACE, "{:?}", started.elapsed());
+            // The reader moves on at the job's end; then it takes the next job.
+            std::thread::sleep(GRACE + WORKER_SLACK);
+            let started = Instant::now();
+            assert_eq!(
+                changes_of(&history, root, &["a.md"]),
+                [on_disk(root, "a.md")]
+            );
+            assert!(
+                started.elapsed() < WAIT,
+                "a parked root is answered at once"
+            );
+            assert_eq!(changes_of(&history, other, &["a.md"]), [committed(2 * DAY)]);
         }
         let started = Instant::now();
-        assert_eq!(ask(), [on_disk(root, "a.md")]);
-        assert!(started.elapsed() < half_a_second, "{:?}", started.elapsed());
-        // No path asks nothing and waits for nothing.
+        assert!(changes_of(&history, other, &[]).is_empty());
+        assert!(started.elapsed() < WAIT);
+    }
+
+    /// Parked workers are bounded: once [`MAX_PARKED`] roots each hold one, a
+    /// job for another root is answered at once and starts no worker; a
+    /// parked worker whose read returns frees its root, which is read again.
+    #[test]
+    fn parked_workers_are_bounded_and_a_returned_one_frees_its_root() {
+        let files = [("a.md", "same\n")];
+        let stalled: Vec<(tempfile::TempDir, gix::ObjectId)> = (0..=MAX_PARKED)
+            .map(|_| repository_with_a_piped_ref(&files))
+            .collect();
+        let mut answers = Answers::default();
+        let mut parked = Parked::default();
+        let quick = Duration::from_millis(20);
+        for (dir, _) in &stalled[..MAX_PARKED] {
+            let mut job = job(dir.path(), &files, quick);
+            job.until = Instant::now() + quick;
+            assert_eq!(worked(&mut answers, &mut parked, &job), None);
+        }
+        assert_eq!(parked.roots.len(), MAX_PARKED);
+        let (fifth, _) = &stalled[MAX_PARKED];
         let started = Instant::now();
-        assert!(changes_of(&history, root, &[]).is_empty());
-        assert!(started.elapsed() < half_a_second);
+        assert_eq!(
+            worked(&mut answers, &mut parked, &job(fifth.path(), &files, AMPLE)),
+            None
+        );
+        assert!(started.elapsed() < quick, "{:?}", started.elapsed());
+        assert_eq!(parked.roots.len(), MAX_PARKED);
+
+        // The first stalled root's reference gets a writer and its commit:
+        // the parked worker's read returns, and the root is read again.
+        let (first, head) = &stalled[0];
+        let piped = first.path().join(".git/refs/heads/main");
+        std::fs::write(&piped, format!("{head}\n")).unwrap();
+        std::fs::remove_file(&piped).unwrap();
+        std::fs::write(&piped, format!("{head}\n")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while parked.roots.contains_key(first.path()) {
+            assert!(Instant::now() < deadline, "the returned worker is reaped");
+            std::thread::sleep(Duration::from_millis(10));
+            parked.reap();
+        }
+        let found = worked(&mut answers, &mut parked, &job(first.path(), &files, AMPLE))
+            .expect("a freed root is read");
+        assert_eq!(found, [Some(Found::Committed(DAY * 1_000))]);
     }
 
     /// One reader, asked at a commit and then at a later HEAD that holds

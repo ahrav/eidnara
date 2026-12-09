@@ -2290,10 +2290,19 @@ next pass: it checks that time before it opens the repository and before
 each object it reads, and gives each file's walk an equal share of the
 time left, so a walk that time ends dates nothing and leaves the files
 after it their own time. Four jobs wait in a queue beside the one
-the thread works on, and a pass that finds the queue full asks nothing. A
-repository that blocks or spins a read, such as one whose `HEAD` is a
-pipe, therefore costs the passes of the daemon that half second each
-until the queue is full, and holds the one thread until the daemon stops.
+the thread works on, and a pass that finds the queue full asks nothing.
+The thread itself reads no repository: for each job a worker thread reads
+it, and the thread waits for the worker until three quarters of a second
+after the job's pass stops waiting, the half second the worker works on
+the job and a quarter second for it to answer. A repository that blocks
+or spins a read, such as one whose `HEAD`, a loose reference, or a linked
+work tree's HEAD is a pipe, or a file system that stops answering, costs
+its pass that half second and leaves that worker parked in the read; the
+root's later jobs are answered at once with no commit time until the
+worker returns, what the worker then finds is dropped, and every other
+root is still read. While four workers are parked, every job is answered
+that way until one of them returns, so the daemon holds at most six such
+threads.
 For every job the thread
 reads HEAD and checks that the repository's work tree is the directory the
 pass opened. It
