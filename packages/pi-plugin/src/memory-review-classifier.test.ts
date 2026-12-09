@@ -77,6 +77,17 @@ describe("piHasReviewClassifier", () => {
             new AbortController().signal,
         );
         await expect(unlisted).rejects.toMatchObject({ code: "provider_unavailable" });
+        // With a credential configured for the provider, the same registry reports the listed
+        // classifier; no classifier call is made, so nothing leaves the test.
+        const ambient = process.env.TYPESAFE_API_KEY;
+        delete process.env.TYPESAFE_API_KEY;
+        try {
+            await runtime.setRuntimeApiKey("typesafe", "test-key");
+            expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(true);
+            expect(piHasReviewClassifier(context(pinned), "typesafe/unlisted")).toBe(false);
+        } finally {
+            if (ambient !== undefined) process.env.TYPESAFE_API_KEY = ambient;
+        }
     });
 });
 

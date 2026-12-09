@@ -65,6 +65,7 @@ function stringField(value: Json, key: string): string | undefined {
     return typeof field === "string" ? field : undefined;
 }
 
+/** Pi 1.8.0 `bashExecutionToText` and `bashTruncationNote`; `bash_execution_text` is the daemon's peer. */
 function bashExecutionText(message: Json): string {
     let text = `Ran \`${stringField(message, "command") ?? ""}\`\n`;
     const output = stringField(message, "output");
