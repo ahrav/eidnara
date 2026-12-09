@@ -16,6 +16,7 @@ fn batch() -> (Vec<CaptureMessage>, Vec<ExistingCaptureMemory>) {
     .into_iter()
     .enumerate()
     .map(|(i, content)| ExistingCaptureMemory {
+        own_user_quote: None,
         id: format!("mem_{i:032x}"),
         category: "CONFIG_VALUES".into(),
         content: content.into(),
@@ -293,6 +294,7 @@ fn an_interior_id_allowance_charges_the_snapshot_and_the_longest_encoded_quotati
     });
     let mut rows: Vec<_> = (0..32)
         .map(|i| ExistingCaptureMemory {
+            own_user_quote: None,
             id: format!("row_{i:02}"),
             content: "z".repeat(1800),
             ..template[0].clone()
@@ -324,6 +326,7 @@ fn joining_sentences_restores_a_duplicate_target_the_extractor_never_named() {
     let (mut messages, template) = batch();
     messages[0].text = paragraph.clone();
     let target = |id: &str, text: &str| ExistingCaptureMemory {
+        own_user_quote: None,
         id: id.into(),
         content: format!("User stated: {text}"),
         category: "CONSTRAINTS".into(),

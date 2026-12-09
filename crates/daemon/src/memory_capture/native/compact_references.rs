@@ -98,6 +98,7 @@ impl ReferenceIds {
                     contested,
                     current_work,
                     lead: _,
+                    own_user_quote: _,
                 } = row;
                 Offered {
                     id,

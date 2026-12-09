@@ -9523,6 +9523,17 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
         "neither row is delivered automatically"
     );
 
+    let kept: Vec<Value> = memory_rationales(&handler, (SECOND, "s2"), &project)
+        .await
+        .into_iter()
+        .filter(|rationale| rationale["quote"] == ITEM)
+        .collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(
+        kept[0]["restates"].is_null(),
+        "a kept quotation that is no statement names no note, so its correction retires none: {kept:?}"
+    );
+
     capture(
         &handler,
         SECOND,
@@ -9534,6 +9545,80 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
     let mut repeated = explicit_search(&handler, (SECOND, "s2"), &project).await;
     repeated.sort();
     assert_eq!(repeated, rows, "a repeat writes no second row");
+}
+
+/// A row capture kept of words the user passed on from someone else does not
+/// stand for the user's own words: the user's later list item beside the
+/// agent's note is still kept as the user's labeled row.
+#[tokio::test]
+async fn a_relayed_copy_of_the_words_does_not_stand_for_the_users_own_row() {
+    const ITEM: &str = "squash merge every pull request";
+    const NOTE: &str = "Team rules: squash merges; lint before pushing.";
+    let relayed = "The old team wiki said:\n- squash merge every pull request";
+    let message = "Team rules for this repo:\n- squash merge every pull request\n- run the linter before pushing";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(&handler, FIRST, "s1", &[("m0", "user", relayed)], |_, _| {
+        vec![Extracted {
+            quote: ITEM.to_string(),
+            speaker: Voice::Other,
+            ..Extracted::default()
+        }]
+    })
+    .await;
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", message)],
+        |_, existing| {
+            let note = existing
+                .iter()
+                .find(|memory| memory["content"] == NOTE)
+                .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+            vec![Extracted {
+                quote: ITEM.to_string(),
+                duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                lifetime: Some("lasting"),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let speakers: Vec<Value> = memory_rationales(&handler, (SECOND, "s2"), &project)
+        .await
+        .into_iter()
+        .filter(|rationale| rationale["quote"] == ITEM)
+        .map(|rationale| rationale["speaker"].clone())
+        .collect();
+    assert_eq!(
+        speakers.len(),
+        2,
+        "the relayed row and the user's own: {speakers:?}"
+    );
+    assert!(speakers.contains(&json!("user")), "{speakers:?}");
 }
 
 /// The rationale of each memory row on explicit search, as JSON; a row whose

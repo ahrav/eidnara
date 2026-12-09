@@ -2014,7 +2014,17 @@ new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
 is a fact capture wrote under the `User stated` label whose rationale holds
 the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search; the name records which memory
+explicit search. A second exception keeps a user's words that a note of the
+host memory tool already holds: a quotation of a user source that is not a
+statement, whose `speaker` is `user`, whose `lifetime` is `lasting`, which
+names no contest, and whose duplicate is a live memory the host memory tool
+wrote that the Kernel does not serve as approved, is stored as its own labeled
+fact for explicit search, with no statement record, no `restates`, and no
+automatic delivery, and the note stays. A later quotation of a user source
+that is not a whole statement, names no contest, and names an unapproved
+duplicate is retargeted to an offered unapproved fact capture wrote from the
+user's own words with the same `quote`, so a repeat writes no second fact; the
+name records which memory
 the extractor matched and carries no Kernel dependency. A memory is served as
 approved when it is visible, not labeled, on `explicit_search`; a fact
 reclassified as sensitive stays approved there while `auto_inject` hides it,
