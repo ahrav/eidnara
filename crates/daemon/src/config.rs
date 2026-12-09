@@ -1007,41 +1007,41 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
     Ok((raw, FileStamp::of(&metadata)))
 }
 
+/// Whether a failed tier read reads as a missing tier: the read reports `NotFound`, or the `NOFOLLOW` open reports `ELOOP` and `fs::exists` then finds no file at the final link's target, as tier discovery reads a dangling link, and a link removed between that open and `fs::exists` reads the same. Every other failure sets `warning`, and a tier holding a warning is read again at each lookup.
+fn reads_as_missing(error: &io::Error, path: &Path) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        || (error.raw_os_error() == Some(libc::ELOOP) && fs::exists(path).ok() == Some(false))
+}
+
 fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
-    let (identity, exists) = SourceIdentity::lstat(path.clone());
+    let identity = SourceIdentity::of(&path);
     let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
-    // A failed read sets `warning`, so it is read again until a read succeeds.
     if cache.path == path && cache.settled && identity.describes(cache) {
         return cache.value.clone();
     }
     cache.path = path.clone();
-    let (value, stamp, warning) = match read_bounded_config(&path) {
+    let shown = path.display();
+    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(&path) {
         Ok((raw, stamp)) => match serde_json::from_str(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
             Err(error) => (
                 None,
                 None,
                 Some(format!(
-                    "config file {} is not valid JSONC ({error}); ignoring it",
-                    path.display()
+                    "config file {shown} is not valid JSONC ({error}); ignoring it"
                 )),
             ),
         },
-        // A tier whose `lstat` before the read finds no file, or a dangling final link, reads as missing, as tier discovery reads it.
-        Err(error) if error.kind() == io::ErrorKind::NotFound || !exists => (None, None, None),
+        Err(error) if reads_as_missing(&error, &path) => (None, None, None),
         Err(error) => (
             None,
             None,
             Some(format!(
-                "config file {} could not be read ({error}); ignoring it",
-                path.display()
+                "config file {shown} could not be read ({error}); ignoring it"
             )),
         ),
     };
-    cache.settled = stamp == identity.stamp && identity.changed_before(settled);
-    cache.value = value;
-    cache.stamp = stamp;
-    cache.warning = warning;
+    cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
 }
 
@@ -4828,7 +4828,9 @@ mod tier_cache_consent {
     /// Whether a read may serve later lookups is decided when the bytes are read: a file
     /// changed within [`RECENT_CHANGE_MARGIN`] before its read is read again at the next lookup,
     /// and a read after the margin serves the next lookup from the cache. A runner that stalls past
-    /// the margin between the write and the first read skips the checks of the early read.
+    /// the margin between the write and the first read skips the checks of the early read. Each
+    /// lookup after a read that left the tier unsettled starts from a cleared cached value, so its
+    /// `Some` comes from a read of the file.
     #[test]
     fn a_tier_read_within_the_margin_of_its_last_change_is_read_again() {
         use std::os::unix::fs::MetadataExt;
@@ -4849,9 +4851,62 @@ mod tier_cache_consent {
             assert!(read_tier_cached(&mut tier, path.clone()).is_some());
         }
         settle();
+        if !tier.settled {
+            tier.value = None;
+        }
         assert!(read_tier_cached(&mut tier, path.clone()).is_some());
         assert!(tier.settled);
         tier.value = None;
         assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+    }
+
+    /// A final link that names itself fails the `NOFOLLOW` open and the `stat` of its target with
+    /// `ELOOP`, so the tier warns and the last admitted tier stays in effect.
+    #[test]
+    fn a_tier_behind_a_final_link_to_itself_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::os::unix::fs::symlink("eidnara.jsonc", &path).unwrap();
+        let mut tier = TierConfig::default();
+        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+        assert!(tier.warning.is_some());
+    }
+
+    /// A tier whose directory denies search fails its `lstat` and its open with `EACCES`, so the
+    /// tier warns. A runner whose privileges pass the directory mode reads the file, so the
+    /// assertions run when the `lstat` is refused.
+    #[test]
+    fn a_tier_in_a_directory_without_search_permission_warns() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::fs::write(&path, r#"{ "memory": {} }"#).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
+        let refused = std::fs::symlink_metadata(&path).is_err();
+        let mut tier = TierConfig::default();
+        let value = read_tier_cached(&mut tier, path.clone());
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        if refused {
+            assert!(value.is_none());
+            assert!(tier.warning.is_some());
+        }
+    }
+
+    /// A failed read is classified by the error the read returned, so a path that changes between
+    /// the read and its classification leaves the outcome as the read found it: a missing file
+    /// created after its read reads as missing, and an oversized file removed after its read warns.
+    #[test]
+    fn a_failed_read_keeps_its_outcome_when_the_path_changes_before_classification() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        let missing = read_bounded_config(&path).unwrap_err();
+        std::fs::write(&path, "{}").unwrap();
+        assert!(reads_as_missing(&missing, &path));
+
+        let limit = usize::try_from(MAX_CONFIG_TIER_BYTES).unwrap();
+        std::fs::write(&path, vec![b' '; limit + 1]).unwrap();
+        let oversized = read_bounded_config(&path).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+        assert!(!reads_as_missing(&oversized, &path));
     }
 }
