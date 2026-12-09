@@ -1,4 +1,9 @@
-import { streamSimple } from "@earendil-works/pi-ai/compat";
+import {
+    type AssistantMessageEventStream,
+    type Context,
+    type SimpleStreamOptions,
+    streamSimple,
+} from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
     NativeCaptureError,
@@ -57,6 +62,15 @@ export function withoutConversationCacheMarkers(payload: unknown): unknown {
     return { ...payload, messages };
 }
 
+/** The request-time streaming entry point of Pi's model registry. */
+interface RegistryStream {
+    streamSimple(
+        model: Parameters<typeof streamSimple>[0],
+        context: Context,
+        options: SimpleStreamOptions,
+    ): AssistantMessageEventStream;
+}
+
 /** Resolve auth inside the active harness, including its OAuth refresh and
  * registered custom providers. Neither credentials nor reasoning leave it. */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
@@ -80,31 +94,43 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
             if (!auth.ok) throw new NativeCaptureError("provider_unavailable");
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
-            const stream = streamSimple(
-                model,
-                {
-                    systemPrompt: work.system,
-                    messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
-                    tools: [],
-                },
-                {
-                    apiKey: auth.apiKey,
-                    headers: auth.headers,
-                    env: auth.env,
-                    signal: controller.signal,
-                    maxTokens: Math.max(
-                        1,
-                        Math.min(
-                            work.maxOutputTokens,
-                            model.maxTokens,
-                            Math.floor(model.contextWindow / 4),
-                        ),
+            const context: Context = {
+                systemPrompt: work.system,
+                messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
+                tools: [],
+            };
+            const options: SimpleStreamOptions = {
+                signal: controller.signal,
+                maxTokens: Math.max(
+                    1,
+                    Math.min(
+                        work.maxOutputTokens,
+                        model.maxTokens,
+                        Math.floor(model.contextWindow / 4),
                     ),
-                    timeoutMs: work.maxDurationMs,
-                    maxRetries: 0,
-                    onPayload: withoutConversationCacheMarkers,
-                },
-            );
+                ),
+                timeoutMs: work.maxDurationMs,
+                maxRetries: 0,
+                onPayload: withoutConversationCacheMarkers,
+            };
+            // A registry that streams resolves the provider, its credential, and the endpoint
+            // that credential names at request time, which reaches providers an extension
+            // registered. A registry without `streamSimple` streams through pi-ai with the
+            // resolved credential applied to a request-local copy of the model.
+            const registry = ctx.modelRegistry as Partial<RegistryStream>;
+            const stream =
+                typeof registry.streamSimple === "function"
+                    ? registry.streamSimple(model, context, options)
+                    : streamSimple(
+                          auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model,
+                          context,
+                          {
+                              ...options,
+                              apiKey: auth.apiKey,
+                              headers: auth.headers,
+                              env: auth.env,
+                          },
+                      );
             let text = "";
             let bytes = 0;
             for await (const event of stream) {

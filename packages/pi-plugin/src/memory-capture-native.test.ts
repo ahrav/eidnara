@@ -1,5 +1,11 @@
 import { afterEach, expect, it } from "bun:test";
-import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
+import {
+    fauxAssistantMessage,
+    fauxProvider,
+    getCurrentSystemPrompt,
+    getCurrentTools,
+    InMemoryCredentialStore,
+} from "@earendil-works/pi-ai";
 import {
     type Api,
     type AssistantMessage,
@@ -9,6 +15,11 @@ import {
     streamSimple,
     unregisterApiProviders,
 } from "@earendil-works/pi-ai/compat";
+import {
+    type ExtensionContext,
+    ModelRegistry,
+    ModelRuntime,
+} from "@earendil-works/pi-coding-agent";
 import { piMemoryCaptureExecutor, withoutConversationCacheMarkers } from "./memory-capture-native";
 
 const source = "eidnara-capture-test";
@@ -454,4 +465,88 @@ it("leaves the Bedrock payload Pi builds with one cache point, after the system 
         system: [{ text: "instructions" }, point],
         messages: [{ role: "user", content: [{ text: "sources" }] }],
     });
+});
+
+it("streams through the registry of a Pi that registers its provider natively", async () => {
+    // The provider exists only in the model runtime, as one an extension registers does, so a
+    // capture that streamed through pi-ai's API registry would find no provider for its api.
+    const faux = fauxProvider({
+        api: "eidnara-capture-native-only",
+        provider: "native-only",
+        models: [{ id: "m", contextWindow: 32_000, maxTokens: 16_000 }],
+    });
+    const seen: { system: string; messages: unknown[]; tools: unknown[] }[] = [];
+    faux.setResponses([
+        (context) => {
+            seen.push({
+                system: getCurrentSystemPrompt(context.messages),
+                messages: context.messages.filter((message) => message.role !== "system"),
+                tools: getCurrentTools(context.messages),
+            });
+            return fauxAssistantMessage('{"ok":true}');
+        },
+    ]);
+    const runtime = await ModelRuntime.create({
+        credentials: new InMemoryCredentialStore(),
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    runtime.registerNativeProvider(faux.provider);
+    await runtime.setRuntimeApiKey("native-only", "native-key");
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(runtime),
+    } as unknown as ExtensionContext);
+    const output = await executor(
+        {
+            model: "native-only/m",
+            system: "capture instructions",
+            prompt: "source",
+            maxOutputTokens: 8192,
+            maxOutputBytes: 131072,
+            maxDurationMs: 90000,
+        },
+        new AbortController().signal,
+    );
+    expect(output).toEqual({ model: "native-only/m", text: '{"ok":true}' });
+    expect(seen).toMatchObject([
+        {
+            system: "capture instructions",
+            messages: [{ role: "user", content: "source" }],
+            tools: [],
+        },
+    ]);
+});
+
+it("sends a capture to the endpoint its credential names on a registry that cannot stream", async () => {
+    let requested: string | undefined;
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (model) => {
+        requested = model.baseUrl;
+        const events = createAssistantMessageEventStream();
+        events.push({ type: "done", reason: "stop", message: captureResult("ok") });
+        return events;
+    };
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({
+                ok: true,
+                apiKey: "key",
+                baseUrl: "http://127.0.0.2/account",
+            }),
+        },
+    } as never);
+    await executor(
+        {
+            model: "custom-native/m",
+            system: "system",
+            prompt: "source",
+            maxOutputTokens: 8192,
+            maxOutputBytes: 131072,
+            maxDurationMs: 90000,
+        },
+        new AbortController().signal,
+    );
+    expect(requested).toBe("http://127.0.0.2/account");
+    expect(captureModel.baseUrl).toBe("http://127.0.0.1");
 });
