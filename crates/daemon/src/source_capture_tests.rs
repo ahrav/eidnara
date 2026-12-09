@@ -1141,7 +1141,9 @@ async fn a_spent_budget_counts_the_document_reads_it_drops() {
         "{}",
         report(&handler)
     );
-    assert_eq!(store.tip().unwrap(), tip);
+    // The one commit the pass may add is the document listing's beginning of
+    // a project whose tree holds a markdown file.
+    assert!(store.tip().unwrap() - tip <= 1, "capture committed");
     assert!(live_document(&store, "ARCHITECTURE.md").is_empty());
 }
 

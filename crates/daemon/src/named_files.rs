@@ -614,10 +614,7 @@ pub(crate) fn record(
         path,
         used_ms,
         deadline,
-        SOURCE_KIND,
-        DECISION_KIND,
-        "agent:named_file_use",
-        "a project file the user named and the agent used",
+        RowKind::USE,
     )
 }
 
@@ -637,11 +634,31 @@ pub(crate) fn record_project_began(
         "began",
         0,
         deadline,
-        "unread_doc_recorder",
-        "unread_project_began",
-        "agent:unread_doc_listing",
-        "the first block composed for a project with a candidate document",
+        RowKind {
+            source_kind: "unread_doc_recorder",
+            decision_kind: "unread_project_began",
+            actor: "agent:unread_doc_listing",
+            cause: "the first block composed for a project with a candidate document",
+        },
     )
+}
+
+/// The kind of named-file row [`record_as`] writes, bundled so the writer
+/// keeps within the argument limit.
+struct RowKind<'a> {
+    source_kind: &'a str,
+    decision_kind: &'a str,
+    actor: &'a str,
+    cause: &'a str,
+}
+
+impl RowKind<'static> {
+    const USE: Self = Self {
+        source_kind: SOURCE_KIND,
+        decision_kind: DECISION_KIND,
+        actor: "agent:named_file_use",
+        cause: "a project file the user named and the agent used",
+    };
 }
 
 /// [`record`] with the row's source kind as a parameter, so a test can
@@ -653,11 +670,14 @@ fn record_as(
     path: &str,
     used_ms: i64,
     deadline: Instant,
-    source_kind: &str,
-    decision_kind: &str,
-    actor: &str,
-    cause: &str,
+    kind: RowKind<'_>,
 ) -> Result<(), kernel::KernelError> {
+    let RowKind {
+        source_kind,
+        decision_kind,
+        actor,
+        cause,
+    } = kind;
     let identity = digest(&[project.digest(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
     let intent = kernel::CommitIntent {
@@ -735,10 +755,10 @@ impl NamedFiles {
             path,
             1_000,
             deadline,
-            "repository",
-            DECISION_KIND,
-            "agent:named_file_use",
-            "a project file the user named and the agent used",
+            RowKind {
+                source_kind: "repository",
+                ..RowKind::USE
+            },
         )
         .unwrap();
     }

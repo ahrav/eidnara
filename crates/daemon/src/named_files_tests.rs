@@ -192,6 +192,8 @@ fn stored_records(handler: &Handler, project: &Path) -> Vec<(String, Value)> {
     let mut records: Vec<(String, Value)> = read
         .rows
         .iter()
+        // The listing's beginning row shares the domain and is no use record.
+        .filter(|row| row.object.source_kind != "unread_doc_recorder")
         .map(|row| {
             let decision = &read.decisions[&row.object.object_id];
             assert_eq!(row.object.domain_id, "named-files");
