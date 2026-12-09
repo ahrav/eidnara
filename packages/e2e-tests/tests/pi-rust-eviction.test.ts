@@ -411,12 +411,14 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             const rows = first?.body.native_messages as { id: string }[];
             // The suffix is the contiguous newest run of the conversation, ending at the prompt;
             // the system message entries Pi 1.8 records stay out of the context event.
-            const branchIds = harness.sessionManager
+            const conversation = harness.sessionManager
                 .getBranch()
-                .filter((entry) => entry.type === "message" && entry.message?.role !== "system")
-                .map((entry) => entry.id);
-            const promptAt = branchIds.indexOf(rows.at(-1)?.id as string);
+                .filter((entry) => entry.type === "message" && entry.message?.role !== "system");
+            const branchIds = conversation.map((entry) => entry.id);
+            // The prompt is the newest user message, found apart from the submitted rows.
+            const promptAt = conversation.map((entry) => entry.message?.role).lastIndexOf("user");
             expect(promptAt).toBeGreaterThan(branchIds.length - 4);
+            expect(rows.at(-1)?.id).toBe(branchIds[promptAt] as string);
             expect(rows.map((row) => row.id)).toEqual(
                 branchIds.slice(promptAt - rows.length + 1, promptAt + 1),
             );

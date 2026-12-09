@@ -101,8 +101,11 @@ stores an earlier run kept there, freezes it, and rewrites both digest pins. It 
 `opencode --version` to report 1.18.22 and the Pi the mix imports, the pi-plugin package's
 `@earendil-works/pi-coding-agent`, to be 0.80.2, and records both versions in
 `<store-dir>/store.json`; `--from` refuses a store whose recorded versions differ, or that records
-no Pi version. The pi-plugin package pins Pi 1.8.0, so `--run` refuses until the Pi fixture set is
-re-frozen on 1.8.0 under its own closure name.
+no Pi version, including a store an earlier version of the script wrote. `PI_CLOSURE` in
+`packages/e2e-tests/src/corpus-sessions/freeze.ts` is the gate: the pi-plugin package pins Pi
+1.8.0, so `--run` refuses before either mix starts and neither session fixture set can be
+regenerated in this checkout. Moving `PI_CLOSURE`, the `sessions/pi-*` directory, and the closure
+table above to the pinned Pi lifts the refusal, with fixtures regenerated under the new name.
 
 ## Session fixtures
 
