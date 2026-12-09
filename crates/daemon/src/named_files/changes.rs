@@ -14,19 +14,25 @@
 //! whole, and a file of a project whose root is the work tree of no
 //! SHA-1 repository or whose HEAD names no commit the reader reads.
 //!
-//! A pass reads the file and no repository. One thread, the reader, takes
-//! every pass's question, and a pass waits at most [`WAIT`] for its
-//! answer. The reader reads no repository itself: a worker thread reads it
-//! for each question, and the reader waits for the worker until the
-//! question's time ends. A repository that blocks or spins a read, at a
-//! pipe where HEAD or a reference should be or on a file system that stops
-//! answering, costs its pass that wait and the line its commit time, and
-//! leaves one worker parked in the read; that root's later questions go
-//! unread until the worker returns, and every other root is still read. At
-//! [`MAX_PARKED`] parked workers, every question goes unread until one of
-//! them returns. The pass's own reads of the listed
+//! A pass reads the file and no repository. One thread, the reader, owns
+//! the queue of the passes' questions and the answers kept for each root,
+//! and reads no repository: for each question it takes from the queue, a
+//! worker thread observes HEAD, checks the work tree, and walks the paths
+//! it keeps no answer for, with a copy of that root's kept answers, and the
+//! reader takes the copy back when the worker answers in time. A pass
+//! waits at most [`WAIT`] for its answer; the worker checks a walk
+//! deadline [`GRACE`] later before each object it reads; and the reader
+//! waits for the worker [`WORKER_SLACK`] past that. None of the three
+//! cancels a repository call that blocks. A worker that has not answered by
+//! then, held by a pipe where HEAD or a reference should be or by a file
+//! system that stops answering, is left parked in its read, its result is
+//! dropped when it comes, and its root gets no worker until it returns; at
+//! [`MAX_PARKED`] parked workers no root gets one. The reader takes one
+//! question at a time, so while it waits on a worker that blocks, a pass of
+//! another root can spend its wait in the queue and show times on disk; a
+//! later pass of that root is read. The pass's own reads of the listed
 //! files have no deadline, as its reads of the project's documents have
-//! none. The reader takes HEAD through
+//! none. A worker takes HEAD through
 //! [`crate::memory_capture::observe_head_in`], the read behind
 //! [`crate::memory_capture::observe_head`], which capture calls for every
 //! session it captures, and each commit and tree through the attestation
@@ -37,7 +43,8 @@
 //! the cooperative-file model `vector_reader` states: a pack or object
 //! file truncated while it is mapped raises `SIGBUS` in the daemon, as it
 //! does during capture's read. This module bounds the parents a walk
-//! reads, the time the reader works for a pass, and the answers it keeps.
+//! reads, the time a worker works for a pass, the workers left parked, and
+//! the answers kept.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Read as _;
@@ -86,17 +93,31 @@ const KEPT_ROOTS: usize = 64;
 /// Paths of one root whose answers the reader keeps.
 const KEPT_FILES: usize = 64;
 
+/// The bytes one root's kept answers hold at their bound: its path and,
+/// for each of [`KEPT_FILES`] files, a path of at most 256 bytes, a blob
+/// id, and an answer.
+const KEPT_ROOT_BYTES: u64 = 8 * 1024 + (KEPT_FILES as u64) * 512;
+/// The bytes one job holds: a root path and eight files.
+const JOB_BYTES: u64 = 16 * 1024;
+/// The heap one worker's read of a repository holds at most: gix refuses a
+/// commit, a tree or a delta base above [`ALLOCATION_LIMIT`] before it
+/// allocates it, and its delta work buffer for an admitted chain reaches
+/// about twice the limit plus the delta bytes, so four limits cover the
+/// object being read and its decode; a further 64 KiB covers the opened
+/// repository's configuration and the HEAD and reference text it reads.
+/// The pack and index files the object store maps are file-backed and
+/// outside this figure, as they are for capture's and the verifier's reads.
+const WORKER_GIT_BYTES: u64 = 4 * ALLOCATION_LIMIT.get() + 64 * 1024;
+
 /// The resident bytes the kept answers, the queue and the workers hold at
-/// their bounds: for each of [`KEPT_ROOTS`] roots its path and, for each of
-/// [`KEPT_FILES`] files, a path of at most 256 bytes, a blob id, and an
-/// answer; for each of [`QUEUE`] waiting jobs and the one the reader works
-/// on, a root path and eight files; and for the running worker and each of
-/// [`MAX_PARKED`] parked ones, a copy of its job and of one root's kept
-/// answers.
-pub(crate) const RETAINED_BYTES_BOUND: u64 = (KEPT_ROOTS as u64)
-    * (8 * 1024 + (KEPT_FILES as u64) * 512)
-    + (QUEUE as u64 + 1) * 16 * 1024
-    + (MAX_PARKED as u64 + 1) * (16 * 1024 + 8 * 1024 + (KEPT_FILES as u64) * 512);
+/// their bounds: [`KEPT_ROOTS`] roots' kept answers; for each of [`QUEUE`]
+/// waiting jobs and the one the reader works on, a job; and for the running
+/// worker and each of [`MAX_PARKED`] parked ones, which a blocking read can
+/// hold after it has allocated, a copy of its job and of one root's kept
+/// answers and its read's heap.
+pub(crate) const RETAINED_BYTES_BOUND: u64 = (KEPT_ROOTS as u64) * KEPT_ROOT_BYTES
+    + (QUEUE as u64 + 1) * JOB_BYTES
+    + (MAX_PARKED as u64 + 1) * (JOB_BYTES + KEPT_ROOT_BYTES + WORKER_GIT_BYTES);
 
 /// What HEAD's history says of one file: the path and the blob a pass read
 /// on disk.
@@ -372,9 +393,13 @@ fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<O
     }
     let (answer_to, answered) = sync_channel(1);
     let mut copy = answers.copy_of(&job.root);
-    let asked = job.clone();
+    // The worker's copy of the job answers no pass: the reader does.
+    let asked = Job {
+        answer: sync_channel(1).0,
+        ..job.clone()
+    };
     let started = std::thread::Builder::new()
-        .name("named-file-history-walk".to_owned())
+        .name("nf-history-walk".to_owned())
         .spawn(move || {
             let found = answer(&mut copy, &asked);
             let _ = answer_to.send((found, copy));
@@ -1520,8 +1545,7 @@ mod tests {
         let mut parked = Parked::default();
         let quick = Duration::from_millis(20);
         for (dir, _) in &stalled[..MAX_PARKED] {
-            let mut job = job(dir.path(), &files, quick);
-            job.until = Instant::now() + quick;
+            let job = job(dir.path(), &files, quick);
             assert_eq!(worked(&mut answers, &mut parked, &job), None);
         }
         assert_eq!(parked.roots.len(), MAX_PARKED);

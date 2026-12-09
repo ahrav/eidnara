@@ -2272,48 +2272,48 @@ clone or a checkout writes the file anew and leaves the commit time as it
 is; both times are shown as their sources hold them, a time ahead of the
 daemon's clock included, and a time outside the years 0000 to 9999 reads
 `at an unknown time`. No pass reads the repository. One thread of the
-daemon reads it for every pass: HEAD as capture's head observation reads
-it, and each commit and tree through the attestation verifier's object
-reader, which takes an object only when its bytes hash to its id. The
-thread reads the repository's own files (HEAD, references, configuration,
-and object and pack files) as those two readers read them for capture and
-for verification, with the bounds and the file mappings they have there:
-a file of the repository that is truncated while it is mapped raises
-`SIGBUS` in the daemon, as it does during capture's read. What this reader
-bounds is the parents of a walk, the time it works for a pass, and the
-answers it keeps. A pass waits at most half a second
-for its answer, in its first unit and holding that unit, and then shows
-the files' modification times. The thread takes up no job whose pass has
-stopped waiting. It works on a job until half a second after its pass
-stops waiting, so a walk that needs longer than the wait settles for the
-next pass: it checks that time before it opens the repository and before
-each object it reads, and gives each file's walk an equal share of the
-time left, so a walk that time ends dates nothing and leaves the files
-after it their own time. Four jobs wait in a queue beside the one
-the thread works on, and a pass that finds the queue full asks nothing.
-The thread itself reads no repository: for each job a worker thread reads
-it, and the thread waits for the worker until three quarters of a second
-after the job's pass stops waiting, the half second the worker works on
-the job and a quarter second for it to answer. A repository that blocks
-or spins a read, such as one whose `HEAD`, a loose reference, or a linked
-work tree's HEAD is a pipe, or a file system that stops answering, costs
-its pass that half second and leaves that worker parked in the read; the
-root's later jobs are answered at once with no commit time until the
-worker returns, what the worker then finds is dropped, and every other
-root is still read. While four workers are parked, every job is answered
-that way until one of them returns, so the daemon holds at most six such
-threads.
-For every job the thread
-reads HEAD and checks that the repository's work tree is the directory the
-pass opened. It
-keeps the answers that a HEAD settles, which are a commit time, a path
-HEAD holds other bytes or nothing for, and a walk the parent bound ended,
-for the path and the blob, for the 64 project roots it answered at a HEAD
-commit last and 64 paths of each, while the root is the same directory at
-the same HEAD commit; an answer an unreadable object gave is read again. A
-job at an unchanged HEAD therefore costs the thread those two reads, and a
-walk for each path and blob it keeps no answer for, and a HEAD that moved
-is read anew. The
+daemon, the reader, takes every pass's question and keeps the answers,
+and reads no repository itself: for each question a worker thread reads
+HEAD as capture's head observation reads it, checks that the repository's
+work tree is the directory the pass opened, and reads each commit and tree
+through the attestation verifier's object reader, which takes an object
+only when its bytes hash to its id. A worker reads the repository's own
+files (HEAD, references, configuration, and object and pack files) as
+those two readers read them for capture and for verification, with the
+bounds and the file mappings they have there: a file of the repository
+that is truncated while it is mapped raises `SIGBUS` in the daemon, as it
+does during capture's read. What this design bounds is the parents of a
+walk, the time a worker works for a pass, the workers left waiting on a
+read, and the answers kept. A pass waits at most half a second for its
+answer, in its first unit and holding that unit, and then shows the
+files' modification times. The reader takes up no question whose pass has
+stopped waiting. Its worker works on the question until half a second
+after its pass stops waiting, so a walk that needs longer than the wait
+settles for the next pass: it checks that time before it opens the
+repository and before each object it reads, and gives each file's walk an
+equal share of the time left, so a walk that time ends dates nothing and
+leaves the files after it their own time. The reader waits for the worker
+a quarter second past that and then takes the worker's answers in. None of
+these times cancels a repository call that blocks: a worker held by one,
+as a pipe where `HEAD`, a loose reference, or a linked work tree's HEAD
+should be holds it, or a file system that stops answering, is left parked
+in the read, and what it finds when the read returns is dropped. A root
+with a parked worker gets no worker, and its questions are answered with
+no commit time, until the worker returns; while four workers are parked,
+no root gets one, so the daemon holds at most six such threads. Four
+questions wait in a queue beside the one the reader works on, a pass that
+finds the queue full asks nothing, and the reader takes one question at a
+time: while it waits the three quarters of a second on a worker that
+blocks, a pass of another root can spend its own wait in the queue and
+show modification times, and a later pass of that root is read. The
+reader keeps the answers that a HEAD settles, which are a commit time, a
+path HEAD holds other bytes or nothing for, and a walk the parent bound
+ended, for the path and the blob, for the 64 project roots answered at a
+HEAD commit last and 64 paths of each, while the root is the same
+directory at the same HEAD commit; an answer an unreadable object gave is
+read again. A question at an unchanged HEAD therefore costs its worker the
+read of HEAD and of the work tree's identity, and a walk for each path and
+blob no answer is kept for, and a HEAD that moved is read anew. The
 block's revision reads a line up to `; last changed`, and the budget
 charges every line up to there and then for one fixed clause, the form of
 the most tokens, so an edit or a commit of a listed file changes neither
