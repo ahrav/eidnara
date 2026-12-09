@@ -87,9 +87,9 @@ pub(crate) const CURRENT_WORK_SECTION: &str = "CURRENT_WORK";
 
 const CURRENT_WORK_NOTE: &str = "Work the user left open in earlier sessions, newest first, which no later statement of the user ended. It sets no standing rule and may be finished already: check the repository before resuming it.";
 
-pub(crate) const UNREAD_DOCS_SECTION: &str = "UNREAD_DOCS";
+pub(crate) const UNREAD_DOCS_SECTION: &str = "CHANGED_DOCS";
 
-const UNREAD_DOCS_NOTE: &str = "Changed during this project and not read since. This memory holds none of their text. Open one before writing code it may govern.";
+const UNREAD_DOCS_NOTE: &str = "Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.";
 
 pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 

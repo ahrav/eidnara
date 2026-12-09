@@ -2130,7 +2130,7 @@ eight pages of that size, the payloads of up to 64 MiB of a session's own
 newer facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and
 leaves the older facts out of the block. A fact whose stored payload alone
 passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a beginning and a
-governed markdown file committed after it, is `<UNREAD_DOCS note="Changed during this project and not read since. This memory holds none of their text. Open one before writing code it may govern.">`:
+governed markdown file committed after it, is `<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">`:
 at most three paths, newest commit first, each the path and the day of
 that commit, and none of the file's text. A path is a markdown file at
 the repository root or one level under `docs/`, whose name the named-file
