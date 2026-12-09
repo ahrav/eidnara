@@ -122,7 +122,9 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D11. The capture readings stay off, and their stack stays out of `main` for the MVP
 
-- State: in force. The stack lives on the branch `eval/w15r`: `main` with #1252, #1253, and #1256 merged in. The
+- State: in force for the readings, which stay off by default. The stack itself is on `main`: #1252, #1253, and
+  #1256 were merged on 2026-12-06 with `memory.statement_reading.enabled` and `.changes` false. The branch
+  `eval/w15r` keeps the earlier stack: `main` with #1252, #1253, and #1256 merged in. The
   measurement below ran on its earlier head dda98651a.
 - Choice: `memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of
   the work, and the long-horizon comparison may run the branch as an exploratory arm.
@@ -143,7 +145,7 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
 
 ### D12. The session review (#1251) waits until after the MVP
 
-- State: in force.
+- State: closed. #1251 was merged on 2026-12-06 with the session review off by default.
 - Choice: #1251 stays open and is not merged for the MVP.
 - Reason: the reviewer is off by default, so the MVP's default configuration does not depend on it. Its gate record
   does not cover its head, five commits follow its last review round, and its own report has statements in force
@@ -169,3 +171,25 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   appeared on #1260: `a_cancelled_submission_keeps_its_reservation_until_its_work_finishes` (a fixed 200 ms wait,
   fixed in #1264) and one end-to-end case that timed out reading the connection file, which is recorded in the
   roadmap's maintenance debts.
+
+### D15. A research campaign delivers its landed work while it runs
+
+- State: in force from 2026-12-09.
+- Choice: the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to
+  2026-12-11) lands each change on its own branch through the repository's checks, a scan for evaluation content,
+  and a review round. Each landed product change reaches `main` as a pull request during the run. Its body records
+  the review rounds with their outcomes, the evidence as it stands (development sets and their replicates), and
+  the stated limits. Held-out grades follow in later pull requests, and a grade that shows harm leads to a revert.
+  The first delivery is #1266: pasted-text capture with its default off, and the numbered memory block and compact
+  capture references on by default.
+- Reason: the owner asked on 2026-12-08 for the campaign's work to reach this repository while the run goes on.
+
+### D16. Pasted-text storage stays off by default until the opt-out fails closed
+
+- State: in force.
+- Choice: `memory.pasted_text.enabled` defaults to false on `main`. Its default turns on when every doubt in reading
+  the user's configuration reads as off for a consent key: an unreadable or self-linked file, an absence cached
+  before a later read error, a capture switch of the wrong type, and a nested key written as a reference. The
+  campaign measures its candidate with the key on.
+- Reason: a pasted block keeps the user's text word for word, and in each of those four cases an opt-out is read
+  as absent and the default applies (#1266, stated limits).
