@@ -36,22 +36,27 @@ describe("eval-ab", () => {
 
     // Arm-level behavior needs the pinned Node runtime on PATH, which the Pi arm launches.
     const nodeBin = pinnedNodeOnPath();
-    it.skipIf(!nodeBin.ok)("exits nonzero when an arm fails, naming the cause", () => {
-        fresh();
-        // A PATH with `sh` and the pinned `node`, and no `git`, fails the work directory setup.
-        const bin = join(root, "bin");
-        mkdirSync(bin);
-        symlinkSync("/bin/sh", join(bin, "sh"));
-        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], {
-            path: `${bin}:${nodeBin.ok ? nodeBin.root : ""}`,
-        });
-        try {
-            expect(result.status).not.toBe(0);
-            expect(result.stdout).toMatch(/pi-off: rejected .*git/);
-        } finally {
-            cleanup();
-        }
-    });
+    // Spawns the eval-ab script: 0.8 to 1.8 s at host load 150, and past bun's 5 s default once.
+    it.skipIf(!nodeBin.ok)(
+        "exits nonzero when an arm fails, naming the cause",
+        () => {
+            fresh();
+            // A PATH with `sh` and the pinned `node`, and no `git`, fails the work directory setup.
+            const bin = join(root, "bin");
+            mkdirSync(bin);
+            symlinkSync("/bin/sh", join(bin, "sh"));
+            const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], {
+                path: `${bin}:${nodeBin.ok ? nodeBin.root : ""}`,
+            });
+            try {
+                expect(result.status).not.toBe(0);
+                expect(result.stdout).toMatch(/pi-off: rejected .*git/);
+            } finally {
+                cleanup();
+            }
+        },
+        30_000,
+    );
 
     it("refuses a repeated arm before claiming the run directory", () => {
         const result = run(fresh(), ["--arms", "pi-off,pi-off", "--sandbox", "off"]);
@@ -210,6 +215,7 @@ describe("eval-ab", () => {
         }
     });
 
+    // Spawns the eval-ab script: 3.5 to 4.7 s at host load 150, and 7.3 s once, past bun's 5 s default.
     it.skipIf(!probeCapabilities().available || !nodeBin.ok)(
         "refuses an Eidnara arm unless both toolchains are on PATH",
         () => {
@@ -229,6 +235,7 @@ describe("eval-ab", () => {
                 cleanup();
             }
         },
+        30_000,
     );
 
     it.skipIf(!nodeBin.ok)("refuses a Pi arm when npm is absent", () => {

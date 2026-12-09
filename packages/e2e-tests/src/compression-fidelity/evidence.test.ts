@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -16,6 +16,11 @@ import {
     writeArm,
 } from "./evaluation-fixtures";
 import { assembleEvidence, loadArm } from "./evidence";
+
+// Each test here assembles or evaluates whole evidence directories on disk. At the host load of
+// the measured runs (120 to 240) many took 6 to 63 s against well under 5 s on a quiet host, so
+// bun's 5 s default would bound the host rather than the test.
+setDefaultTimeout(120_000);
 
 async function assemble(
     root: string,
@@ -1347,6 +1352,8 @@ describe("evidence live mode", () => {
         });
     }
 
+    // Runs the whole evidence assembly over several arms and their forwarding reports: about 5 s
+    // on a quiet host and up to 126 s under host load, so it carries its own 300 s limit.
     test("live mode needs complete, hash-consistent forwarding reports run under the arm's limits", async () => {
         expect((await live([])).arms[0]?.identity_errors).toContain(
             "live mode found no forwarding report",
@@ -1519,7 +1526,7 @@ describe("evidence live mode", () => {
         const clean = await live([forwardingReport("{}", sha256("{}"), true)]);
         expect(clean.arms[0]?.identity_errors).toEqual([]);
         expect(clean.refused).toEqual([]);
-    });
+    }, 300_000);
 
     test("a complete live report with no exchange is refused", async () => {
         const empty = await live([
@@ -1528,6 +1535,8 @@ describe("evidence live mode", () => {
         expect(errorsOf(empty)).toContain("forwarding-0.json complete report records no send");
     });
 
+    // Runs the whole evidence assembly over several arms and their forwarding reports: about 5 s
+    // on a quiet host and up to 126 s under host load, so it carries its own 300 s limit.
     test("live arms whose forwarding reports ran different models are refused", async () => {
         const root = scratch();
         const report = forwardingReport("{}", sha256("{}"), true);
@@ -1730,5 +1739,5 @@ describe("evidence live mode", () => {
         expect(errorsOf(await live([{ ...report, model: "" }]))).toContain(
             "does not match the forwarding report schema",
         );
-    });
+    }, 300_000);
 });
