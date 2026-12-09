@@ -20,7 +20,13 @@ import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { writePiTier } from "../src/scale-report/pi-tier";
 
 type Json = Record<string, unknown>;
-type Entry = { id: string; type: string; summary?: string; firstKeptEntryId?: string };
+type Entry = {
+    id: string;
+    type: string;
+    summary?: string;
+    firstKeptEntryId?: string;
+    message?: { role?: string };
+};
 
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
@@ -403,10 +409,11 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             const [first] = recorded.calls;
             expect(first?.body.boundary).toBeNull();
             const rows = first?.body.native_messages as { id: string }[];
-            // The suffix is the contiguous newest run of the session, ending at the prompt.
+            // The suffix is the contiguous newest run of the conversation, ending at the prompt;
+            // the system message entries Pi 1.8 records stay out of the context event.
             const branchIds = harness.sessionManager
                 .getBranch()
-                .filter((entry) => entry.type === "message")
+                .filter((entry) => entry.type === "message" && entry.message?.role !== "system")
                 .map((entry) => entry.id);
             const promptAt = branchIds.indexOf(rows.at(-1)?.id as string);
             expect(promptAt).toBeGreaterThan(branchIds.length - 4);

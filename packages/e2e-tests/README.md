@@ -330,9 +330,10 @@ until the runtime can start the shared-memory channel.
 
 ## CI
 
-The `native-addon` job installs OpenCode 1.18.22 and Pi 0.80.2 on Node 24.18.0,
-builds the daemon examples, exports their paths through the variables above,
-and runs `validate-mode-manifest` and `test:rust` with
+The `native-addon` job installs OpenCode 1.18.22 and Node 24.18.0; the Pi suites run the
+Pi 1.8.0 the pi-plugin package pins, and the Bedrock-only files install the release
+closure's Pi 0.80.2 for model execution. It builds the daemon examples, exports their
+paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with
 `EIDNARA_E2E_REQUIRE_PI=1` after its payload smoke, with
 `EIDNARA_E2E_PAYLOAD_DIR` naming the payload that smoke built.
 

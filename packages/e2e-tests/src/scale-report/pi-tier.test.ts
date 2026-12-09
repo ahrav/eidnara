@@ -35,6 +35,7 @@ describe("Pi session tiers", () => {
             const path = join(dir, "tier.jsonl");
             const messages = 10_000;
             const sessionId = writePiTier(path, { messages, window: 300, seed: 850, cwd: dir });
+            // The file's folder as `sessionDir`, as `openSessionFile` passes it.
             const manager = SessionManager.open(path, dir, dir);
             expect(manager.getSessionId()).toBe(sessionId);
             const branch = manager.getBranch() as { id: string; parentId: string | null }[];

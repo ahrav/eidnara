@@ -26,6 +26,13 @@ export interface TestAgentSession {
     dispose(): Promise<void>;
 }
 
+/**
+ * Opens a session file for a test. Without a `sessionDir`, Pi 1.8 puts the sessions an opened
+ * manager creates (`/new`, `/fork`, `/clone`) in the default directory of the session's cwd under
+ * the agent directory (`PI_CODING_AGENT_DIR`, or `~/.pi/agent`). The file's own folder is passed,
+ * so those sessions stay beside the file in the test's directory. Reading the file is the same
+ * either way.
+ */
 export function openSessionFile(path: string, cwd: string): SessionManager {
     return SessionManager.open(path, dirname(path), cwd);
 }
