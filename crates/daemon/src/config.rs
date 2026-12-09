@@ -1008,7 +1008,7 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
 }
 
 fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
-    let identity = SourceIdentity::of(&path);
+    let (identity, exists) = SourceIdentity::lstat(path.clone());
     let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
     // A failed read sets `warning`, so it is read again until a read succeeds.
     if cache.path == path && cache.settled && identity.describes(cache) {
@@ -1027,8 +1027,8 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
                 )),
             ),
         },
-        // A dangling final link names no file, so it reads as a missing one.
-        Err(_) if fs::exists(&path).ok() == Some(false) => (None, None, None),
+        // A tier whose `lstat` before the read finds no file, or a dangling final link, reads as missing, as tier discovery reads it.
+        Err(error) if error.kind() == io::ErrorKind::NotFound || !exists => (None, None, None),
         Err(error) => (
             None,
             None,
@@ -4826,17 +4826,32 @@ mod tier_cache_consent {
     }
 
     /// Whether a read may serve later lookups is decided when the bytes are read: a file
-    /// changed within [`RECENT_CHANGE_MARGIN`] before its read is read again at the next lookup.
+    /// changed within [`RECENT_CHANGE_MARGIN`] before its read is read again at the next lookup,
+    /// and a read after the margin serves the next lookup from the cache. A runner that stalls past
+    /// the margin between the write and the first read skips the checks of the early read.
     #[test]
     fn a_tier_read_within_the_margin_of_its_last_change_is_read_again() {
+        use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("eidnara.jsonc");
         std::fs::write(&path, r#"{ "memory": {} }"#).unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let changed = std::time::UNIX_EPOCH
+            + std::time::Duration::new(
+                u64::try_from(metadata.ctime()).unwrap(),
+                u32::try_from(metadata.ctime_nsec()).unwrap(),
+            );
         let mut tier = TierConfig::default();
         assert!(read_tier_cached(&mut tier, path.clone()).is_some());
-        assert!(!tier.settled);
+        if changed.elapsed().unwrap_or_default() < RECENT_CHANGE_MARGIN {
+            assert!(!tier.settled);
+            tier.value = None;
+            assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        }
         settle();
         assert!(read_tier_cached(&mut tier, path.clone()).is_some());
         assert!(tier.settled);
+        tier.value = None;
+        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
     }
 }
