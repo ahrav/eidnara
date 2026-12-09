@@ -193,3 +193,8 @@ repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
   campaign measures its candidate with the key on.
 - Reason: a pasted block keeps the user's text word for word, and in each of those four cases an opt-out is read
   as absent and the default applies (#1266, stated limits).
+- Evidence, 2026-12-09: the campaign's grader compared the key on against off on four of its smaller evaluation
+  sets, three replicates each, and every difference fell within run-to-run variation. Instructions followed read
+  0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
+  statements, and cost per session differed by no more than that variation. The long-project sets were left
+  ungraded for disk time, so the key has no reading over long sessions. The default stays off on both grounds.

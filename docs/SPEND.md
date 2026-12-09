@@ -62,7 +62,7 @@ A research campaign of one lead agent and ten helper agents on one workstation, 
 2026-12-11T21:58Z, with its own evaluators and held-out sets. Its driver books every model call by its relay's
 ledgers at list prices.
 
-- Recorded at 2026-12-09T07:02Z: 68,723 USD.
+- Recorded at 2026-12-09T17:02Z: 74,594 USD.
 - Stop of new work, set by the owner on 2026-12-08: 300,000 USD, counting two side workstreams at their ceilings
   (9,500 USD).
 - The campaign's full figures and their sources stay in the campaign's own records; this file takes its total at
