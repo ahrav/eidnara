@@ -100,20 +100,21 @@ const KEPT_FILES: usize = 64;
 const KEPT_ROOT_BYTES: u64 = 8 * 1024 + (KEPT_FILES as u64) * 512;
 /// The bytes one job holds: a root path and eight files.
 const JOB_BYTES: u64 = 16 * 1024;
-/// The object heap one worker's read of a repository holds at most: gix
-/// refuses a commit, a tree or a delta base above [`ALLOCATION_LIMIT`]
-/// before it allocates it, and its delta work buffer for an admitted chain
-/// reaches about twice the limit plus the delta bytes, so four limits cover
-/// the object being read and its decode, and 64 KiB more stands for the
-/// repository's metadata in an ordinary repository. That metadata (the
-/// parsed configuration, HEAD and reference text, the alternates and pack
-/// lists, and a second repository a walk or a resize opens) is read with
-/// no byte cap, as the single reader of earlier builds read it and as
-/// capture's head observation and the verifier read it, so a repository
-/// with larger metadata holds more than this figure; at most
-/// [`MAX_PARKED`] workers hold such a read at once. The pack and index
-/// files the object store maps are file-backed and outside this figure, as
-/// they are for capture's and the verifier's reads.
+/// An estimate, not a bound, of the heap one worker's read of a repository
+/// holds: four times [`ALLOCATION_LIMIT`], gix's limit on one commit, tree
+/// or delta base, for the object being read and its decode, and 64 KiB for
+/// the repository's metadata in an ordinary repository. gix enforces the
+/// limit per object and nothing in aggregate: the parser's vectors (a
+/// commit's headers), the own-pack and the fallback store's decode buffers,
+/// delta tables, repository freelists, a second repository a walk or a
+/// resize opens, and the metadata (the parsed configuration, HEAD and
+/// reference text, the alternates and pack lists) are sized from the
+/// repository with no byte cap, as the single reader of earlier builds,
+/// capture's head observation and the verifier read them. A repository
+/// whose content needs more holds more than this figure while at most
+/// [`MAX_PARKED`] workers run or stay parked. The pack and index files the
+/// object store maps are file-backed and outside it, as they are for
+/// capture's and the verifier's reads.
 const WORKER_GIT_BYTES: u64 = 4 * ALLOCATION_LIMIT.get() + 64 * 1024;
 
 /// The resident bytes the kept answers, the queue and the workers hold at
@@ -121,7 +122,8 @@ const WORKER_GIT_BYTES: u64 = 4 * ALLOCATION_LIMIT.get() + 64 * 1024;
 /// waiting jobs and the one the reader works on, a job; and for each of the
 /// at most [`MAX_PARKED`] workers, running or parked, which a blocking read
 /// can hold after it has allocated, a copy of its job and of one root's
-/// kept answers and its read's heap.
+/// kept answers and the estimate of its read's heap, [`WORKER_GIT_BYTES`],
+/// which bounds no repository whose content needs more.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (KEPT_ROOTS as u64) * KEPT_ROOT_BYTES
     + (QUEUE as u64 + 1) * JOB_BYTES
     + (MAX_PARKED as u64) * (JOB_BYTES + KEPT_ROOT_BYTES + WORKER_GIT_BYTES);

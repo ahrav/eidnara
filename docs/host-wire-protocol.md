@@ -2302,13 +2302,16 @@ with a parked worker gets no worker, and its questions are answered with
 no commit time, until the worker returns; while four workers are parked,
 no root gets one, so at most four workers exist at once and the daemon
 holds at most five such threads with the reader. A worker's heap is
-charged as four times the object allocation limit for the object it reads
-and its decode, and 64 KiB for the repository's metadata; that metadata
-(its parsed configuration, its HEAD and reference text, its alternates and
-pack lists, and a second repository a walk opens) is read with no byte
-cap, as the daemon's single history reader of earlier builds read it, so a
-repository with larger metadata holds more than its charge while its
-worker runs or stays parked. Four questions wait in a queue beside the one
+declared as an estimate, not a bound: four times the object allocation
+limit for the object it reads and its decode, and 64 KiB for the
+repository's metadata. gix limits each object and nothing in aggregate, so
+the parser's vectors, the decode buffers of a pack and of the fallback
+store, delta tables, repository freelists, a second repository a walk or a
+resize opens, and the metadata (its parsed configuration, its HEAD and
+reference text, its alternates and pack lists) grow with the repository
+with no byte cap, as they did for the daemon's single history reader of
+earlier builds; a repository whose content needs more holds more than its
+estimate while its worker runs or stays parked. Four questions wait in a queue beside the one
 the reader works on, a pass that finds the queue full asks nothing, and
 the reader takes one question at a time: from the moment it starts a
 worker that blocks, it waits for it up to a second and a quarter (the
