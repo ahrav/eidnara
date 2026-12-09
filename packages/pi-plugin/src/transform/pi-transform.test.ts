@@ -33,7 +33,7 @@ const assistant = (text: string, stopReason: "stop" | "error" = "stop") => ({
     timestamp: clock++,
 });
 
-/** Models Pi's `context` event: no system messages, and no assistant with `stopReason: "error"`. */
+/** Models Pi's `context` event: no system messages, and no failed response Pi omitted for a retry. */
 function agentMessages(manager: SessionManager): Json[] {
     return (manager.buildSessionContext().messages as unknown as Json[]).filter(
         (m) => m.role !== "system" && !(m.role === "assistant" && m.stopReason === "error"),
@@ -1279,5 +1279,101 @@ describe("Pi id alignment past entries the context event omits", () => {
         manager.branch(retry);
         branch.sync(manager);
         expect(branch.omits(result)).toBe(true);
+    });
+
+    it("names a custom message by the content its latest context edit gives it", () => {
+        const manager = SessionManager.inMemory("/project");
+        const first = manager.appendMessage(user("one"));
+        const note = manager.appendCustomMessageEntry("note", "hint", true);
+        const after = manager.appendMessage(user("after"));
+        manager.appendContextEdit(note, { content: "edited hint" });
+        const branch = new PiBranchIndex();
+        const edited = agentMessages(manager);
+        expect(edited[1]).toMatchObject({ role: "custom", content: "edited hint" });
+        expect(idsOf(edited, manager, branch)).toEqual([first, `eidnara:custom:${note}`, after]);
+        // Navigating to before the edit gives the stored content back to the entry.
+        manager.branch(after);
+        const stored = agentMessages(manager);
+        expect(stored[1]).toMatchObject({ content: "hint" });
+        expect(idsOf(stored, manager, branch)).toEqual([first, `eidnara:custom:${note}`, after]);
+    });
+});
+
+describe("Pi eviction past entries the context event omits", () => {
+    function toolTurn(manager: SessionManager, between: (manager: SessionManager) => void) {
+        manager.appendMessage(user("one"));
+        const call = manager.appendMessage({
+            ...assistant("calling"),
+            content: [{ type: "toolCall", id: "call-1", name: "probe", arguments: {} }],
+            stopReason: "toolUse",
+        } as never);
+        between(manager);
+        const result = manager.appendMessage({
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "probe",
+            content: [{ type: "text", text: "probed" }],
+            isError: false,
+            timestamp: clock++,
+        });
+        manager.appendMessage(assistant("done"));
+        manager.appendMessage(user("now"));
+        return { call, result };
+    }
+
+    async function acknowledge(manager: SessionManager, mid: string) {
+        const boundary = { mid, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        expect((await transform.run(pass)).outcome).toEqual({ kind: "applied", boundary });
+        return { transform, branch: pass.branch };
+    }
+
+    it.each([
+        [
+            "a system message",
+            (manager: SessionManager) =>
+                void manager.appendMessage({
+                    role: "system",
+                    content: "tools",
+                    timestamp: clock++,
+                }),
+        ],
+        [
+            "a custom message a context edit omits",
+            (manager: SessionManager) =>
+                void manager.appendContextEdit(
+                    manager.appendCustomMessageEntry("note", "hint", true),
+                    null,
+                ),
+        ],
+    ] as const)("keeps the call of a tool result past %s between them", async (_, between) => {
+        const manager = SessionManager.inMemory("/project");
+        const { call, result } = toolTurn(manager, between);
+        const { transform } = await acknowledge(manager, result);
+        expect(transform.eviction("ses", manager, 42)?.firstKeptEntryId).toBe(call);
+    });
+
+    it("offers no eviction through a boundary a later context edit omits", async () => {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        const head = manager.appendMessage(user("head"));
+        manager.appendMessage(assistant("reply"));
+        manager.appendMessage(user("now"));
+        const { transform, branch } = await acknowledge(manager, head);
+        expect(transform.eviction("ses", manager, 42)?.firstKeptEntryId).toBe(head);
+        manager.appendContextEdit(head, null);
+        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+        const alignment = new PiAlignment(agentMessages(manager), branch, manager);
+        expect(alignment.holds(head)).toBe(false);
+        // A later edit with content restores the entry, and the boundary with it.
+        manager.appendContextEdit(head, { content: "head again" });
+        expect(transform.eviction("ses", manager, 42)?.firstKeptEntryId).toBe(head);
+        expect(new PiAlignment(agentMessages(manager), branch, manager).holds(head)).toBe(true);
     });
 });

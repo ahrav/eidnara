@@ -35,9 +35,9 @@ function rowEntry(id: string): { entryId: string; role?: string } | undefined {
  * before its entry is written, so custom and branch summary messages match by content. The tool
  * results of one batch can share a millisecond, so a tool result matches the entry that answers it.
  */
-function entryIdFor(entry: SessionEntry, message: Json): string | null | undefined {
+function entryIdFor(entry: SessionEntry | undefined, message: Json): string | null | undefined {
     const record = entry as unknown as Json;
-    switch (entry.type) {
+    switch (entry?.type) {
         case "message": {
             const own = record.message as Json | undefined;
             if (!own || own.role === "system") return undefined;
@@ -144,7 +144,7 @@ export class PiAlignment {
         const row = rowEntry(id);
         if (!row) return false;
         const position = this.branch.indexOf(row.entryId);
-        if (position === undefined) return false;
+        if (position === undefined || this.branch.omits(row.entryId)) return false;
         const compaction = this.branch.latestCompaction();
         if (row.role === "compactionSummary") return position === compaction;
         if (compaction === undefined || position >= compaction) return true;
@@ -171,7 +171,7 @@ export class PiAlignment {
             this.entriesRead += 1;
             const entry = id === undefined ? undefined : this.reader.getEntry(id);
             if (!entry) break;
-            const matched = this.branch.omits(entry.id) ? undefined : entryIdFor(entry, message);
+            const matched = entryIdFor(this.branch.projected(entry), message);
             if (matched === undefined) continue;
             if (matched !== null) {
                 this.fromEnd.push(matched);
@@ -376,11 +376,14 @@ export function createPiTransform(options: PiTransformOptions) {
         const branch = options.branchOf(sessionId);
         branch.sync(reader);
         let keptAt = branch.indexOf(row.entryId);
-        if (keptAt === undefined) return undefined;
-        // The walk skips intervening settings, labels, session info, extension entries, and
-        // sibling results to keep each `toolResult` with the assistant message carrying its
-        // call; Pi can append those entries while a tool runs.
-        while (keptAt > 0 && separatesResultFromCall(reader.getEntry(branch.idAt(keptAt) ?? ""))) {
+        // A boundary a context edit omits is out of Pi's context, so it keeps nothing in view.
+        if (keptAt === undefined || branch.omits(row.entryId)) return undefined;
+        // The walk skips intervening settings, labels, session info, extension entries, system
+        // messages, entries a context edit omits, and sibling results to keep each `toolResult`
+        // with the assistant message carrying its call; Pi can append those while a tool runs.
+        const passes = (id: string) =>
+            branch.omits(id) || separatesResultFromCall(reader.getEntry(id));
+        while (keptAt > 0 && passes(branch.idAt(keptAt) ?? "")) {
             keptAt -= 1;
         }
         const kept = branch.idAt(keptAt);

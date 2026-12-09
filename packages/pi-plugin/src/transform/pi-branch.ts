@@ -6,7 +6,9 @@
  * until it reaches the root or an unavailable entry.
  */
 
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ContextEditEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+
+type Replacement = ContextEditEntry["replacement"];
 
 export interface PiBranchReader {
     getLeafId(): string | null | undefined;
@@ -19,9 +21,9 @@ export class PiBranchIndex {
     /** Indexes of compaction entries in `ids`, ascending. */
     private compactions: number[] = [];
     /** Context edits on the branch, ascending by index in `ids`. */
-    private edits: { index: number; targetId: string; omits: boolean }[] = [];
-    /** Per target entry id, the indexes in `edits` of the edits naming it, ascending. */
-    private readonly editsByTarget = new Map<string, number[]>();
+    private edits: { index: number; targetId: string }[] = [];
+    /** Per target entry id, the replacements of the edits naming it, in branch order. */
+    private readonly replacements = new Map<string, Replacement[]>();
 
     /** Returns the count of entries the walk read. */
     sync(reader: PiBranchReader): number {
@@ -68,20 +70,27 @@ export class PiBranchIndex {
      * which removes the entry's message from Pi's context.
      */
     omits(id: string): boolean {
-        const at = this.editsByTarget.get(id)?.at(-1);
-        return at !== undefined && this.edits[at]?.omits === true;
+        return this.replacements.get(id)?.at(-1) === null;
+    }
+
+    /**
+     * `entry` as Pi's context projects it: `undefined` when the latest edit naming it omits it,
+     * and a custom message entry carries the latest edit's replacement content. Pi applies a
+     * replacement to other entries' content too; their rows compare the served message with the
+     * stored one instead.
+     */
+    projected(entry: SessionEntry): SessionEntry | undefined {
+        const latest = this.replacements.get(entry.id)?.at(-1);
+        if (latest === null) return undefined;
+        if (latest === undefined || entry.type !== "custom_message") return entry;
+        return { ...entry, content: latest.content as typeof entry.content };
     }
 
     private recordEdit(entry: SessionEntry & { type: "context_edit" }): void {
-        const at = this.edits.length;
-        this.edits.push({
-            index: this.ids.length,
-            targetId: entry.targetId,
-            omits: entry.replacement === null,
-        });
-        const named = this.editsByTarget.get(entry.targetId);
-        if (named) named.push(at);
-        else this.editsByTarget.set(entry.targetId, [at]);
+        this.edits.push({ index: this.ids.length, targetId: entry.targetId });
+        const named = this.replacements.get(entry.targetId);
+        if (named) named.push(entry.replacement);
+        else this.replacements.set(entry.targetId, [entry.replacement]);
     }
 
     private truncate(length: number): void {
@@ -91,9 +100,9 @@ export class PiBranchIndex {
         while ((this.compactions.at(-1) ?? -1) >= length) this.compactions.pop();
         while ((this.edits.at(-1)?.index ?? -1) >= length) {
             const edit = this.edits.pop() as { targetId: string };
-            const named = this.editsByTarget.get(edit.targetId);
+            const named = this.replacements.get(edit.targetId);
             named?.pop();
-            if (named?.length === 0) this.editsByTarget.delete(edit.targetId);
+            if (named?.length === 0) this.replacements.delete(edit.targetId);
         }
     }
 }
