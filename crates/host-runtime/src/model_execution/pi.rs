@@ -601,7 +601,7 @@ const PI_STDOUT_FILTER: StdoutFilter = StdoutFilter {
 };
 
 /// `parse_pi_transcript` skips the content of these event types.
-const PI_IGNORED_EVENT_TYPES: [&str; 13] = [
+const PI_IGNORED_EVENT_TYPES: [&str; 14] = [
     "session",
     "turn_end",
     "message_update",
@@ -618,6 +618,10 @@ const PI_IGNORED_EVENT_TYPES: [&str; 13] = [
     "summarization_retry_scheduled",
     "summarization_retry_attempt_start",
     "summarization_retry_finished",
+    // `auto_retry_end` reports how the retry run went after its attempts' own events: Pi emits it
+    // after the winning `message_end`, or after the exhausted run's `agent_end`, so it decides
+    // nothing; `auto_retry_start` and the next attempt's start events clear a superseded one.
+    "auto_retry_end",
 ];
 
 fn pi_line_discardable(line: &[u8]) -> bool {
@@ -661,7 +665,7 @@ fn pi_terminal_probe(lines: &[u8]) -> ProbeSignal {
 /// `stop` and `length` are decisive; `error` and `aborted` are provisional.
 /// A full-timeout idle run yields `TimedOut` rather than `AuthRequired`, preventing canonical-provider fallback.
 /// `error` and `aborted` arm the drain provisionally because Pi can retry a failed turn.
-/// `message_start` and `auto_retry_*` restore the full deadline because the runner's one-shot latch cannot.
+/// `message_start` and `auto_retry_start` restore the full deadline because the runner's one-shot latch cannot.
 /// A completion that still requests tools is an intermediate turn, not terminal.
 /// Noise and malformed lines do not arm the drain; the full parse determines their verdict.
 fn pi_line_probe_signal(line: &[u8]) -> ProbeSignal {
@@ -677,11 +681,9 @@ fn pi_line_probe_signal(line: &[u8]) -> ProbeSignal {
         return ProbeSignal::Quiet;
     };
     let message = match value.get("type").and_then(serde_json::Value::as_str) {
-        // `message_start` and `auto_retry_*` indicate that the run is not over.
-        // `message_start` and `auto_retry_*` clear a preceding provisional terminal.
-        Some(
-            "agent_start" | "turn_start" | "message_start" | "auto_retry_start" | "auto_retry_end",
-        ) => {
+        // `message_start` and `auto_retry_start` indicate that the run is not over.
+        // `message_start` and `auto_retry_start` clear a preceding provisional terminal.
+        Some("agent_start" | "turn_start" | "message_start" | "auto_retry_start") => {
             return ProbeSignal::Continues;
         }
         Some("message_end") => value.get("message"),
@@ -705,7 +707,7 @@ fn pi_line_probe_signal(line: &[u8]) -> ProbeSignal {
     if message_requests_tools(message) {
         return ProbeSignal::Continues;
     }
-    // Every Pi terminal arms provisionally: a compatibility transcript can resume with `message_start` or `auto_retry_*` after `agent_end`, and the parser then requires a later terminal, so the drain deadline must be revocable rather than kill the continuation.
+    // Every Pi terminal arms provisionally: a compatibility transcript can resume with `message_start` or `auto_retry_start` after `agent_end`, and the parser then requires a later terminal, so the drain deadline must be revocable rather than kill the continuation.
     match message
         .get("stopReason")
         .and_then(serde_json::Value::as_str)
@@ -719,7 +721,7 @@ fn pi_line_probe_signal(line: &[u8]) -> ProbeSignal {
 /// A decisive final assistant message in `agent_end` replaces a provisional `message_end` decision.
 /// `message_end` one.
 /// Lifecycle, compaction, retry, queue, and session-state events do not decide the run.
-/// `message_start` and `auto_retry_*` clear the provisional decision they supersede.
+/// `message_start` and `auto_retry_start` clear the provisional decision they supersede.
 /// `tool_execution_*` events violate this zero-tool transform's transcript contract.
 /// Lines that do not claim to be JSON objects are skipped as extension stdout noise.
 /// Lines that start with `{` but fail to parse are failures, not extension stdout noise.
@@ -755,8 +757,7 @@ fn parse_pi_transcript(stdout: &[u8]) -> Result<(Vec<BackendEvent>, BackendTermi
         match event_type {
             ignored if PI_IGNORED_EVENT_TYPES.contains(&ignored) => {}
             // Resumed lifecycle output invalidates every stored decision: without a later terminal, parsing returns a missing-terminal error rather than an answer the transcript itself moved past.
-            "agent_start" | "turn_start" | "message_start" | "auto_retry_start"
-            | "auto_retry_end" => {
+            "agent_start" | "turn_start" | "message_start" | "auto_retry_start" => {
                 provisional = None;
                 agent_end_final = None;
             }
@@ -1066,6 +1067,114 @@ mod tests {
             pi_terminal_probe(transcript.as_bytes()),
             pi_terminal_probe(transcript.rsplit_once('\n').unwrap().0.as_bytes())
         );
+    }
+
+    fn errored(text: &str) -> String {
+        format!(
+            r#"{{"role":"assistant","content":[],"stopReason":"error","errorMessage":"{text}","timestamp":1}}"#
+        )
+    }
+
+    /// Pi 1.8.0's order for a length stop whose compaction the payload hook cancels, as a run
+    /// of `pi --print --mode json` with the hook printed it: the length answer stands, and the
+    /// lifecycle notifications Pi writes after `agent_end` leave the decision alone.
+    #[test]
+    fn a_cancelled_length_recovery_keeps_the_length_answer() {
+        let answer = r#"{"role":"assistant","content":[{"type":"text","text":"Rivers carve"}],"stopReason":"length","timestamp":1}"#;
+        let transcript = [
+            r#"{"type":"agent_start"}"#.to_owned(),
+            format!(r#"{{"type":"message_end","message":{answer}}}"#),
+            format!(r#"{{"type":"agent_end","messages":[{answer}]}}"#),
+            r#"{"type":"entry_appended","entry":{"type":"context_edit","id":"e","parentId":"p","timestamp":"t","targetId":"a","replacement":null}}"#.to_owned(),
+            r#"{"type":"compaction_start","reason":"overflow"}"#.to_owned(),
+            r#"{"type":"summarization_retry_scheduled","attempt":1,"maxAttempts":3,"delayMs":10,"errorMessage":"overloaded"}"#.to_owned(),
+            r#"{"type":"summarization_retry_attempt_start","source":"compaction","reason":"overflow"}"#.to_owned(),
+            r#"{"type":"summarization_retry_finished"}"#.to_owned(),
+            r#"{"type":"compaction_end","reason":"overflow","aborted":true,"willRetry":false}"#.to_owned(),
+            r#"{"type":"agent_settled","aborted":false}"#.to_owned(),
+        ]
+        .join("\n");
+        let (events, terminal) = parse_pi_transcript(transcript.as_bytes()).expect("parses");
+        assert_eq!(
+            events,
+            [BackendEvent::AssistantText {
+                text: "Rivers carve".to_owned(),
+                finish_reason: Some(FinishReason::Length),
+            }]
+        );
+        assert_eq!(
+            terminal,
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Length,
+            }
+        );
+        for line in transcript.lines().skip(3) {
+            assert!(pi_line_discardable(line.as_bytes()), "{line}");
+            assert_eq!(
+                pi_line_probe_signal(line.as_bytes()),
+                ProbeSignal::Quiet,
+                "{line}"
+            );
+        }
+    }
+
+    /// Pi writes `auto_retry_end` after the exhausted run's `agent_end`, so the last attempt's
+    /// provider failure decides the run; `auto_retry_start` still clears a superseded attempt.
+    #[test]
+    fn an_exhausted_retry_reports_the_last_attempts_failure() {
+        for (first, last, class, retry_after) in [
+            (
+                "ThrottlingException: rate limit, retry after 7 seconds",
+                "ThrottlingException: rate limit, retry after 9 seconds",
+                ErrorClass::Transient,
+                Some(9),
+            ),
+            (
+                "ThrottlingException: rate limit",
+                "401 unauthorized",
+                ErrorClass::AuthRequired,
+                None,
+            ),
+        ] {
+            let transcript = [
+                r#"{"type":"agent_start"}"#.to_owned(),
+                format!(r#"{{"type":"message_end","message":{}}}"#, errored(first)),
+                r#"{"type":"auto_retry_start","attempt":1,"maxAttempts":1,"delayMs":10,"errorMessage":"e"}"#.to_owned(),
+                format!(r#"{{"type":"message_end","message":{}}}"#, errored(last)),
+                format!(r#"{{"type":"agent_end","messages":[{}]}}"#, errored(last)),
+                r#"{"type":"auto_retry_end","success":false,"attempt":1,"finalError":"e"}"#.to_owned(),
+                r#"{"type":"agent_settled","aborted":false}"#.to_owned(),
+            ]
+            .join("\n");
+            let (events, terminal) = parse_pi_transcript(transcript.as_bytes()).expect(last);
+            assert!(events.is_empty(), "{events:?}");
+            let BackendTerminal::Failed(error) = terminal else {
+                panic!("{last}: {terminal:?}");
+            };
+            assert_eq!(
+                (error.class, error.retry_after_secs),
+                (class, retry_after),
+                "{last}"
+            );
+        }
+        // A successful retry writes `auto_retry_end` after its winning message; that message
+        // decides, and the retry's end does not revoke the drain the answer armed.
+        let won = r#"{"role":"assistant","content":[{"type":"text","text":"won"}],"stopReason":"stop","timestamp":2}"#;
+        let end = r#"{"type":"auto_retry_end","success":true,"attempt":1}"#;
+        let transcript = [
+            format!(r#"{{"type":"message_end","message":{}}}"#, errored("overloaded")),
+            r#"{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":10,"errorMessage":"e"}"#.to_owned(),
+            format!(r#"{{"type":"message_end","message":{won}}}"#),
+            end.to_owned(),
+            format!(r#"{{"type":"agent_end","messages":[{won}]}}"#),
+        ]
+        .join("\n");
+        let (events, _) = parse_pi_transcript(transcript.as_bytes()).expect("parses");
+        assert!(events.contains(&BackendEvent::AssistantText {
+            text: "won".to_owned(),
+            finish_reason: None,
+        }));
+        assert_eq!(pi_line_probe_signal(end.as_bytes()), ProbeSignal::Quiet);
     }
 
     #[test]
