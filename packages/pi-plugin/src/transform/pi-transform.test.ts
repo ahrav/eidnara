@@ -1344,6 +1344,11 @@ describe("Pi eviction past entries the context event omits", () => {
                 }),
         ],
         [
+            "a branch summary with no summary text",
+            (manager: SessionManager) =>
+                void manager.branchWithSummary(manager.getLeafId() as string, ""),
+        ],
+        [
             "a custom message a context edit omits",
             (manager: SessionManager) =>
                 void manager.appendContextEdit(

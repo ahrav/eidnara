@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "bun:test";
 import {
+    createProvider,
     fauxAssistantMessage,
     fauxProvider,
     getCurrentSystemPrompt,
@@ -57,11 +58,13 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
     };
     let calls = 0;
     const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (
-        _model,
+        requestModel,
         context,
         options,
     ) => {
         calls++;
+        // The credential names no endpoint, so the request goes to the catalog model's.
+        expect(requestModel.baseUrl).toBe("http://127.0.0.1");
         expect(getCurrentSystemPrompt(context.messages)).toBe("system");
         expect(getCurrentTools(context.messages)).toEqual([]);
         expect(context.messages.filter((message) => message.role !== "system")).toMatchObject([
@@ -475,13 +478,14 @@ it("streams through the registry of a Pi that registers its provider natively", 
         provider: "native-only",
         models: [{ id: "m", contextWindow: 32_000, maxTokens: 16_000 }],
     });
-    const seen: { system: string; messages: unknown[]; tools: unknown[] }[] = [];
+    const seen: { system: string; messages: unknown[]; tools: unknown[]; options: unknown }[] = [];
     faux.setResponses([
-        (context) => {
+        (context, options) => {
             seen.push({
                 system: getCurrentSystemPrompt(context.messages),
                 messages: context.messages.filter((message) => message.role !== "system"),
                 tools: getCurrentTools(context.messages),
+                options,
             });
             return fauxAssistantMessage('{"ok":true}');
         },
@@ -508,6 +512,11 @@ it("streams through the registry of a Pi that registers its provider natively", 
         new AbortController().signal,
     );
     expect(output).toEqual({ model: "native-only/m", text: '{"ok":true}' });
+    // min(8192 requested, 16000 model maximum, 32000 / 4 of the context window)
+    expect(seen[0]?.options).toMatchObject({ maxTokens: 8000, maxRetries: 0, timeoutMs: 90000 });
+    const forwarded = seen[0]?.options as { signal?: unknown; onPayload?: unknown } | undefined;
+    expect(forwarded?.signal).toBeInstanceOf(AbortSignal);
+    expect(forwarded?.onPayload).toBe(withoutConversationCacheMarkers);
     expect(seen).toMatchObject([
         {
             system: "capture instructions",
@@ -549,4 +558,84 @@ it("sends a capture to the endpoint its credential names on a registry that cann
     );
     expect(requested).toBe("http://127.0.0.2/account");
     expect(captureModel.baseUrl).toBe("http://127.0.0.1");
+});
+
+async function runtimeWith(...providers: Parameters<ModelRuntime["registerNativeProvider"]>[0][]) {
+    const runtime = await ModelRuntime.create({
+        credentials: new InMemoryCredentialStore(),
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    for (const provider of providers) runtime.registerNativeProvider(provider);
+    return runtime;
+}
+
+const CAPTURE_WORK = {
+    system: "capture instructions",
+    prompt: "source",
+    maxOutputTokens: 8192,
+    maxOutputBytes: 131072,
+    maxDurationMs: 90000,
+};
+
+it("reports a provider with no credential as provider_unavailable and sends nothing", async () => {
+    let streams = 0;
+    const counted = () => {
+        streams++;
+        const events = createAssistantMessageEventStream();
+        events.push({ type: "done", reason: "stop", message: captureResult("ok") });
+        return events;
+    };
+    const keyless = createProvider({
+        id: "no-credential",
+        auth: { apiKey: { name: "Key", resolve: async () => undefined } },
+        models: [{ ...captureModel, provider: "no-credential", api: "eidnara-no-credential" }],
+        api: { stream: counted, streamSimple: counted },
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(await runtimeWith(keyless)),
+    } as unknown as ExtensionContext);
+    const call = executor(
+        { ...CAPTURE_WORK, model: "no-credential/m" },
+        new AbortController().signal,
+    );
+    await expect(call).rejects.toMatchObject({ code: "provider_unavailable" });
+    expect(streams).toBe(0);
+});
+
+it("refuses a virtual model before its router or the physical provider runs", async () => {
+    const faux = fauxProvider({
+        provider: "physical",
+        models: [{ id: "m", contextWindow: 32_000, maxTokens: 16_000 }],
+    });
+    let physical = 0;
+    faux.setResponses([
+        () => {
+            physical++;
+            return fauxAssistantMessage("routed");
+        },
+    ]);
+    const runtime = await runtimeWith(faux.provider);
+    await runtime.setRuntimeApiKey("physical", "key");
+    let routed = 0;
+    runtime.registerVirtualModel({
+        provider: "physical",
+        id: "auto",
+        name: "auto",
+        route: () => {
+            routed++;
+            return { model: faux.getModel(), thinkingLevel: "off" };
+        },
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(runtime),
+    } as unknown as ExtensionContext);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "physical/auto" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable" });
+    expect([routed, physical]).toEqual([0, 0]);
+    // The physical model the router names answers a lease that names it.
+    expect(
+        await executor({ ...CAPTURE_WORK, model: "physical/m" }, new AbortController().signal),
+    ).toEqual({ model: "physical/m", text: "routed" });
 });

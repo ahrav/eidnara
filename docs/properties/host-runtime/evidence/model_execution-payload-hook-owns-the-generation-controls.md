@@ -65,8 +65,8 @@ a block that held only a `cachePoint` is dropped. The function reads a block's
 own members only. A `system` or `developer` message and the payload's
 `system` field pass through with their markers, so only the system prompt can
 carry cache markers in a run. `withoutConversationCacheMarkers` in
-`packages/pi-plugin/src/memory-capture-native.ts:43-63` applies the same rule
-to the plugin's capture call through `onPayload` (`:114`).
+`packages/pi-plugin/src/memory-capture-native.ts:39-59` applies the same rule
+to the plugin's capture call through `onPayload` (`:104`).
 
 Check. `pi_model_execution_hook_owns_generation_controls`
 (`tests/model_execution_subprocess.rs:2272`) writes the compiled-in bytes to a

@@ -1,9 +1,4 @@
-import {
-    type AssistantMessageEventStream,
-    type Context,
-    type SimpleStreamOptions,
-    streamSimple,
-} from "@earendil-works/pi-ai/compat";
+import { type Context, type SimpleStreamOptions, streamSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
     NativeCaptureError,
@@ -13,9 +8,10 @@ import { resolveModelRefForHost } from "./subagent-runner";
 
 /** Provider auth and transport failures say nothing about the model's output, so they must not
  * spend the daemon's model-failure allowance. Pi surfaces them only as `errorMessage` text at
- * this pin; the classes match Pi's own retry matcher plus credential rejections. */
+ * this pin; the classes match Pi's own retry matcher plus credential rejections, including the
+ * request-time "Provider is not configured" and "No API key" of a provider with no credential. */
 const PROVIDER_UNAVAILABLE =
-    /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
+    /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|no api key|not configured|authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
 
 function failureCode(message: string | undefined, signal: AbortSignal): NativeCaptureError["code"] {
     if (signal.aborted) return "cancelled";
@@ -62,15 +58,6 @@ export function withoutConversationCacheMarkers(payload: unknown): unknown {
     return { ...payload, messages };
 }
 
-/** The request-time streaming entry point of Pi's model registry. */
-interface RegistryStream {
-    streamSimple(
-        model: Parameters<typeof streamSimple>[0],
-        context: Context,
-        options: SimpleStreamOptions,
-    ): AssistantMessageEventStream;
-}
-
 /** Resolve auth inside the active harness, including its OAuth refresh and
  * registered custom providers. Neither credentials nor reasoning leave it. */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
@@ -85,7 +72,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             ctx.model?.provider === provider && ctx.model.id === id
                 ? ctx.model
                 : ctx.modelRegistry.find(provider, id);
-        if (!model) throw new NativeCaptureError("provider_unavailable");
+        // A virtual model routes each request to a physical model the lease does not name, and
+        // the answer would name that model; capture refuses it before any request leaves.
+        if (!model || model.api === "pi-virtual")
+            throw new NativeCaptureError("provider_unavailable");
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
@@ -117,10 +107,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             // that credential names at request time, which reaches providers an extension
             // registered. A registry without `streamSimple` streams through pi-ai with the
             // resolved credential applied to a request-local copy of the model.
-            const registry = ctx.modelRegistry as Partial<RegistryStream>;
             const stream =
-                typeof registry.streamSimple === "function"
-                    ? registry.streamSimple(model, context, options)
+                typeof ctx.modelRegistry.streamSimple === "function"
+                    ? ctx.modelRegistry.streamSimple(model, context, options)
                     : streamSimple(
                           auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model,
                           context,

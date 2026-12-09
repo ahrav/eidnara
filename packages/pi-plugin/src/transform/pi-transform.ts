@@ -359,8 +359,10 @@ export function createPiTransform(options: PiTransformOptions) {
     /**
      * The compaction that evicts the history before the acknowledged rendered boundary: its end
      * entry is the first kept entry, so the boundary stays in view (C3). `undefined` when no
-     * boundary is acknowledged, its end entry is off the branch (as after a navigation), or the
-     * branch's latest compaction already evicted through it, whichever path committed that one.
+     * boundary is acknowledged, its end entry is off the branch (as after a navigation), the
+     * latest context edit naming its end entry omits it (a later edit with content restores it),
+     * or the branch's latest compaction already evicted through it, whichever path committed that
+     * one.
      */
     function eviction(
         sessionId: string,
@@ -379,10 +381,14 @@ export function createPiTransform(options: PiTransformOptions) {
         // A boundary a context edit omits is out of Pi's context, so it keeps nothing in view.
         if (keptAt === undefined || branch.omits(row.entryId)) return undefined;
         // The walk skips intervening settings, labels, session info, extension entries, system
-        // messages, entries a context edit omits, and sibling results to keep each `toolResult`
-        // with the assistant message carrying its call; Pi can append those while a tool runs.
-        const passes = (id: string) =>
-            branch.omits(id) || separatesResultFromCall(reader.getEntry(id));
+        // messages, entries a context edit omits, branch summaries with no summary text, and
+        // sibling results to keep each `toolResult` with the assistant message carrying its
+        // call; Pi can append those while a tool runs. Each contributes no message to Pi's context.
+        const passes = (id: string) => {
+            const entry = reader.getEntry(id);
+            if (entry?.type === "branch_summary" && !entry.summary) return true;
+            return branch.omits(id) || separatesResultFromCall(entry);
+        };
         while (keptAt > 0 && passes(branch.idAt(keptAt) ?? "")) {
             keptAt -= 1;
         }

@@ -85,6 +85,9 @@ describe("piHasReviewClassifier", () => {
             await runtime.setRuntimeApiKey("typesafe", "test-key");
             expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(true);
             expect(piHasReviewClassifier(context(pinned), "typesafe/unlisted")).toBe(false);
+            // Removing the credential in the same process leaves the chat model to decide again.
+            await runtime.removeRuntimeApiKey("typesafe");
+            expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(false);
         } finally {
             if (ambient !== undefined) process.env.TYPESAFE_API_KEY = ambient;
         }
