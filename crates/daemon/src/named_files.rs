@@ -498,13 +498,9 @@ pub(crate) fn open_root(root: &Path) -> Option<OwnedFd> {
 /// Whether `relative` names a regular file beneath `root`, reached through
 /// no symbolic link.
 fn is_project_file(root: BorrowedFd<'_>, relative: &str) -> bool {
-    use rustix::fs::{FileType, OFlags};
-    crate::confined_path::check(relative).is_ok()
-        && crate::confined_path::open_beneath(
-            root,
-            relative,
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        )
+    use crate::confined_path::{NamedFileAccess, open_named_file};
+    use rustix::fs::FileType;
+    open_named_file(root, relative, NamedFileAccess::Metadata)
         .and_then(rustix::fs::fstat)
         .is_ok_and(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile)
 }

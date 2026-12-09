@@ -19,8 +19,8 @@ name sits directly under the project root.
 - `plan_document` retires the live row on `Missing`
   (`crates/daemon/src/source_capture.rs:1108-1114`).
 - The hash covers `file:{name}
-{canonical}` (`project_docs.rs:350-353`).
-- Tests: `project_docs.rs:391`, `:417`, `:457`, `:471`, `:543`, `:554`, `:588`;
+{canonical}` (`project_docs.rs:340-343`).
+- Tests: `project_docs.rs:381`, `:407`, `:447`, `:461`, `:533`, `:544`, `:578`;
   `crates/daemon/src/source_capture_tests.rs:2322`.
 
 ## Failure scenario
@@ -58,16 +58,16 @@ kernel without `openat2`.
 
 ### Q: What does U8 change?
 
-- Sources examined: `crates/daemon/src/project_docs.rs:56`, `:177-270`;
+- Sources examined: `crates/daemon/src/project_docs.rs:56`, `:177-260`;
   `crates/daemon/src/config.rs:1391`; the U8 tests.
 - Findings: the document list is the user-tier `project_docs.files` key,
   admitted entry by entry with the default kept on any refusal. Each read opens
   the parent and then the final component with `openat2` beneath the root, so a
   symlinked or absent parent is `Unreadable`, a final-component symlink is
-  `NotRegular`. A host that refuses `openat2` itself (`ENOSYS`, `EPERM`,
-  `EINVAL`, or `EOPNOTSUPP`, `project_docs.rs:197`) reads a top-level path
-  with a no-follow `openat` relative to the root descriptor
-  (`project_docs.rs:238-244`), which keeps the pre-U8 behavior for the default
+  `NotRegular`. On `ENOSYS`, `EPERM`, `EINVAL`, or `EOPNOTSUPP`
+  (`crates/daemon/src/confined_path.rs:88`), the configured-document reader
+  reads a top-level path with a no-follow `openat` relative to the root
+  descriptor (`project_docs.rs:228-234`). It keeps the pre-U8 behavior for the default
   list, and reads every nested path as `Unreadable`. Admission also requires a
   well-formed Kernel identity value (1 to 512 bytes, no control character),
   because the path keys the document's lineage.

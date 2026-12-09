@@ -48,7 +48,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Read as _;
-use std::os::fd::BorrowedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -56,6 +56,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
 use crate::attestation_verifier::{ALLOCATION_LIMIT, INDEX_SLOTS, ObjectClass, Objects};
+use crate::confined_path::{NamedFileAccess, open_named_file};
 use crate::memory_capture::{FrozenHead, observe_head_in};
 
 /// When a file last changed, as one delivery reads it. A time is in
@@ -769,7 +770,16 @@ fn is_whole(before: &rustix::fs::Stat, after: &rustix::fs::Stat, read: usize) ->
 
 /// Reads the regular file at `relative` beneath `root`.
 fn sample(root: BorrowedFd<'_>, relative: &str) -> Option<Sample> {
-    sample_between(root, relative, &mut || {})
+    sample_with_open(root, relative, &mut || {}, open_named_file)
+}
+
+#[cfg(test)]
+fn sample_between(
+    root: BorrowedFd<'_>,
+    relative: &str,
+    between: &mut dyn FnMut(),
+) -> Option<Sample> {
+    sample_with_open(root, relative, between, open_named_file)
 }
 
 /// [`sample`], with `between` called after the first status of each
@@ -785,17 +795,15 @@ fn sample(root: BorrowedFd<'_>, relative: &str) -> Option<Sample> {
 /// does not open for reading or that changed during both, gives the
 /// modification time of one status taken then and no blob. `None` for a
 /// path that names no regular file beneath the root through no symbolic
-/// link.
-fn sample_between(
+/// link. `open` selects a read or a metadata-only descriptor.
+fn sample_with_open(
     root: BorrowedFd<'_>,
     relative: &str,
     between: &mut dyn FnMut(),
+    open: impl Fn(BorrowedFd<'_>, &str, NamedFileAccess) -> rustix::io::Result<OwnedFd>,
 ) -> Option<Sample> {
-    use rustix::fs::OFlags;
-    crate::confined_path::check(relative).ok()?;
-    let read = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     for _ in 0..2 {
-        let Ok(fd) = crate::confined_path::open_beneath(root, relative, read) else {
+        let Ok(fd) = open(root, relative, NamedFileAccess::Read) else {
             break;
         };
         let Ok(before) = rustix::fs::fstat(&fd) else {
@@ -832,8 +840,7 @@ fn sample_between(
             });
         }
     }
-    let path = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let fd = crate::confined_path::open_beneath(root, relative, path).ok()?;
+    let fd = open(root, relative, NamedFileAccess::Metadata).ok()?;
     let status = rustix::fs::fstat(&fd).ok()?;
     is_regular(&status).then(|| Sample {
         modified_ms: modified_ms(&status),
@@ -2057,6 +2064,40 @@ mod tests {
             std::fs::remove_file(&path).unwrap();
         });
         assert!(gone.is_none());
+    }
+
+    #[test]
+    fn a_refused_openat2_still_samples_a_regular_root_file() {
+        use crate::confined_path::open_named_file_without_openat2;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::File::open(dir.path()).unwrap();
+        write_at(
+            &dir.path().join("Guide.md"),
+            "Update the release notes.\n",
+            1_000,
+        );
+        let sample = sample_with_open(
+            root.as_fd(),
+            "Guide.md",
+            &mut || {},
+            open_named_file_without_openat2,
+        )
+        .unwrap();
+        assert_eq!(sample.modified_ms, 1_000_000);
+        assert_eq!(sample.blob, Some(blob_of("Update the release notes.\n")));
+
+        let sample = sample_with_open(
+            root.as_fd(),
+            "Guide.md",
+            &mut || {},
+            |root, name, access| match access {
+                NamedFileAccess::Read => Err(rustix::io::Errno::ACCESS),
+                NamedFileAccess::Metadata => open_named_file_without_openat2(root, name, access),
+            },
+        )
+        .unwrap();
+        assert_eq!((sample.modified_ms, sample.blob), (1_000_000, None));
     }
 
     /// A file that does not open for reading keeps its line: it shows its

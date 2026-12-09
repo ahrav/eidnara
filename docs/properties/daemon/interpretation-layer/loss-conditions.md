@@ -67,29 +67,29 @@ The user-tier `project_docs.files` list names the documents
 entry to be a well-formed Kernel identity value
 (`crates/kernel/src/source_identity.rs:283`: 1 to 512 bytes, no control
 character), so every admitted path can key its document lineage.
-`read_project_docs_canonical` (`project_docs.rs:311`) is the production
-reader: it reads each listed path through `read_beneath` (`project_docs.rs:216`)
+`read_project_docs_canonical` (`project_docs.rs:301`) is the production
+reader: it reads each listed path through `read_beneath` (`project_docs.rs:206`)
 against one root descriptor per pass from `open_root` (`:186`), and
 `read_document` (`:177`) is the test-only wrapper over the same pair.
 `read_beneath` opens the
 parent and then the final component with `openat2` under `RESOLVE`
-(`crates/daemon/src/confined_path.rs:5`: beneath the root, no symlinks, no magic
-links, no mount crossing) and checks the type, size, and UTF-8 on the opened descriptor. When
-the host refuses `openat2` itself (`openat2_refused`, `project_docs.rs:197`:
-`ENOSYS`, `EPERM`, `EINVAL`, or `EOPNOTSUPP`), a top-level path opens with a
-no-follow `openat` relative to the root descriptor (`project_docs.rs:240-242`)
-and a nested path is `Unreadable`.
+(`crates/daemon/src/confined_path.rs:7`: beneath the root, no symlinks, no magic
+links, no mount crossing) and checks the type, size, and UTF-8 on the opened
+descriptor. On `ENOSYS`, `EPERM`, `EINVAL`, or `EOPNOTSUPP` (`openat2_refused`,
+`crates/daemon/src/confined_path.rs:88`), the configured-document reader uses
+no-follow `openat` for top-level paths (`project_docs.rs:230-232`). That reader
+does not use the named-file mount proof. A nested path is `Unreadable`.
 `plan_document` (`source_capture.rs:1078`) maps each read to one capture step.
 
 | Read | Arm | Capture step |
 | --- | --- | --- |
-| `Text` within the unit cap | `project_docs.rs:268` | publish head plus one, or `documents_unchanged` when the live digest matches |
+| `Text` within the unit cap | `project_docs.rs:255-259` | publish head plus one, or `documents_unchanged` when the live digest matches |
 | `Text` past the unit cap | `plan_document` | skip, `documents_oversize` |
-| `Missing` | `project_docs.rs:247`: `ENOENT` on the final component in a parent that resolved beneath the root | retire the live capture-domain row, else `documents_missing` |
-| `Unreadable` | `project_docs.rs:233` (the parent is absent, a symlink, across a mount, or unopenable, a nested path on a host that refuses `openat2` included), `:249` (any other final-component failure) | skip, `documents_unreadable` |
-| `NotRegular` | `project_docs.rs:248` (`ELOOP`: a final-component symlink), `:255` (the descriptor is not a regular file) | skip, `documents_not_regular` |
-| `Oversize` | `project_docs.rs:258` | skip, `documents_oversize` |
-| `NotUtf8` | `project_docs.rs:268` | skip, `documents_not_utf8` |
+| `Missing` | `project_docs.rs:237`: `ENOENT` on the final component in a parent that resolved beneath the root | retire the live capture-domain row, else `documents_missing` |
+| `Unreadable` | `project_docs.rs:223` (the parent is absent, a symlink, across a mount, or unopenable, a nested path on a host that refuses `openat2` included), `:239` (any other final-component failure) | skip, `documents_unreadable` |
+| `NotRegular` | `project_docs.rs:238` (`ELOOP`: a final-component symlink), `:245` (the descriptor is not a regular file) | skip, `documents_not_regular` |
+| `Oversize` | `project_docs.rs:247-249`, `:257` | skip, `documents_oversize` |
+| `NotUtf8` | `project_docs.rs:255-259` | skip, `documents_not_utf8` |
 
 A path that leaves the list is neither read nor retired.
 

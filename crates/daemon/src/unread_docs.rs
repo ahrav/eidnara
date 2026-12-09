@@ -243,6 +243,49 @@ mod tests {
     }
 
     #[test]
+    fn changed_docs_lists_only_root_files_when_openat2_is_refused() {
+        use crate::confined_path::with_test_openat2;
+        use crate::named_files::change_fixtures::{check_out, commit, repository_at};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        crate::named_files::record(
+            &store,
+            &project,
+            "session",
+            "seen.txt",
+            1,
+            std::time::Instant::now() + std::time::Duration::from_secs(2),
+        )
+        .unwrap();
+
+        let repo = repository_at(dir.path());
+        let files = [
+            ("Guide.md", "Root convention.\n"),
+            ("docs/Details.md", "Details.\n"),
+        ];
+        let now_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let head = commit(&repo, now_s + 86_400, &[], &files);
+        check_out(dir.path(), head, &files);
+        let candidates = list_markdown(dir.path());
+        assert_eq!(candidates.len(), 2);
+        assert!(candidates.iter().any(|path| path == "docs/Details.md"));
+
+        let tip = store.tip().unwrap();
+        let listed = with_test_openat2(
+            || Err(rustix::io::Errno::NOSYS),
+            || lines(&store, &project, tip, &changes::PassWait::default()).unwrap(),
+        );
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
+    }
+
+    #[test]
     fn the_document_changed_last_is_asked_about_past_the_cap() {
         use crate::named_files::change_fixtures::{check_out, commit, repository_at};
         let dir = tempfile::tempdir().unwrap();

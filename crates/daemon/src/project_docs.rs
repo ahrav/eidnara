@@ -13,7 +13,7 @@ use std::path::Path;
 
 use rustix::fs::{Mode, OFlags};
 
-use crate::confined_path::open_beneath;
+use crate::confined_path::{open_beneath, openat2_refused};
 
 /// The documents read when the user tier names none.
 const DEFAULT_PROJECT_DOC_FILES: [&str; 2] = ["ARCHITECTURE.md", "STRUCTURE.md"];
@@ -190,16 +190,6 @@ fn open_root(root: &Path) -> Option<OwnedFd> {
         Mode::empty(),
     )
     .ok()
-}
-
-/// Treats errors consistent with syscall unavailability, unsupported resolve flags, or seccomp
-/// denial as a host-level refusal of `openat2`. These error codes can also arise from other causes.
-fn openat2_refused(errno: rustix::io::Errno) -> bool {
-    use rustix::io::Errno;
-    matches!(
-        errno,
-        Errno::NOSYS | Errno::PERM | Errno::INVAL | Errno::OPNOTSUPP
-    )
 }
 
 /// An `openat2` call relative to a directory descriptor, replaceable in tests by one that fails.

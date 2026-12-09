@@ -91,8 +91,8 @@ or whose check U4 deleted says so.
 
 | Check | Covers | Status |
 | --- | --- | --- |
-| `pd.rs:391`, `:417`, `:457`, `:471` | final-component symlink, a sparse file already past the cap and a FIFO, `Missing` versus `Unreadable`, oversize; no test grows a file during the read | unaudited |
-| `pd.rs:543`, `:554` (proptests), `pd.rs:588` golden | canonical form, escape, rendered block, and hash | unaudited |
+| `pd.rs:381`, `:407`, `:447`, `:461` | final-component symlink, a sparse file already past the cap and a FIFO, `Missing` versus `Unreadable`, oversize; no test grows a file during the read | unaudited |
+| `pd.rs:533`, `:544` (proptests), `pd.rs:578` golden | canonical form, escape, rendered block, and hash | unaudited |
 | `sc-tests:1964`, `:2144`, `:2209`, `:2283`, `:2322` | document lineage, retirement, renames, project isolation, unreadable reads, with rows selected by `relative_path` (`sc-tests:1903-1909`); none asserts the identity values capture writes | unaudited |
 | `sc-tests:2743`, `:2784`, `:2818`, `:2867`, `:2942` | U7: the derived identity, stale-row retirement before publication, worktrees, a failed derivation, a shallow checkout; `document_identities` (`sc-tests:2728`) reads the `repository_id` capture writes | unaudited |
 | `crates/daemon/src/repository_identity_tests.rs` | U7: the derivation against the plugin's rendering, two roots, a subdirectory, the fallbacks, the failures, the unchanged encoding | unaudited |
