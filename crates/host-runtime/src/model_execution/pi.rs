@@ -610,9 +610,10 @@ const PI_IGNORED_EVENT_TYPES: [&str; 14] = [
     "queue_update",
     "session_info_changed",
     "thinking_level_changed",
-    // Pi 1.8 ends every run with `agent_settled` after `agent_end`, appends a `context_edit`
-    // entry with `entry_appended` when it omits a failed attempt before a retry, and reports a
-    // compaction's summary retries.
+    // Pi 1.8 ends every run with `agent_settled` after `agent_end` and appends a `context_edit`
+    // entry with `entry_appended` when it omits a failed attempt before a retry. The summary
+    // retry notifications are Pi 1.8 vocabulary the child tolerates; the payload hook cancels
+    // the compactions that would write them.
     "agent_settled",
     "entry_appended",
     "summarization_retry_scheduled",
@@ -659,12 +660,10 @@ fn pi_terminal_probe(lines: &[u8]) -> ProbeSignal {
 
 /// The probe returns terminal events so the drain loop can start its short grace.
 ///
-/// Pi print mode emits terminal assistant `message_end` on stdout, not `agent_end`.
-/// exists for.
-///
-/// `stop` and `length` are decisive; `error` and `aborted` are provisional.
+/// A terminal assistant `message_end`, or the final assistant of `agent_end`, arms the drain
+/// provisionally whatever its stop reason (`stop`, `length`, `error`, or `aborted`), because Pi
+/// can retry a failed turn and a compatibility transcript can resume after `agent_end`.
 /// A full-timeout idle run yields `TimedOut` rather than `AuthRequired`, preventing canonical-provider fallback.
-/// `error` and `aborted` arm the drain provisionally because Pi can retry a failed turn.
 /// `message_start` and `auto_retry_start` restore the full deadline because the runner's one-shot latch cannot.
 /// A completion that still requests tools is an intermediate turn, not terminal.
 /// Noise and malformed lines do not arm the drain; the full parse determines their verdict.
@@ -719,7 +718,6 @@ fn pi_line_probe_signal(line: &[u8]) -> ProbeSignal {
 
 /// The parser accepts only the Pi print-mode JSON vocabulary.
 /// A decisive final assistant message in `agent_end` replaces a provisional `message_end` decision.
-/// `message_end` one.
 /// Lifecycle, compaction, retry, queue, and session-state events do not decide the run.
 /// `message_start` and `auto_retry_start` clear the provisional decision they supersede.
 /// `tool_execution_*` events violate this zero-tool transform's transcript contract.
@@ -1076,8 +1074,10 @@ mod tests {
     }
 
     /// Pi 1.8.0's order for a length stop whose compaction the payload hook cancels, as a run
-    /// of `pi --print --mode json` with the hook printed it: the length answer stands, and the
-    /// lifecycle notifications Pi writes after `agent_end` leave the decision alone.
+    /// of `pi --print --mode json` with the hook printed it: `agent_end`, `entry_appended`,
+    /// `compaction_start`, an aborted `compaction_end`, and `agent_settled`. The three summary
+    /// retry lines are literals of the tolerated vocabulary, which a cancelled compaction does
+    /// not write. The length answer stands after all of them.
     #[test]
     fn a_cancelled_length_recovery_keeps_the_length_answer() {
         let answer = r#"{"role":"assistant","content":[{"type":"text","text":"Rivers carve"}],"stopReason":"length","timestamp":1}"#;
@@ -1169,11 +1169,27 @@ mod tests {
             format!(r#"{{"type":"agent_end","messages":[{won}]}}"#),
         ]
         .join("\n");
-        let (events, _) = parse_pi_transcript(transcript.as_bytes()).expect("parses");
-        assert!(events.contains(&BackendEvent::AssistantText {
+        let won_events = [BackendEvent::AssistantText {
             text: "won".to_owned(),
             finish_reason: None,
-        }));
+        }];
+        let completed = BackendTerminal::Completed {
+            finish_reason: FinishReason::Completed,
+        };
+        let (events, terminal) = parse_pi_transcript(transcript.as_bytes()).expect("parses");
+        assert_eq!(
+            (events.as_slice(), &terminal),
+            (won_events.as_slice(), &completed)
+        );
+        // Without the later `agent_end`, only the winning `message_end` can decide, so a retry's
+        // end that cleared it would leave no terminal.
+        let cut = transcript.rsplit_once('\n').unwrap().0;
+        assert!(cut.ends_with(end));
+        let (events, terminal) = parse_pi_transcript(cut.as_bytes()).expect("parses");
+        assert_eq!(
+            (events.as_slice(), &terminal),
+            (won_events.as_slice(), &completed)
+        );
         assert_eq!(pi_line_probe_signal(end.as_bytes()), ProbeSignal::Quiet);
     }
 

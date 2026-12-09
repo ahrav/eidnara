@@ -141,7 +141,7 @@ impl fmt::Display for PiDecline {
             ),
             Self::UnknownRole { index, role } => write!(
                 f,
-                "pi native message {index} has role {role:?}, outside the closed AgentMessage role set"
+                "pi native message {index} has role {role:?}, outside the roles a Pi context event carries"
             ),
             Self::IdSpace { index, role } => {
                 let space = if role.is_synthetic_entry() {
