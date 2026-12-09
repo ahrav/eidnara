@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
     chmodSync,
     mkdirSync,
@@ -37,6 +37,11 @@ import {
     loadReviews,
     POSITIVE_CONTROLS,
 } from "./review";
+
+// Each test here assembles or evaluates whole evidence directories on disk. At the host load of
+// the measured runs (120 to 240) many took 6 to 63 s against well under 5 s on a quiet host, so
+// bun's 5 s default would bound the host rather than the test.
+setDefaultTimeout(120_000);
 
 const BATCH = "batch-1";
 
@@ -948,6 +953,8 @@ describe("eval:compression-fidelity gates", () => {
         expect(uncharged.invocation_bytes).toBeNull();
     });
 
+    // Evaluates one scratch campaign for each case: over 60 s under host load, so it carries its
+    // own 300 s limit.
     test("a serving cost that is not a measurement leaves cost incomplete", async () => {
         const cases: Array<[Record<string, unknown>, string]> = [
             [{ ...SERVING, invocation_charged_tokens: "unreported" }, "invocation_charged_tokens"],
@@ -974,7 +981,7 @@ describe("eval:compression-fidelity gates", () => {
             expect(row?.cost.missing.join("\n")).toContain(field);
             expect(report.arms[0]?.accepted).toBe(false);
         }
-    });
+    }, 300_000);
 
     test("a recovery observation does not stand in for a missing serving cost", async () => {
         const entry = memoryExcluded;
