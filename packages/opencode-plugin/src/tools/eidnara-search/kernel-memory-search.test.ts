@@ -420,10 +420,12 @@ describe("a contested statement in explicit search", () => {
         ]);
     });
 
-    test("an observation the daemon hides, retired, or of another sensitivity contests nothing a reader is shown", async () => {
+    test("an observation the daemon hides, retired, of another sensitivity, or that is a pasted block contests nothing a reader is shown", async () => {
         const row = contested(contestedBy(record));
         const base = observed();
+        if (!base.decision) throw new Error("the observation is a decision row");
         for (const hidden of [
+            observed({ decision: { ...base.decision, decision_kind: "PASTED_TEXT" } }),
             observed({ visibility: "hidden" }),
             observed({ object: { ...base.object, invalidated_commit_seq: 12 } }),
             observed({ object: { ...base.object, sensitivity: "secret" } }),

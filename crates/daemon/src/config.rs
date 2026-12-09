@@ -209,6 +209,11 @@ pub fn default_stage1_model(review_model: &str) -> Stage1Model {
     }
 }
 
+/// Whether the `<project-memory>` block of a Pi or OpenCode session numbers
+/// its lines (`DaemonConfig::memory_numbered_block`). On in this build: such
+/// a block opens each line that stands for a stored object with its number.
+pub(crate) const NUMBERED_BLOCK: bool = true;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaemonConfig {
     pub model_chain: Vec<String>,
@@ -219,8 +224,19 @@ pub struct DaemonConfig {
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
     pub memory_auto_inject: bool,
-    /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
+    /// Whether a Pi or OpenCode session's `<project-memory>` block opens each
+    /// line that stands for a stored object with its number in the block in
+    /// place of its object id; the block's note then says that
+    /// `eidnara_search` on an entry's words returns the matching entries
+    /// with their ids. No tier sets it: it holds
+    /// [`NUMBERED_BLOCK`], the build's choice, and is a field so the read of
+    /// each pass takes it with the rest of the binding's configuration and a
+    /// test can build a binding of either form.
+    pub memory_numbered_block: bool,
+    /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
+    /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
     /// With `auto_promote` and `memory_auto_capture` it is also the consent to record a failed command of a Pi session from its tool result, as a project memory fact that session deletion leaves in place and that has no retention deadline.
@@ -286,7 +302,9 @@ impl Default for DaemonConfig {
             compaction_enabled: true,
             memory_enabled: true,
             memory_auto_inject: true,
+            memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
+            memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
@@ -432,11 +450,11 @@ impl DaemonConfig {
 #[derive(Debug, Clone, Default)]
 struct TierConfig {
     path: PathBuf,
-    mtime: Option<SystemTime>,
-    /// The stamp of the file whose contents `value` holds: from the opened
-    /// descriptor when it was read, and from the followed `stat` that matched
-    /// `mtime` on a cache hit.
+    /// The stamp of the opened descriptor whose bytes `value` holds. A cache hit needs `settled`
+    /// and the `lstat` stamp of `path` equal to it, so a rewrite that restores the mtime reloads.
     stamp: Option<FileStamp>,
+    /// True when the read file kept the `lstat` stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`].
+    settled: bool,
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
     warning: Option<String>,
@@ -597,7 +615,9 @@ impl MergedConfig {
             compaction_enabled: _,
             memory_enabled: _,
             memory_auto_inject: _,
+            memory_numbered_block: _,
             memory_auto_capture: _,
+            memory_pasted_text: _,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
             verifier_enabled: _,
@@ -699,6 +719,28 @@ impl ConfigCache {
         self.effective_from_sources(user, Path::new("/")).0
     }
 
+    /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
+    /// which asks when it freezes plans and when it publishes one
+    /// (`memory_capture::PastedTextKey`). No user file gives the key's default. A user tier the
+    /// merge cannot resolve, such as a file that cannot be read or parsed or one it rejects,
+    /// gives `false`: the merge keeps the last admitted document in effect for such a tier, and
+    /// consent to store verbatim text is not carried over from a file the daemon can no longer
+    /// read. The merge memoizes the tier by the identity of its file (path, inode, length, and
+    /// change times), so a call costs file status calls while the file is unchanged and reads
+    /// the file, bounded as every configuration read, only after it changed.
+    pub fn pasted_text_enabled(
+        &mut self,
+        xdg_config_home: Option<&str>,
+        home: Option<&str>,
+    ) -> bool {
+        const _: () = assert!(matches!(
+            ConfigKey::MemoryPastedTextEnabled.tier_class(),
+            TierClass::UserOnly
+        ));
+        let effective = self.user_tier(xdg_config_home, home);
+        effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
+    }
+
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
     /// default. A project tier cannot set the key, so the merge names the filesystem root as its
     /// project and its result holds for every project. Tier warnings are left to the routes'
@@ -724,7 +766,7 @@ impl ConfigCache {
 
     /// Loads and merges config from explicit user and project paths.
     ///
-    /// Each tier is cached by path and modification time. User values apply first, then permitted
+    /// Each tier is cached by path and [`FileStamp`]. User values apply first, then permitted
     /// project values. User guidance paths resolve relative to `user_path`.
     #[cfg(test)]
     pub fn effective_for_paths(&mut self, user_path: &Path, project_root: &Path) -> DaemonConfig {
@@ -965,41 +1007,41 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
     Ok((raw, FileStamp::of(&metadata)))
 }
 
+/// Whether a failed tier read reads as a missing tier: the read reports `NotFound`, or the `NOFOLLOW` open reports `ELOOP` and `fs::exists` then finds no file at the final link's target, as tier discovery reads a dangling link, and a link removed between that open and `fs::exists` reads the same. Every other failure sets `warning`, and a tier holding a warning is read again at each lookup.
+fn reads_as_missing(error: &io::Error, path: &Path) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        || (error.raw_os_error() == Some(libc::ELOOP) && fs::exists(path).ok() == Some(false))
+}
+
 fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
-    let metadata = fs::metadata(&path).ok();
-    let mtime = metadata.as_ref().and_then(|m| m.modified().ok());
-    // `chmod` restores readability without changing mtime, so a failed read is re-attempted.
-    if cache.path == path && cache.mtime == mtime && cache.warning.is_none() {
-        cache.stamp = metadata.as_ref().map(FileStamp::of);
+    let identity = SourceIdentity::of(&path);
+    let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
+    if cache.path == path && cache.settled && identity.describes(cache) {
         return cache.value.clone();
     }
     cache.path = path.clone();
-    cache.mtime = mtime;
-    let (value, stamp, warning) = match read_bounded_config(&path) {
+    let shown = path.display();
+    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(&path) {
         Ok((raw, stamp)) => match serde_json::from_str(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
             Err(error) => (
                 None,
                 None,
                 Some(format!(
-                    "config file {} is not valid JSONC ({error}); ignoring it",
-                    path.display()
+                    "config file {shown} is not valid JSONC ({error}); ignoring it"
                 )),
             ),
         },
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (None, None, None),
+        Err(error) if reads_as_missing(&error, &path) => (None, None, None),
         Err(error) => (
             None,
             None,
             Some(format!(
-                "config file {} could not be read ({error}); ignoring it",
-                path.display()
+                "config file {shown} could not be read ({error}); ignoring it"
             )),
         ),
     };
-    cache.value = value;
-    cache.stamp = stamp;
-    cache.warning = warning;
+    cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
 }
 
@@ -1144,6 +1186,7 @@ pub enum ConfigKey {
     MemoryEnabled,
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
+    MemoryPastedTextEnabled,
     SourceCaptureEnabled,
     ContradictionCandidatesEnabled,
     VerifierEnabled,
@@ -1193,6 +1236,7 @@ impl ConfigKey {
         Self::MemoryEnabled,
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
+        Self::MemoryPastedTextEnabled,
         Self::SourceCaptureEnabled,
         Self::ContradictionCandidatesEnabled,
         Self::VerifierEnabled,
@@ -1239,6 +1283,7 @@ impl ConfigKey {
             Self::MemoryEnabled => "/memory/enabled",
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
+            Self::MemoryPastedTextEnabled => "/memory/pasted_text/enabled",
             Self::SourceCaptureEnabled => "/source_capture/enabled",
             Self::ContradictionCandidatesEnabled => "/contradiction_candidates/enabled",
             Self::VerifierEnabled => "/verifier/enabled",
@@ -1298,6 +1343,7 @@ impl ConfigKey {
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
+            | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::VerifierEnabled
@@ -1344,6 +1390,7 @@ impl ConfigKey {
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
+            | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::VerifierEnabled
@@ -1492,6 +1539,11 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::MemoryAutoCapture => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_auto_capture = enabled;
+            }
+        }
+        ConfigKey::MemoryPastedTextEnabled => {
+            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.memory_pasted_text = enabled;
             }
         }
         ConfigKey::SourceCaptureEnabled => {
@@ -2644,6 +2696,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
                 ConfigKey::MemoryAutoCapture,
+                ConfigKey::MemoryPastedTextEnabled,
                 ConfigKey::SourceCaptureEnabled,
                 ConfigKey::ContradictionCandidatesEnabled,
                 ConfigKey::VerifierEnabled,
@@ -3004,7 +3057,8 @@ mod tests {
                 "user_profile_budget_tokens": 999,
                 "auto_promote": true,
                 "auto_capture": true,
-                "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true }
+                "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
+                "pasted_text": { "enabled": true }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -3047,6 +3101,10 @@ mod tests {
         assert!(
             !cfg.memory_auto_capture,
             "project tier cannot enable unattended capture"
+        );
+        assert!(
+            !cfg.memory_pasted_text,
+            "project tier cannot enable the storing of pasted blocks"
         );
         assert!(
             cfg.memory_auto_inject,
@@ -3217,6 +3275,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn pasted_text_follows_the_user_tier_and_ignores_the_project_tier() {
+        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
+        assert!(!merge_tiers(None, None).memory_pasted_text);
+        assert!(merge_tiers(Some(&user), None).memory_pasted_text);
+        let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
+        assert!(!cfg.memory_pasted_text);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("/memory/pasted_text/enabled")),
+            "{warnings:?}"
+        );
+    }
+
     /// Every JSON pointer literal the production merge reads is a `ConfigKey`,
     /// and every `ConfigKey` is listed once in `ALL`.
     #[test]
@@ -3254,7 +3328,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 40);
+        assert_eq!(ConfigKey::ALL.len(), 41);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -3533,7 +3607,7 @@ mod tests {
     }
 
     #[test]
-    fn mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change() {
+    fn tier_cache_reloads_a_rewrite_that_keeps_its_mtime() {
         let dir = tempfile::tempdir().unwrap();
         let user = dir.path().join("user.jsonc");
         let project = dir.path().join("project");
@@ -3550,13 +3624,13 @@ mod tests {
         let first = cache.effective_for_paths(&user, &project);
         assert_eq!(first.model_chain, vec!["model-a"]);
 
-        // Without an mtime change, the cache ignores a different file body.
+        // A rewrite that restores the mtime still moves the ctime, so the cache reads the new body.
         let original_mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
         std::fs::write(&user, r#"{ "history_summarizer": { "model": "model-b" } }"#).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(original_mtime))
             .unwrap();
-        let unchanged = cache.effective_for_paths(&user, &project);
-        assert_eq!(unchanged.model_chain, vec!["model-a"]);
+        let rewritten = cache.effective_for_paths(&user, &project);
+        assert_eq!(rewritten.model_chain, vec!["model-b"]);
 
         // An mtime change reloads the cached file.
         let newer = filetime::FileTime::from_unix_time(
@@ -3894,14 +3968,14 @@ mod tests {
         cache.effective_with_warnings(Some(&user), &project);
         assert!(cache.merged.is_some());
 
-        // The rename keeps the target's mtime, so the tier cache's followed
-        // `stat` matches the cached mtime and the tier cache returns its
-        // cached value.
+        // The link's `lstat` stamp differs from the read file's, and the bounded
+        // read opens with `NOFOLLOW`, so the relinked tier reads as unreadable.
         std::fs::rename(&user, &target).unwrap();
         std::os::unix::fs::symlink("target.jsonc", &user).unwrap();
         settle();
-        let (relinked, _) = cache.effective_with_warnings(Some(&user), &project);
-        assert_eq!(relinked.model_chain, vec!["model-a"]);
+        let (relinked, warned) = cache.effective_with_warnings(Some(&user), &project);
+        let unresolved = matches!(relinked.admission, ConfigAdmission::Unresolved { .. });
+        assert!(unresolved, "{warned:?}");
         assert!(cache.merged.is_none(), "a link entry describes no read");
 
         std::fs::write(
@@ -4718,5 +4792,121 @@ mod verifier_parity {
                 "{model}: {warnings:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tier_cache_consent {
+    use super::*;
+
+    fn settle() {
+        std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
+    }
+
+    /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
+    /// the length and the mtime: the ctime alone tells the cache the bytes changed.
+    #[test]
+    fn pasted_text_consent_ends_with_a_rewrite_that_keeps_its_mtime() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true  } } }"#;
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        assert_eq!(on.len(), off.len());
+        std::fs::write(&user, on).unwrap();
+        settle();
+        let mut cache = ConfigCache::default();
+        assert!(cache.pasted_text_enabled(home.path().to_str(), None));
+        assert!(cache.user.settled);
+
+        let mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
+        std::fs::write(&user, off).unwrap();
+        filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
+        assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    /// Whether a read may serve later lookups is decided when the bytes are read: a file
+    /// changed within [`RECENT_CHANGE_MARGIN`] before its read is read again at the next lookup,
+    /// and a read after the margin serves the next lookup from the cache. A runner that stalls past
+    /// the margin between the write and the first read skips the checks of the early read. Each
+    /// lookup after a read that left the tier unsettled starts from a cleared cached value, so its
+    /// `Some` comes from a read of the file.
+    #[test]
+    fn a_tier_read_within_the_margin_of_its_last_change_is_read_again() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::fs::write(&path, r#"{ "memory": {} }"#).unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let changed = std::time::UNIX_EPOCH
+            + std::time::Duration::new(
+                u64::try_from(metadata.ctime()).unwrap(),
+                u32::try_from(metadata.ctime_nsec()).unwrap(),
+            );
+        let mut tier = TierConfig::default();
+        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        if changed.elapsed().unwrap_or_default() < RECENT_CHANGE_MARGIN {
+            assert!(!tier.settled);
+            tier.value = None;
+            assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        }
+        settle();
+        if !tier.settled {
+            tier.value = None;
+        }
+        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        assert!(tier.settled);
+        tier.value = None;
+        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+    }
+
+    /// A final link that names itself fails the `NOFOLLOW` open and the `stat` of its target with
+    /// `ELOOP`, so the tier warns and the last admitted tier stays in effect.
+    #[test]
+    fn a_tier_behind_a_final_link_to_itself_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::os::unix::fs::symlink("eidnara.jsonc", &path).unwrap();
+        let mut tier = TierConfig::default();
+        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+        assert!(tier.warning.is_some());
+    }
+
+    /// A tier whose directory denies search fails its `lstat` and its open with `EACCES`, so the
+    /// tier warns. A runner whose privileges pass the directory mode reads the file, so the
+    /// assertions run when the `lstat` is refused.
+    #[test]
+    fn a_tier_in_a_directory_without_search_permission_warns() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        std::fs::write(&path, r#"{ "memory": {} }"#).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
+        let refused = std::fs::symlink_metadata(&path).is_err();
+        let mut tier = TierConfig::default();
+        let value = read_tier_cached(&mut tier, path.clone());
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        if refused {
+            assert!(value.is_none());
+            assert!(tier.warning.is_some());
+        }
+    }
+
+    /// A failed read is classified by the error the read returned, so a path that changes between
+    /// the read and its classification leaves the outcome as the read found it: a missing file
+    /// created after its read reads as missing, and an oversized file removed after its read warns.
+    #[test]
+    fn a_failed_read_keeps_its_outcome_when_the_path_changes_before_classification() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eidnara.jsonc");
+        let missing = read_bounded_config(&path).unwrap_err();
+        std::fs::write(&path, "{}").unwrap();
+        assert!(reads_as_missing(&missing, &path));
+
+        let limit = usize::try_from(MAX_CONFIG_TIER_BYTES).unwrap();
+        std::fs::write(&path, vec![b' '; limit + 1]).unwrap();
+        let oversized = read_bounded_config(&path).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+        assert!(!reads_as_missing(&oversized, &path));
     }
 }

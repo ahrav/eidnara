@@ -17,17 +17,30 @@ were read at `70f28772b`. That run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
 body of that tip, which predates the `ALSO_IN_MEMORY` element.
 
-- `CanonicalMemorySnapshot::new` seeds the hasher with
-  `eidnara-project-memory-revision-v1` and hashes category plus rendered line
-  per rendered row, in the digest's own order: the `NAMED_FILES` rows in the
+- `CanonicalMemorySnapshot::new` (through `with_row_handle` with object
+  ids) seeds the hasher with `eidnara-project-memory-revision-v1` and hashes
+  category plus rendered line per rendered row; under the numbered handle it
+  hashes `row-handle:number` after the seed when the snapshot holds a row
+  and, for a row whose line carries a handle, the id and the line without
+  the number as two fields
+  (`crates/daemon/src/canonical_memory.rs:105-113`, read at the numbered
+  block's own head, not at the gate run above; regressions
+  `a_block_of_ids_keeps_the_revision_of_its_literal_fields`
+  (`crates/daemon/src/canonical_memory.rs:1513`),
+  `a_numbered_revision_tells_an_id_from_the_text_after_it`
+  (`crates/daemon/src/canonical_memory.rs:1553`),
+  `each_input_of_a_numbered_revision_moves_it`
+  (`crates/daemon/src/canonical_memory.rs:1583`) and
+  `a_numbered_read_serves_the_same_objects_under_another_revision`
+  (`crates/daemon/src/canonical_memory.rs:1648`)), in the digest's own order: the `NAMED_FILES` rows in the
   supplied order, each line up to its last-change clause
   (`named_files::revised_part`), the positive-category rows in object-id
   order across their categories, rows of one id in category order, then the
   `CURRENT_WORK` rows and the lines of the `ALSO_IN_MEMORY` element, each in
-  the supplied order (`crates/daemon/src/canonical_memory.rs:59-88`).
+  the supplied order (`crates/daemon/src/canonical_memory.rs:61-134`).
 - The rows come from the injectable snapshot, trimmed to the memory budget
-  before rendering (`injectable_snapshot`
-  (`crates/daemon/src/canonical_memory.rs:954`)).
+  before rendering (`injectable_snapshot_with`
+  (`crates/daemon/src/canonical_memory.rs:1094`)).
 - The spec cited the `fn` lines of the first four tests named under Existing
   check, and the production code was not cited. The fifth covers the order
   of the `CURRENT_WORK` rows, the sixth the `NAMED_FILES` rows and how
@@ -44,23 +57,23 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-  (`crates/daemon/src/canonical_memory.rs:1809`);
+  (`crates/daemon/src/canonical_memory.rs:2155`);
   `rows_the_renderer_drops_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2134`);
+  (`crates/daemon/src/canonical_memory.rs:2480`);
   `bytes_past_the_render_cap_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2151`);
+  (`crates/daemon/src/canonical_memory.rs:2497`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:2172-2173`);
+  (`crates/daemon/src/canonical_memory.rs:2518-2519`);
   `the_revision_reads_the_current_work_section_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:2100`);
+  (`crates/daemon/src/canonical_memory.rs:2446`);
   `the_revision_reads_the_named_files_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:2039`);
+  (`crates/daemon/src/canonical_memory.rs:2385`);
   `the_revision_leaves_out_a_named_files_last_change`
-  (`crates/daemon/src/canonical_memory.rs:2254`);
+  (`crates/daemon/src/canonical_memory.rs:2600`);
   `rows_of_one_id_enter_the_revision_in_category_order`
-  (`crates/daemon/src/canonical_memory.rs:2301`);
+  (`crates/daemon/src/canonical_memory.rs:2647`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2634`). Status: unaudited.
+  (`crates/daemon/src/canonical_memory.rs:2980`). Status: unaudited.
 
 ## Failure scenario
 

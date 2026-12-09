@@ -2623,7 +2623,7 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The named-file memo holds each session's recorded path digests, and each write slot holds one pass's paths (`named_files::RETAINED_BYTES_BOUND`).
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
-/// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold.
+/// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
 pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED_BUDGET_BYTES
@@ -2866,6 +2866,11 @@ pub struct HandlerCore {
     config: Mutex<ConfigCache>,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
+    /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
+    pasted_text: memory_capture::PastedTextKey,
+    /// What `pasted_text` reads in a handler built with a fixed configuration.
+    #[cfg(test)]
+    pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
     reattaching_sessions: Arc<Mutex<HashMap<String, CancellationToken>>>,
     live_history_summarizer_sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     wrapup_sessions: Arc<Mutex<HashMap<String, LiveWrapupSession>>>,
@@ -3916,6 +3921,14 @@ impl Handler {
             config: Mutex::new(ConfigCache::default()),
             #[cfg(test)]
             fixed_config: None,
+            pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
+                (
+                    std::env::var("XDG_CONFIG_HOME").ok(),
+                    std::env::var("HOME").ok(),
+                )
+            }),
+            #[cfg(test)]
+            pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4458,6 +4471,9 @@ impl Handler {
         session_resolver: Arc<dyn SessionResolver>,
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
+            config.memory_pasted_text,
+        ));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4494,6 +4510,8 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
             config: Mutex::new(ConfigCache::default()),
+            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            pasted_text_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -5687,11 +5705,12 @@ impl HandlerCore {
         session_id: &str,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
-            canonical_memory::read_project_memory(
+            canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.kernel_project,
                 session_id,
                 cfg.memory_budget_tokens,
+                canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
     }
@@ -5710,6 +5729,7 @@ impl HandlerCore {
                 &binding.kernel_project,
                 session_id,
                 cfg.memory_budget_tokens,
+                canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
     }
@@ -19457,6 +19477,8 @@ mod tests {
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
     mod named_files_tests;
+    #[path = "pasted_text_tests.rs"]
+    mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
     mod pi_native_serving_tests;
     #[path = "transform/recorded_goldens.rs"]
@@ -28281,7 +28303,9 @@ mod tests {
             compaction_enabled: true,
             memory_enabled: true,
             memory_auto_inject: true,
+            memory_numbered_block: false,
             memory_auto_capture: false,
+            memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,

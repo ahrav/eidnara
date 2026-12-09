@@ -34,7 +34,9 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
                 "verified",
                 "automatic",
             ]);
-            const line = `${id}: ${MEMORY.text}`;
+            // An OpenCode session's block numbers its lines: the statement's line
+            // opens with its number in the block, and the id stays out of the block.
+            const line = `1: ${MEMORY.text}`;
 
             h.resetMock();
             h.mock.setDefault({
@@ -52,8 +54,9 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
                 expect(first).toContain("<session-history></session-history>");
                 expect(occurrences(first, PROJECT_MEMORY)).toBe(1);
                 expect(occurrences(JSON.stringify(messages), PROJECT_MEMORY)).toBe(1);
-                expect(first).toContain(line);
+                expect(first).toContain(`\n${line}\n`);
                 expect(occurrences(JSON.stringify(body), line)).toBe(1);
+                expect(first).not.toContain(id);
                 expect(textOf(messages.at(-1))).toContain(`turn ${turn}`);
                 for (let earlier = 1; earlier <= turn; earlier += 1)
                     expect(occurrences(JSON.stringify(messages), `turn ${earlier}`)).toBe(1);

@@ -864,7 +864,7 @@ A **context** is `{"context_revision": string, "representation": string, "spans"
 
 `review.use_outcome` carries `object_id` (a decision object id of 1 to 512 bytes; any other spelling of the field, or an id outside that length, is `invalid_params`) and answers the use-outcome counts of that decision within the bound project: `{"kind":"counts","object_id": string,"served_sessions": u64,"disputed_after_serve": u64}`. `served_sessions` is the number of unretired use-outcome serving records of the bound project whose decision rows name the object, one per (harness, session, served set), and `disputed_after_serve` the number of those records after whose `served_commit_seq` a committed `mark_disputed` or `contradict` admission on the object's lineage followed; both are derived at one Kernel snapshot, so `disputed_after_serve <= served_sessions`, and a decision the project never served answers `0` for both. The answer names counts only, never a session. The method reads the Kernel alone and binds through the kernel-route scope, so the route's state is answered before the body is validated: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel answers its `unavailable` state (reason `store_starting`, `store_unavailable`, or `store_unsupported`). A failed read answers the kernel state its failure maps to, such as `unavailable`/`store_busy`; the read, including its wait for a Kernel reader, runs under a 5 s bound, and a read that exceeds the bound answers `unavailable`/`store_busy`. No state answer carries a count. An uninstalled Memory Store, a root without MODULE memories authority, and a closed activation gate do not change the answer, so no `disabled` terminal applies. The connection key is the caller's authority on any route, observational or not, and the read authorizes nothing else. A daemon that predates the method answers the `unrecognized_request_shape` error. A client decodes each count as an exact integer no greater than 2^53 and treats any other answer, any count outside that range, a body it cannot decode, and the `unrecognized_request_shape` error as unavailable; any other error fails the request. No answer and no error yields a zero count.
 
-`review.candidates` lists one decision's contradiction candidates: derived rows naming a published source descriptor whose text overlaps the decision's summary lexically. A candidate is an overlap, not a judgment. It carries `decision_object_id` (a decision object id of 1 to 512 bytes; any other spelling, or an id outside that length, is `invalid_params`), an optional `after` (the `next` of a prior page, an opaque cursor over the page order; absent or `null` starts at the first row; any other spelling, or a cursor not in the form this store issues, is `invalid_params`, judged after the terminals below), and an optional `limit` (1–64; absent, `null`, zero, or larger is clamped into that range; a JSON number is read as the IEEE 754 double its spelling denotes, an integer-valued non-negative double is its integer, and a negative or fractional double or a non-numeric spelling is `invalid_params`). It answers `{"kind":"page","as_of": u64,"items":[...],"next": string | null}`, the decision's rows ordered by `score` descending, then `created_at_ms` descending, then `evidence_id` ascending, `as_of` the Kernel tip the page was judged at and `next` the cursor after the page's last stored row when the store holds a further row for the decision and `null` otherwise. Each item is `{"evidence_id": string, "decision_object_id": string, "decision_id": string, "matched_terms": u32, "decision_terms": u32, "score": u32, "publish_tip": u64, "created_at_ms": u64}`, `1 <= matched_terms <= decision_terms` and `score` in basis points (`matched_terms * 10000 / decision_terms`, so 1 to 10000) and `evidence_id` the evidence row a `kernel.commit` dispute of the decision cites; no descriptor text, summary, or term appears. `as_of`, `publish_tip`, and `created_at_ms` are non-negative integers no greater than 2^53 - 1 (a JavaScript safe integer), so each stays exact in an IEEE 754 double; a client decodes each as an exact integer in that range and treats a page carrying any other value as an answer it cannot decode. The item key set is closed, so a new item field ships under a new method. A row whose Kernel incarnation or matcher digest differs from the reader's, whose evidence is not live at `as_of`, or whose `publish_tip` is past `as_of`, is left out of the page, so a page may hold fewer rows than its limit while `next` is not `null`, and a continuation page may hold no row; a caller follows `next` until it is `null`. The method binds through the kernel-route scope: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel or a failed Kernel read answers its kernel state. A route whose frozen `contradiction_candidates.enabled` is false, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`, and `disabled` precedes `not_live` and the page: an authority that leaves MODULE before the page is read answers `disabled`, and the page is read in the connection that judges the authority; an uninstalled Memory Store, or one that cannot be read, answers `{"kind":"terminal","terminal":"store_unavailable"}`; a decision that is not live, not in the `memory` domain, scoped to another project, hidden on explicit search, superseded, or in a superseded, contradicted, rejected, or quarantined disposition at the reader's tip answers `{"kind":"terminal","terminal":"not_live"}`. An eligible decision with no rows answers an empty page. The read contacts no model and writes no Kernel or Memory Store row; an observational route reads it as any route does. A daemon that predates the method answers the `unrecognized_request_shape` error; a client renders that error and an undecodable answer as a state it does not recognize, and an `invalid_params` error as the caller's input.
+`review.candidates` lists one decision's contradiction candidates: derived rows naming a published source descriptor whose text overlaps the decision's summary lexically. A candidate is an overlap, not a judgment. It carries `decision_object_id` (a decision object id of 1 to 512 bytes; any other spelling, or an id outside that length, is `invalid_params`), an optional `after` (the `next` of a prior page, an opaque cursor over the page order; absent or `null` starts at the first row; any other spelling, or a cursor not in the form this store issues, is `invalid_params`, judged after the terminals below), and an optional `limit` (1–64; absent, `null`, zero, or larger is clamped into that range; a JSON number is read as the IEEE 754 double its spelling denotes, an integer-valued non-negative double is its integer, and a negative or fractional double or a non-numeric spelling is `invalid_params`). It answers `{"kind":"page","as_of": u64,"items":[...],"next": string | null}`, the decision's rows ordered by `score` descending, then `created_at_ms` descending, then `evidence_id` ascending, `as_of` the Kernel tip the page was judged at and `next` the cursor after the page's last stored row when the store holds a further row for the decision and `null` otherwise. Each item is `{"evidence_id": string, "decision_object_id": string, "decision_id": string, "matched_terms": u32, "decision_terms": u32, "score": u32, "publish_tip": u64, "created_at_ms": u64}`, `1 <= matched_terms <= decision_terms` and `score` in basis points (`matched_terms * 10000 / decision_terms`, so 1 to 10000) and `evidence_id` the evidence row a `kernel.commit` dispute of the decision cites; no descriptor text, summary, or term appears. `as_of`, `publish_tip`, and `created_at_ms` are non-negative integers no greater than 2^53 - 1 (a JavaScript safe integer), so each stays exact in an IEEE 754 double; a client decodes each as an exact integer in that range and treats a page carrying any other value as an answer it cannot decode. The item key set is closed, so a new item field ships under a new method. A row whose Kernel incarnation or matcher digest differs from the reader's, whose evidence is not live at `as_of`, or whose `publish_tip` is past `as_of`, is left out of the page, so a page may hold fewer rows than its limit while `next` is not `null`, and a continuation page may hold no row; a caller follows `next` until it is `null`. The method binds through the kernel-route scope: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel or a failed Kernel read answers its kernel state. A route whose frozen `contradiction_candidates.enabled` is false, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`, and `disabled` precedes `not_live` and the page: an authority that leaves MODULE before the page is read answers `disabled`, and the page is read in the connection that judges the authority; an uninstalled Memory Store, or one that cannot be read, answers `{"kind":"terminal","terminal":"store_unavailable"}`; a decision that is not live, not in the `memory` domain, a pasted block of a user message (`decision_kind` `PASTED_TEXT`, section 7.9), scoped to another project, hidden on explicit search, superseded, or in a superseded, contradicted, rejected, or quarantined disposition at the reader's tip answers `{"kind":"terminal","terminal":"not_live"}`. The pass that writes the rows and the sweep that removes them judge a decision by the same rule, so a pasted block gets no row; the pass reads the project's 4,096 newest explicit search decisions before it judges them, and a pasted block is one of those. An eligible decision with no rows answers an empty page. The read contacts no model and writes no Kernel or Memory Store row; an observational route reads it as any route does. A daemon that predates the method answers the `unrecognized_request_shape` error; a client renders that error and an undecodable answer as a state it does not recognize, and an `invalid_params` error as the caller's input.
 
 Receipt state is in memory and cleared by a daemon restart or by uninstalling the limit set; either retires the incarnation, so the earlier keys are `unknown`. It is bounded per project by a key count enforced when a key is minted or a read-back is recorded, and store-wide by a retention measured from creation that MUST be at least twice the 30 s request deadline of Section 11 so one request plus one full-length retry never meets an expired key. The key count has a fixed ceiling; a limit set above it or below the retention floor is refused at installation. A limits change keeps the receipts and applies the new bounds to them at the next access: a narrower count evicts the excess settled receipts at the next mint, and a shorter retention expires the receipts already past it.
 
@@ -1496,6 +1496,178 @@ The canonical plan freezes before publication, and replay uses its exact
 intent. A kernel receipt completes the source and clears source/plan payloads
 while retaining replay identity.
 
+With the user-only `memory.pasted_text.enabled` (default false; the daemon
+ignores a project-tier value with a warning, and each plugin strips it from
+the project tier), a submission also freezes memories for fenced blocks of a
+source, at most four a source, in source order. The key acts inside a capture
+submission, so it also needs `memory.enabled`, `memory.auto_promote`, and
+`memory.auto_capture`. The key is the user's, and capture asks for it as the
+user's configuration stands at two moments: once for each submission of an
+extraction answer, before that submission's plans are frozen, and once more
+each time a plan is published. It does not read the copy a route saved when
+it was bound, and it does not record what the key was when a message was
+queued. The capture queue is shared by the sessions of a project and harness
+and any of their routes may extract and publish a queued source, so one
+value decides for every route: after the user turns the key off, no route
+freezes a pasted block, and a plan frozen while the key was on is published
+without its pasted blocks, its other memories written under the ids they have
+without them. A message queued while the key was off stores its block when
+the key is on at the time its extraction answer is submitted. The two
+moments are samples: a commit already under way when the file changes is not
+undone, and turning the key off erases nothing. A plan the Kernel already
+committed stays as committed, and a stored pasted block stays stored. The
+value is read from the user tier alone (the user's `eidnara.jsonc`): no user
+file gives the default; a user file the daemon cannot read or parse, or one
+it rejects, gives off, and not the value of the last file it admitted. The
+daemon memoizes the tier by the identity of its file, so asking costs file
+status calls while the file is unchanged, and the file is read again, under
+the bound of every configuration read, only after it changed. A plan that holds these
+memories is a plan of version 3 like any other (below), and a build from
+before the key writes every memory of such a plan, so the publication check
+holds only for this build and later ones: an earlier binary is not run
+against a store a newer release has written (the rollback rule of
+`docs/memory-reviewer-operations.md`). No additional model call is made for
+these memories: the source goes through the ordinary extraction request like
+every source, and the daemon selects and copies the text itself. They are
+frozen with the source's plan, which takes an accepted extraction answer for
+the source. An accepted answer with no memory for the source stores them; a
+source whose answer is missing or refused stores none until a later answer is
+accepted, and an abandoned source stores none.
+
+The source is one whose quotation can be the user's statement by its role and
+id (below): a message of the user role under its own message id that is no
+row Pi derives and no Pi bash execution. A fragment under a hashed id stores
+no block, and the plugins and the Pi transform checkpoint send a message over
+16 KiB as such fragments. A message that a client sends whole through
+`memory.capture`, under the message's own id, is read for blocks like any
+whole message. One request of that route holds at most 65,536 bytes of
+message text, and the queue refuses a source whose text is longer than 65,536
+bytes after redaction; the request then answers `store_failed`. The daemon's
+rule covers the entry it receives and the fragment id form, and says nothing
+of an original message it does not see.
+
+The blocks are found by a line grammar of the daemon's own. It is not a
+Markdown parser, and it stores less than a Markdown reader would call a
+fenced block. A line is the text between line feeds, without a carriage
+return that stands before the line feed. A fence line counts only at the
+start of its line. A block opens at a line that starts with a run of three or
+more backticks or tildes; after a run of backticks the rest of that line
+holds no backtick. It closes at the next line that starts with a run of the
+same character, at least as long, with only spaces and tabs after it. A
+source stores no block at all when, anywhere in it, it holds a block that
+never closes; a carriage return that no line feed follows; a line that
+whitespace opens and that would be a fence line where it stands without that
+whitespace, which is, outside every block, a line a run of three backticks or
+tildes follows the whitespace of and, inside a block, a line that would
+close the block; or, outside every block, a line whose first character
+after any whitespace is `<`: a tag, a comment, or other markup. Any other
+indented line inside a block is a line of the paste, such as the line of
+tildes and carets under a line of a Python traceback. Tag lines
+delimit material the message passes on, such as the text of a skill or a
+prompt template. The rule reads the redacted text the queue holds and not the
+message as the user wrote it, so a placeholder that redaction wrote where a
+secret began a line outside a block, of the form `<LABEL_REDACTED>` or
+`<REDACTED:label>`, is such a line as well. A placeholder inside a block or
+later on its line is not. The line stops the pasted blocks of its message
+and nothing else: the source is extracted and its other memories are stored
+as without the key.
+
+A block is stored with the paragraph above it, the run of nonblank lines
+directly above the block's opening fence line, with blank lines between the
+two allowed. A block with no nonblank line between it and the block before
+it, or the start of the source, stores nothing. So does a block that holds no
+nonblank line, and a block whose paragraph ends in a list item line (a marker
+of the list rule below, then whitespace) or in a line whose first character
+after any whitespace is `#` or `>`, a heading or a block-quote line. A blank
+line holds nothing but whitespace. The memory's quotation is one contiguous stretch
+of the source text the capture queue holds, which is redacted. It starts at
+the paragraph's first non-whitespace byte. For a block stored whole it ends
+at the closing fence run; for a shortened block (below) it ends at the last
+kept line of the block. The stored text is `From a user message: `, the
+quotation, and, for a shortened block, an ending that is stored text and no
+text of the message. It holds at most 1,024 bytes, label and ending
+included. A citation of the memory is looked up by the quotation, without
+the label and the ending, under the citation rules of every captured memory. That is the length of one field of a search result: the
+search tool shows a memory's stored text, a line feed, and its rationale as
+one field cut at 1,024 bytes. The stored text comes first, so a stored pasted
+block is shown whole through its closing fence, and what the field has room
+for of the rationale, a JSON object, follows on the next line, after the
+closed block. The label names where the text was taken from and is no attribution
+label: the block is text the user passes on. A stretch that fits is stored
+whole. One that does not fit keeps its head: the paragraph, the opening fence
+line, and the block's lines, blank ones included, through the last one that
+fits whole, then a line
+that holds only `…` and a closing fence, the run of the opening line. A block
+whose first nonblank line does not fit that way stores nothing. A block that
+stores nothing takes none of the source's four places.
+
+The memory carries `decision_kind` `PASTED_TEXT`, a category the extractor may
+not name, with `speaker` `other` and `lifetime` `status`, and names no target.
+It follows the source's other memories in the plan, so their ids are those of
+a plan without it, and a plan holds it only while the plan's memories number
+at most 64. Its id is formed as every captured memory's, from its job and its
+place in the plan, so a block the user sends again is stored again, and so
+is the block of a message that reaches the queue again under another
+session, as the messages a forked Pi session copies from its parent do: a
+job is one message of one session, and nothing compares the texts. Its
+`rationale` names the session and the message and carries no `quote`: the
+stored text holds the quotation. Like every memory whose speaker is not the
+user it is stored labeled and served on explicit search only. A memory of
+this category is not offered as a reference memory (`existing_memories`), is
+not judged standing or episode, and is not rendered in the `<project-memory>`
+block. It gets no contradiction candidate row (`review.candidates`, above). A
+memory review selects no such memory, no review names one as the memory that
+contests a statement, and the daemon records no contest that names one. A
+statement whose stored contest names one all the same, as another writer
+could store it, is shown without the block as a contest. The
+`<project-memory>` block renders it as a statement whose contesting memory
+the Kernel does not serve, with no excerpt and no id of the block. The
+search tool prints no `Contested by` line for it once it has read the
+contesting row and found a pasted block; while it cannot read that row, the
+rule for a contesting fact that cannot be read applies (below): the line
+names the id without text and a note says so. The statement's rationale,
+which a search result shows as stored within its field, holds the id, and
+the block stays a search result of its own. The exception is to what is
+shown. Review, the `contested` mark of a reference memory, and the settling
+of a repeated statement read a stored contest by its presence and not by
+the kind of the memory it names, as they do for a contest whose memory the
+Kernel no longer serves. During the review of another memory,
+related discovery can show the review model an excerpt of a pasted block, of
+at most 512 bytes, and the model can then read the block's whole stored text
+through the same reference, where the disclosure policy and the review's
+budget permit.
+
+A pasted block is never offered as a reference memory, and it leaves the ids
+of the source's other memories as they are; a later judging request asks
+about the statements it would ask about without it. The reference memories of
+a later extraction request are chosen from the project's newest explicit
+search rows (8,192 rows and 8 MiB) and, when that read is cut short, also from
+the rows served automatically: the union of each drained session's delivery
+and the plain newest delivery. Each of those deliveries takes up to 8,192
+rows and 8 MiB of facts other than visible work in progress and, as an
+allowance of its own, up to 2,048 rows and 2 MiB of visible work in progress.
+A pasted block is a row
+of the first read, so in a project that holds more rows it can take the place
+of an older candidate. When that read holds all of the project's rows, a
+pasted block does not itself displace a reference. A canonical reference
+carries `created_commit_seq`: publishing claim descriptors for a pasted block
+can move the sequence of later memories and change their prompt bytes. This
+also applies to a request that falls back to canonical ids. A compact row
+omits the sequence and revision. In either form prompt text is determined
+by the messages and the fields serialized for the ordered rows after
+selection and trimming. Equal prompt text does not mean equal leases. The store
+can refuse a plan, for its size or by its secret scan, for these memories or
+for the failure lines appended to a quotation (above), and a refusal does not
+say for which. A refused plan is frozen again with less, in this order, and
+the first plan the store takes is the source's plan: without the pasted
+blocks; without the appended lines and with the pasted blocks; with the
+quotations alone. The memory is a verbatim copy of message text that no
+model judged when it was stored: the extractor reads the source for its own
+memories, and the memories it returns do not decide this one, so a request in
+the message not to keep it does not stop the memory. Like every captured fact
+it is a memory fact of its project, which `session.delete` leaves live, and it
+has no retention deadline.
+
 Each source permits three recorded model/output failures before it pauses
 for six hours; the pause ends with a fresh failure allowance. The failures
 a source has recorded in its current allowance select the shape of its next
@@ -1575,8 +1747,10 @@ prompt block and, under `source_capture.enabled`, retains it; an empty list
 reads no documents. A project-tier
 list is ignored with a warning, and each plugin strips it from the project
 tier. `memory.auto_capture` and
-`memory.auto_promote` gate two kinds of fact: model-extracted facts from
-redacted text, and the failed-command facts this section specifies below.
+`memory.auto_promote` gate three kinds of fact: model-extracted facts from
+redacted text, the pasted-block memories above, which also need
+`memory.pasted_text.enabled`, and the failed-command facts this section
+specifies below.
 A failed-command fact holds a command's name and lines of its tool output,
 so it also needs `source_capture.enabled`, the consent under which the
 daemon retains tool output: with that key at its default no such fact is
@@ -1851,7 +2025,11 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. The lasting
+and leaves out facts captured from that session's own messages. The agent
+guidance says that a line of the block which opens with a `mem_` id names
+an `eidnara_memory` handle, and that a line which opens with a number names
+none and `eidnara_search` on a few distinctive words of that entry returns
+the matching entries with their ids, to confirm before using one. The lasting
 facts judged `episode` are selected after the other lasting facts, each
 group newest first, and a fact with no judgement or judged `standing` keeps
 its place among the others; the rendered order of the selected facts is the
@@ -1899,7 +2077,37 @@ is charged to the budget with the block's tags. The summarizer's prompt
 carries a block of the facts its read selected (below) and no such line. A
 session replays the m0 an earlier build composed until its next
 recomposition, and a block that recomposition composes ends with the
-sentence. A
+sentence. A line of a fact or of work in progress opens with the fact's id
+and a colon. A build whose numbered block is on (the daemon's
+`NUMBERED_BLOCK`, on in this build; no configuration tier sets it) gives
+a session bound under the `pi` or `opencode` harness, whose plugin
+registers `eidnara_search` over project memory, a block whose such line
+opens with its number in the block instead, counted from 1 in the order
+the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line
+takes none. The last line then adds
+one sentence: the number counts the block's entries and is no memory id,
+`eidnara_search` on an entry's words returns the entries that match with
+their ids, and an id written inside a line, such as the one a contest
+names, names another memory. The budget
+charges each numbered line its text without the number, its line break
+apart, and the tokens of the number k for the k-th such line it admits; the
+block numbers those lines 1 to their count in its own order, so the numbers
+it renders are the numbers it charged. The frame is charged with the added
+sentence. A numbered block writes no id, so its trim also admits a row only
+while the ids of the rows it serves, each with 32 bytes of overhead, stay
+within 512 KiB together, the bytes a block of ids could hold; a row past
+that is skipped before its tokens are charged and stays out of the block
+and the served set. The handle enters the block's
+revision, which digests a numbered row's id and its text apart, so a build
+that numbers the block recomposes the m0 a build of ids composed. A session of another harness, such as a host
+that serves only the daemon's tool facade, whose `eidnara_search` reads
+session history and notes, keeps the ids. Ids are unchanged everywhere
+else: the served set, use-outcome records, judging, and search. The
+summarizer's block renders the handle of the read that chose its facts,
+the pass's read or the summarizer's own facts-only read under the same
+handle, so it is no longer than the trim allowed for; the summarizer names
+no memory by its id. A numbered block's own last line says where the ids
+are. A
 session's own facts
 are judged before the bounds of the newest 8,192 facts and 8 MiB apply, so
 they take no place from another session's facts. The read loads at most
@@ -2229,7 +2437,43 @@ is live, belongs to the project, was written by capture or the host memory
 tool, is not served on `auto_inject`, and states the replaced fact: each of
 the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
-whole. The extractor is offered at most 64 reference memories. Up to
+whole. The extractor is offered at most 64 reference memories. In this
+comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`
+is true. No runtime setting or Cargo feature selects the encoding. The
+daemon selects and trims the same reference set as the canonical build and
+may send `m1`, `m2`, and so on as the reference memories' `id` strings
+instead of their object ids.
+A model names those ids in `replaces`, `also_replaces`, `contests` and
+`duplicate_of` as usual. The rows keep their order, category, text and policy
+flags. The canonical ids, source revisions and creation commit numbers stay
+with the daemon. An ordinal names a row only in the work item of the lease
+being answered. A submission for an expired or different lease cannot use
+a later lease's map. Only the offered ordinal strings name targets in a
+compact reply. Other strings are unknown targets, subject to the usual link
+checks below. Accepted links
+are restored to canonical ids before freezing the plan; later publication
+checks the original revision fences and never resolves an ordinal again.
+If a redacted source message or an offered row's content contains an offered
+object id or proposed ordinal verbatim, the daemon keeps the canonical form
+for the entire request. A literal name in the text then cannot acquire a new
+meaning from an ordinal. This check involves only the selected references;
+it does not look up other objects. The daemon also retains the canonical
+form for an empty set, if an offered id collides with an ordinal, or if
+encoding would not shrink the prompt. At issue, each offered object id as a
+JSON string must fit one of 384 equal shares, or the entire request keeps
+canonical ids. Together the shares take at most one output budget (128 KiB)
+and no more than the 512 KiB plan limit minus the canonical prompt, 128 KiB
+for metadata, and two copies of each possible quotation. For each copy the
+daemon reserves the smaller of the source's raw byte length and the 2,048-byte
+quotation limit, plus all of the source's JSON escape overhead and both
+string delimiters. It uses the largest such charge among the batch's sources.
+This reserve covers the extraction before optional failure lines and pasted
+blocks. The store still checks the actual size and secrets at freeze.
+No nonce or lease token enters the model text. The
+system instructions, source message ids, work envelope and durable plan
+format are unchanged.
+
+Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
 against each message of the batch on its own, a memory taking its best
 score, so the short statement a correction or an observation names ranks
@@ -2404,7 +2648,8 @@ contesting fact's own row, read by id on `explicit_search` in the project at
 the store state of the statements it renders, and shows the contest only
 while that read serves the fact: live, not hidden, and of normal sensitivity.
 A labeled fact, such as an assistant's report, is served there; a fact a
-disposition hides, a retired fact, and a fact of another project contest
+disposition hides, a retired fact, a fact of another project, and a pasted
+block of a user message (`decision_kind` `PASTED_TEXT`, above) contest
 nothing a reader is shown. In those cases the block shows the replacement
 line (above) for a statement whose rationale holds a `replaces_observation`
 record and the statement's line with no contest for any other (the two-span

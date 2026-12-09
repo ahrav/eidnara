@@ -2280,6 +2280,51 @@ struct CaptureWork {
     /// The longest one publication waits for the gate and the writer.
     commit_wait: Duration,
     judging: crate::block_order::Starter,
+    pasted_text: PastedTextKey,
+}
+
+/// The user's `memory.pasted_text.enabled` as it stands when it is asked.
+///
+/// Capture asks when it freezes the plans of a submission and again when it
+/// publishes a plan, and does not read the copy a route saved at its bind:
+/// the capture queue is shared by the sessions of a project and harness, so
+/// a route bound before the user turned the key off would otherwise store
+/// the pasted blocks of messages sent after it. The key is user-only, so
+/// the user tier alone decides it for every project.
+#[derive(Clone)]
+pub(crate) struct PastedTextKey(Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl PastedTextKey {
+    /// Reads the user tier of the configuration under the base directories
+    /// `base` names (`XDG_CONFIG_HOME` and `HOME`), on each call
+    /// ([`crate::config::ConfigCache::pasted_text_enabled`]): the key's
+    /// default while there is no file, `false` for a file the daemon cannot
+    /// resolve, and a file status call and no read while the file is
+    /// unchanged.
+    pub(crate) fn of_user_tier(
+        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+    ) -> Self {
+        let config = Mutex::new(crate::config::ConfigCache::default());
+        Self(Arc::new(move || {
+            let (xdg_config_home, home) = base();
+            config
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+        }))
+    }
+
+    /// Reads `switch`, for a handler whose configuration a test fixes.
+    #[cfg(test)]
+    pub(crate) fn of_switch(switch: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self(Arc::new(move || {
+            switch.load(std::sync::atomic::Ordering::SeqCst)
+        }))
+    }
+
+    pub(crate) fn enabled(&self) -> bool {
+        (self.0)()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2445,6 +2490,7 @@ impl CaptureWork {
             &output,
             prepared,
             settlement,
+            self.pasted_text.enabled(),
             deadline,
             &mut reasons,
         ) {
@@ -2648,6 +2694,17 @@ fn is_replaceable(object: &kernel::ObjectRow) -> bool {
         || (object.object_kind == "decision"
             && object.domain_id == "memory"
             && object.source_id == AGENT_MEMORY_SOURCE_ID)
+}
+
+/// The decision kind of a pasted block's memory ([`native::pasted_text`]).
+pub(crate) const PASTED_TEXT_CATEGORY: &str = native::pasted_text::CATEGORY;
+
+/// Whether `decision` holds a pasted block of a user message with the
+/// paragraph before it. Such a memory is kept for explicit search alone: no
+/// reader that delivers text to a session automatically, or that picks the
+/// memory that contests a statement, takes one.
+pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
+    decision.decision_kind == PASTED_TEXT_CATEGORY
 }
 
 /// The attribution native capture prefixes to a user message's quotation.
@@ -4841,8 +4898,53 @@ fn contest_statement(
     )
 }
 
-/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it.
+/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is no live memory decision of `project`, or is a pasted block, marks nothing. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it.
 pub(crate) fn contest_reviewed_statement(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    statement: &kernel::DecisionRow,
+    later: &str,
+    recorded_at: i64,
+) -> Result<Option<String>, kernel::KernelError> {
+    // The contesting memory is a live memory decision of this project, as
+    // this commit holds it: one the commit retired before this call, a
+    // decision of another domain, and a memory of another project contest
+    // nothing, and neither does an id that names no object.
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    match kernel_routes::commit::scoped_object_state(envelope, &mut filter, later) {
+        Ok(state)
+            if is_memory_decision(&state.object)
+                && state.object.invalidated_commit_seq.is_none() => {}
+        Ok(_) | Err(kernel::KernelError::NotFound) => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    // It is no pasted block. A pasted block is kept for explicit search
+    // alone, and a contest shows an excerpt of the contesting memory in
+    // every session's block, so a pasted block contests no statement,
+    // whichever caller names it. The read includes this commit's writes, so
+    // the sentence change detection records in the commit that contests with
+    // it is judged by its own decision kind.
+    let observation = envelope.decisions_for_objects_in_commit(&[later.to_owned()])?;
+    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row)) {
+        return Ok(None);
+    }
+    record_reviewed_contest(envelope, project, statement, later, recorded_at)
+}
+
+/// A contest as a build without the pasted-block rule could have recorded
+/// it, for the tests of what a session is shown of such a row.
+#[cfg(test)]
+pub(crate) fn contest_statement_unchecked(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    statement: &kernel::DecisionRow,
+    later: &str,
+    recorded_at: i64,
+) -> Result<Option<String>, kernel::KernelError> {
+    record_reviewed_contest(envelope, project, statement, later, recorded_at)
+}
+
+fn record_reviewed_contest(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
     statement: &kernel::DecisionRow,
@@ -5293,6 +5395,7 @@ fn publish_captured_memories(
     output: &PreparedCapture,
     frozen: &str,
     settlement: SettlementOutcome,
+    pasted_text: bool,
     deadline: Instant,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
@@ -5359,6 +5462,7 @@ fn publish_captured_memories(
             job,
             output,
             settlement,
+            pasted_text,
             stated: &stated,
             approval,
             approval_refused: &approval_refused,
@@ -5395,6 +5499,9 @@ struct Publication<'a> {
     job: &'a CaptureJob,
     output: &'a PreparedCapture,
     settlement: SettlementOutcome,
+    /// Whether the publishing route's settings store pasted blocks
+    /// (`memory.pasted_text.enabled`).
+    pasted_text: bool,
     /// What each memory of the plan, by index, holds of the user's own words.
     stated: &'a [Statement],
     approval: Approval,
@@ -5420,6 +5527,7 @@ fn write_captured_memories(
         job,
         output,
         settlement,
+        pasted_text,
         stated,
         approval,
         approval_refused,
@@ -5453,6 +5561,15 @@ fn write_captured_memories(
     for (index, memory) in output.memories.iter().enumerate() {
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
+        }
+        // The key that stores pasted blocks is read where the memory is
+        // written as well as where the plan is frozen: a plan frozen while
+        // the key was on writes none of its pasted blocks once the
+        // publishing route's settings have the key off. They are the plan's
+        // last memories, so the others keep their indexes and ids.
+        let pasted_block = memory.category == PASTED_TEXT_CATEGORY;
+        if pasted_block && !pasted_text {
+            continue;
         }
         let Statement { whole, stated } = stated[index];
         // Approval requires the Kernel to accept the statement record and
@@ -5571,12 +5688,16 @@ fn write_captured_memories(
             ("source", json!(CAPTURE_SOURCE_ID)),
             ("session", json!(job.session_id)),
             ("message", json!(job.message_id)),
-            ("quote", json!(memory.quote)),
             ("model", json!(output.model)),
         ]
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value))
         .collect();
+        // A pasted block's stored text holds its quotation, so its
+        // rationale does not hold the text a second time.
+        if !pasted_block {
+            rationale.insert("quote".to_owned(), json!(memory.quote));
+        }
         if let Some(restated) = &memory.duplicate_of {
             rationale.insert("restates".to_owned(), json!(restated));
         }
@@ -5811,6 +5932,7 @@ mod tests {
             output,
             frozen,
             settlement,
+            false,
             Instant::now() + COMMIT_WAIT,
             reasons,
         )

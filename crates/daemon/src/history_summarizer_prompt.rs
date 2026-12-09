@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::sync::OnceLock;
 
 use crate::canonical_memory::CanonicalMemory;
-use crate::memory_render::{NAMED_FILES_SECTION, render_memory_block};
+use crate::memory_render::{RowHandle, render_memory_block_without_named_files};
 use memory_store::StoredHistorySegment;
 use serde::Deserialize;
 
@@ -419,13 +419,20 @@ pub fn build_reference_blocks_from_stored(
 /// Project memory uses the row and category format of the m0 `<project-memory>` block, without
 /// the closing sentence the delivered block ends with. The summarizer reads the block for the
 /// project's stated facts, so the `NAMED_FILES` rows, which list paths, are left out.
+#[cfg(test)]
 pub fn render_history_summarizer_memory_block(memories: &[CanonicalMemory]) -> String {
-    let facts: Vec<CanonicalMemory> = memories
-        .iter()
-        .filter(|memory| memory.category != NAMED_FILES_SECTION)
-        .cloned()
-        .collect();
-    render_memory_block(&facts, "project-memory")
+    render_history_summarizer_memory_block_with(memories, RowHandle::ObjectId)
+}
+
+/// `render_history_summarizer_memory_block` with each fact line opened by
+/// `handle`, the handle the read that trimmed `memories` charged: the
+/// summarizer names no memory by its id, and a block of numbered lines is
+/// no longer than the trim allowed for.
+pub fn render_history_summarizer_memory_block_with(
+    memories: &[CanonicalMemory],
+    handle: RowHandle,
+) -> String {
+    render_memory_block_without_named_files(memories, "project-memory", handle)
 }
 
 /// Assemble the history_summarizer user prompt in its required section order.
@@ -456,6 +463,7 @@ pub fn build_history_segment_agent_prompt(inputs: &HistorySegmentPromptInputs<'_
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::memory_render::{NAMED_FILES_SECTION, render_memory_block};
     use std::collections::HashSet;
 
     #[derive(Deserialize)]
@@ -533,6 +541,32 @@ mod tests {
     struct GoldenFile {
         seed_cases: Vec<SeedCase>,
         prompt_cases: Vec<PromptCase>,
+    }
+
+    /// The summarizer's block of a numbered read numbers its fact lines as
+    /// the delivered block does, holds no id and no delivered note, and with
+    /// object ids is the block of [`render_history_summarizer_memory_block`].
+    #[test]
+    fn the_summarizers_block_takes_the_handle_of_the_read() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_string(),
+            category: category.to_string(),
+            content: content.to_string(),
+        };
+        let rows = [
+            row("nfu_1", NAMED_FILES_SECTION, "docs/guide.md (used once)"),
+            row("mem_2", "NAMING", "Name modules in snake_case."),
+            row("mem_1", "PROJECT_RULES", "Use pnpm for installs."),
+        ];
+        assert_eq!(
+            render_history_summarizer_memory_block_with(&rows, RowHandle::ObjectId),
+            render_history_summarizer_memory_block(&rows)
+        );
+        assert_eq!(
+            render_history_summarizer_memory_block_with(&rows, RowHandle::Number),
+            "<project-memory>\n<PROJECT_RULES>\n1: Use pnpm for installs.\n</PROJECT_RULES>\n\
+             <NAMING>\n2: Name modules in snake_case.\n</NAMING>\n</project-memory>"
+        );
     }
 
     /// The summarizer's block holds the facts and none of the named-file rows.
