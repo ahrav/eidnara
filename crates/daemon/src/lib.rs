@@ -15354,7 +15354,7 @@ fn native_carries_user_hint(
     };
     native
         .iter()
-        .filter(|message| native_key(profile, message).as_deref() == Some(mid))
+        .filter(|message| native_key_ref(profile, message) == Some(mid))
         .map(|message| match profile {
             Some(SerializerProfile::Pi) => &message["message"]["content"],
             _ => &message["parts"],
@@ -16428,19 +16428,21 @@ enum RecipeInputs<'a> {
     },
 }
 
+/// Keys each served message by its harness id, borrowed from the message.
 fn recipe_keyed<'a>(
     entries: impl Iterator<Item = &'a transform::ServedMessage>,
-) -> Vec<Keyed<Option<String>, &'a transform::ServedMessage>> {
+) -> Vec<Keyed<Option<&'a str>, &'a transform::ServedMessage>> {
     entries
         .map(|entry| Keyed {
-            key: entry.meta.harness_id.clone(),
+            key: entry.meta.harness_id.as_deref(),
             value: entry,
         })
         .collect()
 }
 
-/// The recipe key of a native value: an OpenCode message's `info.id`, a Pi row's `id`.
-fn native_key(profile: Option<SerializerProfile>, value: &Value) -> Option<String> {
+/// The recipe key of a native value, borrowed from it: an OpenCode message's `info.id`, a Pi
+/// row's `id`.
+fn native_key_ref(profile: Option<SerializerProfile>, value: &Value) -> Option<&str> {
     match profile {
         Some(SerializerProfile::Pi) => codec::pi::row_id(value),
         _ => value
@@ -16448,7 +16450,26 @@ fn native_key(profile: Option<SerializerProfile>, value: &Value) -> Option<Strin
             .and_then(|info| info.get("id"))
             .and_then(Value::as_str),
     }
-    .map(str::to_owned)
+}
+
+/// Keys each native value by its recipe key, borrowed from the value.
+fn native_keyed(
+    profile: Option<SerializerProfile>,
+    values: &[Arc<Value>],
+) -> Vec<Keyed<Option<&str>, Arc<Value>>> {
+    values
+        .iter()
+        .map(|value| Keyed {
+            key: native_key_ref(profile, value),
+            value: Arc::clone(value),
+        })
+        .collect()
+}
+
+/// The owned recipe key of a native value.
+#[cfg(test)]
+fn native_key(profile: Option<SerializerProfile>, value: &Value) -> Option<String> {
+    native_key_ref(profile, value).map(str::to_owned)
 }
 
 /// Sums canonical lengths with brackets and commas; `None` when the sum overflows or exceeds the
@@ -16539,15 +16560,7 @@ fn respond_transform(
                 );
             }
             let profile = SerializerProfile::parse(&request.serializer_profile);
-            let keyed = |values: &[Arc<Value>]| -> Vec<Keyed<Option<String>, Arc<Value>>> {
-                values
-                    .iter()
-                    .map(|value| Keyed {
-                        key: native_key(profile, value),
-                        value: Arc::clone(value),
-                    })
-                    .collect()
-            };
+            let keyed = |values| native_keyed(profile, values);
             let input = request.native_messages.as_deref().unwrap_or(&[]);
             let previous_values = previous.as_ref().map(|previous| keyed(&previous.values));
             let built = edit_recipe::build_operations(

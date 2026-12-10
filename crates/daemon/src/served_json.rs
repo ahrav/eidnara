@@ -15,43 +15,80 @@ use serde::Serialize;
 use serde::ser::{Error as _, Impossible};
 use serde_json::ser::{CompactFormatter, Formatter};
 
-#[derive(Default)]
+/// One object field: the span of its whole `"key":value` text and the end of its key.
+type Field = (Range<usize>, usize);
+
+/// One object: its text span and the run of [`Spans::fields`] that holds its fields.
 struct ObjectSpans {
     bytes: Range<usize>,
-    fields: Vec<(Range<usize>, usize)>,
+    fields: Range<usize>,
 }
 
-/// The objects of one serialization. Entries past `len` belong to an earlier document and
-/// keep their field capacity for the next one.
+/// The objects of one serialization in source order, and every object's fields in one
+/// table: once [`Encoder::finish`] runs, each object's fields are one contiguous run of
+/// `fields`, in source order. Slots outside every run hold stale fields.
 #[derive(Default)]
-struct ObjectPool {
-    items: Vec<ObjectSpans>,
-    len: usize,
+struct Spans {
+    objects: Vec<ObjectSpans>,
+    fields: Vec<Field>,
 }
 
-impl ObjectPool {
-    fn begin(&mut self, start: usize) -> usize {
-        let index = self.len;
-        match self.items.get_mut(index) {
-            Some(object) => {
-                object.bytes = start..0;
-                object.fields.clear();
-            }
-            None => self.items.push(ObjectSpans {
-                bytes: start..0,
-                fields: Vec::new(),
-            }),
-        }
-        self.len += 1;
-        index
+/// An object of [`Spans`] with its fields resolved.
+#[cfg(test)]
+struct ObjectView<'a> {
+    bytes: Range<usize>,
+    fields: FieldRun<'a>,
+}
+
+/// The fields of one object of [`Spans`], iterable by reference like the slice it wraps.
+#[cfg(test)]
+struct FieldRun<'a>(&'a [Field]);
+
+#[cfg(test)]
+impl std::ops::Deref for FieldRun<'_> {
+    type Target = [Field];
+
+    fn deref(&self) -> &[Field] {
+        self.0
+    }
+}
+
+#[cfg(test)]
+impl<'a> IntoIterator for &FieldRun<'a> {
+    type Item = &'a Field;
+    type IntoIter = std::slice::Iter<'a, Field>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl Spans {
+    fn clear(&mut self) {
+        self.objects.clear();
+        self.fields.clear();
     }
 
-    fn live(&self) -> &[ObjectSpans] {
-        &self.items[..self.len]
+    fn fields_of(&self, object: &ObjectSpans) -> &[Field] {
+        &self.fields[object.fields.clone()]
     }
 
-    fn live_mut(&mut self) -> &mut [ObjectSpans] {
-        &mut self.items[..self.len]
+    #[cfg(test)]
+    fn iter(&self) -> impl Iterator<Item = ObjectView<'_>> {
+        self.objects.iter().map(|object| ObjectView {
+            bytes: object.bytes.clone(),
+            fields: FieldRun(self.fields_of(object)),
+        })
+    }
+}
+
+#[cfg(test)]
+impl<'a> IntoIterator for &'a Spans {
+    type Item = ObjectView<'a>;
+    type IntoIter = Box<dyn Iterator<Item = ObjectView<'a>> + 'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
     }
 }
 
@@ -60,8 +97,17 @@ impl ObjectPool {
 #[derive(Default)]
 struct Encoder {
     text: String,
-    objects: ObjectPool,
-    stack: Vec<usize>,
+    /// While encoding, `spans.fields` is one buffer used from both ends: the fields of the
+    /// objects still open fill `..open_fields`, the innermost object's last, and each closed
+    /// object's run sits in the last `closed_fields` slots. A closed object's `fields` counts
+    /// its run's place back from the buffer's end, which moves as the buffer grows, until
+    /// [`Encoder::finish`] turns it into an index.
+    spans: Spans,
+    open_fields: usize,
+    closed_fields: usize,
+    /// Each open object's index in `spans.objects` and where its fields start in
+    /// `spans.fields`.
+    stack: Vec<(usize, usize)>,
     /// Open containers at the current write position.
     depth: usize,
     /// The deepest container nesting the document reaches; the root container is depth 1.
@@ -73,7 +119,9 @@ struct Encoder {
 impl Encoder {
     fn reset(&mut self) {
         self.text.clear();
-        self.objects.len = 0;
+        self.spans.clear();
+        self.open_fields = 0;
+        self.closed_fields = 0;
         self.stack.clear();
         self.depth = 0;
         self.max_depth = 0;
@@ -102,35 +150,83 @@ impl Encoder {
 
     fn begin_object(&mut self) {
         self.enter_container();
-        let index = self.objects.begin(self.text.len());
-        self.stack.push(index);
+        let index = self.spans.objects.len();
+        self.spans.objects.push(ObjectSpans {
+            bytes: self.text.len()..0,
+            fields: 0..0,
+        });
+        self.stack.push((index, self.open_fields));
         self.text.push('{');
+    }
+
+    /// Copies `count` slots of `spans.fields` from `from` to `to`, a later or equal position;
+    /// the slots left behind hold stale fields.
+    fn move_fields_back(&mut self, from: usize, to: usize, count: usize) {
+        let fields = &mut self.spans.fields;
+        for offset in (0..count).rev() {
+            fields[to + offset] = fields[from + offset].clone();
+        }
+    }
+
+    fn push_open_field(&mut self, field: Field) {
+        let capacity = self.spans.fields.len();
+        if self.open_fields + self.closed_fields == capacity {
+            let grown = (capacity * 2).max(4);
+            self.spans.fields.resize(grown, (0..0, 0));
+            self.move_fields_back(
+                capacity - self.closed_fields,
+                grown - self.closed_fields,
+                self.closed_fields,
+            );
+        }
+        self.spans.fields[self.open_fields] = field;
+        self.open_fields += 1;
+    }
+
+    fn last_open_field(&mut self) -> &mut Field {
+        let &(_, first_field) = self.stack.last().expect("serde keys belong to an object");
+        self.spans.fields[first_field..self.open_fields]
+            .last_mut()
+            .expect("key began")
+    }
+
+    /// Points every object at its run's index in `spans.fields`. Serialization has closed
+    /// every object it opened, so the buffer no longer grows.
+    fn finish(&mut self) {
+        debug_assert!(self.stack.is_empty() && self.open_fields == 0);
+        let end = self.spans.fields.len();
+        for object in &mut self.spans.objects {
+            object.fields = end - object.fields.start..end - object.fields.end;
+        }
     }
 
     fn end_object(&mut self) {
         self.text.push('}');
         self.depth -= 1;
-        let index = self.stack.pop().expect("serde closes an open object");
-        self.objects.items[index].bytes.end = self.text.len();
+        let (index, first_field) = self.stack.pop().expect("serde closes an open object");
+        let count = self.open_fields - first_field;
+        let before = self.closed_fields;
+        self.closed_fields += count;
+        let to = self.spans.fields.len() - self.closed_fields;
+        self.move_fields_back(first_field, to, count);
+        self.open_fields = first_field;
+        let object = &mut self.spans.objects[index];
+        object.bytes.end = self.text.len();
+        object.fields = self.closed_fields..before;
     }
 
     fn begin_object_key(&mut self, first: bool) {
         if !first {
             self.text.push(',');
         }
-        let index = *self.stack.last().expect("serde keys belong to an object");
+        self.stack.last().expect("serde keys belong to an object");
         let start = self.text.len();
-        self.objects.items[index].fields.push((start..0, 0));
+        self.push_open_field((start..0, 0));
     }
 
     fn end_object_key(&mut self) {
-        let index = *self.stack.last().expect("serde keys belong to an object");
         let end = self.text.len();
-        self.objects.items[index]
-            .fields
-            .last_mut()
-            .expect("key began")
-            .1 = end;
+        self.last_open_field().1 = end;
     }
 
     fn begin_object_value(&mut self) {
@@ -138,13 +234,8 @@ impl Encoder {
     }
 
     fn end_object_value(&mut self) {
-        let index = *self.stack.last().expect("serde values belong to an object");
         let end = self.text.len();
-        let (field, _) = self.objects.items[index]
-            .fields
-            .last_mut()
-            .expect("key began");
-        field.end = end;
+        self.last_open_field().0.end = end;
     }
 
     fn string(&mut self, value: &str) {
@@ -1005,7 +1096,8 @@ impl serde::Serializer for VerbatimEncoder<'_> {
     }
 }
 
-fn copy_sorted_range(text: &str, objects: &[ObjectSpans], range: Range<usize>, out: &mut String) {
+fn copy_sorted_range(text: &str, spans: &Spans, range: Range<usize>, out: &mut String) {
+    let objects = &spans.objects;
     let mut position = range.start;
     let mut index = objects.partition_point(|object| object.bytes.start < position);
     while let Some(object) = objects
@@ -1014,11 +1106,11 @@ fn copy_sorted_range(text: &str, objects: &[ObjectSpans], range: Range<usize>, o
     {
         out.push_str(&text[position..object.bytes.start]);
         out.push('{');
-        for (field_index, (field, _)) in object.fields.iter().enumerate() {
+        for (field_index, (field, _)) in spans.fields_of(object).iter().enumerate() {
             if field_index != 0 {
                 out.push(',');
             }
-            copy_sorted_range(text, objects, field.clone(), out);
+            copy_sorted_range(text, spans, field.clone(), out);
         }
         out.push('}');
         position = object.bytes.end;
@@ -1091,13 +1183,13 @@ pub(crate) fn canonical_message_with_blocks(
 /// spans before it, and an element's offset is the sum of the element spans before it.
 fn content_block_ranges(encoded: &Encoded, blocks: usize) -> Option<Vec<Range<usize>>> {
     let text = encoded.bytes.as_bytes();
-    let root = encoded
-        .objects
+    let objects = &encoded.objects.objects;
+    let root = objects
         .first()
         .filter(|root| root.bytes == (0..text.len()))?;
     let mut at = 1;
     let mut content = None;
-    for (field, key_end) in &root.fields {
+    for (field, key_end) in encoded.objects.fields_of(root) {
         if text.get(field.start + 1..key_end - 1) == Some(b"content".as_slice()) {
             content = Some((at + (key_end - field.start) + 1, key_end + 1..field.end));
             break;
@@ -1112,11 +1204,8 @@ fn content_block_ranges(encoded: &Encoded, blocks: usize) -> Option<Vec<Range<us
     at += 1;
     let mut ranges = Vec::with_capacity(blocks);
     while text.get(position) != Some(&b']') {
-        let index = encoded
-            .objects
-            .partition_point(|object| object.bytes.start < position);
-        let element = encoded
-            .objects
+        let index = objects.partition_point(|object| object.bytes.start < position);
+        let element = objects
             .get(index)
             .filter(|object| object.bytes.start == position)?;
         let len = element.bytes.len();
@@ -1179,20 +1268,16 @@ fn encode_block_into(
 ) -> serde_json::Result<bool> {
     scratch.encoder.reset();
     block.serialize(&mut scratch.encoder)?;
+    scratch.encoder.finish();
     #[cfg(test)]
     FINALIZATIONS.with(|count| count.set(count.get() + 1));
     let CanonicalScratch { encoder, sorted } = scratch;
-    if !sort_all_fields(&encoder.text, encoder.objects.live_mut()) {
+    if !sort_all_fields(&encoder.text, &mut encoder.spans) {
         return Ok(false);
     }
     sorted.clear();
     sorted.reserve(encoder.text.len());
-    copy_sorted_range(
-        &encoder.text,
-        encoder.objects.live(),
-        0..encoder.text.len(),
-        sorted,
-    );
+    copy_sorted_range(&encoder.text, &encoder.spans, 0..encoder.text.len(), sorted);
     Ok(true)
 }
 
@@ -1215,7 +1300,7 @@ pub fn canonical_block_bytes_for_test(block: &memory_store::WireBlock) -> String
 /// object's field spans in source order.
 struct Encoded {
     bytes: String,
-    objects: Vec<ObjectSpans>,
+    objects: Spans,
     /// The deepest container nesting in `bytes`; 0 for a scalar document.
     max_depth: usize,
 }
@@ -1238,11 +1323,10 @@ fn encode_text(value: &impl Serialize) -> serde_json::Result<String> {
 fn serialize_with_spans(value: &impl Serialize) -> serde_json::Result<Encoded> {
     let mut encoder = Encoder::default();
     value.serialize(&mut encoder)?;
-    let mut objects = encoder.objects.items;
-    objects.truncate(encoder.objects.len);
+    encoder.finish();
     Ok(Encoded {
         bytes: encoder.text,
-        objects,
+        objects: encoder.spans,
         max_depth: encoder.max_depth,
     })
 }
@@ -1276,10 +1360,10 @@ fn finalize(mut encoded: Encoded) -> Vec<u8> {
 
 /// `|=` never short-circuits, so a disordered object late in the document is
 /// sorted and reported even when every earlier object is already ordered.
-fn sort_all_fields(text: &str, objects: &mut [ObjectSpans]) -> bool {
+fn sort_all_fields(text: &str, spans: &mut Spans) -> bool {
     let mut changed = false;
-    for object in objects {
-        changed |= sort_fields(text.as_bytes(), &mut object.fields);
+    for object in &spans.objects {
+        changed |= sort_fields(text.as_bytes(), &mut spans.fields[object.fields.clone()]);
     }
     changed
 }
