@@ -568,14 +568,12 @@ async fn a_lagging_claim_consumer_counts_on_a_host_with_a_search_lifecycle_owner
     daemon.shutdown().await;
 }
 
-/// This build numbers the block of a session bound under the `opencode`
-/// harness: a pass renders the fact's line with its number in the block and
-/// no id, and a pass of a session bound under another harness keeps the id;
-/// the binding's harness decides, before the trim, through the production
-/// read of every pass.
+/// Under the build's `NUMBERED_BLOCK`, a pass of a session bound under the
+/// `opencode` harness and one bound under another harness both open the
+/// fact's line with its id.
 #[tokio::test]
-async fn the_block_of_an_opencode_session_is_numbered_and_another_keeps_ids() {
-    for (harness, numbered) in [("opencode", true), ("test", false)] {
+async fn an_opencode_session_and_another_harness_open_their_lines_with_ids() {
+    for harness in ["opencode", "test"] {
         let daemon = KernelDaemon::start_with(StartOptions {
             harness: harness.to_owned(),
             ..StartOptions::default()
@@ -599,17 +597,9 @@ async fn the_block_of_an_opencode_session_is_numbered_and_another_keeps_ids() {
         assert_eq!(served["status"], "ok", "{harness}: {served}");
         let text = served_text(&served);
         assert!(text.contains("<project-memory>"), "{harness}: {text}");
-        if numbered {
-            assert!(
-                text.contains(r"\n1: Keep the public contract.\n"),
-                "{harness}: {text}"
-            );
-            assert!(!text.contains("mem-short"), "{harness}: {text}");
-        } else {
-            assert!(
-                text.contains(r"\nmem-short: Keep the public contract.\n"),
-                "{harness}: {text}"
-            );
-        }
+        assert!(
+            text.contains(r"\nmem-short: Keep the public contract.\n"),
+            "{harness}: {text}"
+        );
     }
 }

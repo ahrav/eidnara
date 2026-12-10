@@ -2094,7 +2094,7 @@ session replays the m0 an earlier build composed until its next
 recomposition, and a block that recomposition composes ends with the
 sentence. A line of a fact or of work in progress opens with the fact's id
 and a colon. A build whose numbered block is on (the daemon's
-`NUMBERED_BLOCK`, on in this build; no configuration tier sets it) gives
+`NUMBERED_BLOCK`, off in this build; no configuration tier sets it) gives
 a session bound under the `pi` or `opencode` harness, whose plugin
 registers `eidnara_search` over project memory, a block whose such line
 opens with its number in the block instead, counted from 1 in the order
@@ -2113,8 +2113,8 @@ while the ids of the rows it serves, each with 32 bytes of overhead, stay
 within 512 KiB together, the bytes a block of ids could hold; a row past
 that is skipped before its tokens are charged and stays out of the block
 and the served set. The handle enters the block's
-revision, which digests a numbered row's id and its text apart, so a build
-that numbers the block recomposes the m0 a build of ids composed. A session of another harness, such as a host
+revision, which digests a numbered row's id and its text apart, so a Pi or
+OpenCode session recomposes, when `NUMBERED_BLOCK` differs between two builds, the m0 the earlier build composed. A session of another harness, such as a host
 that serves only the daemon's tool facade, whose `eidnara_search` reads
 session history and notes, keeps the ids. Ids are unchanged everywhere
 else: the served set, use-outcome records, judging, and search. The

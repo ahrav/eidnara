@@ -174,7 +174,7 @@ repository, on the evaluation host.
 
 ### D15. A research campaign delivers its landed work while it runs
 
-- State: in force from 2026-12-09.
+- State: in force from 2026-12-09. D17 turns off the numbered block's default.
 - Choice: the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to
   2026-12-11) lands each change on its own branch through the repository's checks, a scan for evaluation content,
   and a review round. Each landed product change reaches `main` as a pull request during the run. Its body records
@@ -198,3 +198,20 @@ repository, on the evaluation host.
   0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
   statements, and cost per session differed by no more than that variation. The long-project sets were left
   ungraded for disk time, so the key has no reading over long sessions. The default stays off on both grounds.
+
+### D17. The numbered memory block's default is off until a form shows no loss
+
+- State: in force from 2026-12-10, in #1279.
+- Choice: `NUMBERED_BLOCK` is false on `main`, so the `<project-memory>` block of every session opens each line that
+  stands for a stored object with its object id. The numbered form stays in the code behind the constant, and the
+  tests that build a binding of either form keep both. This turns off the numbered default that D15 records for #1266.
+- Reason: the numbered block's default is off on the held-out grade's loss on the held-out documents set, until a form
+  shows no loss. Each build was read in three replicates against the reference build, whose share of instructions
+  followed on the held-out documents set is 0.587. The numbered block on, with compact capture references off, read
+  0.559, under the reference in every replicate. The same build with the constant off read 0.581, within run-to-run
+  variation. The numbered block on with compact capture references on read 0.566, also a loss. `main` after this
+  change runs the numbered block off with compact capture references on, and that combination has no reading on these
+  sets. #1279 lists the rows of that evaluation.
+- Cost: the block's gain on the held-out rules set leaves with it. Against the reference build's 0.678, the numbered
+  block read 0.703 without compact capture references and 0.701 with them, gains in every replicate and about 0.024 on
+  average; the build with the numbered block and compact capture references both off read 0.669.

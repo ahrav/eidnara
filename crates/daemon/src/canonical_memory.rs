@@ -307,14 +307,14 @@ pub(crate) fn read_project_memory(
     )
 }
 
-/// The handle a session's block opens its lines with: numbers when the
-/// build numbers the block (`crate::config::NUMBERED_BLOCK`, carried as
-/// `DaemonConfig::memory_numbered_block`) and the session's harness is
-/// one whose plugin registers `eidnara_search` over project memory (Pi and
-/// OpenCode), the tool the numbered note sends the agent to for an entry's
-/// id; object ids otherwise. Another harness, such as a host that serves
-/// only the daemon's tool facade, whose `eidnara_search` reads session
-/// history and notes and no project memory, keeps the ids.
+/// The handle a session's block opens its lines with: numbers when
+/// `numbered_block` holds and the session's harness is one whose plugin
+/// registers `eidnara_search` over project memory (Pi and OpenCode), the tool
+/// the numbered note sends the agent to for an entry's id; object ids
+/// otherwise. Each caller passes the `memory_numbered_block` of the config it
+/// reads, which holds `crate::config::NUMBERED_BLOCK`. Another harness, such
+/// as a host that serves only the daemon's tool facade, whose `eidnara_search`
+/// reads session history and notes and no project memory, keeps the ids.
 pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHandle {
     use crate::harness_sources::Harness;
     // Each harness answers for itself, so a harness added later decides

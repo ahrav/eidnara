@@ -147,7 +147,9 @@ Open questions: None.
 ### uo-composition-revision-digests-exactly-the-rendered-rows
 
 Type: safety
-Reachability: default-production
+Reachability: default-production - the numbered-handle clause is reached
+through `RowHandle::Number` in a snapshot or a binding whose
+`memory_numbered_block` holds, both built in tests
 Status: active
 Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
 input and each non-input
@@ -160,11 +162,12 @@ order, then the lines of the `ALSO_IN_MEMORY` element in the supplied
 order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
-the numbered handle (a build whose `NUMBERED_BLOCK` is on) the digest also
-takes a handle tag after its seed when the snapshot holds a row, and each
-numbered row's id and its line without the number as two fields, so the
-same rows give one revision under object ids and another numbered; under
-object ids the inputs are the ones above.
+the numbered handle (`RowHandle::Number`, which a Pi or OpenCode session takes
+when `memory_numbered_block` holds; this build's `NUMBERED_BLOCK` leaves it
+false) the digest also takes a handle tag after its seed when the snapshot
+holds a row, and each numbered row's id and its line without the number as
+two fields, so the same rows give one revision under object ids and another
+numbered; under object ids the inputs are the ones above.
 Check: `always` - two snapshots with equal ordered digest inputs and one
 handle have equal revisions, the same rows under the two handles have two,
 and a change to any rendered row outside a last-change clause, or
