@@ -9569,7 +9569,6 @@ impl HandlerCore {
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
         }
-        self.begin_unread_docs(&env.binding);
         if pass.result.fold_authority.settles_first_pass
             && let Some(bind_seq) = env.fold_authority.bind_seq
         {

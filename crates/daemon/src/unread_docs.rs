@@ -4,23 +4,17 @@
 //!
 //! A file is listed when one bounded git read says the commit that gave
 //! the path its current bytes is later than the project's beginning: the
-//! oldest memory or named-file row still visible, or the beginning row
-//! written when the project had neither. A path the named-file recorder
+//! oldest memory or named-file row still visible. A project with neither
+//! lists nothing. The piece writes no row. A path the named-file recorder
 //! could not store as written is not listed. At most [`MAX_LISTED`] paths
 //! are listed, newest commit first. One compose reads at most
 //! [`MAX_DIR_ENTRIES`] entries of the root and of `docs/` and asks history
 //! about the [`HISTORY_ASK_CAP`] governed paths changed on disk last, so a
-//! document past either cap is not listed.
-//!
-//! The beginning is written off the reply path, after a pass whose memory
-//! is on, when the tree has a candidate file and the project has no such
-//! row. The pass that writes it lists nothing. This build writes no read
-//! mark and does not fence a restore.
+//! document past either cap is not listed. This build writes no read mark
+//! and does not fence a restore.
 
 use std::os::fd::AsFd as _;
 use std::path::Path;
-use std::sync::Arc;
-use std::time::Instant;
 
 use sha2::{Digest as _, Sha256};
 
@@ -35,8 +29,6 @@ pub(crate) const MAX_LISTED: usize = 3;
 const MAX_DIR_ENTRIES: usize = 256;
 /// Paths asked of git history after the directory listing is sorted.
 const HISTORY_ASK_CAP: usize = 56;
-/// How long the beginning write waits for the Kernel's writer.
-const COMMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A markdown file at the repository root or one level under `docs/` whose
 /// path the named-file recorder would store as written.
@@ -207,162 +199,6 @@ fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-fn publication_gate(
-    gate: &std::sync::Mutex<()>,
-    until: Instant,
-) -> Option<std::sync::MutexGuard<'_, ()>> {
-    loop {
-        match gate.try_lock() {
-            Ok(held) => return Some(held),
-            Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
-            Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= until => return None,
-            Err(std::sync::TryLockError::WouldBlock) => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        }
-    }
-}
-
-/// Whether the project still has no memory or named-file row at a budgeted
-/// read, and if so writes the beginning. `false` when a row is visible, the
-/// deadline passes, or a read fails: nothing is written, and a later pass
-/// retries. The caller holds the publication gate.
-fn begin_under_gate(store: &kernel::KernelStore, project: &ProjectBinding, until: Instant) -> bool {
-    if Instant::now() >= until {
-        return false;
-    }
-    let budget = kernel::applicability::EvalBudget::new(
-        Some(until),
-        Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    );
-    let Ok(tip) = store.tip_within_budget(&budget) else {
-        return false;
-    };
-    match project_has_a_row(store, project, tip, &budget) {
-        Ok(false) => {}
-        _ => return false,
-    }
-    if Instant::now() >= until {
-        return false;
-    }
-    crate::named_files::record_project_began(store, project, until).is_ok()
-}
-
-/// Whether `project` has a visible memory or named-file decision at `tip`.
-/// The read keeps the project's scope and explicit-search visibility, and
-/// stops at `budget`.
-fn project_has_a_row(
-    store: &kernel::KernelStore,
-    project: &ProjectBinding,
-    tip: i64,
-    budget: &kernel::applicability::EvalBudget,
-) -> Result<bool, kernel::KernelError> {
-    for domain in ["memory", crate::named_files::DOMAIN_ID] {
-        let visible = store.visible_domain_decisions_as_of_in_scope_within_budget(
-            kernel::Surface::ExplicitSearch,
-            tip,
-            domain,
-            Some(project.scope_term()),
-            budget,
-        )?;
-        if !visible.rows.is_empty() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// How many beginning jobs may be queued or running at once.
-const BEGIN_FLIGHTS: usize = 4;
-
-struct BeginFlights {
-    slots: Arc<tokio::sync::Semaphore>,
-    projects: std::sync::Mutex<std::collections::HashSet<String>>,
-}
-
-fn begin_flights() -> &'static BeginFlights {
-    static FLIGHTS: std::sync::OnceLock<BeginFlights> = std::sync::OnceLock::new();
-    FLIGHTS.get_or_init(|| BeginFlights {
-        slots: Arc::new(tokio::sync::Semaphore::new(BEGIN_FLIGHTS)),
-        projects: std::sync::Mutex::new(std::collections::HashSet::new()),
-    })
-}
-
-/// One project's beginning job. Dropping it, including when the spawn is
-/// refused or the job returns early, lets a later pass try again.
-struct BeginFlight {
-    project: String,
-    _slot: tokio::sync::OwnedSemaphorePermit,
-}
-
-fn reserve_beginning(project: &str) -> Option<BeginFlight> {
-    let flights = begin_flights();
-    let slot = Arc::clone(&flights.slots).try_acquire_owned().ok()?;
-    let mut projects = flights.projects.lock().expect("beginning jobs");
-    if !projects.insert(project.to_owned()) {
-        return None;
-    }
-    Some(BeginFlight {
-        project: project.to_owned(),
-        _slot: slot,
-    })
-}
-
-impl Drop for BeginFlight {
-    fn drop(&mut self) {
-        begin_flights()
-            .projects
-            .lock()
-            .expect("beginning jobs")
-            .remove(&self.project);
-    }
-}
-
-impl crate::HandlerCore {
-    /// After a pass whose memory is on, writes the project's beginning when
-    /// the tree has a candidate file and the project has no memory or
-    /// named-file row. One deadline, taken before the publication gate,
-    /// bounds the wait for the gate, the recheck under it, and the start of
-    /// the write. The recheck reads the tip and the two domains through that
-    /// deadline. When it passes, the job writes nothing and drops the gate;
-    /// a later pass tries again. A transaction the write has already started
-    /// is not stopped.
-    pub(crate) fn begin_unread_docs(&self, binding: &crate::SessionBinding) {
-        if !binding.config.memory_enabled {
-            return;
-        }
-        let project = binding.kernel_project.clone();
-        let Some(flight) = reserve_beginning(project.digest()) else {
-            return;
-        };
-        let kernel = Arc::clone(&self.kernel);
-        let gate = Arc::clone(&self.capture_commit_gate);
-        let _ = self.admission().spawn_blocking(move || {
-            let _flight = flight;
-            let Ok(store) = kernel.kernel_store() else {
-                return;
-            };
-            if list_markdown(project.root()).is_empty() {
-                return;
-            }
-            let Ok(tip) = store.tip() else {
-                return;
-            };
-            let Ok(existing) = oldest_row(&store, &project, tip) else {
-                return;
-            };
-            if existing.is_some() {
-                return;
-            }
-            let until = Instant::now() + COMMIT_WAIT;
-            let Some(_held) = publication_gate(&gate, until) else {
-                return;
-            };
-            let _ = begin_under_gate(&store, &project, until);
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,74 +225,23 @@ mod tests {
         assert_eq!(chosen[2].0, "d.md");
     }
 
+    /// A project with no memory or named-file row lists nothing, even when
+    /// a governed document is in the tree.
     #[test]
-    fn one_beginning_job_runs_per_project_and_four_at_once() {
-        let held: Vec<_> = (0..BEGIN_FLIGHTS)
-            .map(|index| reserve_beginning(&format!("project-{index}")).expect("a free slot"))
-            .collect();
-        assert!(reserve_beginning("project-0").is_none());
-        assert!(reserve_beginning("project-extra").is_none());
-        drop(held);
-        let again = reserve_beginning("project-0").expect("a dropped job can be retried");
-        drop(again);
-    }
-
-    fn decision_kinds(store: &kernel::KernelStore, project: &ProjectBinding) -> Vec<String> {
+    fn a_project_with_no_row_lists_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("NOTES.md"), "x\n").unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(dir.path());
         let tip = store.tip().unwrap();
-        let read = kernel_routes::read::read_visible_within(
-            store,
-            project,
-            kernel::Surface::ExplicitSearch,
-            Some(tip),
-            kernel_routes::read::RowSelection::DomainDecisions(crate::named_files::DOMAIN_ID),
-            (64, 1 << 20),
-        )
-        .unwrap();
-        let mut kinds: Vec<String> = read
-            .decisions
-            .values()
-            .map(|decision| decision.decision_kind.clone())
-            .collect();
-        kinds.sort();
-        kinds
+        assert!(
+            lines(&store, &project, tip, &changes::PassWait::default())
+                .unwrap()
+                .is_empty()
+        );
     }
 
-    /// The beginning row has an identity of its own, so a session named
-    /// `project` that uses a root file named `began` records its use in
-    /// either order, and a second beginning still replays the first.
-    #[test]
-    fn the_beginning_row_shares_no_identity_with_a_use() {
-        let deadline = || Instant::now() + std::time::Duration::from_secs(2);
-        for marker_first in [true, false] {
-            let dir = tempfile::tempdir().unwrap();
-            std::fs::write(dir.path().join("began"), "x\n").unwrap();
-            let store_dir = tempfile::tempdir().unwrap();
-            let store = kernel::KernelStore::open(store_dir.path()).unwrap();
-            let project = ProjectBinding::new(dir.path());
-            let began = || crate::named_files::record_project_began(&store, &project, deadline());
-            let used =
-                || crate::named_files::record(&store, &project, "project", "began", 1, deadline());
-            if marker_first {
-                began().unwrap();
-                used().unwrap();
-            } else {
-                used().unwrap();
-                began().unwrap();
-            }
-            let tip = store.tip().unwrap();
-            began().unwrap();
-            used().unwrap();
-            assert_eq!(store.tip().unwrap(), tip, "a repeat of either replays");
-            assert_eq!(
-                decision_kinds(&store, &project),
-                ["named_file_use", "unread_project_began"],
-                "marker first: {marker_first}"
-            );
-        }
-    }
-
-    /// A project with more governed documents than one compose asks about
-    /// still lists the one changed last, wherever its name sorts.
     #[test]
     fn the_document_changed_last_is_asked_about_past_the_cap() {
         use crate::named_files::change_fixtures::{check_out, commit, repository_at};
@@ -471,10 +256,13 @@ mod tests {
         let store_dir = tempfile::tempdir().unwrap();
         let store = kernel::KernelStore::open(store_dir.path()).unwrap();
         let project = ProjectBinding::new(dir.path());
-        crate::named_files::record_project_began(
+        crate::named_files::record(
             &store,
             &project,
-            Instant::now() + std::time::Duration::from_secs(2),
+            "session",
+            "noted",
+            1,
+            std::time::Instant::now() + std::time::Duration::from_secs(2),
         )
         .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
@@ -494,46 +282,5 @@ mod tests {
             listed.iter().any(|row| row.content.starts_with(last)),
             "{listed:?}"
         );
-    }
-
-    /// Readers held through the recheck make the one deadline pass. The
-    /// publication gate is free again while those readers are still held,
-    /// and no beginning row is written.
-    #[test]
-    fn a_held_reader_releases_the_beginning_gate_without_a_marker() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("NOTES.md"), "x\n").unwrap();
-        let store_dir = tempfile::tempdir().unwrap();
-        let store = std::sync::Arc::new(kernel::KernelStore::open(store_dir.path()).unwrap());
-        let project = ProjectBinding::new(dir.path());
-        let gate = std::sync::Mutex::new(());
-        let until = Instant::now() + std::time::Duration::from_millis(400);
-        let held_gate = publication_gate(&gate, until).expect("the test takes the gate");
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let held_store = std::sync::Arc::clone(&store);
-        let held_barrier = std::sync::Arc::clone(&barrier);
-        let holder = std::thread::spawn(move || {
-            held_store.hold_readers_for_test(&held_barrier, std::time::Duration::from_secs(3));
-        });
-        barrier.wait();
-        let started = Instant::now();
-        assert!(!begin_under_gate(&store, &project, until));
-        drop(held_gate);
-        let released = started.elapsed();
-        assert!(
-            released < COMMIT_WAIT + std::time::Duration::from_millis(250),
-            "{released:?}"
-        );
-        assert!(
-            publication_gate(
-                &gate,
-                Instant::now() + std::time::Duration::from_millis(200)
-            )
-            .is_some(),
-            "the gate stays taken while the readers are held"
-        );
-        holder.join().unwrap();
-        let tip = store.tip().unwrap();
-        assert!(oldest_row(&store, &project, tip).unwrap().is_none());
     }
 }

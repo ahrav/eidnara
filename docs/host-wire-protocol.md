@@ -2138,9 +2138,8 @@ recorder would store as written. One compose reads at most 256 entries of
 the root and of `docs/` and asks history about the 56 such paths changed on
 disk last (a checkout or a pull sets that time; ties by path), so a
 document past either cap is not listed. A project with no memory row and no
-named-file row gets one beginning row, off the reply path, the first time
-such a file is in the tree; the pass that writes it lists nothing, and a
-later pass lists from that commit's time. A read of the file does not
+named-file row lists nothing; the beginning is the oldest such row, and
+this build writes none. A read of the file does not
 clear the line. The next element, `<NAMED_FILES note="...">`, lists project files that a
 message of the user named and the agent then used. Each transform pass of a
 primary Pi session whose configuration permits memory capture, and whose

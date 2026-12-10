@@ -618,32 +618,6 @@ pub(crate) fn record(
     )
 }
 
-/// One decision that marks when this daemon first composed a block for a
-/// project that had a candidate markdown file and no memory or named-file
-/// row. A second call replays the first. The row's commit time is the
-/// beginning the unread listing measures from.
-pub(crate) fn record_project_began(
-    kernel: &kernel::KernelStore,
-    project: &ProjectBinding,
-    deadline: Instant,
-) -> Result<(), kernel::KernelError> {
-    record_as(
-        kernel,
-        project,
-        "project",
-        "began",
-        0,
-        deadline,
-        RowKind {
-            source_kind: "unread_doc_recorder",
-            decision_kind: "unread_project_began",
-            actor: "agent:unread_doc_listing",
-            cause: "the first block composed for a project with a candidate document",
-            per_project: true,
-        },
-    )
-}
-
 /// The kind of named-file row [`record_as`] writes, bundled so the writer
 /// keeps within the argument limit.
 struct RowKind<'a> {
@@ -651,11 +625,6 @@ struct RowKind<'a> {
     decision_kind: &'a str,
     actor: &'a str,
     cause: &'a str,
-    /// Whether the row's identity is the project and the decision kind
-    /// alone, as the beginning row's is, instead of the project, the
-    /// session and the path a use's is. The digest frames each part, so
-    /// the two identities never meet.
-    per_project: bool,
 }
 
 impl RowKind<'static> {
@@ -664,7 +633,6 @@ impl RowKind<'static> {
         decision_kind: DECISION_KIND,
         actor: "agent:named_file_use",
         cause: "a project file the user named and the agent used",
-        per_project: false,
     };
 }
 
@@ -684,13 +652,8 @@ fn record_as(
         decision_kind,
         actor,
         cause,
-        per_project,
     } = kind;
-    let identity = if per_project {
-        digest(&[project.digest(), decision_kind])
-    } else {
-        digest(&[project.digest(), session, path])
-    };
+    let identity = digest(&[project.digest(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
     let intent = kernel::CommitIntent {
         producer: SOURCE_ID.into(),
