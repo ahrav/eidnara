@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,10 +7,21 @@ import { probeCapabilities } from "@eidnara/shm-native";
 import { sandboxAvailable } from "../src/ab-eval/sandbox";
 import { pinnedNodeOnPath } from "../src/bedrock-peer/harness-runtime";
 
+// A test here can wait for its spawned script up to the spawn's own 60 s timeout; under host load
+// the spawning tests took up to 7.3 s against 0.8 to 4.7 s, past bun's 5 s default. The file's
+// limit sits above the spawn timeout, so the spawn's own timeout ends a stuck script first.
+setDefaultTimeout(90_000);
+
 const REPO_ROOT = join(import.meta.dir, "../../..");
 
 const SCRIPT = join(import.meta.dir, "eval-ab.ts");
 const REPORT = join(import.meta.dir, "eval-ab-report.ts");
+
+/** The script ran to its own exit and refused: a child that a signal or the spawn timeout ended is no refusal. */
+function expectRefusal(result: { signal: NodeJS.Signals | null; status: number | null }) {
+    expect(result.signal).toBeNull();
+    expect(result.status).not.toBe(0);
+}
 
 function run(
     root: string,
@@ -36,32 +47,27 @@ describe("eval-ab", () => {
 
     // Arm-level behavior needs the pinned Node runtime on PATH, which the Pi arm launches.
     const nodeBin = pinnedNodeOnPath();
-    // Spawns the eval-ab script: 0.8 to 1.8 s at host load 150, and past bun's 5 s default once.
-    it.skipIf(!nodeBin.ok)(
-        "exits nonzero when an arm fails, naming the cause",
-        () => {
-            fresh();
-            // A PATH with `sh` and the pinned `node`, and no `git`, fails the work directory setup.
-            const bin = join(root, "bin");
-            mkdirSync(bin);
-            symlinkSync("/bin/sh", join(bin, "sh"));
-            const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], {
-                path: `${bin}:${nodeBin.ok ? nodeBin.root : ""}`,
-            });
-            try {
-                expect(result.status).not.toBe(0);
-                expect(result.stdout).toMatch(/pi-off: rejected .*git/);
-            } finally {
-                cleanup();
-            }
-        },
-        30_000,
-    );
+    it.skipIf(!nodeBin.ok)("exits nonzero when an arm fails, naming the cause", () => {
+        fresh();
+        // A PATH with `sh` and the pinned `node`, and no `git`, fails the work directory setup.
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        symlinkSync("/bin/sh", join(bin, "sh"));
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], {
+            path: `${bin}:${nodeBin.ok ? nodeBin.root : ""}`,
+        });
+        try {
+            expectRefusal(result);
+            expect(result.stdout).toMatch(/pi-off: rejected .*git/);
+        } finally {
+            cleanup();
+        }
+    });
 
     it("refuses a repeated arm before claiming the run directory", () => {
         const result = run(fresh(), ["--arms", "pi-off,pi-off", "--sandbox", "off"]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("pi-off");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -76,7 +82,7 @@ describe("eval-ab", () => {
         ]) {
             const result = run(fresh(), ["--arms", "pi-off", ...flag]);
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain(flag[0] as string);
                 expect(existsSync(join(root, "run"))).toBe(false);
             } finally {
@@ -95,7 +101,7 @@ describe("eval-ab", () => {
             "--typo",
         ]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("unexpected arguments: --project-sze, --typo");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -110,7 +116,7 @@ describe("eval-ab", () => {
         ] as const) {
             const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off", ...args]);
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain(message);
                 expect(existsSync(join(root, "run"))).toBe(false);
             } finally {
@@ -129,7 +135,7 @@ describe("eval-ab", () => {
         ] as const) {
             const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off", ...flag]);
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain(message);
                 expect(existsSync(join(root, "run"))).toBe(false);
             } finally {
@@ -144,7 +150,7 @@ describe("eval-ab", () => {
             cwd: root,
         });
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain(`${join(root, "fx")} is not an executable file`);
         } finally {
             cleanup();
@@ -161,7 +167,7 @@ describe("eval-ab", () => {
             "1:9999",
         ]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("1:9999");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -172,7 +178,7 @@ describe("eval-ab", () => {
     it("refuses a stall request when no selected arm runs a daemon", () => {
         const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off", "--stall-at", "0:1"]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("--stall-at");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -194,7 +200,7 @@ describe("eval-ab", () => {
                 join(root, "fx"),
             ]);
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain("shm-native");
                 expect(existsSync(join(root, "run"))).toBe(false);
             } finally {
@@ -207,7 +213,7 @@ describe("eval-ab", () => {
         // /usr/bin:/bin holds no node, so the Pi arm's pinned Node runtime is absent.
         const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off"]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("node");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -215,7 +221,6 @@ describe("eval-ab", () => {
         }
     });
 
-    // Spawns the eval-ab script: 3.5 to 4.7 s at host load 150, and 7.3 s once, past bun's 5 s default.
     it.skipIf(!probeCapabilities().available || !nodeBin.ok)(
         "refuses an Eidnara arm unless both toolchains are on PATH",
         () => {
@@ -228,14 +233,13 @@ describe("eval-ab", () => {
                 { path: `${nodeBin.ok ? nodeBin.root : ""}:/usr/bin:/bin` },
             );
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain("Eidnara arms need both toolchains");
                 expect(existsSync(join(root, "run"))).toBe(false);
             } finally {
                 cleanup();
             }
         },
-        30_000,
     );
 
     it.skipIf(!nodeBin.ok)("refuses a Pi arm when npm is absent", () => {
@@ -247,7 +251,7 @@ describe("eval-ab", () => {
             path: `${bin}:/usr/bin:/bin`,
         });
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("npm");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -269,7 +273,7 @@ describe("eval-ab", () => {
             path: `${bin}:/usr/bin:/bin`,
         });
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("--sandbox on");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -288,7 +292,7 @@ describe("eval-ab", () => {
                 path: `${nodeBin.ok ? nodeBin.root : ""}:/usr/bin:/bin`,
             });
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain("inside");
                 expect(existsSync(out)).toBe(false);
             } finally {
@@ -309,7 +313,7 @@ describe("eval-ab", () => {
                 path: `${nodeBin.ok ? nodeBin.root : ""}:/usr/bin:/bin`,
             });
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain("sandbox path");
                 expect(existsSync(out)).toBe(false);
             } finally {
@@ -331,7 +335,7 @@ describe("eval-ab", () => {
                 path: `${nodeBin.ok ? nodeBin.root : ""}:/usr/bin:/bin`,
             });
             try {
-                expect(result.status).not.toBe(0);
+                expectRefusal(result);
                 expect(result.stderr).toContain("sandbox path");
                 expect(existsSync(join(root, "plain", "run"))).toBe(false);
             } finally {
@@ -350,7 +354,7 @@ describe("eval-ab", () => {
             join(root, "no-such-fixture"),
         ]);
         try {
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("direct_host_fixture");
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
@@ -440,7 +444,7 @@ describe("eval-ab-report", () => {
                 encoding: "utf8",
                 timeout: 60_000,
             });
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("oc-off");
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -465,7 +469,7 @@ describe("eval-ab-report", () => {
                 encoding: "utf8",
                 timeout: 60_000,
             });
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("pi-off");
             expect(result.stderr).toContain("did not finish");
         } finally {
@@ -491,7 +495,7 @@ describe("eval-ab-report", () => {
                 encoding: "utf8",
                 timeout: 60_000,
             });
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("pi-off");
             expect(result.stderr).toContain("1/4");
         } finally {
@@ -514,7 +518,7 @@ describe("eval-ab-report", () => {
                 encoding: "utf8",
                 timeout: 60_000,
             });
-            expect(result.status).not.toBe(0);
+            expectRefusal(result);
             expect(result.stderr).toContain("turns.jsonl:2");
         } finally {
             rmSync(root, { recursive: true, force: true });

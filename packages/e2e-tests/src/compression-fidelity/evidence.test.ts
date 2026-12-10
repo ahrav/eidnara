@@ -1536,7 +1536,7 @@ describe("evidence live mode", () => {
     });
 
     // Runs the whole evidence assembly over several arms and their forwarding reports: about 5 s
-    // on a quiet host and up to 126 s under host load, so it carries its own 300 s limit.
+    // on a quiet host and up to 81 s under host load, so it carries its own 300 s limit.
     test("live arms whose forwarding reports ran different models are refused", async () => {
         const root = scratch();
         const report = forwardingReport("{}", sha256("{}"), true);
