@@ -181,7 +181,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Whether `message` is one of Pi's request-setup diagnostics, at 1.8 and 1.9, for the capture's
  * own provider, model, or API. Pi raises them before a request leaves: the provider is
  * unregistered, has no credential, or implements no adapter for the API; an adapter receives no
- * key; or no adapter serves the API. These end with the provider or API name. When reading,
+ * key; no adapter serves the API; or a virtual-model provider receives an unrouted request. These end with the provider or API name. When reading,
  * checking, refreshing, or resolving the credential fails, Pi wraps the cause as
  * `<diagnostic>: <detail>`, and a configured header or key that resolves to nothing names its
  * source. The two "No API key found" spellings follow the registry's `ok: false` text and the
@@ -191,7 +191,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * matches as well.
  */
 function setupFailure(message: string, { provider, id, api }: CaptureTarget): boolean {
-    const source = String.raw`(?: from (?:shell command|environment variables?): [^\n]*)?$`;
+    const source = String.raw`(?: from (?:shell command|environment variables?): [\s\S]*)?$`;
     return (
         [
             `Provider is not configured: ${provider}`,
@@ -199,7 +199,9 @@ function setupFailure(message: string, { provider, id, api }: CaptureTarget): bo
             `Provider ${provider} has no API implementation for "${api}"`,
             `No API key for provider: ${provider}`,
             `No API key provided for provider "${provider}"`,
-            `No credentials for provider: ${provider}`,
+            // Pi 1.9's Google Interactions adapter with no Authorization header.
+            api === "google-interactions" ? `No credentials for provider: ${provider}` : undefined,
+            `Virtual model ${provider}/${id} must be routed before streaming`,
             `No API key found for "${provider}"`,
             `No API key found for ${provider}.`,
             `No API provider registered for api: ${api}`,

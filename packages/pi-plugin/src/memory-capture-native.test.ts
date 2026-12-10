@@ -256,7 +256,7 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         'No API key found for "custom-native"',
         "No API key found for custom-native.",
         `Provider custom-native has no API implementation for "${source}"`,
-        "No credentials for provider: custom-native",
+        "Virtual model custom-native/m must be routed before streaming",
         "API key auth check failed for provider custom-native: denied",
         "API key auth failed for provider custom-native: vault locked",
         "Credential store read failed for custom-native",
@@ -266,6 +266,7 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         `No API provider registered for api: ${source}`,
         'Failed to resolve model "custom-native/m" header "x-team" from environment variable: TEAM',
         'Failed to resolve provider "custom-native" header "x-team" from shell command: team-token',
+        'Failed to resolve model "custom-native/m" header "x-team" from shell command: first\nsecond',
         'Failed to resolve API key for provider "custom-native"',
     ]) {
         expect(await codeFor(setup)).toBe("provider_unavailable");
@@ -285,7 +286,9 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         "upstream: Provider is not configured: custom-native",
         "upstream: Unknown provider: custom-native",
         "upstream says no API key for provider: custom-native",
-        "No credentials for provider: other-provider",
+        // Pi 1.9 raises this one only from its Google Interactions adapter.
+        "No credentials for provider: custom-native",
+        "Virtual model custom-native/other must be routed before streaming",
         'Provider custom-native has no API implementation for "other-api"',
         "Credential store read failed for other-provider",
         "Credential store read failed for custom-native-2",
@@ -954,6 +957,7 @@ it("reports a model header that stops resolving after the precheck as provider_u
         modelRegistry: registry,
     } as unknown as ExtensionContext);
     const work = { ...CAPTURE_WORK, model: "headered/m" };
+    const original = process.env[variable];
     process.env[variable] = "team";
     try {
         expect(await executor(work, new AbortController().signal)).toEqual({
@@ -967,7 +971,8 @@ it("reports a model header that stops resolving after the precheck as provider_u
         });
         expect(streams).toBe(1);
     } finally {
-        delete process.env[variable];
+        if (original === undefined) delete process.env[variable];
+        else process.env[variable] = original;
     }
 });
 
@@ -1065,4 +1070,39 @@ it("matches setup diagnostics against the host provider a canonical lease resolv
         );
         expect(await codeFor(thrown, "Unknown provider: openai")).toBe("model_failed");
     }
+});
+
+it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", async () => {
+    const interactions: Model<Api> = { ...captureModel, api: "google-interactions" };
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (model) => {
+        const events = createAssistantMessageEventStream();
+        const error = { ...captureResult(""), api: model.api, stopReason: "error" as const };
+        events.push({
+            type: "error",
+            reason: "error",
+            error: { ...error, errorMessage: "No credentials for provider: custom-native" },
+        });
+        return events;
+    };
+    registerApiProvider({ api: "google-interactions", stream, streamSimple: stream }, source);
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const codeFor = async (model: Model<Api>) => {
+        const executor = piMemoryCaptureExecutor({
+            modelRegistry: {
+                find: () => model,
+                getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+            },
+        } as never);
+        try {
+            await executor(
+                { ...CAPTURE_WORK, model: "custom-native/m" },
+                new AbortController().signal,
+            );
+        } catch (error) {
+            return (error as { code: string }).code;
+        }
+        return "resolved";
+    };
+    expect(await codeFor(interactions)).toBe("provider_unavailable");
+    expect(await codeFor(captureModel)).toBe("model_failed");
 });
