@@ -364,6 +364,8 @@ fn read_jobs(queued: &Receiver<Job>) {
 /// root. At the bound, jobs are answered unread until one of them returns,
 /// so no more than this many workers, running or parked, exist at once.
 const MAX_PARKED: usize = 4;
+/// Workers the reader could not start, each leaving its job unread.
+static WORKERS_NOT_STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// How long past a job's end the reader still waits for its worker. A
 /// worker that reads no blocking file stops its walks at the job's end
 /// ([`Reader`]'s deadline), so it answers within this slack and its settled
@@ -423,8 +425,11 @@ fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<O
             let found = answer(&mut copy, &asked);
             let _ = answer_to.send((found, copy));
         });
-    if let Err(error) = started {
-        eprintln!("daemon: named file history worker did not start: {error}");
+    // The reader writes nothing to standard error: a blocked or closed
+    // stream would hold or stop the one thread every root needs. A worker
+    // that does not start is counted and leaves its job unread.
+    if started.is_err() {
+        WORKERS_NOT_STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         return None;
     }
     let end = job.until + GRACE + WORKER_SLACK;
