@@ -191,7 +191,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * matches as well.
  */
 function setupFailure(message: string, { provider, id, api }: CaptureTarget): boolean {
-    const source = String.raw`(?: from (?:shell command|environment variables?): [\s\S]*)?$`;
+    const source = String.raw`(?: from shell command: [\s\S]*| from environment variables?: [^\n]*)?$`;
     return (
         [
             `Provider is not configured: ${provider}`,
