@@ -639,6 +639,7 @@ pub(crate) fn record_project_began(
             decision_kind: "unread_project_began",
             actor: "agent:unread_doc_listing",
             cause: "the first block composed for a project with a candidate document",
+            per_project: true,
         },
     )
 }
@@ -650,6 +651,11 @@ struct RowKind<'a> {
     decision_kind: &'a str,
     actor: &'a str,
     cause: &'a str,
+    /// Whether the row's identity is the project and the decision kind
+    /// alone, as the beginning row's is, instead of the project, the
+    /// session and the path a use's is. The digest frames each part, so
+    /// the two identities never meet.
+    per_project: bool,
 }
 
 impl RowKind<'static> {
@@ -658,6 +664,7 @@ impl RowKind<'static> {
         decision_kind: DECISION_KIND,
         actor: "agent:named_file_use",
         cause: "a project file the user named and the agent used",
+        per_project: false,
     };
 }
 
@@ -677,8 +684,13 @@ fn record_as(
         decision_kind,
         actor,
         cause,
+        per_project,
     } = kind;
-    let identity = digest(&[project.digest(), session, path]);
+    let identity = if per_project {
+        digest(&[project.digest(), decision_kind])
+    } else {
+        digest(&[project.digest(), session, path])
+    };
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
     let intent = kernel::CommitIntent {
         producer: SOURCE_ID.into(),

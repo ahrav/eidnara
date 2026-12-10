@@ -7,7 +7,10 @@
 //! oldest memory or named-file row still visible, or the beginning row
 //! written when the project had neither. A path the named-file recorder
 //! could not store as written is not listed. At most [`MAX_LISTED`] paths
-//! are listed, newest commit first.
+//! are listed, newest commit first. One compose reads at most
+//! [`MAX_DIR_ENTRIES`] entries of the root and of `docs/` and asks history
+//! about the [`HISTORY_ASK_CAP`] governed paths changed on disk last, so a
+//! document past either cap is not listed.
 //!
 //! The beginning is written off the reply path, after a pass whose memory
 //! is on, when the tree has a candidate file and the project has no such
@@ -142,16 +145,24 @@ fn oldest_row(
     Ok(oldest)
 }
 
+/// The governed markdown paths of the root and of `docs/`: of the first
+/// [`MAX_DIR_ENTRIES`] entries of each directory, the [`HISTORY_ASK_CAP`]
+/// changed on disk last, a checkout or a pull setting that time, ties by
+/// path. The set is the same from pass to pass at an unchanged tree, so the
+/// history reader's kept answers serve it, and a document changed last is
+/// asked about however its name sorts.
 fn list_markdown(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
     push_markdown(&mut found, root, "");
     push_markdown(&mut found, &root.join("docs"), "docs/");
-    found.sort();
+    found.sort_by(|(left, left_ms), (right, right_ms)| {
+        right_ms.cmp(left_ms).then_with(|| left.cmp(right))
+    });
     found.truncate(HISTORY_ASK_CAP);
-    found
+    found.into_iter().map(|(path, _)| path).collect()
 }
 
-fn push_markdown(found: &mut Vec<String>, dir: &Path, prefix: &str) {
+fn push_markdown(found: &mut Vec<(String, i64)>, dir: &Path, prefix: &str) {
     if !prefix.is_empty()
         && std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink())
     {
@@ -161,17 +172,26 @@ fn push_markdown(found: &mut Vec<String>, dir: &Path, prefix: &str) {
         return;
     };
     for entry in entries.take(MAX_DIR_ENTRIES) {
-        let Some((kind, name)) = entry.ok().and_then(|entry| {
-            Some((
-                entry.file_type().ok()?,
-                entry.file_name().into_string().ok()?,
-            ))
+        let Some((entry, kind, name)) = entry.ok().and_then(|entry| {
+            let kind = entry.file_type().ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            Some((entry, kind, name))
         }) else {
             continue;
         };
         let path = format!("{prefix}{name}");
         if kind.is_file() && is_governed_markdown(&path) {
-            found.push(path);
+            // `DirEntry::metadata` does not follow a link; a governed entry
+            // is a regular file here.
+            let modified_ms = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |since| {
+                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+                });
+            found.push((path, modified_ms));
         }
     }
 }
@@ -274,5 +294,100 @@ mod tests {
         assert_eq!(chosen[0].0, "b.md");
         assert_eq!(chosen[1].0, "c.md");
         assert_eq!(chosen[2].0, "d.md");
+    }
+
+    fn decision_kinds(store: &kernel::KernelStore, project: &ProjectBinding) -> Vec<String> {
+        let tip = store.tip().unwrap();
+        let read = kernel_routes::read::read_visible_within(
+            store,
+            project,
+            kernel::Surface::ExplicitSearch,
+            Some(tip),
+            kernel_routes::read::RowSelection::DomainDecisions(crate::named_files::DOMAIN_ID),
+            (64, 1 << 20),
+        )
+        .unwrap();
+        let mut kinds: Vec<String> = read
+            .decisions
+            .values()
+            .map(|decision| decision.decision_kind.clone())
+            .collect();
+        kinds.sort();
+        kinds
+    }
+
+    /// The beginning row has an identity of its own, so a session named
+    /// `project` that uses a root file named `began` records its use in
+    /// either order, and a second beginning still replays the first.
+    #[test]
+    fn the_beginning_row_shares_no_identity_with_a_use() {
+        let deadline = || Instant::now() + std::time::Duration::from_secs(2);
+        for marker_first in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("began"), "x\n").unwrap();
+            let store_dir = tempfile::tempdir().unwrap();
+            let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let began = || crate::named_files::record_project_began(&store, &project, deadline());
+            let used =
+                || crate::named_files::record(&store, &project, "project", "began", 1, deadline());
+            if marker_first {
+                began().unwrap();
+                used().unwrap();
+            } else {
+                used().unwrap();
+                began().unwrap();
+            }
+            let tip = store.tip().unwrap();
+            began().unwrap();
+            used().unwrap();
+            assert_eq!(store.tip().unwrap(), tip, "a repeat of either replays");
+            assert_eq!(
+                decision_kinds(&store, &project),
+                ["named_file_use", "unread_project_began"],
+                "marker first: {marker_first}"
+            );
+        }
+    }
+
+    /// A project with more governed documents than one compose asks about
+    /// still lists the one changed last, wherever its name sorts.
+    #[test]
+    fn the_document_changed_last_is_asked_about_past_the_cap() {
+        use crate::named_files::change_fixtures::{check_out, commit, repository_at};
+        let dir = tempfile::tempdir().unwrap();
+        let repo = repository_at(dir.path());
+        let names: Vec<String> = (0..=HISTORY_ASK_CAP)
+            .map(|index| format!("a{index:03}.md"))
+            .collect();
+        let early: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "old\n")).collect();
+        let first = commit(&repo, 1_700_000_000, &[], &early);
+        check_out(dir.path(), first, &early);
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        crate::named_files::record_project_began(
+            &store,
+            &project,
+            Instant::now() + std::time::Duration::from_secs(2),
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let last = names.last().unwrap().as_str();
+        let mut later = early.clone();
+        *later.last_mut().unwrap() = (last, "new\n");
+        let now_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let second = commit(&repo, now_s + 86_400, &[first], &later);
+        check_out(dir.path(), second, &[(last, "new\n")]);
+        assert!(list_markdown(dir.path()).iter().any(|path| path == last));
+        let tip = store.tip().unwrap();
+        let listed = lines(&store, &project, tip).unwrap();
+        assert!(
+            listed.iter().any(|row| row.content.starts_with(last)),
+            "{listed:?}"
+        );
     }
 }

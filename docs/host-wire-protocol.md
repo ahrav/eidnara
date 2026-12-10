@@ -2134,7 +2134,10 @@ governed markdown file committed after it, is `<CHANGED_DOCS note="Documents com
 at most three paths, newest commit first, each the path and the day of
 that commit, and none of the file's text. A path is a markdown file at
 the repository root or one level under `docs/`, whose name the named-file
-recorder would store as written. A project with no memory row and no
+recorder would store as written. One compose reads at most 256 entries of
+the root and of `docs/` and asks history about the 56 such paths changed on
+disk last (a checkout or a pull sets that time; ties by path), so a
+document past either cap is not listed. A project with no memory row and no
 named-file row gets one beginning row, off the reply path, the first time
 such a file is in the tree; the pass that writes it lists nothing, and a
 later pass lists from that commit's time. A read of the file does not
