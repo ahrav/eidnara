@@ -225,11 +225,64 @@ fn publication_gate(
     }
 }
 
+/// Whether the project still has no memory or named-file row at a budgeted
+/// read, and if so writes the beginning. `false` when a row is visible, the
+/// deadline passes, or a read fails: nothing is written, and a later pass
+/// retries. The caller holds the publication gate.
+fn begin_under_gate(store: &kernel::KernelStore, project: &ProjectBinding, until: Instant) -> bool {
+    if Instant::now() >= until {
+        return false;
+    }
+    let budget = kernel::applicability::EvalBudget::new(
+        Some(until),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+    let Ok(tip) = store.tip_within_budget(&budget) else {
+        return false;
+    };
+    match project_has_a_row(store, project, tip, &budget) {
+        Ok(false) => {}
+        _ => return false,
+    }
+    if Instant::now() >= until {
+        return false;
+    }
+    crate::named_files::record_project_began(store, project, until).is_ok()
+}
+
+/// Whether `project` has a visible memory or named-file decision at `tip`.
+/// The read keeps the project's scope and explicit-search visibility, and
+/// stops at `budget`.
+fn project_has_a_row(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    tip: i64,
+    budget: &kernel::applicability::EvalBudget,
+) -> Result<bool, kernel::KernelError> {
+    for domain in ["memory", crate::named_files::DOMAIN_ID] {
+        let visible = store.visible_domain_decisions_as_of_in_scope_within_budget(
+            kernel::Surface::ExplicitSearch,
+            tip,
+            domain,
+            Some(project.scope_term()),
+            budget,
+        )?;
+        if !visible.rows.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 impl crate::HandlerCore {
     /// After a pass whose memory is on, writes the project's beginning when
     /// the tree has a candidate file and the project has no memory or
-    /// named-file row. The job runs on the blocking pool and gives up the
-    /// publication gate after [`COMMIT_WAIT`].
+    /// named-file row. One deadline, taken before the publication gate,
+    /// bounds the wait for the gate, the recheck under it, and the start of
+    /// the write. The recheck reads the tip and the two domains through that
+    /// deadline. When it passes, the job writes nothing and drops the gate;
+    /// a later pass tries again. A transaction the write has already started
+    /// is not stopped.
     pub(crate) fn begin_unread_docs(&self, binding: &crate::SessionBinding) {
         if !binding.config.memory_enabled {
             return;
@@ -253,23 +306,11 @@ impl crate::HandlerCore {
             if existing.is_some() {
                 return;
             }
-            let Some(_held) = publication_gate(&gate, Instant::now() + COMMIT_WAIT) else {
+            let until = Instant::now() + COMMIT_WAIT;
+            let Some(_held) = publication_gate(&gate, until) else {
                 return;
             };
-            let Ok(tip) = store.tip() else {
-                return;
-            };
-            let Ok(existing) = oldest_row(&store, &project, tip) else {
-                return;
-            };
-            if existing.is_some() {
-                return;
-            }
-            let _ = crate::named_files::record_project_began(
-                &store,
-                &project,
-                Instant::now() + COMMIT_WAIT,
-            );
+            let _ = begin_under_gate(&store, &project, until);
         });
     }
 }
@@ -391,5 +432,46 @@ mod tests {
             listed.iter().any(|row| row.content.starts_with(last)),
             "{listed:?}"
         );
+    }
+
+    /// Readers held through the recheck make the one deadline pass. The
+    /// publication gate is free again while those readers are still held,
+    /// and no beginning row is written.
+    #[test]
+    fn a_held_reader_releases_the_beginning_gate_without_a_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("NOTES.md"), "x\n").unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(kernel::KernelStore::open(store_dir.path()).unwrap());
+        let project = ProjectBinding::new(dir.path());
+        let gate = std::sync::Mutex::new(());
+        let until = Instant::now() + std::time::Duration::from_millis(400);
+        let held_gate = publication_gate(&gate, until).expect("the test takes the gate");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let held_store = std::sync::Arc::clone(&store);
+        let held_barrier = std::sync::Arc::clone(&barrier);
+        let holder = std::thread::spawn(move || {
+            held_store.hold_readers_for_test(&held_barrier, std::time::Duration::from_secs(3));
+        });
+        barrier.wait();
+        let started = Instant::now();
+        assert!(!begin_under_gate(&store, &project, until));
+        drop(held_gate);
+        let released = started.elapsed();
+        assert!(
+            released < COMMIT_WAIT + std::time::Duration::from_millis(250),
+            "{released:?}"
+        );
+        assert!(
+            publication_gate(
+                &gate,
+                Instant::now() + std::time::Duration::from_millis(200)
+            )
+            .is_some(),
+            "the gate stays taken while the readers are held"
+        );
+        holder.join().unwrap();
+        let tip = store.tip().unwrap();
+        assert!(oldest_row(&store, &project, tip).unwrap().is_none());
     }
 }
