@@ -2696,6 +2696,23 @@ fn is_replaceable(object: &kernel::ObjectRow) -> bool {
             && object.source_id == AGENT_MEMORY_SOURCE_ID)
 }
 
+/// Whether `target` is a live memory decision of the project on the host
+/// memory tool's source lineage. The check reads the stored lineage, as
+/// [`is_capture_memory`] does: a tool revision or merge of a capture row keeps
+/// capture's lineage and is not an agent note here.
+fn is_agent_note(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    target: &str,
+) -> Result<bool, kernel::KernelError> {
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    let state = kernel_routes::commit::scoped_object_state(envelope, &mut filter, target)?;
+    Ok(state.object.object_kind == "decision"
+        && state.object.domain_id == "memory"
+        && state.object.source_id == AGENT_MEMORY_SOURCE_ID
+        && state.object.invalidated_commit_seq.is_none())
+}
+
 /// The decision kind of a pasted block's memory ([`native::pasted_text`]).
 pub(crate) const PASTED_TEXT_CATEGORY: &str = native::pasted_text::CATEGORY;
 
@@ -5558,6 +5575,13 @@ fn write_captured_memories(
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
+    // A plan that replaces or retires anything keeps no user quotation beside
+    // an agent's note: the commit may retire that note after the loop, and a
+    // kept row would then hold the value the correction replaces.
+    let corrects = output
+        .memories
+        .iter()
+        .any(|memory| memory.replaces.is_some() || !memory.also_replaces.is_empty());
     for (index, memory) in output.memories.iter().enumerate() {
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
@@ -5593,11 +5617,30 @@ fn write_captured_memories(
                 && earlier
                     .get(target)
                     .is_some_and(|held| holds_user_quotation(held, &memory.quote));
+            // A lasting rule in the user's words that an agent's note (a
+            // memory on the host memory tool's lineage) already holds is kept
+            // beside the note as the user's own
+            // labeled row, as it would be with no note there. It is not
+            // stated, so it is not approved. An absent lifetime counts as
+            // lasting, as in every other lifetime check; a question states
+            // no rule; a memory that contests through the note keeps the
+            // contest path; and a plan that corrects anything keeps none.
+            let keeps_user_words = !stated
+                && user_source
+                && memory.speaker == Some(Speaker::User)
+                && memory
+                    .lifetime
+                    .is_none_or(|class| class == Lifetime::Lasting)
+                && !memory.quote.trim_end().ends_with('?')
+                && memory.contests.is_empty()
+                && !corrects
+                && is_agent_note(envelope, project, target)?;
             // A fact the store already holds is written again only as the
             // user's own statement of it, beside a memory that is not one.
             // The memory that holds it is then the observation that
             // contests what the message contradicts.
-            if !stated || repeats_stored_words || approved(envelope, target)? {
+            if (!stated && !keeps_user_words) || repeats_stored_words || approved(envelope, target)?
+            {
                 if earlier.contains_key(target) {
                     pending.push(PendingContest {
                         targets: &memory.contests,
@@ -5698,7 +5741,10 @@ fn write_captured_memories(
         if !pasted_block {
             rationale.insert("quote".to_owned(), json!(memory.quote));
         }
-        if let Some(restated) = &memory.duplicate_of {
+        // Only a statement names the memory it was recorded beside: a
+        // correction of the statement retires that memory with it. A kept
+        // quotation that is no statement leaves the note to its own fate.
+        if stated && let Some(restated) = &memory.duplicate_of {
             rationale.insert("restates".to_owned(), json!(restated));
         }
         if !memory.contests.is_empty() {

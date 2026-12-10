@@ -9448,6 +9448,372 @@ async fn a_user_statement_that_restates_an_agent_written_memory_gets_a_statement
     assert_eq!(block.matches(&stated(THURSDAY)).count(), 1, "{block}");
 }
 
+/// The agent saves the user's list of rules as its own note during the turn,
+/// and capture of the user's message names that note as the duplicate of each
+/// item. A list item is not a whole statement, so it is not approved, but the
+/// user's own words are still kept beside the note as a labeled row, as they
+/// would be with no note there: explicit search finds them, the block does not
+/// change, and a repeat of the item writes no second row.
+#[tokio::test]
+async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row() {
+    const ITEM: &str = "squash merge every pull request";
+    const NOTE: &str = "Team rules: squash merges; lint before pushing.";
+    let message = "Team rules for this repo:\n- squash merge every pull request\n- run the linter before pushing";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let names_the_note = |existing: &[Value]| {
+        let note = existing
+            .iter()
+            .find(|memory| memory["content"] == NOTE)
+            .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+        vec![Extracted {
+            quote: ITEM.to_string(),
+            duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+            lifetime: Some("lasting"),
+            ..Extracted::default()
+        }]
+    };
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", message)],
+        |_, existing| names_the_note(existing),
+    )
+    .await;
+
+    let mut rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    rows.sort();
+    assert_eq!(rows.len(), 2, "the note and the user's own row: {rows:?}");
+    assert!(
+        rows.iter().all(|(_, visibility)| visibility == "labeled"),
+        "neither is approved: {rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|(text, _)| text.contains(ITEM) && !text.contains("Team rules:")),
+        "the user's words are found: {rows:?}"
+    );
+    assert!(live_statement_records(&handler, &project).is_empty());
+    assert_eq!(
+        project_memory_block(&serve(&handler, SECOND, "s2").await),
+        None,
+        "neither row is delivered automatically"
+    );
+
+    let kept: Vec<Value> = memory_rationales(&handler, (SECOND, "s2"), &project)
+        .await
+        .into_iter()
+        .filter(|rationale| rationale["quote"] == ITEM)
+        .collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(
+        kept[0]["restates"].is_null(),
+        "a kept quotation that is no statement names no note, so its correction retires none: {kept:?}"
+    );
+
+    // A repeat that names the user's own kept row as its duplicate writes
+    // nothing new: the row is capture's, so the kept path does not apply.
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", message)],
+        |_, existing| {
+            let own = existing
+                .iter()
+                .find(|memory| memory["content"] == format!("User stated: {ITEM}"))
+                .unwrap_or_else(|| panic!("the capture offers the user's row: {existing:?}"));
+            vec![Extracted {
+                quote: ITEM.to_string(),
+                duplicate_of: Some(own["id"].as_str().unwrap().to_string()),
+                lifetime: Some("lasting"),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let status = store
+        .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+        .unwrap();
+    assert_eq!(
+        (status.pending, status.failed),
+        (0, 0),
+        "the repeat completed"
+    );
+    let mut repeated = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    repeated.sort();
+    assert_eq!(repeated, rows, "a repeat writes no second row");
+}
+
+/// Which user quotations beside an agent's note are kept: an absent lifetime
+/// counts as lasting, while a work-in-progress class, words the user passes on
+/// from someone else, and a question are not kept.
+#[tokio::test]
+async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
+    const NOTE: &str = "Team rules: squash merges; lint before pushing.";
+    for (quote, lifetime, speaker, kept) in [
+        ("squash merge every pull request", None, Voice::User, true),
+        (
+            "squash merge every pull request",
+            Some("current_work"),
+            Voice::User,
+            false,
+        ),
+        (
+            "squash merge every pull request",
+            Some("lasting"),
+            Voice::Other,
+            false,
+        ),
+        (
+            "squash merge every pull request?",
+            Some("lasting"),
+            Voice::User,
+            false,
+        ),
+    ] {
+        let message =
+            format!("Team rules for this repo:\n- {quote}\n- run the linter before pushing");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let written = body(
+            handler
+                .dispatch_value_for_test(
+                    test_route(FIRST),
+                    kernel_route_fixtures::commit_request(
+                        &project,
+                        "s1",
+                        "agent-write",
+                        vec![json!({"op": "insert_decision", "spec": {
+                            "decision_id": "dec-agent",
+                            "object_id": "mem-agent",
+                            "domain_id": "memory",
+                            "decision_kind": "PROJECT_RULES",
+                            "payload": {"summary": NOTE, "rationale": ""},
+                            "source_id": "eidnara_memory",
+                            "source_revision": 1,
+                        }})],
+                        Vec::new(),
+                    ),
+                )
+                .await,
+        );
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &message)],
+            |_, existing| {
+                let note = existing
+                    .iter()
+                    .find(|memory| memory["content"] == NOTE)
+                    .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+                vec![Extracted {
+                    quote: quote.to_string(),
+                    duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                    lifetime,
+                    speaker,
+                    ..Extracted::default()
+                }]
+            },
+        )
+        .await;
+        let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(
+            rows.len(),
+            if kept { 2 } else { 1 },
+            "{quote:?} {lifetime:?}: {rows:?}"
+        );
+    }
+}
+
+/// A source whose plan corrects a stored statement keeps no quotation beside
+/// an agent's note: the correction may retire the note in the same commit,
+/// and a kept row would hold the value it replaces.
+#[tokio::test]
+async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
+    const ITEM: &str = "release branches are cut from main every Thursday";
+    const NOTE: &str = "Release branches: cut from main on Thursdays.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m0", "user", THURSDAY)],
+        |_, _| {
+            vec![Extracted {
+                quote: THURSDAY.to_string(),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let message = format!("{TUESDAY}\n\nOld notes:\n- {ITEM}");
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m1", "user", &message)],
+        |_, existing| {
+            let note = existing
+                .iter()
+                .find(|memory| memory["content"] == NOTE)
+                .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+            vec![
+                Extracted {
+                    quote: TUESDAY.to_string(),
+                    replaces: ids_containing(existing, &stated(THURSDAY)),
+                    ..Extracted::default()
+                },
+                Extracted {
+                    quote: ITEM.to_string(),
+                    duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                    lifetime: Some("lasting"),
+                    ..Extracted::default()
+                },
+            ]
+        },
+    )
+    .await;
+    let status = store
+        .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+        .unwrap();
+    assert_eq!(
+        (status.pending, status.failed),
+        (0, 0),
+        "the source completed"
+    );
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        rows.contains(&(stated(TUESDAY), "visible".to_string())),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|(summary, _)| summary.contains(ITEM)),
+        "no kept row of the replaced value: {rows:?}"
+    );
+}
+
+/// A row capture kept of words the user passed on from someone else does not
+/// stand for the user's own words: the user's later list item beside the
+/// agent's note is still kept as the user's labeled row.
+#[tokio::test]
+async fn a_relayed_copy_of_the_words_does_not_stand_for_the_users_own_row() {
+    const ITEM: &str = "squash merge every pull request";
+    const NOTE: &str = "Team rules: squash merges; lint before pushing.";
+    let relayed = "The old team wiki said:\n- squash merge every pull request";
+    let message = "Team rules for this repo:\n- squash merge every pull request\n- run the linter before pushing";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(&handler, FIRST, "s1", &[("m0", "user", relayed)], |_, _| {
+        vec![Extracted {
+            quote: ITEM.to_string(),
+            speaker: Voice::Other,
+            ..Extracted::default()
+        }]
+    })
+    .await;
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", message)],
+        |_, existing| {
+            let note = existing
+                .iter()
+                .find(|memory| memory["content"] == NOTE)
+                .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+            vec![Extracted {
+                quote: ITEM.to_string(),
+                duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                lifetime: Some("lasting"),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let speakers: Vec<Value> = memory_rationales(&handler, (SECOND, "s2"), &project)
+        .await
+        .into_iter()
+        .filter(|rationale| rationale["quote"] == ITEM)
+        .map(|rationale| rationale["speaker"].clone())
+        .collect();
+    assert_eq!(
+        speakers.len(),
+        2,
+        "the relayed row and the user's own: {speakers:?}"
+    );
+    assert!(speakers.contains(&json!("user")), "{speakers:?}");
+}
+
 /// The rationale of each memory row on explicit search, as JSON; a row whose
 /// rationale is not JSON reads as null.
 async fn memory_rationales(
