@@ -229,6 +229,8 @@ async fn aborted_waiter_preserves_commit_bookkeeping_and_worker_charges() {
     assert_eq!(handler.transform_units.available_permits(), 4);
     assert_pool_released(&pool);
 
+    // The pass's after-pass job holds the store until it writes the breadcrumbs.
+    handler.after_pass_jobs.settled().await;
     *handler.store.lock().unwrap() = None;
     drop(store);
     let store = Arc::new(
@@ -248,6 +250,8 @@ async fn aborted_waiter_preserves_commit_bookkeeping_and_worker_charges() {
     next["render_config"] = json!("cfg1");
     let response = tool_body(watchdog(metered_transform(&handler, next, &runner, &pool)).await);
     runner.join_all().await;
+    // The second pass's receipt is written by its after-pass job.
+    watchdog(handler.after_pass_jobs.settled()).await;
     assert_eq!(response["action"], "HARD");
     assert_eq!(response["committed"], true);
     let fresh = store.load("ses").unwrap().meta.guidance_date;

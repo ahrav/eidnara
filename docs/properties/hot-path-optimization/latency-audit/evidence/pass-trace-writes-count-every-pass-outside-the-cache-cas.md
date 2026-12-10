@@ -87,7 +87,7 @@ Add a CAS conflict on the first commit attempt so the retry loop
 (`transform.rs:1940-1979`) reruns `apply_once` and commits once, and assert
 one breadcrumb, not zero or two. No store seam injects the `pass_trace`
 failure at HEAD: the four `fail_next_*_for_test` seams
-(`memory-store/src/lib.rs:5900`, `:5914`, `:5921`, `:5928`) cover the side
+(`memory-store/src/lib.rs:5921-5922`, `:5935`, `:5942`, `:5949`) cover the side
 channel, the authority route read, and memory_classifier tasks only.
 
 ## Investigation log
@@ -156,6 +156,33 @@ channel, the authority route read, and memory_classifier tasks only.
 [plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L265-L268
 
 ## Receive-cost evidence
+
+Since T96 a settled pass writes no breadcrumb before its transform. Once its
+response is built, its receipt and completion are one `trace_pass_settled`
+UPSERT, outside the cache compare-and-swap, made by an after-pass job when one
+of eight slots is free and on the pass's own thread when none is or admission
+refuses the job. The write counts one receive, moves `last_received_at_ms` and
+`last_completed_at_ms` only forward against another write of its kind (the
+direct writers still set the time they carry), leaves `first_divergence` as
+the pass's commit or stable write set it, and writes no row and no audit row
+for a session that holds neither a `cache_state` nor a `pass_trace` row, so a
+session deleted after its pass settled gets neither back. An Emergency95 pass
+writes its receipt the same way on its unit thread before its waits, and its
+settle writes the completion. A rejected pass writes its receipt with
+`trace_pass_received` before its reject breadcrumb, so `first_divergence` is
+NULL after a reject; a pass that ends any other way writes it the same way
+when the pass is dropped. A reader sees a settled pass's receipt once its
+job commits. A graceful shutdown waits for the job; an abrupt stop between
+the response and the job's commit loses that pass's receive for good, so
+`receive_count` is exact across graceful restarts only. The receipt seam
+(`fail_next_pass_trace_receive_for_test`) fails the next `trace_pass_received`
+or `trace_pass_settled`; on a settled pass that is the post-commit write.
+The store tests
+`a_settled_pass_writes_its_receipt_and_completion_and_keeps_the_divergence`,
+`a_receipt_and_a_completion_written_apart_count_one_receive` and
+`a_settled_pass_of_a_deleted_session_writes_nothing`, and the daemon test
+`a_pass_with_no_after_pass_slot_writes_its_breadcrumbs_and_touch_before_it_returns`,
+show the write.
 
 Implementation base: `96709d0ef54bcfad2327878ab96e118fb8ba4969` plus the units
 that precede it on the branch.
@@ -274,30 +301,30 @@ as well.
 
 [opaque-id]: ../../../../../crates/memory-store/src/lib.rs#L2623-L2631
 [audit-skip]: ../../../../../crates/memory-store/src/lib.rs#L2438
-[receive-test]: ../../../../../crates/memory-store/src/lib.rs#L16877-L16919
-[receive-opt-in]: ../../../../../crates/memory-store/src/lib.rs#L7058
-[receive-known]: ../../../../../crates/memory-store/src/lib.rs#L7088-L7100
-[first-receive-test]: ../../../../../crates/memory-store/src/lib.rs#L16855-L16872
-[seq-conflict-test]: ../../../../../crates/memory-store/src/lib.rs#L16821-L16850
+[receive-test]: ../../../../../crates/memory-store/src/lib.rs#L21573-L21616
+[receive-opt-in]: ../../../../../crates/memory-store/src/lib.rs#L9799
+[receive-known]: ../../../../../crates/memory-store/src/lib.rs#L7109-L7121
+[first-receive-test]: ../../../../../crates/memory-store/src/lib.rs#L21470-L21488
+[seq-conflict-test]: ../../../../../crates/memory-store/src/lib.rs#L16892-L16921
 [pass-owner]: ../../../../../crates/memory-store/src/lib.rs#L2866
 [retained-owner]: ../../../../../crates/memory-store/src/lib.rs#L2869
-[retire]: ../../../../../crates/memory-store/src/lib.rs#L9074-L9080
+[retire]: ../../../../../crates/memory-store/src/lib.rs#L9075-L9081
 [prune]: ../../../../../crates/memory-store/src/lib.rs#L2638-L2680
-[overlay-owner]: ../../../../../crates/memory-store/src/lib.rs#L9008-L9013
-[retire-test]: ../../../../../crates/memory-store/src/lib.rs#L16659-L16816
-[retained-test]: ../../../../../crates/memory-store/src/lib.rs#L16986-L17085
+[overlay-owner]: ../../../../../crates/memory-store/src/lib.rs#L9009-L9014
+[retire-test]: ../../../../../crates/memory-store/src/lib.rs#L16730-L16887
+[retained-test]: ../../../../../crates/memory-store/src/lib.rs#L17057-L17156
 [history-owner]: ../../../../../crates/memory-store/src/lib.rs#L2875
-[ring-evict]: ../../../../../crates/memory-store/src/lib.rs#L9163-L9192
-[ring-test]: ../../../../../crates/memory-store/src/lib.rs#L17471-L17534
-[root-stored]: ../../../../../crates/memory-store/src/lib.rs#L9194-L9207
-[root-test]: ../../../../../crates/memory-store/src/lib.rs#L17090-L17135
-[fingerprint-retained]: ../../../../../crates/memory-store/src/lib.rs#L8987-L8997
-[fingerprint-evict-test]: ../../../../../crates/memory-store/src/lib.rs#L17192-L17241
-[fingerprint-bound-test]: ../../../../../crates/memory-store/src/lib.rs#L17246-L17306
-[stable-ring-owner]: ../../../../../crates/memory-store/src/lib.rs#L7140-L7148
-[stable-ring-evict]: ../../../../../crates/memory-store/src/lib.rs#L7225-L7230
-[two-writer-test]: ../../../../../crates/memory-store/src/lib.rs#L17311-L17360
-[fingerprint-test]: ../../../../../crates/memory-store/src/lib.rs#L17140-L17187
-[reassign-test]: ../../../../../crates/memory-store/src/lib.rs#L24780-L24803
-[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L25199-L25243
-[receive-fail]: ../../../../../crates/memory-store/src/lib.rs#L7067
+[ring-evict]: ../../../../../crates/memory-store/src/lib.rs#L9164-L9193
+[ring-test]: ../../../../../crates/memory-store/src/lib.rs#L17542-L17605
+[root-stored]: ../../../../../crates/memory-store/src/lib.rs#L9195-L9208
+[root-test]: ../../../../../crates/memory-store/src/lib.rs#L17161-L17206
+[fingerprint-retained]: ../../../../../crates/memory-store/src/lib.rs#L8988-L8998
+[fingerprint-evict-test]: ../../../../../crates/memory-store/src/lib.rs#L17263-L17312
+[fingerprint-bound-test]: ../../../../../crates/memory-store/src/lib.rs#L17317-L17377
+[stable-ring-owner]: ../../../../../crates/memory-store/src/lib.rs#L7161-L7169
+[stable-ring-evict]: ../../../../../crates/memory-store/src/lib.rs#L7246-L7251
+[two-writer-test]: ../../../../../crates/memory-store/src/lib.rs#L17382-L17431
+[fingerprint-test]: ../../../../../crates/memory-store/src/lib.rs#L17211-L17258
+[reassign-test]: ../../../../../crates/memory-store/src/lib.rs#L24917-L24940
+[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L31659-L31700
+[receive-fail]: ../../../../../crates/memory-store/src/lib.rs#L9808

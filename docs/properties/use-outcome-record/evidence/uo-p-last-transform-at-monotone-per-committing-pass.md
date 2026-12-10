@@ -12,23 +12,26 @@ References were first verified at the #1157 branch tip (the commit that adds
 this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
 tip.
 
-- Hook: `crates/daemon/src/lib.rs:10227` in the settle step, after any rerun,
-  when the final response committed and the check
-  (`crates/daemon/src/lib.rs:9914`) finds a live record to advance. The update
-  runs on a scoped thread beside the response build, and the settle joins it
-  before the response returns (`crates/daemon/src/lib.rs:10233`). A pass that
+- Hook: `crates/daemon/src/lib.rs:10439` in the settle step, after any rerun,
+  when the final response committed, the route has memory on and no serve
+  took the touch (`touch_wanted`, `crates/daemon/src/lib.rs:10446`). The touch
+  runs once the response is built, after the pass's breadcrumbs
+  (`after_pass`, `crates/daemon/src/lib.rs:10458`; `AfterPass::run`,
+  `crates/daemon/src/lib.rs:3678`), with a Kernel wait of its own, in an
+  after-pass job when a slot is free and on the pass's own thread when none
+  is. A pass that
   handed its serve to a tracked job sets `touch_delegated`
-  (`crates/daemon/src/lib.rs:9909`) and the job touches after its serve
+  (`crates/daemon/src/lib.rs:10166`) and the job touches after its serve
   attempt, whatever the serve answered,
-  (`touch_after_serve` (`crates/daemon/src/use_outcome_writer.rs:356`)).
+  (`touch_after_serve` (`crates/daemon/src/use_outcome_writer.rs:390`)).
 - Update: `crates/kernel/src/use_outcome.rs:45-49` selects the live records with
   a null or earlier value (the `LIVE_SESSION_WHERE` and `last_transform_at`
   predicates at lines 45-46). A session with none takes no writer, because the
   check above skips it; the update itself holds only the writer.
 - Outcomes: the match in `touch_session`
-  (`crates/daemon/src/use_outcome_writer.rs:328-338`) counts
+  (`crates/daemon/src/use_outcome_writer.rs:362-372`) counts
   `transform_touched` for an updated row and maps a Kernel error through
-  `skipped_touch` (`crates/daemon/src/use_outcome_writer.rs:377`) to
+  `skipped_touch` (`crates/daemon/src/use_outcome_writer.rs:411`) to
   `transform_skipped_deadline` or `transform_skipped_unavailable`.
 
 - Guarantee under test: `last_transform_at` never decreases on a session's
@@ -46,10 +49,10 @@ tip.
   `a_serve_deadline_leaves_the_touch_its_own_kernel_wait`
   (`crates/daemon/src/use_outcome_lifecycle_tests.rs:453`);
   `a_serve_that_spends_its_wait_leaves_the_touch_a_budget_of_its_own`
-  (`crates/daemon/src/use_outcome_lifecycle_tests.rs:490`) (a tracked serve
+  (`crates/daemon/src/use_outcome_lifecycle_tests.rs:492`) (a tracked serve
   spends its wait on a held writer and its touch still lands);
-  `a_touch_waiting_on_the_writer_overlaps_the_settle_and_lands_before_the_response`
-  (`crates/daemon/src/use_outcome_lifecycle_tests.rs:557`); Kernel half:
+  `a_touch_waiting_on_the_writer_runs_after_the_pass_breadcrumbs_land`
+  (`crates/daemon/src/use_outcome_lifecycle_tests.rs:559`); Kernel half:
   `last_transform_at_advances_live_records_without_a_commit`
   (`crates/kernel/tests/kernel_use_outcome.rs:1119`),
   `a_held_writer_bounds_the_advance_and_an_idle_session_skips_it`
@@ -109,8 +112,10 @@ Kernel unavailable at the write.
 - Sources examined: the specification (#1145) open questions and the code cited above.
 - Findings: Cost: every committing pass of a session with a stale live record
   (a value null or before the pass's time; the staleness read skips the writer
-  otherwise) makes one fenced commit, on a scoped thread beside the response
-  build, so its
+  otherwise) makes one fenced commit. Since T96 it runs after the pass's
+  breadcrumbs, in the after-pass job off the reply path, or on the pass's own
+  thread when no slot is free. Before T96 it ran on a scoped thread beside the
+  response build, so its
   device flush overlaps the memory-store flush of the pass trace. Measured on
   this host (release build, one session with one record, paired runs of 240
   committing passes): with a fixed 1 ms flush on tmpfs the committing pass p50

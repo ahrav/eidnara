@@ -121,6 +121,49 @@ pub(crate) struct UseOutcomeWrites {
     write_budget_ms: AtomicU64,
 }
 
+/// Jobs a settled transform pass starts after its response: its pass breadcrumbs and its
+/// `last_transform_at` touch. They hold slots of their own, so they never take a serve write's.
+pub(crate) struct AfterPassJobs {
+    slots: Arc<Semaphore>,
+}
+
+/// After-pass jobs that may run at once; a pass that finds none free does the same work on its
+/// own thread before its response returns.
+const AFTER_PASS_JOBS: usize = 8;
+
+impl Default for AfterPassJobs {
+    fn default() -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(AFTER_PASS_JOBS)),
+        }
+    }
+}
+
+impl AfterPassJobs {
+    /// A slot for one job, or `None` when every slot is taken.
+    pub(crate) fn reserve(&self) -> Option<OwnedSemaphorePermit> {
+        Arc::clone(&self.slots).try_acquire_owned().ok()
+    }
+
+    /// Holds every slot, so a pass does its after-pass work on its own thread.
+    #[cfg(test)]
+    pub(crate) fn occupy_every_slot(&self) -> tokio::sync::SemaphorePermit<'_> {
+        self.slots
+            .try_acquire_many(AFTER_PASS_JOBS as u32)
+            .expect("no after-pass job is running")
+    }
+
+    /// Waits until every started job has released its slot.
+    #[cfg(test)]
+    pub(crate) async fn settled(&self) {
+        let _every_slot = self
+            .slots
+            .acquire_many(AFTER_PASS_JOBS as u32)
+            .await
+            .expect("the slots semaphore stays open");
+    }
+}
+
 impl Default for UseOutcomeWrites {
     fn default() -> Self {
         Self {

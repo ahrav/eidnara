@@ -474,6 +474,8 @@ async fn a_serve_deadline_leaves_the_touch_its_own_kernel_wait() {
         1,
         "the serve found no write slot"
     );
+    // The pass's touch runs in its after-pass job, after the response.
+    handler.after_pass_jobs.settled().await;
     assert!(
         served(&handler, &project)[0]
             .serve
@@ -552,9 +554,9 @@ async fn a_serve_that_spends_its_wait_leaves_the_touch_a_budget_of_its_own() {
     assert_eq!(lifecycle_counts(&handler), [("transform_touched", 2)]);
 }
 
-/// A touch that waits on a held Kernel writer runs beside the rest of the settle: the pass's completion lands in the memory store's pass trace while the touch waits, the holder then releases the writer, and the touch advances `last_transform_at`. The thread scope joins the touch before the response returns. The response build and its trace write must fit in what remains of the pass's 250 ms Kernel wait, or the touch counts `transform_skipped_deadline`.
+/// A touch that waits on a held Kernel writer does not hold the pass's breadcrumbs back: the settled pass's after-pass job writes its receipt and completion to the memory store's pass trace first, the holder then releases the writer, and the job's touch advances `last_transform_at` within its own Kernel wait.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_touch_waiting_on_the_writer_overlaps_the_settle_and_lands_before_the_response() {
+async fn a_touch_waiting_on_the_writer_runs_after_the_pass_breadcrumbs_land() {
     let (handler, store, _dir, project) = served_handler().await;
     let kernel = handler.kernel.kernel_store().unwrap();
     let touched = served(&handler, &project)[0]
@@ -672,4 +674,37 @@ async fn review_use_outcome_answers_an_unready_kernel_with_its_state_and_no_coun
         assert!(answer.get("served_sessions").is_none(), "{answer}");
         assert!(answer.get("disputed_after_serve").is_none(), "{answer}");
     }
+}
+
+/// With every after-pass slot taken, a committed pass writes its receipt, its completion and its touch on its own thread, before its response returns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_with_no_after_pass_slot_writes_its_breadcrumbs_and_touch_before_it_returns() {
+    let (handler, store, _dir, project) = served_handler().await;
+    let before = store.load_pass_trace("ses").unwrap().unwrap();
+    let touched = served(&handler, &project)[0]
+        .serve
+        .last_transform_at
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    let held = handler.after_pass_jobs.occupy_every_slot();
+    let next = transform_with_usage_leaving_serves_pending(
+        &handler,
+        vec![ck("m1", 1, "hello"), ck("m2", 2, "more")],
+        1_000,
+        200_000,
+    )
+    .await;
+    assert_eq!(next["committed"], true, "{next}");
+    let after = store.load_pass_trace("ses").unwrap().unwrap();
+    assert_eq!(after.receive_count, before.receive_count + 1);
+    assert!(after.last_completed_at_ms > before.last_completed_at_ms);
+    assert!(
+        served(&handler, &project)[0]
+            .serve
+            .last_transform_at
+            .unwrap()
+            > touched,
+        "the pass touched on its own thread"
+    );
+    drop(held);
 }

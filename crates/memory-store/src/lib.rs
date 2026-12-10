@@ -2970,6 +2970,27 @@ enum WriteDisposition<T> {
     Replay(T),
 }
 
+/// A pass breadcrumb must not be the write that introduces a detected (secret-shaped)
+/// `session_id`: one is accepted only when `cache_state` already holds the session.
+fn refuse_new_detected_trace_session(
+    coordinated: &ActiveWriteTransaction<'_>,
+    session_id: &str,
+) -> rusqlite::Result<()> {
+    let known: bool = coordinated.tx().query_row(
+        "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
+        params![session_id],
+        |row| row.get(0),
+    )?;
+    if !known {
+        coordinated
+            .prepared
+            .borrow()
+            .reject_recorded_identities(&["session_id"])
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+    }
+    Ok(())
+}
+
 struct ActiveWriteTransaction<'tx> {
     tx: &'tx GuardedConn<'tx>,
     prepared: std::cell::RefCell<PreparedWrite>,
@@ -7850,9 +7871,9 @@ pub struct MemoryStore {
     /// and the drain's `now_ms`, recorded before delivery runs.
     #[cfg(any(test, feature = "test-support"))]
     due_side_channel_markers: Mutex<Vec<DueSideChannelMarker>>,
-    /// Makes the next `trace_pass_received` fail inside its transaction, before the
-    /// UPSERT, so a caller's independence from the breadcrumb can be shown on a healthy
-    /// store.
+    /// Makes the next `trace_pass_received` or `trace_pass_settled` fail inside its
+    /// transaction, before the UPSERT, so a caller's independence from the breadcrumb can
+    /// be shown on a healthy store.
     #[cfg(any(test, feature = "test-support"))]
     pass_trace_receive_fail_once: std::sync::atomic::AtomicBool,
     /// Makes the next `authority_project_for_route` or `module_authority_for_route` fail as a
@@ -8911,7 +8932,8 @@ impl MemoryStore {
             .insert(kind.to_string());
     }
 
-    /// Makes the next `trace_pass_received` fail inside its transaction, before its UPSERT.
+    /// Makes the next `trace_pass_received` or `trace_pass_settled` fail inside its transaction,
+    /// before its UPSERT.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_pass_trace_receive_for_test(&self) {
         self.pass_trace_receive_fail_once
@@ -9790,20 +9812,7 @@ impl MemoryStore {
             }
             // Reject a detected `session_id` unless `cache_state` already contains it.
             if flagged {
-                let known: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-                    params![session_id],
-                    |row| row.get(0),
-                )?;
-                if !known {
-                    coordinated
-                        .prepared
-                        .borrow()
-                        .reject_recorded_identities(&["session_id"])
-                        .map_err(|error| {
-                            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-                        })?;
-                }
+                refuse_new_detected_trace_session(coordinated, session_id)?;
             } else {
                 let known: bool = tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM pass_trace WHERE session_id = ?1)
@@ -9894,20 +9903,7 @@ impl MemoryStore {
             // A detected one is only tolerable when the session is already keyed by it;
             // a trace breadcrumb must not be what introduces a secret-bearing session.
             if flagged {
-                let known: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-                    params![session_id],
-                    |row| row.get(0),
-                )?;
-                if !known {
-                    coordinated
-                        .prepared
-                        .borrow()
-                        .reject_recorded_identities(&["session_id"])
-                        .map_err(|error| {
-                            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-                        })?;
-                }
+                refuse_new_detected_trace_session(coordinated, session_id)?;
             }
             let pass_id: Option<i64> = first_divergence
                 .is_some()
@@ -10031,20 +10027,7 @@ impl MemoryStore {
             // A detected one is only tolerable when the session is already keyed by it;
             // a trace breadcrumb must not be what introduces a secret-bearing session.
             if flagged {
-                let known: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-                    params![session_id],
-                    |row| row.get(0),
-                )?;
-                if !known {
-                    coordinated
-                        .prepared
-                        .borrow()
-                        .reject_recorded_identities(&["session_id"])
-                        .map_err(|error| {
-                            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-                        })?;
-                }
+                refuse_new_detected_trace_session(coordinated, session_id)?;
             }
             tx.execute(
                 "INSERT INTO pass_trace (
@@ -10062,6 +10045,76 @@ impl MemoryStore {
                 params![session_id, now_ms],
             )?;
             Ok(WriteDisposition::Applied(()))
+        })?;
+        Ok(())
+    }
+
+    /// Record a pass's receipt, its completion, or both in one write, for a pass whose
+    /// breadcrumbs are written after its transform. Unlike [`Self::trace_pass_received`] it
+    /// leaves `first_divergence` as the pass's commit or stable write set it. It writes the two
+    /// times only forward, so another pass's late write of this kind moves neither back; the
+    /// direct writers still set the time they carry. It writes nothing, and records no audit
+    /// row, for a session that holds neither a `cache_state` nor a `pass_trace` row, such as one
+    /// deleted after its pass settled.
+    pub fn trace_pass_settled(
+        &self,
+        session_id: &str,
+        received_at_ms: Option<i64>,
+        completed_at_ms: Option<i64>,
+    ) -> Result<(), MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::TransformDiagnostics);
+        write.domain_owner("session", session_id, "pass_trace");
+        write.existing_identity("session_id", session_id)?;
+        let flagged = write.recorded_detections(&["session_id"]);
+        #[cfg(any(test, feature = "test-support"))]
+        let fail_upsert = self
+            .pass_trace_receive_fail_once
+            .swap(false, std::sync::atomic::Ordering::SeqCst);
+        write.execute(&self.inner, |coordinated| {
+            #[cfg(any(test, feature = "test-support"))]
+            if fail_upsert {
+                return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(
+                    MemoryStoreError::Serde("injected pass-trace receive failure".to_string()),
+                )));
+            }
+            if flagged {
+                refuse_new_detected_trace_session(coordinated, session_id)?;
+            }
+            let changed = coordinated
+                .tx()
+                .prepare_cached(
+                    "INSERT INTO pass_trace (
+                         session_id,
+                         last_received_at_ms,
+                         last_completed_at_ms,
+                         last_reject_error,
+                         last_reject_at_ms,
+                         reject_count,
+                         receive_count,
+                         first_divergence
+                     )
+                     SELECT ?1, COALESCE(?2, 0), COALESCE(?3, 0), NULL, NULL, 0, ?4, NULL
+                      WHERE EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)
+                         OR EXISTS(SELECT 1 FROM pass_trace WHERE session_id = ?1)
+                     ON CONFLICT(session_id) DO UPDATE SET
+                         last_received_at_ms =
+                             MAX(pass_trace.last_received_at_ms, excluded.last_received_at_ms),
+                         last_completed_at_ms =
+                             MAX(pass_trace.last_completed_at_ms, excluded.last_completed_at_ms),
+                         receive_count = pass_trace.receive_count + excluded.receive_count",
+                )?
+                .execute(params![
+                    session_id,
+                    received_at_ms,
+                    completed_at_ms,
+                    i64::from(received_at_ms.is_some())
+                ])?;
+            // A session with no row takes no audit row either.
+            Ok(if changed == 0 {
+                WriteDisposition::Replay(())
+            } else {
+                WriteDisposition::Applied(())
+            })
         })?;
         Ok(())
     }
@@ -10088,20 +10141,7 @@ impl MemoryStore {
             // introduces a secret-bearing session. A clean identity skips the query, so
             // the ordinary reject path keeps costing one UPSERT.
             if flagged {
-                let known: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-                    params![session_id],
-                    |row| row.get(0),
-                )?;
-                if !known {
-                    coordinated
-                        .prepared
-                        .borrow()
-                        .reject_recorded_identities(&["session_id"])
-                        .map_err(|error| {
-                            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-                        })?;
-                }
+                refuse_new_detected_trace_session(coordinated, session_id)?;
             }
             tx.execute(
                 "INSERT INTO pass_trace (
@@ -21445,6 +21485,87 @@ mod tests {
             introduced,
             "a receive for a session pass_trace already keys records nothing"
         );
+    }
+
+    fn stored_trace(
+        store: &MemoryStore,
+        session_id: &str,
+    ) -> Option<(i64, i64, i64, Option<String>)> {
+        store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT receive_count, last_received_at_ms, last_completed_at_ms, first_divergence
+                       FROM pass_trace WHERE session_id = ?1",
+                    params![session_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .optional()
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn a_settled_pass_writes_its_receipt_and_completion_and_keeps_the_divergence() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        store.trace_pass_received("ses", 1).unwrap();
+        store
+            .inner
+            .with_conn_unfenced(|conn| {
+                conn.execute(
+                    "UPDATE pass_trace SET first_divergence = '{\"block\":1}' WHERE session_id = 'ses'",
+                    [],
+                )
+            })
+            .unwrap();
+        store.trace_pass_settled("ses", Some(5), Some(7)).unwrap();
+        assert_eq!(
+            stored_trace(&store, "ses"),
+            Some((2, 5, 7, Some("{\"block\":1}".to_string()))),
+            "one receive, both times, and the divergence the pass wrote"
+        );
+        // A late write of an earlier pass counts its receive and moves no time back.
+        store.trace_pass_settled("ses", Some(3), Some(4)).unwrap();
+        assert_eq!(
+            stored_trace(&store, "ses"),
+            Some((3, 5, 7, Some("{\"block\":1}".to_string())))
+        );
+    }
+
+    #[test]
+    fn a_receipt_and_a_completion_written_apart_count_one_receive() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        store.trace_pass_settled("ses", Some(5), None).unwrap();
+        assert_eq!(stored_trace(&store, "ses"), Some((1, 5, 0, None)));
+        store.trace_pass_settled("ses", None, Some(9)).unwrap();
+        assert_eq!(stored_trace(&store, "ses"), Some((1, 5, 9, None)));
+    }
+
+    #[test]
+    fn a_settled_pass_of_a_deleted_session_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        store.trace_pass_received("ses", 1).unwrap();
+        store.delete_session("ses", "/project").unwrap();
+        let audit = scan_audit_rows(&store);
+        store.trace_pass_settled("ses", Some(5), Some(7)).unwrap();
+        assert_eq!(
+            stored_trace(&store, "ses"),
+            None,
+            "the row does not come back"
+        );
+        assert_eq!(scan_audit_rows(&store), audit, "nor do its audit rows");
     }
 
     /// The pass-trace receive write is one statement when the session identity is clean:
