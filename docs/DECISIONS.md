@@ -5,7 +5,7 @@ entry states the choice, its state, the reason, and where the evidence is. Newes
 is a log line and not review evidence. The State line is updated whenever the entry's state changes: a measurement
 finishes, the change lands or is dropped, or a later entry supersedes it; the choice, reason, and evidence stay as
 written. A figure cited to a report under `w2/` is held by that report alone. The reports are outside the
-repository, under `/local/home/ahrav/scratch/w2/` on the evaluation host.
+repository, on the evaluation host.
 
 ## 2026-12-04
 
