@@ -713,7 +713,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         return {
             sessionId,
             projectRoot: deps.projectDir,
-            model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
+            model: captureModelHint(ctx.model),
         };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
@@ -1138,4 +1138,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         }
     });
     return true;
+}
+
+/**
+ * The session model as the capture hint, `provider/id`. A Pi virtual model routes each request
+ * to a physical model, so it names no model a capture can run and gives no hint.
+ */
+function captureModelHint(model: ExtensionContext["model"]): string | undefined {
+    return model && model.api !== "pi-virtual" ? `${model.provider}/${model.id}` : undefined;
 }

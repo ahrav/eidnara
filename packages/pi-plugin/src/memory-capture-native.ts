@@ -8,10 +8,10 @@ import { resolveModelRefForHost } from "./subagent-runner";
 
 /** Provider auth and transport failures say nothing about the model's output, so they must not
  * spend the daemon's model-failure allowance. Pi surfaces them only as `errorMessage` text at
- * this pin; the classes match Pi's own retry matcher plus credential rejections, including the
- * request-time "Provider is not configured" and "No API key" of a provider with no credential. */
+ * this pin; the classes match Pi's own retry matcher plus credential rejections, including Pi's
+ * request-setup diagnostics that open "Provider is not configured:", "Unknown provider:", or "No API key". */
 const PROVIDER_UNAVAILABLE =
-    /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|no api key|not configured|authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
+    /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|^(?:provider is not configured|unknown provider): |^no api key (?:found )?for |authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
 
 function failureCode(message: string | undefined, signal: AbortSignal): NativeCaptureError["code"] {
     if (signal.aborted) return "cancelled";

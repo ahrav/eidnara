@@ -246,6 +246,14 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
     expect(await codeFor("401 Unauthorized: invalid API key")).toBe("provider_unavailable");
     expect(await codeFor("429 Too Many Requests")).toBe("provider_unavailable");
     expect(await codeFor("fetch failed: ECONNREFUSED")).toBe("provider_unavailable");
+    expect(await codeFor("Provider is not configured: custom-native")).toBe("provider_unavailable");
+    expect(await codeFor("Unknown provider: custom-native")).toBe("provider_unavailable");
+    expect(await codeFor("No API key for provider: custom-native")).toBe("provider_unavailable");
+    expect(await codeFor("No API key found for custom-native.")).toBe("provider_unavailable");
+    // A provider's own rejection that quotes these words is a model failure.
+    expect(
+        await codeFor("invalid_request_error: this model is not configured for json output"),
+    ).toBe("model_failed");
     expect(await codeFor("invalid_request_error: unsupported parameter")).toBe("model_failed");
 });
 
