@@ -323,7 +323,7 @@ or rendered output text carries no interpretation of a harness record.
 | <code>opencode-hash-{}</code> | format template | `codec/opencode.rs:159` |
 | <code>opencode-{}</code> | format template | `codec/opencode.rs:1100, 1112` |
 | <code>pi native message {index} ({}) must carry {sp...</code> | format template | `codec/pi.rs:154` |
-| <code>pi native message {index} has role {role:?}, ...</code> | format template | `codec/pi.rs:144` |
+| <code>pi native message {index} has role {role:?}, ...</code> | format template | `crates/daemon/src/codec/pi.rs:144` |
 | <code>pi native message {index} is not an {{id, mes...</code> | format template | `codec/pi.rs:140` |
 | <code>tool_result {tool_call_id} at {mid}#{block_in...</code> | format template | `wire.rs:209` |
 | <code>unsupported wire block {kind} at {mid}#{block...</code> | format template | `wire.rs:203` |

@@ -69,7 +69,7 @@ carry cache markers in a run. `withoutConversationCacheMarkers` in
 to the plugin's capture call through `onPayload` (`:104`).
 
 Check. `pi_model_execution_hook_owns_generation_controls`
-(`tests/model_execution_subprocess.rs:2272`) writes the compiled-in bytes to a
+(`tests/model_execution_subprocess.rs:2300`) writes the compiled-in bytes to a
 scratch file, registers a handler ahead of the hook that sets `temperature: 9`
 and adds `providerTouched`, and drives the payloads under Node or Bun with the
 two environment variables set to `32000` and `0.25`. It asserts the OpenAI-style
@@ -86,7 +86,7 @@ payload keeps its own `inferenceConfig.temperature == 1` beside the rewritten
 bound (`:2367-2368`). The binary is `harness = false`.
 
 `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt`
-(`tests/model_execution_subprocess.rs:2148`) drives the hook with a Bedrock
+(`tests/model_execution_subprocess.rs:2176`) drives the hook with a Bedrock
 Converse payload, an Anthropic Messages payload, and OpenAI-completions
 payloads that carry the system prompt as a `system` and as a `developer`
 message. It asserts each user message comes back with its other blocks and no
@@ -162,7 +162,7 @@ run.
 
 ### Q: Can a project-owned extension run after the hook?
 
-- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1913-1963`.
+- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1917-1967`.
 - Findings: `--no-extensions` disables discovery, only closure extensions and
   the hook are passed with `--extension`, and the hook is pushed last;
   `pi_project_pi_resources_ignored` asserts exactly one `--extension` ending in
@@ -206,7 +206,7 @@ run.
   `crates/host-runtime/src/model_execution/pi.rs` still covers models the
   registry does not mark.
   `pi_model_execution_hook_omits_temperature_for_registry_refusing_models`
-  (`tests/model_execution_subprocess.rs:2372`) drives refusing, accepting,
+  (`tests/model_execution_subprocess.rs:2400`) drives refusing, accepting,
   unmarked, throwing, and absent contexts, and refusing contexts whose payloads
   already carry a `temperature` in each of the three places.
 - Missing evidence: the driver passes a context object; no test runs the hook
