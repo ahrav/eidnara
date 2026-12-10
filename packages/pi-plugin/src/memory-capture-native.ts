@@ -178,23 +178,33 @@ type CaptureTarget = { provider: string; api: string };
 /**
  * Whether `message` is one of Pi 1.8's request-setup diagnostics for the capture's own provider
  * or API. Pi raises them before a request leaves when the provider is unregistered or has no
- * credential, when reading, refreshing, or resolving its credential fails, when an adapter
- * receives no key, or when no adapter serves the model's API. A wrapped cause follows as
- * `: <detail>`. Text alone does not prove where a message came from: a provider that answers
- * with a byte-for-byte copy of one of these diagnostics for the same target matches as well.
+ * credential, when an adapter receives no key, or when no adapter serves the model's API; these
+ * end with the provider or API name. When reading, checking, refreshing, or resolving the
+ * credential fails, Pi wraps the cause as `<diagnostic>: <detail>`. Text alone does not prove
+ * where a message came from: a provider that answers with a byte-for-byte copy of one of these
+ * diagnostics for the same target matches as well.
  */
 function setupFailure(message: string, { provider, api }: CaptureTarget): boolean {
-    if (message === `No API key provided for provider "${provider}"`) return true;
-    return [
-        `Provider is not configured: ${provider}`,
-        `Unknown provider: ${provider}`,
-        `No API key for provider: ${provider}`,
-        `API key auth check failed for provider ${provider}`,
-        `API key auth failed for provider ${provider}`,
-        `Credential store read failed for ${provider}`,
-        `Credential store modify failed for ${provider}`,
-        `OAuth refresh failed for ${provider}`,
-        `OAuth auth derivation failed for ${provider}`,
-        `No API provider registered for api: ${api}`,
-    ].some((head) => message === head || message.startsWith(`${head}: `));
+    const missingKey = `No API key found for ${provider}.`;
+    return (
+        [
+            `Provider is not configured: ${provider}`,
+            `Unknown provider: ${provider}`,
+            `No API key for provider: ${provider}`,
+            `No API key provided for provider "${provider}"`,
+            `No API key found for "${provider}"`,
+            missingKey,
+            `No API provider registered for api: ${api}`,
+        ].includes(message) ||
+        // AgentSession's wording, which login help follows on later lines.
+        message.startsWith(`${missingKey}\n`) ||
+        [
+            `API key auth check failed for provider ${provider}`,
+            `API key auth failed for provider ${provider}`,
+            `Credential store read failed for ${provider}`,
+            `Credential store modify failed for ${provider}`,
+            `OAuth refresh failed for ${provider}`,
+            `OAuth auth derivation failed for ${provider}`,
+        ].some((head) => message === head || message.startsWith(`${head}: `))
+    );
 }

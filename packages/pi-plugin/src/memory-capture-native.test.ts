@@ -252,6 +252,9 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         "Unknown provider: custom-native",
         "No API key for provider: custom-native",
         'No API key provided for provider "custom-native"',
+        'No API key found for "custom-native"',
+        "No API key found for custom-native.",
+        "No API key found for custom-native.\n\nUse /login to sign in.",
         "API key auth failed for provider custom-native: vault locked",
         "Credential store read failed for custom-native",
         "OAuth refresh failed for custom-native: invalid_grant",
@@ -267,6 +270,8 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         "Unknown provider: other-provider",
         "Provider is not configured: other-provider",
         "Unknown provider: custom-native-2",
+        "Unknown provider: custom-native: unsupported parameter",
+        `No API provider registered for api: ${source}: unsupported parameter`,
         "No API provider registered for api: other-api",
         "upstream: Provider is not configured: custom-native",
         "upstream: Unknown provider: custom-native",
@@ -739,6 +744,55 @@ it("reports a session model whose API lost its adapter as provider_unavailable",
     unregisterApiProviders(source);
     await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
         code: "provider_unavailable",
+    });
+    expect(streams).toBe(1);
+});
+
+it("reports an extension provider whose API has no adapter as provider_unavailable", async () => {
+    // Pi 1.8 composes a provider an extension registers by config; a model whose API neither the
+    // extension nor an adapter serves fails in the composed stream before any request.
+    const api = "eidnara-composed-api";
+    const runtime = await runtimeWith();
+    const registry = new ModelRegistry(runtime);
+    registry.registerProvider("composed", {
+        baseUrl: "http://127.0.0.1",
+        apiKey: "EIDNARA_TEST_COMPOSED_KEY",
+        api,
+        models: [
+            {
+                id: "m",
+                name: "m",
+                reasoning: false,
+                input: ["text"],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                contextWindow: 32000,
+                maxTokens: 16000,
+            },
+        ],
+    });
+    await runtime.setRuntimeApiKey("composed", "key");
+    let streams = 0;
+    const answered: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
+        streams++;
+        const events = createAssistantMessageEventStream();
+        events.push({
+            type: "done",
+            reason: "stop",
+            message: { ...captureResult(""), api, provider: "composed" },
+        });
+        return events;
+    };
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: registry,
+    } as unknown as ExtensionContext);
+    const work = { ...CAPTURE_WORK, model: "composed/m" };
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    registerApiProvider({ api, stream: answered, streamSimple: answered }, source);
+    expect(await executor(work, new AbortController().signal)).toEqual({
+        model: "composed/m",
+        text: "",
     });
     expect(streams).toBe(1);
 });
