@@ -278,7 +278,8 @@ exist: each one's status and, for a file of at most 256 KiB, its bytes and
 one byte more and its status again, a second time when the two statuses or
 the byte count disagree, of which it hashes at most 256 KiB. When a sample
 holds a blob and the history reader's queue admits the pass's job, the
-pass waits up to half a second for that one thread, which, for a job it
+pass waits up to half a second in all for that one thread, its
+`NAMED_FILES` and `CHANGED_DOCS` asks sharing one deadline, which, for a job it
 takes up before the pass stops waiting, starts a worker thread that reads
 the repository's HEAD and work tree and walks up to 256 parents of each
 file whose answer is not kept for that HEAD; a full queue costs no wait
@@ -875,8 +876,8 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9818-L9827
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L562
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9819-L9828
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
 [memory-default]: ../../../crates/daemon/src/config.rs#L287
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522

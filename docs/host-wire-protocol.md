@@ -2129,8 +2129,18 @@ they take no place from another session's facts. The read loads at most
 eight pages of that size, the payloads of up to 64 MiB of a session's own
 newer facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and
 leaves the older facts out of the block. A fact whose stored payload alone
-passes 8 MiB is left unloaded and ends the read the same way. The block's
-first element, `<NAMED_FILES note="...">`, lists project files that a
+passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a beginning and a
+governed markdown file committed after it, is `<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">`:
+at most three paths, newest commit first, each the path and the day of
+that commit, and none of the file's text. A path is a markdown file at
+the repository root or one level under `docs/`, whose name the named-file
+recorder would store as written. One compose reads at most 256 entries of
+the root and of `docs/` and asks history about the 56 such paths changed on
+disk last (a checkout or a pull sets that time; ties by path), so a
+document past either cap is not listed. A project with no memory row and no
+named-file row lists nothing; the beginning is the oldest such row, and
+this build writes none. A read of the file does not
+clear the line. The next element, `<NAMED_FILES note="...">`, lists project files that a
 message of the user named and the agent then used. Each transform pass of a
 primary Pi session whose configuration permits memory capture, and whose
 request carries the empty `working_directory` (the session works in the
@@ -2300,8 +2310,10 @@ that is truncated while it is mapped raises `SIGBUS` in the daemon, as it
 does during capture's read. What this design bounds is the parents of a
 walk, the time a worker works for a pass, the workers left waiting on a
 read, and the answers kept. A pass waits at most half a second for its
-answer, in its first unit and holding that unit, and then shows the
-files' modification times. The reader takes up no question whose pass has
+answers in all, in its first unit and holding that unit: the `NAMED_FILES`
+ask and the `CHANGED_DOCS` ask of one pass share one deadline, started at
+the first real question, and the second waits only for what is left. The
+pass then shows the files' modification times. The reader takes up no question whose pass has
 stopped waiting. Its worker works on the question until half a second
 after its pass stops waiting, so a walk that needs longer than the wait
 settles for the next pass: it checks that time before it opens the
@@ -3235,7 +3247,7 @@ This section specifies the `transform` method family on the Context route: the p
 
 #### 7.10.1 Per-session admission and `session_busy`
 
-The daemon admits a transform pass through its global admission first; a pass the global bound refuses answers the `queue_full` error of Section 7.4, unchanged. An admitted pass then joins its session's lane, keyed by `session_id` whatever route carries the request. A lane holds at most one active pass and one waiting pass, and passes execute in the order they joined. A waiting pass holds the bytes its request was charged, but no unit of blocking work and no store connection; its wait counts against its own request deadline, and a cancelled or expired wait leaves the lane. An active pass keeps its place until every unit of its blocking work, every emergency wait, and its final settlement have finished, so a cancellation cannot let the next pass start while a unit of the cancelled pass can still commit. An emergency pass's waits share one `EMERGENCY_WAIT_BUDGET` (3 s), inside the plugins' 5 s transform deadline: a pass that waits on a live history summarizer run and then fires one inline waits at most that budget in total. A pass whose read finds a file to list can also wait up to half a second in its first unit, holding that unit, for the named-file history reader of Section 7.9; that wait is outside the budget, and the two together leave 1.5 s of the deadline. A history summarizer run that outlasts the budget keeps running, and its publication folds on a later pass. A paged pass refuses a concurrent unpaged pass of the same session with `authority_transform_page_in_progress` before that pass reaches the lane, and a waiting unpaged pass is refused the same way when it activates if a page stream of its session began staging while it waited; so while the waiting place is held by a paged pass, a further unpaged pass receives that error rather than `session_busy`.
+The daemon admits a transform pass through its global admission first; a pass the global bound refuses answers the `queue_full` error of Section 7.4, unchanged. An admitted pass then joins its session's lane, keyed by `session_id` whatever route carries the request. A lane holds at most one active pass and one waiting pass, and passes execute in the order they joined. A waiting pass holds the bytes its request was charged, but no unit of blocking work and no store connection; its wait counts against its own request deadline, and a cancelled or expired wait leaves the lane. An active pass keeps its place until every unit of its blocking work, every emergency wait, and its final settlement have finished, so a cancellation cannot let the next pass start while a unit of the cancelled pass can still commit. An emergency pass's waits share one `EMERGENCY_WAIT_BUDGET` (3 s), inside the plugins' 5 s transform deadline: a pass that waits on a live history summarizer run and then fires one inline waits at most that budget in total. A pass whose read finds a file or a document to list can also wait up to half a second in all in its first unit, holding that unit, for the history reader of Section 7.9, one deadline its `NAMED_FILES` and `CHANGED_DOCS` asks share; that wait is outside the budget, and the two together leave 1.5 s of the deadline. A history summarizer run that outlasts the budget keeps running, and its publication folds on a later pass. A paged pass refuses a concurrent unpaged pass of the same session with `authority_transform_page_in_progress` before that pass reaches the lane, and a waiting unpaged pass is refused the same way when it activates if a page stream of its session began staging while it waited; so while the waiting place is held by a paged pass, a further unpaged pass receives that error rather than `session_busy`.
 
 A pass that finds its session's lane holding an active and a waiting pass is answered at once with a response whose `status` is `"session_busy"` and whose `action` is `"SESSION_BUSY"`, carrying no recipe (`operations` absent) and `committed: false`. The daemon changes no session state for it: `row_version`, `meta`, and the stored history segments are as they were. `status` is the transform status discriminator (`"ok"`, `"session_busy"`, `"boundary_unknown"`); `session_busy` is not an error code and is not retried by the transport. A consumer MUST treat it as a declined pass: it publishes nothing from the response and promotes no per-session state. The status set may grow: a consumer MUST treat a response whose `status` it does not recognize as a declined pass in the same way.
 

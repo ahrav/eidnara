@@ -76,10 +76,28 @@ pub(crate) enum LastChange {
 const MAX_PARENTS_READ: usize = 256;
 /// The largest file whose bytes are hashed against the blob HEAD holds.
 const MAX_HASHED_BYTES: u64 = 256 * 1024;
-/// How long a pass waits for the reader's answer. The wait is in the
-/// pass's first unit, beside an emergency pass's
+/// How long a pass waits for the reader's answers, in all: the asks of one
+/// pass share one [`PassWait`]. The wait is in the pass's first unit,
+/// beside an emergency pass's
 /// [`crate::history_summarizer::EMERGENCY_WAIT_BUDGET`].
 pub(crate) const WAIT: Duration = Duration::from_millis(500);
+
+/// The one history wait of a pass: its deadline starts at the pass's first
+/// real question to the reader, and every later ask of the pass waits only
+/// for what is left of it, so a pass that asks twice, for the
+/// `NAMED_FILES` lines and for the document listing, waits at most
+/// [`WAIT`] in all.
+#[derive(Default)]
+pub(crate) struct PassWait(std::cell::Cell<Option<Instant>>);
+
+impl PassWait {
+    /// The pass's deadline, started now when no ask has started it.
+    fn until(&self) -> Instant {
+        let until = self.0.get().unwrap_or_else(|| Instant::now() + WAIT);
+        self.0.set(Some(until));
+        until
+    }
+}
 /// How long past a pass's wait a worker works on the pass's files, so a
 /// walk that needs longer than the wait settles for the next pass. The
 /// reader takes up no job whose pass has stopped waiting, and the worker
@@ -316,15 +334,19 @@ impl History {
     }
 
     /// What HEAD's history says of each of `files` of `root`, which the
-    /// pass opened as `directory`: the reader's answer within [`WAIT`].
-    /// `None` for a file the reader gave no answer for in that time, and
-    /// for every file when the queue is full.
+    /// pass opened as `directory`: the reader's answer by `until`. `None`
+    /// for a file the reader gave no answer for by then, and for every file
+    /// when the queue is full or `until` has passed.
     fn ask(
         &self,
         root: &Path,
         directory: Directory,
         files: &[(&str, gix::ObjectId)],
+        until: Instant,
     ) -> Vec<Option<Found>> {
+        if Instant::now() >= until {
+            return vec![None; files.len()];
+        }
         let (answer, answered) = sync_channel(1);
         let job = Job {
             root: root.to_owned(),
@@ -333,10 +355,9 @@ impl History {
                 .iter()
                 .map(|(path, blob)| ((*path).to_owned(), *blob))
                 .collect(),
-            until: Instant::now() + WAIT,
+            until,
             answer,
         };
-        let until = job.until;
         let answers = self.jobs.try_send(job).ok().and_then(|()| {
             answered
                 .recv_timeout(until.saturating_duration_since(Instant::now()))
@@ -826,12 +847,14 @@ fn sample_between(
 /// one whose history the reader answered as unread shows
 /// [`LastChange::HistoryUnread`]; any other, a file the reader gave no
 /// answer for among them, shows the modification time its sample read. The
-/// reader is asked when a sample holds a blob.
+/// reader is asked when a sample holds a blob, and waited for until what is
+/// left of the pass's `wait`.
 pub(crate) fn last_changes(
     history: &History,
     root: &Path,
     root_fd: BorrowedFd<'_>,
     paths: &[&str],
+    wait: &PassWait,
 ) -> Vec<Option<LastChange>> {
     let samples: Vec<Option<Sample>> = paths.iter().map(|path| sample(root_fd, path)).collect();
     let mut found: Vec<Option<Found>> = vec![None; paths.len()];
@@ -844,7 +867,7 @@ pub(crate) fn last_changes(
         && let Ok(status) = rustix::fs::fstat(root_fd)
     {
         let files: Vec<(&str, gix::ObjectId)> = hashed.iter().map(|(_, file)| *file).collect();
-        let answers = history.ask(root, (status.st_dev, status.st_ino), &files);
+        let answers = history.ask(root, (status.st_dev, status.st_ino), &files, wait.until());
         for ((index, _), answer) in hashed.iter().zip(answers) {
             found[*index] = answer;
         }
@@ -963,7 +986,7 @@ mod tests {
     /// The last change of each of `paths`, asked of `history`.
     fn changes_of(history: &History, root: &Path, paths: &[&str]) -> Vec<Option<LastChange>> {
         let fd = std::fs::File::open(root).unwrap();
-        last_changes(history, root, fd.as_fd(), paths)
+        last_changes(history, root, fd.as_fd(), paths, &PassWait::default())
     }
 
     /// The last change of each of `paths`, asked of a reader of this call's
@@ -1035,7 +1058,7 @@ mod tests {
             .iter()
             .map(|(path, blob)| (path.as_str(), *blob))
             .collect();
-        History::start().ask(root, job.directory, &files)
+        History::start().ask(root, job.directory, &files, Instant::now() + WAIT)
     }
 
     const DAY: i64 = 86_400;
@@ -1555,6 +1578,41 @@ mod tests {
         let started = Instant::now();
         assert!(changes_of(&history, other, &[]).is_empty());
         assert!(started.elapsed() < WAIT);
+    }
+
+    /// The asks of one pass share one wait: with a root whose HEAD is a pipe
+    /// costing the first ask its wait, a second ask of the same pass, of a
+    /// root with an answerable file, waits for nothing and gives no answer;
+    /// a fresh pass asks again.
+    #[test]
+    fn two_asks_of_one_pass_wait_one_wait_together() {
+        let files = [("a.md", "same\n")];
+        let (piped_dir, repo) = repository();
+        let piped = piped_dir.path();
+        let first = commit(&repo, DAY, &[], &files);
+        check_out(piped, first, &files);
+        fifo_at(&piped.join(".git/HEAD"));
+        let (other_dir, other_repo) = repository();
+        let other = other_dir.path();
+        let other_head = commit(&other_repo, 2 * DAY, &[], &files);
+        check_out(other, other_head, &files);
+        let history = History::start();
+        let ask = |root: &Path, wait: &PassWait| {
+            let fd = std::fs::File::open(root).unwrap();
+            last_changes(&history, root, fd.as_fd(), &["a.md"], wait)
+        };
+        let pass = PassWait::default();
+        let started = Instant::now();
+        assert_eq!(ask(piped, &pass), [on_disk(piped, "a.md")]);
+        assert_eq!(ask(other, &pass), [on_disk(other, "a.md")]);
+        let waited = started.elapsed();
+        assert!(
+            waited >= WAIT && waited < WAIT + Duration::from_millis(250),
+            "{waited:?}"
+        );
+        // The reader moves on at the piped job's end; a fresh pass asks again.
+        std::thread::sleep(GRACE + WORKER_SLACK);
+        assert_eq!(ask(other, &PassWait::default()), [committed(2 * DAY)]);
     }
 
     /// Parked workers are bounded: once [`MAX_PARKED`] roots each hold one, a

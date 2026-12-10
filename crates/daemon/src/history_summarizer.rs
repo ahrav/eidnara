@@ -2905,8 +2905,9 @@ mod tests {
             .and_then(|value| value.trim_end_matches(';').replace('_', "").parse().ok())
             .expect("module-transport.ts declares TRANSFORM_SEND_TIMEOUT_MS");
         let margin_ms = EMERGENCY_REPLY_MARGIN.as_millis() as u64;
-        // The pass's first unit can also wait for the named-file history
-        // reader, outside the emergency budget.
+        // The pass's first unit can also wait for the history reader,
+        // outside the emergency budget: one wait its named-file and
+        // document asks share (named_files::changes::PassWait).
         let reader_ms = crate::named_files::HISTORY_WAIT.as_millis() as u64;
         assert_eq!(reader_ms, 500);
         assert!(

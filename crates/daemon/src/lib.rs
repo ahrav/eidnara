@@ -106,6 +106,7 @@ mod tail_hygiene;
 pub mod terse_text_compression;
 mod token_cache;
 pub(crate) mod transform_unit;
+mod unread_docs;
 pub mod window_coverage;
 pub mod wire;
 

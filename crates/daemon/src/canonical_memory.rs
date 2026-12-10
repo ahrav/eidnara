@@ -13,7 +13,7 @@ use memory_store::ProjectMemoryComposition;
 
 use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, ReadResponse};
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
-use crate::m0_compose::trim_block_to_budget_with;
+use crate::m0_compose::trim_block_charging;
 use crate::memory_render::{
     ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, RowHandle, SECTIONS_AFTER_FACTS,
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
@@ -427,9 +427,18 @@ fn read_at_tip(
         show_leads(&mut response);
         let mut files = Vec::new();
         let mut statements = Vec::new();
+        // One history wait for the pass: the named-file ask and the
+        // document listing's ask share it, and the second waits only for
+        // what the first left.
+        let history_wait = crate::named_files::changes::PassWait::default();
         if named_files {
-            let (lines, cut_short) =
-                crate::named_files::delivered(&store, project, session_id, response.known_as_of)?;
+            let (lines, cut_short) = crate::named_files::delivered(
+                &store,
+                project,
+                session_id,
+                response.known_as_of,
+                &history_wait,
+            )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
             // A read that finds a file to list dates the user's statements,
@@ -440,11 +449,17 @@ fn read_at_tip(
             }
             files = lines;
         }
+        let unread = if named_files {
+            crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
+        } else {
+            Vec::new()
+        };
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         Ok(injectable_snapshot_with(
             response,
+            unread,
             files,
             &marks,
             memory_budget_tokens,
@@ -481,7 +496,14 @@ pub(crate) fn delivered_rows(
     show_contests(store, project, &mut response)?;
     // The block orders its rows by the project's marks, so the rows the budget keeps are the ones a session's read keeps.
     let marks = crate::block_order::marks(store, project, response.known_as_of)?;
-    let snapshot = injectable_snapshot_with(response, vec![], &marks, memory_budget_tokens, handle);
+    let snapshot = injectable_snapshot_with(
+        response,
+        vec![],
+        vec![],
+        &marks,
+        memory_budget_tokens,
+        handle,
+    );
     Ok(snapshot
         .rows()
         .iter()
@@ -1065,6 +1087,7 @@ fn injectable_snapshot(
 ) -> CanonicalMemorySnapshot {
     injectable_snapshot_with(
         response,
+        Vec::new(),
         named_files,
         marks,
         memory_budget_tokens,
@@ -1093,6 +1116,7 @@ fn injectable_snapshot(
 /// block renders, and it carries `row_handle`.
 fn injectable_snapshot_with(
     response: ReadResponse,
+    unread_docs: Vec<CanonicalMemory>,
     named_files: Vec<CanonicalMemory>,
     marks: &std::collections::HashMap<String, crate::block_order::Mark>,
     memory_budget_tokens: f64,
@@ -1148,7 +1172,8 @@ fn injectable_snapshot_with(
         work: bool,
     }
     let trim = |budget: f64| {
-        let rows = trim_block_to_budget_with(
+        let rows = trim_block_charging(
+            &unread_docs,
             &named_files,
             &lasting,
             &current_work,
@@ -1667,6 +1692,7 @@ mod tests {
         let read = |budget: f64, handle: RowHandle| {
             injectable_snapshot_with(
                 response(rows(), decisions()),
+                Vec::new(),
                 Vec::new(),
                 &HashMap::new(),
                 budget,

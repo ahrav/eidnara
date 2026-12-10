@@ -1141,7 +1141,8 @@ async fn a_spent_budget_counts_the_document_reads_it_drops() {
         "{}",
         report(&handler)
     );
-    assert_eq!(store.tip().unwrap(), tip);
+    // A governed document in the tree does not make this pass commit.
+    assert_eq!(store.tip().unwrap(), tip, "capture committed");
     assert!(live_document(&store, "ARCHITECTURE.md").is_empty());
 }
 
