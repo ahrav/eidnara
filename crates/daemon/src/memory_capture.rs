@@ -5575,6 +5575,13 @@ fn write_captured_memories(
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
+    // A plan that replaces or retires anything keeps no user quotation beside
+    // an agent's note: the commit may retire that note after the loop, and a
+    // kept row would then hold the value the correction replaces.
+    let corrects = output
+        .memories
+        .iter()
+        .any(|memory| memory.replaces.is_some() || !memory.also_replaces.is_empty());
     for (index, memory) in output.memories.iter().enumerate() {
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
@@ -5616,8 +5623,8 @@ fn write_captured_memories(
             // labeled row, as it would be with no note there. It is not
             // stated, so it is not approved. An absent lifetime counts as
             // lasting, as in every other lifetime check; a question states
-            // no rule, and a memory that contests through the note keeps the
-            // contest path.
+            // no rule; a memory that contests through the note keeps the
+            // contest path; and a plan that corrects anything keeps none.
             let keeps_user_words = !stated
                 && user_source
                 && memory.speaker == Some(Speaker::User)
@@ -5626,6 +5633,7 @@ fn write_captured_memories(
                     .is_none_or(|class| class == Lifetime::Lasting)
                 && !memory.quote.trim_end().ends_with('?')
                 && memory.contests.is_empty()
+                && !corrects
                 && is_agent_note(envelope, project, target)?;
             // A fact the store already holds is written again only as the
             // user's own statement of it, beside a memory that is not one.

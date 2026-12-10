@@ -9650,6 +9650,96 @@ async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
     }
 }
 
+/// A source whose plan corrects a stored statement keeps no quotation beside
+/// an agent's note: the correction may retire the note in the same commit,
+/// and a kept row would hold the value it replaces.
+#[tokio::test]
+async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
+    const ITEM: &str = "release branches are cut from main every Thursday";
+    const NOTE: &str = "Release branches: cut from main on Thursdays.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m0", "user", THURSDAY)],
+        |_, _| {
+            vec![Extracted {
+                quote: THURSDAY.to_string(),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let message = format!("{TUESDAY}\n\nOld notes:\n- {ITEM}");
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m1", "user", &message)],
+        |_, existing| {
+            let note = existing
+                .iter()
+                .find(|memory| memory["content"] == NOTE)
+                .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+            vec![
+                Extracted {
+                    quote: TUESDAY.to_string(),
+                    replaces: ids_containing(existing, &stated(THURSDAY)),
+                    ..Extracted::default()
+                },
+                Extracted {
+                    quote: ITEM.to_string(),
+                    duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                    lifetime: Some("lasting"),
+                    ..Extracted::default()
+                },
+            ]
+        },
+    )
+    .await;
+    let status = store
+        .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+        .unwrap();
+    assert_eq!(
+        (status.pending, status.failed),
+        (0, 0),
+        "the source completed"
+    );
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        rows.contains(&(stated(TUESDAY), "visible".to_string())),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|(summary, _)| summary.contains(ITEM)),
+        "no kept row of the replaced value: {rows:?}"
+    );
+}
+
 /// A row capture kept of words the user passed on from someone else does not
 /// stand for the user's own words: the user's later list item beside the
 /// agent's note is still kept as the user's labeled row.

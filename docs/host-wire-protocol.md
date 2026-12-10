@@ -2017,7 +2017,8 @@ the same `quote`, so a repeat of such a statement leaves one fact on
 explicit search. A second exception keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
-question (a quotation ending in `?`), which names no contest, and whose
+question (a quotation ending in `?`), which names no contest, whose plan
+replaces and retires nothing, and whose
 duplicate is a live, project-scoped memory decision on the host memory tool's
 `eidnara_memory` source lineage that the Kernel does not serve as approved, is
 stored as its own labeled
@@ -2025,7 +2026,8 @@ fact for explicit search, with no statement record, no `restates`, and no
 automatic delivery, and the note stays. A repeat of the quotation that names
 the user's kept fact as its duplicate writes nothing, since that fact is
 capture's; one that names the note again is kept again, so the host does not
-merge repeats of a quotation across facts. The rule reads the stored lineage,
+merge repeats of a quotation across facts. A later source of the same batch
+that retires the note leaves a kept fact of an earlier source in place. The rule reads the stored lineage,
 not who wrote a revision: a tool revision or merge of a fact capture wrote
 keeps capture's lineage and is treated as capture's fact. The `restates` name
 records which memory the extractor matched and carries no Kernel dependency. A memory is served as
