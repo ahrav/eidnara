@@ -47,10 +47,8 @@ pub(crate) fn is_governed_markdown(path: &str) -> bool {
         _ => return false,
     };
     let stem = name.strip_suffix(".md").filter(|stem| !stem.is_empty());
-    stem.is_some_and(|stem| {
-        stem.chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
-    }) && crate::named_files::is_recordable(path)
+    stem.is_some()
+        && crate::named_files::is_recordable(path)
         && crate::named_files::is_stored_as_written(path)
 }
 
@@ -274,6 +272,52 @@ fn project_has_a_row(
     Ok(false)
 }
 
+/// How many beginning jobs may be queued or running at once.
+const BEGIN_FLIGHTS: usize = 4;
+
+struct BeginFlights {
+    slots: Arc<tokio::sync::Semaphore>,
+    projects: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+fn begin_flights() -> &'static BeginFlights {
+    static FLIGHTS: std::sync::OnceLock<BeginFlights> = std::sync::OnceLock::new();
+    FLIGHTS.get_or_init(|| BeginFlights {
+        slots: Arc::new(tokio::sync::Semaphore::new(BEGIN_FLIGHTS)),
+        projects: std::sync::Mutex::new(std::collections::HashSet::new()),
+    })
+}
+
+/// One project's beginning job. Dropping it, including when the spawn is
+/// refused or the job returns early, lets a later pass try again.
+struct BeginFlight {
+    project: String,
+    _slot: tokio::sync::OwnedSemaphorePermit,
+}
+
+fn reserve_beginning(project: &str) -> Option<BeginFlight> {
+    let flights = begin_flights();
+    let slot = Arc::clone(&flights.slots).try_acquire_owned().ok()?;
+    let mut projects = flights.projects.lock().expect("beginning jobs");
+    if !projects.insert(project.to_owned()) {
+        return None;
+    }
+    Some(BeginFlight {
+        project: project.to_owned(),
+        _slot: slot,
+    })
+}
+
+impl Drop for BeginFlight {
+    fn drop(&mut self) {
+        begin_flights()
+            .projects
+            .lock()
+            .expect("beginning jobs")
+            .remove(&self.project);
+    }
+}
+
 impl crate::HandlerCore {
     /// After a pass whose memory is on, writes the project's beginning when
     /// the tree has a candidate file and the project has no memory or
@@ -288,9 +332,13 @@ impl crate::HandlerCore {
             return;
         }
         let project = binding.kernel_project.clone();
+        let Some(flight) = reserve_beginning(project.digest()) else {
+            return;
+        };
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let _ = self.admission().spawn_blocking(move || {
+            let _flight = flight;
             let Ok(store) = kernel.kernel_store() else {
                 return;
             };
@@ -325,6 +373,8 @@ mod tests {
         assert!(!is_governed_markdown(&secret));
         assert!(is_governed_markdown("NOTES.md"));
         assert!(is_governed_markdown("docs/plan.md"));
+        assert!(is_governed_markdown("docs/c++-guide.md"));
+        assert!(is_governed_markdown("@scope.md"));
         assert!(!is_governed_markdown("docs/sub/plan.md"));
         let unread = vec![
             ("a.md".to_owned(), 1),
@@ -337,6 +387,18 @@ mod tests {
         assert_eq!(chosen[0].0, "b.md");
         assert_eq!(chosen[1].0, "c.md");
         assert_eq!(chosen[2].0, "d.md");
+    }
+
+    #[test]
+    fn one_beginning_job_runs_per_project_and_four_at_once() {
+        let held: Vec<_> = (0..BEGIN_FLIGHTS)
+            .map(|index| reserve_beginning(&format!("project-{index}")).expect("a free slot"))
+            .collect();
+        assert!(reserve_beginning("project-0").is_none());
+        assert!(reserve_beginning("project-extra").is_none());
+        drop(held);
+        let again = reserve_beginning("project-0").expect("a dropped job can be retried");
+        drop(again);
     }
 
     fn decision_kinds(store: &kernel::KernelStore, project: &ProjectBinding) -> Vec<String> {
