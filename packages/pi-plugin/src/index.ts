@@ -63,7 +63,7 @@ import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
-import { piMemoryCaptureExecutor } from "./memory-capture-native";
+import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
@@ -1145,5 +1145,5 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
  * to a physical model, so it names no model a capture can run and gives no hint.
  */
 function captureModelHint(model: ExtensionContext["model"]): string | undefined {
-    return model && model.api !== "pi-virtual" ? `${model.provider}/${model.id}` : undefined;
+    return model && !isVirtualModel(model) ? `${model.provider}/${model.id}` : undefined;
 }

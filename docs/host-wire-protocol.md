@@ -922,8 +922,8 @@ must remain available for retry. Limits are 1,024 pending sources per project
 and 8,192 overall.
 
 A connected harness requests work with the common envelope and
-`method: "memory.capture.next"`; optional `model` supplies the current native
-model when no history-summarizer model chain is configured. The host reserves
+`method: "memory.capture.next"`; optional `model` supplies the current native model when no history-summarizer model chain is configured.
+Pi omits `model` when the session's model is a Pi virtual model, so with no chain the host issues no extraction lease to that session. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
 Each call reads two windows of the pair's ripe sources, oldest first: at
@@ -1300,7 +1300,7 @@ route whose `memory.enabled`, `memory.auto_promote`, and
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
-Pi resolves native auth, headers, and registered custom APIs in process.
+Pi resolves native auth, headers, and registered custom APIs in process, and answers a lease that names a Pi virtual model or a model its registry lacks with `provider_unavailable` before any provider request.
 OpenCode creates a private project with a tool-denied agent and an output-cap
 model override, inheriting user-level providers rather than the source
 repository's provider overrides. Only process-registered private projects skip

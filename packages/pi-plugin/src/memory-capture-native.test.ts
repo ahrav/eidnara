@@ -246,15 +246,34 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
     expect(await codeFor("401 Unauthorized: invalid API key")).toBe("provider_unavailable");
     expect(await codeFor("429 Too Many Requests")).toBe("provider_unavailable");
     expect(await codeFor("fetch failed: ECONNREFUSED")).toBe("provider_unavailable");
-    expect(await codeFor("Provider is not configured: custom-native")).toBe("provider_unavailable");
-    expect(await codeFor("Unknown provider: custom-native")).toBe("provider_unavailable");
-    expect(await codeFor("No API key for provider: custom-native")).toBe("provider_unavailable");
-    expect(await codeFor("No API key found for custom-native.")).toBe("provider_unavailable");
-    // A provider's own rejection that quotes these words is a model failure.
-    expect(
-        await codeFor("invalid_request_error: this model is not configured for json output"),
-    ).toBe("model_failed");
-    expect(await codeFor("invalid_request_error: unsupported parameter")).toBe("model_failed");
+    // Pi's request-setup diagnostics for this capture's provider and API, a wrapped cause included.
+    for (const setup of [
+        "Provider is not configured: custom-native",
+        "Unknown provider: custom-native",
+        "No API key for provider: custom-native",
+        'No API key provided for provider "custom-native"',
+        "API key auth failed for provider custom-native: vault locked",
+        "Credential store read failed for custom-native",
+        "OAuth refresh failed for custom-native: invalid_grant",
+        `No API provider registered for api: ${source}`,
+    ]) {
+        expect(await codeFor(setup)).toBe("provider_unavailable");
+    }
+    // A provider's own rejection that quotes these words, names another target, or carries the
+    // diagnostic after other text is a model failure.
+    for (const rejection of [
+        "invalid_request_error: this model is not configured for json output",
+        "invalid_request_error: unsupported parameter",
+        "Unknown provider: other-provider",
+        "Provider is not configured: other-provider",
+        "Unknown provider: custom-native-2",
+        "No API provider registered for api: other-api",
+        "upstream: Provider is not configured: custom-native",
+        "upstream: Unknown provider: custom-native",
+        "upstream says no API key for provider: custom-native",
+    ]) {
+        expect(await codeFor(rejection)).toBe("model_failed");
+    }
 });
 
 const captureModel: Model<Api> = {
@@ -646,4 +665,80 @@ it("refuses a virtual model before its router or the physical provider runs", as
     expect(
         await executor({ ...CAPTURE_WORK, model: "physical/m" }, new AbortController().signal),
     ).toEqual({ model: "physical/m", text: "routed" });
+});
+
+it("reports a request-time credential failure after a passing precheck as provider_unavailable", async () => {
+    let streams = 0;
+    const answered = () => {
+        streams++;
+        const events = createAssistantMessageEventStream();
+        events.push({
+            type: "done",
+            reason: "stop",
+            message: { ...captureResult(""), provider: "flaky", api: "eidnara-flaky" },
+        });
+        return events;
+    };
+    // Armed, the resolver passes the executor's precheck and fails the registry's request-time
+    // resolution, as a credential store that locks between the two reads does.
+    let armed = false;
+    let resolved = 0;
+    const flaky = createProvider({
+        id: "flaky",
+        auth: {
+            apiKey: {
+                name: "Key",
+                resolve: async () => {
+                    if (armed && resolved++ > 0) throw new Error("vault locked");
+                    return { auth: { apiKey: "key" }, source: "test" };
+                },
+            },
+        },
+        models: [{ ...captureModel, provider: "flaky", api: "eidnara-flaky" }],
+        api: { stream: answered, streamSimple: answered },
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(await runtimeWith(flaky)),
+    } as unknown as ExtensionContext);
+    expect(
+        await executor({ ...CAPTURE_WORK, model: "flaky/m" }, new AbortController().signal),
+    ).toEqual({ model: "flaky/m", text: "" });
+    expect(streams).toBe(1);
+    armed = true;
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "flaky/m" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable" });
+    expect([resolved, streams]).toEqual([2, 1]);
+});
+
+it("reports a session model whose API lost its adapter as provider_unavailable", async () => {
+    // The session keeps its selected model after an extension unregisters the model's API, so the
+    // lease resolves to `ctx.model` and the compat stream finds no adapter for it.
+    const api = "eidnara-removed-api";
+    const model: Model<Api> = { ...captureModel, api };
+    let streams = 0;
+    const answered: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
+        streams++;
+        const events = createAssistantMessageEventStream();
+        events.push({ type: "done", reason: "stop", message: { ...captureResult(""), api } });
+        return events;
+    };
+    const executor = piMemoryCaptureExecutor({
+        model,
+        modelRegistry: {
+            find: () => undefined,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    registerApiProvider({ api, stream: answered, streamSimple: answered }, source);
+    expect(await executor(work, new AbortController().signal)).toEqual({
+        model: "custom-native/m",
+        text: "",
+    });
+    unregisterApiProviders(source);
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    expect(streams).toBe(1);
 });
