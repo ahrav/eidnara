@@ -2696,8 +2696,10 @@ fn is_replaceable(object: &kernel::ObjectRow) -> bool {
             && object.source_id == AGENT_MEMORY_SOURCE_ID)
 }
 
-/// Whether `target` is a live memory decision of the project that the agent
-/// wrote with the host memory tool.
+/// Whether `target` is a live memory decision of the project on the host
+/// memory tool's source lineage. The check reads the stored lineage, as
+/// [`is_capture_memory`] does: a tool revision or merge of a capture row keeps
+/// capture's lineage and is not an agent note here.
 fn is_agent_note(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5608,8 +5610,9 @@ fn write_captured_memories(
                 && earlier
                     .get(target)
                     .is_some_and(|held| holds_user_quotation(held, &memory.quote));
-            // A lasting rule in the user's words that an agent's note
-            // already holds is kept beside the note as the user's own
+            // A lasting rule in the user's words that an agent's note (a
+            // memory on the host memory tool's lineage) already holds is kept
+            // beside the note as the user's own
             // labeled row, as it would be with no note there. It is not
             // stated, so it is not approved. An absent lifetime counts as
             // lasting, as in every other lifetime check; a question states
