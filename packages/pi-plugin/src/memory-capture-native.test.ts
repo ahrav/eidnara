@@ -255,10 +255,18 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         'No API key provided for provider "custom-native"',
         'No API key found for "custom-native"',
         "No API key found for custom-native.",
+        `Provider custom-native has no API implementation for "${source}"`,
+        "No credentials for provider: custom-native",
+        "API key auth check failed for provider custom-native: denied",
         "API key auth failed for provider custom-native: vault locked",
         "Credential store read failed for custom-native",
+        "Credential store modify failed for custom-native: busy",
         "OAuth refresh failed for custom-native: invalid_grant",
+        "OAuth auth derivation failed for custom-native",
         `No API provider registered for api: ${source}`,
+        'Failed to resolve model "custom-native/m" header "x-team" from environment variable: TEAM',
+        'Failed to resolve provider "custom-native" header "x-team" from shell command: team-token',
+        'Failed to resolve API key for provider "custom-native"',
     ]) {
         expect(await codeFor(setup)).toBe("provider_unavailable");
     }
@@ -277,6 +285,14 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         "upstream: Provider is not configured: custom-native",
         "upstream: Unknown provider: custom-native",
         "upstream says no API key for provider: custom-native",
+        "No credentials for provider: other-provider",
+        'Provider custom-native has no API implementation for "other-api"',
+        "Credential store read failed for other-provider",
+        "Credential store read failed for custom-native-2",
+        "Credential store read failed for custom-nativeX",
+        "upstream: Credential store read failed for custom-native",
+        'Failed to resolve model "custom-native/other" header "x-team"',
+        'Failed to resolve model "custom-native/m" header "x-team"; see the docs',
     ]) {
         expect(await codeFor(rejection)).toBe("model_failed");
     }
@@ -694,6 +710,9 @@ it("reports a request-time credential failure after a passing precheck as provid
         auth: {
             apiKey: {
                 name: "Key",
+                // Pi's availability refresh asks `check`, so only the capture's own lookups reach
+                // the counted resolver.
+                check: async () => ({ source: "test", type: "api_key" as const }),
                 resolve: async () => {
                     if (armed && resolved++ > 0) throw new Error("vault locked");
                     return { auth: { apiKey: "key" }, source: "test" };
@@ -802,6 +821,8 @@ it("reports a Pi Messages credential that resolves no key as provider_unavailabl
     // The credential resolves to headers alone, so the registry admits the request and the Pi
     // Messages adapter refuses it before its fetch.
     let apiKey: string | undefined;
+    const adapter = piMessagesApi();
+    const entered = spyOn(adapter, "streamSimple");
     const messages = createProvider({
         id: "messages",
         auth: {
@@ -814,7 +835,7 @@ it("reports a Pi Messages credential that resolves no key as provider_unavailabl
             },
         },
         models: [{ ...captureModel, provider: "messages", api: "pi-messages" }],
-        api: piMessagesApi(),
+        api: adapter,
     });
     const executor = piMemoryCaptureExecutor({
         modelRegistry: new ModelRegistry(await runtimeWith(messages)),
@@ -827,6 +848,12 @@ it("reports a Pi Messages credential that resolves no key as provider_unavailabl
         await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
             code: "provider_unavailable",
         });
+        // The adapter itself refused: it ran with the resolved header and no key.
+        expect(entered).toHaveBeenCalledTimes(1);
+        expect(entered.mock.calls[0]?.[2]).toMatchObject({
+            apiKey: undefined,
+            headers: { "x-test": "1" },
+        });
         expect(fetched).toHaveBeenCalledTimes(0);
         // With a key the same adapter fetches, so the observer sees a request when one leaves.
         apiKey = "key";
@@ -834,7 +861,208 @@ it("reports a Pi Messages credential that resolves no key as provider_unavailabl
             code: "provider_unavailable",
         });
         expect(fetched).toHaveBeenCalledTimes(1);
+        expect(entered).toHaveBeenCalledTimes(2);
     } finally {
         fetched.mockRestore();
+    }
+});
+
+it("reports a native provider with no adapter for the model's API as provider_unavailable", async () => {
+    let streams = 0;
+    const answered = () => {
+        streams++;
+        const events = createAssistantMessageEventStream();
+        events.push({
+            type: "done",
+            reason: "stop",
+            message: { ...captureResult(""), provider: "mapped", api: "eidnara-mapped" },
+        });
+        return events;
+    };
+    const mapped = createProvider({
+        id: "mapped",
+        auth: {
+            apiKey: {
+                name: "Key",
+                resolve: async () => ({ auth: { apiKey: "key" }, source: "test" }),
+            },
+        },
+        models: [
+            { ...captureModel, id: "served", provider: "mapped", api: "eidnara-mapped" },
+            { ...captureModel, id: "unserved", provider: "mapped", api: "eidnara-unmapped" },
+        ],
+        api: { "eidnara-mapped": { stream: answered, streamSimple: answered } },
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(await runtimeWith(mapped)),
+    } as unknown as ExtensionContext);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "mapped/unserved" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable" });
+    expect(streams).toBe(0);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "mapped/served" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "model_failed" });
+    // The served model's adapter ran; its answer names `m`, not `served`, so the identity check
+    // reports a model failure after the call.
+    expect(streams).toBe(1);
+});
+
+it("reports a model header that stops resolving after the precheck as provider_unavailable", async () => {
+    const variable = "EIDNARA_TEST_CAPTURE_MODEL_HEADER";
+    const api = "eidnara-header-api";
+    const runtime = await runtimeWith();
+    const registry = new ModelRegistry(runtime);
+    let streams = 0;
+    registry.registerProvider("headered", {
+        baseUrl: "http://127.0.0.1",
+        apiKey: "EIDNARA_TEST_HEADERED_KEY",
+        api,
+        streamSimple: () => {
+            streams++;
+            const events = createAssistantMessageEventStream();
+            events.push({
+                type: "done",
+                reason: "stop",
+                message: { ...captureResult(""), provider: "headered", api },
+            });
+            return events;
+        },
+        models: [
+            {
+                id: "m",
+                name: "m",
+                reasoning: false,
+                input: ["text"],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                contextWindow: 32000,
+                maxTokens: 16000,
+                headers: { "x-team": `$${variable}` },
+            },
+        ],
+    });
+    await runtime.setRuntimeApiKey("headered", "key");
+    // The variable disappears after the precheck resolves, as a rotated environment does.
+    let unsetAfterPrecheck = false;
+    const precheck = registry.getApiKeyAndHeaders.bind(registry);
+    registry.getApiKeyAndHeaders = async (model) => {
+        const auth = await precheck(model);
+        if (unsetAfterPrecheck) delete process.env[variable];
+        return auth;
+    };
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: registry,
+    } as unknown as ExtensionContext);
+    const work = { ...CAPTURE_WORK, model: "headered/m" };
+    process.env[variable] = "team";
+    try {
+        expect(await executor(work, new AbortController().signal)).toEqual({
+            model: "headered/m",
+            text: "",
+        });
+        expect(streams).toBe(1);
+        unsetAfterPrecheck = true;
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+        expect(streams).toBe(1);
+    } finally {
+        delete process.env[variable];
+    }
+});
+
+it("reports cancelled ahead of a setup diagnostic when the caller aborts mid-stream", async () => {
+    const caller = new AbortController();
+    let abortMidStream = true;
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
+        if (abortMidStream) caller.abort();
+        const events = createAssistantMessageEventStream();
+        const error = { ...captureResult(""), stopReason: "error" as const };
+        events.push({
+            type: "error",
+            reason: "error",
+            error: { ...error, errorMessage: "Unknown provider: custom-native" },
+        });
+        return events;
+    };
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
+    // The same diagnostic on a live signal is a setup failure.
+    abortMidStream = false;
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+});
+
+it("refuses a lease whose model neither the session nor the registry holds before any auth", async () => {
+    const asked: string[] = [];
+    let auths = 0;
+    const executor = piMemoryCaptureExecutor({
+        model: { ...captureModel, id: "selected" },
+        modelRegistry: {
+            find: (provider: string, id: string) => {
+                asked.push(`${provider}/${id}`);
+                return undefined;
+            },
+            getApiKeyAndHeaders: async () => {
+                auths++;
+                return { ok: true, apiKey: "key", headers: {} };
+            },
+        },
+    } as never);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "openai/missing" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable" });
+    expect([asked, auths]).toEqual([["openai-codex/missing"], 0]);
+});
+
+it("matches setup diagnostics against the host provider a canonical lease resolves to", async () => {
+    // The lease names `openai/m`; Pi registers the model under `openai-codex`.
+    const model: Model<Api> = { ...captureModel, provider: "openai-codex" };
+    let failure: { thrown: boolean; message: string } = { thrown: false, message: "" };
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
+        if (failure.thrown) throw new Error(failure.message);
+        const events = createAssistantMessageEventStream();
+        const error = {
+            ...captureResult(""),
+            provider: model.provider,
+            stopReason: "error" as const,
+        };
+        events.push({
+            type: "error",
+            reason: "error",
+            error: { ...error, errorMessage: failure.message },
+        });
+        return events;
+    };
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) =>
+                provider === "openai-codex" && id === "m" ? model : undefined,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+        },
+    } as never);
+    const codeFor = async (thrown: boolean, message: string) => {
+        failure = { thrown, message };
+        try {
+            await executor({ ...CAPTURE_WORK, model: "openai/m" }, new AbortController().signal);
+        } catch (error) {
+            return (error as { code: string }).code;
+        }
+        return "resolved";
+    };
+    for (const thrown of [false, true]) {
+        expect(await codeFor(thrown, "Unknown provider: openai-codex")).toBe(
+            "provider_unavailable",
+        );
+        expect(await codeFor(thrown, "Unknown provider: openai")).toBe("model_failed");
     }
 });

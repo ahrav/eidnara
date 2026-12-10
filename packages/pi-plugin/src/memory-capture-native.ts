@@ -173,24 +173,33 @@ export function isVirtualModel(model: { api: string }): boolean {
     return model.api === "pi-virtual";
 }
 
-type CaptureTarget = { provider: string; api: string };
+type CaptureTarget = { provider: string; id: string; api: string };
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Whether `message` is one of Pi 1.8's request-setup diagnostics for the capture's own provider
- * or API. Pi raises them before a request leaves when the provider is unregistered or has no
- * credential, when an adapter receives no key, or when no adapter serves the model's API; these
- * end with the provider or API name. When reading, checking, refreshing, or resolving the
- * credential fails, Pi wraps the cause as `<diagnostic>: <detail>`. Text alone does not prove
- * where a message came from: a provider that answers with a byte-for-byte copy of one of these
- * diagnostics for the same target matches as well.
+ * Whether `message` is one of Pi's request-setup diagnostics, at 1.8 and 1.9, for the capture's
+ * own provider, model, or API. Pi raises them before a request leaves: the provider is
+ * unregistered, has no credential, or implements no adapter for the API; an adapter receives no
+ * key; or no adapter serves the API. These end with the provider or API name. When reading,
+ * checking, refreshing, or resolving the credential fails, Pi wraps the cause as
+ * `<diagnostic>: <detail>`, and a configured header or key that resolves to nothing names its
+ * source. The two "No API key found" spellings follow the registry's `ok: false` text and the
+ * first line of AgentSession's, as an extension provider can stream them; stock Pi's capture
+ * path reports neither through this function. Text alone does not prove where a message came
+ * from: a provider that answers with a copy of one of these diagnostics for the same target
+ * matches as well.
  */
-function setupFailure(message: string, { provider, api }: CaptureTarget): boolean {
+function setupFailure(message: string, { provider, id, api }: CaptureTarget): boolean {
+    const source = String.raw`(?: from (?:shell command|environment variables?): [^\n]*)?$`;
     return (
         [
             `Provider is not configured: ${provider}`,
             `Unknown provider: ${provider}`,
+            `Provider ${provider} has no API implementation for "${api}"`,
             `No API key for provider: ${provider}`,
             `No API key provided for provider "${provider}"`,
+            `No credentials for provider: ${provider}`,
             `No API key found for "${provider}"`,
             `No API key found for ${provider}.`,
             `No API provider registered for api: ${api}`,
@@ -202,6 +211,9 @@ function setupFailure(message: string, { provider, api }: CaptureTarget): boolea
             `Credential store modify failed for ${provider}`,
             `OAuth refresh failed for ${provider}`,
             `OAuth auth derivation failed for ${provider}`,
-        ].some((head) => message === head || message.startsWith(`${head}: `))
+        ].some((head) => message === head || message.startsWith(`${head}: `)) ||
+        new RegExp(
+            `^Failed to resolve (?:(?:model "${escaped(`${provider}/${id}`)}"|provider "${escaped(provider)}") header "[^"]*"|API key for provider "${escaped(provider)}")${source}`,
+        ).test(message)
     );
 }
