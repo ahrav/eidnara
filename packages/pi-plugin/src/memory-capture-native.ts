@@ -185,7 +185,6 @@ type CaptureTarget = { provider: string; api: string };
  * diagnostics for the same target matches as well.
  */
 function setupFailure(message: string, { provider, api }: CaptureTarget): boolean {
-    const missingKey = `No API key found for ${provider}.`;
     return (
         [
             `Provider is not configured: ${provider}`,
@@ -193,11 +192,9 @@ function setupFailure(message: string, { provider, api }: CaptureTarget): boolea
             `No API key for provider: ${provider}`,
             `No API key provided for provider "${provider}"`,
             `No API key found for "${provider}"`,
-            missingKey,
+            `No API key found for ${provider}.`,
             `No API provider registered for api: ${api}`,
         ].includes(message) ||
-        // AgentSession's wording, which login help follows on later lines.
-        message.startsWith(`${missingKey}\n`) ||
         [
             `API key auth check failed for provider ${provider}`,
             `API key auth failed for provider ${provider}`,

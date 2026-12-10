@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "bun:test";
+import { afterEach, expect, it, spyOn } from "bun:test";
 import {
     createProvider,
     fauxAssistantMessage,
@@ -12,6 +12,7 @@ import {
     type AssistantMessage,
     createAssistantMessageEventStream,
     type Model,
+    piMessagesApi,
     registerApiProvider,
     streamSimple,
     unregisterApiProviders,
@@ -254,7 +255,6 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         'No API key provided for provider "custom-native"',
         'No API key found for "custom-native"',
         "No API key found for custom-native.",
-        "No API key found for custom-native.\n\nUse /login to sign in.",
         "API key auth failed for provider custom-native: vault locked",
         "Credential store read failed for custom-native",
         "OAuth refresh failed for custom-native: invalid_grant",
@@ -271,6 +271,7 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         "Provider is not configured: other-provider",
         "Unknown provider: custom-native-2",
         "Unknown provider: custom-native: unsupported parameter",
+        "No API key found for custom-native.\nUnsupported parameter",
         `No API provider registered for api: ${source}: unsupported parameter`,
         "No API provider registered for api: other-api",
         "upstream: Provider is not configured: custom-native",
@@ -795,4 +796,45 @@ it("reports an extension provider whose API has no adapter as provider_unavailab
         text: "",
     });
     expect(streams).toBe(1);
+});
+
+it("reports a Pi Messages credential that resolves no key as provider_unavailable and fetches nothing", async () => {
+    // The credential resolves to headers alone, so the registry admits the request and the Pi
+    // Messages adapter refuses it before its fetch.
+    let apiKey: string | undefined;
+    const messages = createProvider({
+        id: "messages",
+        auth: {
+            apiKey: {
+                name: "Key",
+                resolve: async () => ({
+                    auth: { apiKey, headers: { "x-test": "1" } },
+                    source: "test",
+                }),
+            },
+        },
+        models: [{ ...captureModel, provider: "messages", api: "pi-messages" }],
+        api: piMessagesApi(),
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: new ModelRegistry(await runtimeWith(messages)),
+    } as unknown as ExtensionContext);
+    const fetched = spyOn(globalThis, "fetch").mockImplementation(
+        async () => new Response("unavailable", { status: 503 }),
+    );
+    try {
+        const work = { ...CAPTURE_WORK, model: "messages/m" };
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+        expect(fetched).toHaveBeenCalledTimes(0);
+        // With a key the same adapter fetches, so the observer sees a request when one leaves.
+        apiKey = "key";
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+        expect(fetched).toHaveBeenCalledTimes(1);
+    } finally {
+        fetched.mockRestore();
+    }
 });
