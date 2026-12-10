@@ -2134,7 +2134,8 @@ governed markdown file committed after it, is `<CHANGED_DOCS note="Documents com
 at most three paths, newest commit first, each the path and the day of
 that commit, and none of the file's text. A path is a markdown file at
 the repository root or one level under `docs/`, whose name the named-file
-recorder would store as written. One compose reads at most 256 entries of
+recorder would store as written and that passes the named-file path check
+below. One compose reads at most 256 entries of
 the root and of `docs/` and asks history about the 56 such paths changed on
 disk last (a checkout or a pull sets that time; ties by path), so a
 document past either cap is not listed. A project with no memory row and no
@@ -2202,8 +2203,16 @@ recorded for the session, that are regular files beneath
 the project root, reached through no symbolic link or mount point, and that
 the Kernel's durable-text redaction leaves as written, are offered to a
 tracked background write that the reply does not wait for, which takes
-them except in the cases named below; a pass whose
-transform the daemon refuses offers nothing. Each path is recorded once for the
+them except in the cases named below. The same path check applies when
+recording a named file, choosing a previously recorded file for the block,
+reading its last-change time, and reading a file for `CHANGED_DOCS`. If
+`openat2` returns `ENOSYS`, `EPERM`,
+`EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly
+in the project root. It needs the daemon host's trusted kernel procfs view of
+the calling thread to establish that the file is on the root descriptor's
+mount. It refuses symbolic links, reads only the held inode, and withholds
+a file whose confinement it cannot establish. A pass whose transform the
+daemon refuses offers nothing. Each path is recorded once for the
 session: one labeled decision of kind `named_file_use` in the Kernel domain
 `named-files`, scoped to the project, with source kind
 `named_file_recorder`, whose summary is the path and whose rationale holds
@@ -2255,8 +2264,8 @@ under the read's row and byte bounds, counts the ones the recorder wrote,
 leaves out the reading session's own,
 groups them by path, orders the paths by the number of sessions that used
 each, then by the last use, then by path, looks for the files of the first
-32, and lists up to eight that are regular files beneath the project root at
-that moment, so a path enters a block only while its file exists; a read
+32, and lists up to eight that pass the named-file path check at that
+moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is
 `<path> (the agent used it in <n> earlier session(s), last on <date>; last changed <time>)`,
 the date being the UTC day of `used_ms`; it carries no id, and the record's

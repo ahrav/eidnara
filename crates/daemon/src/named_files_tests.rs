@@ -1699,6 +1699,53 @@ fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
 
 const USED: &str = "(the agent used it in 1 earlier session, last on 1970-01-02";
 
+#[tokio::test]
+async fn openat2_refusal_preserves_named_file_recording_delivery_and_commit_time() {
+    use crate::confined_path::with_test_openat2;
+    use named_files::change_fixtures::{check_out, commit, repository_at};
+
+    let (handler, _dir, project) = project_with(&[]).await;
+    let repo = repository_at(&project);
+    let files = [
+        ("Guide.md", "Keep the release notes current.\n"),
+        ("docs/Plan.md", "Plan.\n"),
+    ];
+    let tip = commit(&repo, 1_772_357_400, &[], &files);
+    check_out(&project, tip, &files);
+    let guide = std::fs::File::open(project.join("Guide.md")).unwrap();
+    guide
+        .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+        .unwrap();
+
+    // Both the production record filter and block composition run on this thread.
+    with_test_openat2(
+        || Err(rustix::io::Errno::NOSYS),
+        || {
+            assert_eq!(
+                turn(
+                    &handler,
+                    &project,
+                    "s1",
+                    "Read Guide.md and docs/Plan.md.",
+                    read("a1", 2, "Guide.md")
+                        .into_iter()
+                        .chain(read("a2", 4, "docs/Plan.md"))
+                ),
+                1
+            );
+            assert_eq!(stored_paths(&handler, &project), ["Guide.md"]);
+            record_use(&handler, &project, "s0", "docs/Plan.md");
+            let lines = delivered_lines(&handler, &project, "s2");
+            assert_eq!(lines.len(), 1, "{lines:?}");
+            assert!(lines[0].starts_with("Guide.md ("), "{lines:?}");
+            assert!(
+                lines[0].ends_with("; last changed 2026-03-01T09:30Z)"),
+                "{lines:?}"
+            );
+        },
+    );
+}
+
 /// A listed file that HEAD holds with the bytes on disk shows the minute of the commit that
 /// gave it those bytes, whatever later commits changed. A file edited since its commit, and a
 /// file HEAD does not hold, show the minute the file system holds for them, with `on disk`.
