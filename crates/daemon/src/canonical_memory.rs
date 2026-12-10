@@ -427,9 +427,18 @@ fn read_at_tip(
         show_leads(&mut response);
         let mut files = Vec::new();
         let mut statements = Vec::new();
+        // One history wait for the pass: the named-file ask and the
+        // document listing's ask share it, and the second waits only for
+        // what the first left.
+        let history_wait = crate::named_files::changes::PassWait::default();
         if named_files {
-            let (lines, cut_short) =
-                crate::named_files::delivered(&store, project, session_id, response.known_as_of)?;
+            let (lines, cut_short) = crate::named_files::delivered(
+                &store,
+                project,
+                session_id,
+                response.known_as_of,
+                &history_wait,
+            )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
             // A read that finds a file to list dates the user's statements,
@@ -441,7 +450,7 @@ fn read_at_tip(
             files = lines;
         }
         let unread = if named_files {
-            crate::unread_docs::lines(&store, project, response.known_as_of)?
+            crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
         } else {
             Vec::new()
         };

@@ -278,7 +278,8 @@ exist: each one's status and, for a file of at most 256 KiB, its bytes and
 one byte more and its status again, a second time when the two statuses or
 the byte count disagree, of which it hashes at most 256 KiB. When a sample
 holds a blob and the history reader's queue admits the pass's job, the
-pass waits up to half a second for that one thread, which, for a job it
+pass waits up to half a second in all for that one thread, its
+`NAMED_FILES` and `CHANGED_DOCS` asks sharing one deadline, which, for a job it
 takes up before the pass stops waiting, starts a worker thread that reads
 the repository's HEAD and work tree and walks up to 256 parents of each
 file whose answer is not kept for that HEAD; a full queue costs no wait

@@ -79,6 +79,7 @@ pub(crate) fn lines(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     tip: i64,
+    wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
     let paths = list_markdown(project.root());
     if paths.is_empty() {
@@ -96,6 +97,7 @@ pub(crate) fn lines(
         project.root(),
         opened.as_fd(),
         &borrowed,
+        wait,
     );
     let unread = paths
         .into_iter()
@@ -384,7 +386,7 @@ mod tests {
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
         let tip = store.tip().unwrap();
-        let listed = lines(&store, &project, tip).unwrap();
+        let listed = lines(&store, &project, tip, &changes::PassWait::default()).unwrap();
         assert!(
             listed.iter().any(|row| row.content.starts_with(last)),
             "{listed:?}"

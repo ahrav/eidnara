@@ -946,6 +946,7 @@ pub(crate) fn delivered(
     project: &ProjectBinding,
     session: &str,
     tip: i64,
+    wait: &changes::PassWait,
 ) -> Result<(Vec<CanonicalMemory>, bool), kernel::KernelError> {
     #[derive(serde::Deserialize)]
     struct Use {
@@ -1023,6 +1024,7 @@ pub(crate) fn delivered(
         project.root(),
         root.as_fd(),
         &paths,
+        wait,
     );
     // A file that left between the two looks at it has no line: each
     // change stays with its own path.
