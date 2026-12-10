@@ -2016,8 +2016,8 @@ is a fact capture wrote under the `User stated` label whose rationale holds
 the same `quote`, so a repeat of such a statement leaves one fact on
 explicit search. A second exception keeps a user's words that a note of the
 host memory tool already holds: a quotation of a user source that is not a
-statement, whose `speaker` is `user`, whose `lifetime` is `lasting`, which
-names no contest, and whose duplicate is a live memory the host memory tool
+statement, whose `speaker` is `user`, whose `lifetime` is `lasting` or absent,
+which is not a question (a quotation ending in `?`), which names no contest, and whose duplicate is a live memory the host memory tool
 wrote that the Kernel does not serve as approved, is stored as its own labeled
 fact for explicit search, with no statement record, no `restates`, and no
 automatic delivery, and the note stays. A repeat of the quotation that names

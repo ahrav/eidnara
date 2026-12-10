@@ -5611,12 +5611,17 @@ fn write_captured_memories(
             // A lasting rule in the user's words that an agent's note
             // already holds is kept beside the note as the user's own
             // labeled row, as it would be with no note there. It is not
-            // stated, so it is not approved. A memory that contests through
-            // the note keeps the contest path.
+            // stated, so it is not approved. An absent lifetime counts as
+            // lasting, as in every other lifetime check; a question states
+            // no rule, and a memory that contests through the note keeps the
+            // contest path.
             let keeps_user_words = !stated
                 && user_source
                 && memory.speaker == Some(Speaker::User)
-                && memory.lifetime == Some(Lifetime::Lasting)
+                && memory
+                    .lifetime
+                    .is_none_or(|class| class == Lifetime::Lasting)
+                && !memory.quote.trim_end().ends_with('?')
                 && memory.contests.is_empty()
                 && is_agent_note(envelope, project, target)?;
             // A fact the store already holds is written again only as the

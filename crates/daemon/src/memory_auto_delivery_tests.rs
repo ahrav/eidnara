@@ -9558,10 +9558,96 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
     let status = store
         .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
         .unwrap();
-    assert_eq!((status.pending, status.failed), (0, 0), "the repeat completed");
+    assert_eq!(
+        (status.pending, status.failed),
+        (0, 0),
+        "the repeat completed"
+    );
     let mut repeated = explicit_search(&handler, (SECOND, "s2"), &project).await;
     repeated.sort();
     assert_eq!(repeated, rows, "a repeat writes no second row");
+}
+
+/// Which user quotations beside an agent's note are kept: an absent lifetime
+/// counts as lasting, while a work-in-progress class, words the user passes on
+/// from someone else, and a question are not kept.
+#[tokio::test]
+async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
+    const NOTE: &str = "Team rules: squash merges; lint before pushing.";
+    for (quote, lifetime, speaker, kept) in [
+        ("squash merge every pull request", None, Voice::User, true),
+        (
+            "squash merge every pull request",
+            Some("current_work"),
+            Voice::User,
+            false,
+        ),
+        (
+            "squash merge every pull request",
+            Some("lasting"),
+            Voice::Other,
+            false,
+        ),
+        (
+            "squash merge every pull request?",
+            Some("lasting"),
+            Voice::User,
+            false,
+        ),
+    ] {
+        let message =
+            format!("Team rules for this repo:\n- {quote}\n- run the linter before pushing");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let written = body(
+            handler
+                .dispatch_value_for_test(
+                    test_route(FIRST),
+                    kernel_route_fixtures::commit_request(
+                        &project,
+                        "s1",
+                        "agent-write",
+                        vec![json!({"op": "insert_decision", "spec": {
+                            "decision_id": "dec-agent",
+                            "object_id": "mem-agent",
+                            "domain_id": "memory",
+                            "decision_kind": "PROJECT_RULES",
+                            "payload": {"summary": NOTE, "rationale": ""},
+                            "source_id": "eidnara_memory",
+                            "source_revision": 1,
+                        }})],
+                        Vec::new(),
+                    ),
+                )
+                .await,
+        );
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &message)],
+            |_, existing| {
+                let note = existing
+                    .iter()
+                    .find(|memory| memory["content"] == NOTE)
+                    .unwrap_or_else(|| panic!("the capture offers the agent's note: {existing:?}"));
+                vec![Extracted {
+                    quote: quote.to_string(),
+                    duplicate_of: Some(note["id"].as_str().unwrap().to_string()),
+                    lifetime,
+                    speaker,
+                    ..Extracted::default()
+                }]
+            },
+        )
+        .await;
+        let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(
+            rows.len(),
+            if kept { 2 } else { 1 },
+            "{quote:?} {lifetime:?}: {rows:?}"
+        );
+    }
 }
 
 /// A row capture kept of words the user passed on from someone else does not
