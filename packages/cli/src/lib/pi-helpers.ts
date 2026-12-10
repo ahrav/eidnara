@@ -199,4 +199,4 @@ export function getAvailableModels(piPath: string): string[] {
  * `@earendil-works/pi-coding-agent` peer range that `@eidnara/pi` declares;
  * `pi-helpers.test.ts` fails when the two drift apart.
  */
-export const PI_MINIMUM_VERSION = "0.80.2";
+export const PI_MINIMUM_VERSION = "1.8.0";

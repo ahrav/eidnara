@@ -353,7 +353,11 @@ describe("Pi eviction", () => {
             expect(ends.find((end) => end.reason === "overflow")?.aborted).toBe(false);
             const latest = compactions(harness).at(-1);
             expect(latest?.fromHook).not.toBe(true);
-            expect(latest?.summary).toBe("pi summary");
+            // Pi keeps the overflowing response as an omitted entry and cuts at it, so its
+            // summary carries the split turn's prefix after the history.
+            expect(latest?.summary).toBe(
+                "pi summary\n\n---\n\n**Turn Context (split turn):**\n\npi summary",
+            );
         } finally {
             call.mockRestore();
         }
@@ -652,8 +656,11 @@ describe("Pi eviction", () => {
             const content = kept?.message?.content as Json[];
             expect(content.some((part) => part.type === "toolCall")).toBe(true);
 
-            // Pi's own array, which it sends whenever a pass declines, keeps the call.
-            const roles = harness.session.messages.map((message) => (message as Json).role);
+            // Pi's own array, which it sends whenever a pass declines, keeps the call. The
+            // context event omits the system messages the session holds.
+            const roles = harness.session.messages
+                .map((message) => (message as Json).role)
+                .filter((role) => role !== "system");
             expect(roles[0]).toBe("compactionSummary");
             const result = roles.indexOf("toolResult");
             expect(result).toBeGreaterThan(0);
@@ -667,9 +674,9 @@ describe("Pi eviction", () => {
         const { call } = foldingDaemon();
         let dropKey = false;
         // The key goes after the turn's model call and before the idle eviction's compaction.
-        const dropsKey = (pi: { on: (event: string, handler: () => undefined) => void }) =>
-            pi.on("agent_end", () => {
-                if (dropKey) harness?.authStorage.removeRuntimeApiKey("faux");
+        const dropsKey = (pi: { on: (event: string, handler: () => Promise<void>) => void }) =>
+            pi.on("agent_end", async () => {
+                if (dropKey) await harness?.modelRuntime.removeRuntimeApiKey("faux");
             });
         try {
             harness = await createTestAgentSession({

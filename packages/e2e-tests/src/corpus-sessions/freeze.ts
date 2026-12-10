@@ -20,6 +20,20 @@ export function requireOpenCodeClosure(reported: string): string {
     return found;
 }
 
+/**
+ * `version` is the version of the `@earendil-works/pi-coding-agent` package that wrote the Pi
+ * session, as the mix resolved it or a store manifest recorded it.
+ */
+export function requirePiClosure(version: string): string {
+    const pinned = PI_CLOSURE.slice("pi-".length);
+    if (version !== pinned) {
+        throw new Error(
+            `${PI_CLOSURE} fixtures need Pi ${pinned}; found ${version ? `Pi ${version}` : "no recorded Pi version"}`,
+        );
+    }
+    return version;
+}
+
 /** A decoded JSON value. */
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type Json = { [key: string]: JsonValue };

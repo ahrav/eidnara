@@ -210,4 +210,9 @@ export default function (pi) {
 		}
 		return next;
 	});
+	// A run is one admitted request. Pi answers a length stop or an overflow by compacting the
+	// prompt and asking again, which would send a summary request outside the generation
+	// contract and answer a summarized prompt; the hook cancels that compaction, so the stop
+	// itself is the run's result.
+	pi.on("session_before_compact", () => ({ cancel: true }));
 }

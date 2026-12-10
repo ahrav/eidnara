@@ -191,6 +191,10 @@ fn main() {
             pi_model_execution_hook_owns_generation_controls,
         ),
         (
+            "pi_model_execution_hook_cancels_every_compaction",
+            pi_model_execution_hook_cancels_every_compaction,
+        ),
+        (
             "pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt",
             pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt,
         ),
@@ -2005,6 +2009,30 @@ fn hook_driver_output(driver: &str, envs: &[(&str, &str)]) -> std::process::Outp
                 .ok()
         })
         .expect("a JavaScript runtime (node or bun) is required for the hook fixture")
+}
+
+/// The bundled hook answers each `session_before_compact` Pi raises in the child, for a length or overflow recovery and for a threshold compaction, with a cancel, so the child sends no summary request. Both Pi 0.80.2 and 1.8.0 stop a compaction on `{ cancel: true }` before building its summary.
+fn pi_model_execution_hook_cancels_every_compaction() {
+    let output = run_hook_driver(
+        r#"const handlers = {};
+hook({ on(name, fn) { (handlers[name] ??= []).push(fn); } });
+const compaction = handlers.session_before_compact ?? [];
+console.log(compaction.length);
+for (const reason of ["overflow", "threshold", "manual"]) {
+  for (const willRetry of [true, false]) {
+    console.log(JSON.stringify(compaction.map((handler) => handler({ type: "session_before_compact", reason, willRetry }))));
+  }
+}
+"#,
+        &[],
+    );
+    let mut lines = output.lines();
+    assert_eq!(lines.next(), Some("1"), "{output}");
+    let answers: Vec<&str> = lines.collect();
+    assert_eq!(answers.len(), 6, "{output}");
+    for answer in answers {
+        assert_eq!(answer, r#"[{"cancel":true}]"#, "{output}");
+    }
 }
 
 /// A system text that opens with the plain-system directive reaches Pi with the directive removed and the flag set; a system text of any other shape sets no flag.

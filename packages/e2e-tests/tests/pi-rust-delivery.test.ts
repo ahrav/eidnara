@@ -211,7 +211,11 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                 }
 
                 const afterCompaction = await turn("turn four", [firstLine, secondLine]);
-                expect(h.session.messages[0]?.role).toBe("compactionSummary");
+                // Pi 1.8 keeps its system messages in session.messages; the conversation the
+                // context event carries starts at the compaction summary.
+                expect(h.session.messages.find((message) => message.role !== "system")?.role).toBe(
+                    "compactionSummary",
+                );
                 const summary = h.sessionManager
                     .getEntries()
                     .find((entry) => entry.type === "compaction")?.summary;

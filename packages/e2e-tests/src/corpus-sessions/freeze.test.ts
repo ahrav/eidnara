@@ -12,6 +12,7 @@ import {
     OPENCODE_CLOSURE,
     PI_CLOSURE,
     requireOpenCodeClosure,
+    requirePiClosure,
     snapshotStore,
 } from "./freeze.ts";
 import { CANARY } from "./workspace.ts";
@@ -162,6 +163,13 @@ describe("corpus session freeze", () => {
         expect(requireOpenCodeClosure("opencode v1.18.22\n")).toBe("1.18.22");
         for (const reported of ["opencode v2.1.1\n", "1.18.220", "11.18.22", ""]) {
             expect(() => requireOpenCodeClosure(reported)).toThrow(OPENCODE_CLOSURE);
+        }
+    });
+
+    it("accepts only the Pi version its closure names", () => {
+        expect(requirePiClosure("0.80.2")).toBe("0.80.2");
+        for (const version of ["1.8.0", "0.80.20", "0.80", ""]) {
+            expect(() => requirePiClosure(version)).toThrow(PI_CLOSURE);
         }
     });
 });

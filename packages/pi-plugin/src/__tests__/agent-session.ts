@@ -1,22 +1,24 @@
+import { dirname } from "node:path";
 import {
     type FauxResponseStep,
     fauxAssistantMessage,
-    registerFauxProvider,
-} from "@earendil-works/pi-ai/compat";
+    fauxProvider,
+    getCurrentSystemPrompt,
+    InMemoryCredentialStore,
+} from "@earendil-works/pi-ai";
 import {
     type AgentSession,
-    AuthStorage,
     createAgentSession,
     DefaultResourceLoader,
     type ExtensionFactory,
-    ModelRegistry,
+    ModelRuntime,
     SessionManager,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
 export interface TestAgentSession {
     session: AgentSession;
-    authStorage: AuthStorage;
+    modelRuntime: ModelRuntime;
     sessionManager: SessionManager;
     /** Every provider request the faux model answered: its messages and system prompt. */
     requests: { messages: unknown[]; systemPrompt: string | undefined }[];
@@ -24,8 +26,15 @@ export interface TestAgentSession {
     dispose(): Promise<void>;
 }
 
+/**
+ * Opens a session file for a test. Without a `sessionDir`, Pi 1.8 puts the sessions an opened
+ * manager creates (`/new`, `/fork`, `/clone`) in the default directory of the session's cwd under
+ * the agent directory (`PI_CODING_AGENT_DIR`, or `~/.pi/agent`). The file's own folder is passed,
+ * so those sessions stay beside the file in the test's directory. Reading the file is the same
+ * either way.
+ */
 export function openSessionFile(path: string, cwd: string): SessionManager {
-    return SessionManager.open(path, undefined, cwd);
+    return SessionManager.open(path, dirname(path), cwd);
 }
 
 export async function createTestAgentSession(args: {
@@ -39,7 +48,7 @@ export async function createTestAgentSession(args: {
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
 }): Promise<TestAgentSession> {
-    const faux = registerFauxProvider({
+    const faux = fauxProvider({
         provider: "faux",
         models: [
             { id: "faux-model", contextWindow: args.contextWindow ?? 200_000, maxTokens: 8_192 },
@@ -50,9 +59,13 @@ export async function createTestAgentSession(args: {
     const requests: { messages: unknown[]; systemPrompt: string | undefined }[] = [];
     const script: FauxResponseStep[] = [];
     const answer: FauxResponseStep = (context) => {
+        // The provider context carries the system prompt as a system message; a request records
+        // the conversation without it and the prompt beside it.
         requests.push({
-            messages: structuredClone(context.messages),
-            systemPrompt: context.systemPrompt,
+            messages: structuredClone(
+                context.messages.filter((message) => message.role !== "system"),
+            ),
+            systemPrompt: getCurrentSystemPrompt(context.messages),
         });
         const next = script.shift();
         if (typeof next === "function")
@@ -64,8 +77,13 @@ export async function createTestAgentSession(args: {
         compaction: { enabled: false },
         ...args.settings,
     });
-    const authStorage = AuthStorage.inMemory();
-    authStorage.setRuntimeApiKey("faux", "test-key");
+    const modelRuntime = await ModelRuntime.create({
+        credentials: new InMemoryCredentialStore(),
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    modelRuntime.registerNativeProvider(faux.provider);
+    await modelRuntime.setRuntimeApiKey("faux", "test-key");
     const sessionManager = args.sessionManager ?? SessionManager.inMemory(args.cwd);
     const resourceLoader = new DefaultResourceLoader({
         cwd: args.cwd,
@@ -81,8 +99,7 @@ export async function createTestAgentSession(args: {
     const { session } = await createAgentSession({
         cwd: args.cwd,
         agentDir: args.cwd,
-        authStorage,
-        modelRegistry: ModelRegistry.inMemory(authStorage),
+        modelRuntime,
         model: faux.getModel(),
         settingsManager,
         sessionManager,
@@ -92,14 +109,13 @@ export async function createTestAgentSession(args: {
     await session.bindExtensions({});
     return {
         session,
-        authStorage,
+        modelRuntime,
         sessionManager,
         requests,
         respond: (steps) => script.push(...steps),
         async dispose() {
             await session.extensionRunner?.emit({ type: "session_shutdown", reason: "quit" });
             session.dispose();
-            faux.unregister();
         },
     };
 }

@@ -52,32 +52,32 @@ inherited.
 Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 
 - `env_snapshot_strips_launch_identity`
-  (`tests/model_execution_subprocess.rs:4069-4082`): both identity names are removed
+  (`tests/model_execution_subprocess.rs:4102-4115`): both identity names are removed
   and `KEEP_ME` survives.
-- `env_snapshot_admission_charges_per_entry_overhead` (`:4085-4108`): 16,384
-  one-byte variables are under the cap on string bytes alone (`:4089-4096`)
-  yet rejected (`:4097-4101`); 100 ordinary variables admit (`:4103-4107`).
+- `env_snapshot_admission_charges_per_entry_overhead` (`:4118-4141`): 16,384
+  one-byte variables are under the cap on string bytes alone (`:4119-4129`)
+  yet rejected (`:4130-4134`); 100 ordinary variables admit (`:4136-4140`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
-  (`:4110-4164`): from a snapshot holding two credentials plus `AWS`, proxy,
+  (`:4143-4197`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
-  pair (`:4121-4126`), the Pi `openai-codex` alias selects the OpenAI row
-  (`:4127-4132`), `custom` is `provider_unsupported` (`:4133-4139`), a
-  16 KiB + 1 value is `credential_value_too_large` (`:4141-4152`), and the
-  source claim equals the pinned `anthropic env` vector (`:4154-4163`).
+  pair (`:4154-4159`), the Pi `openai-codex` alias selects the OpenAI row
+  (`:4160-4165`), `custom` is `provider_unsupported` (`:4166-4172`), a
+  16 KiB + 1 value is `credential_value_too_large` (`:4174-4185`), and the
+  source claim equals the pinned `anthropic env` vector (`:4187-4196`).
 
 Two more exercise a real spawn. The fixture design is itself evidence: the
 fixture binary receives its test controls only through the credential value
-(`fixture_snapshot` at `:1125-1139` encodes them as JSON inside all three
-credential variables; `install_fixture_controls` at `:433-463` decodes the
+(`fixture_snapshot` at `:1134-1148` encodes them as JSON inside all three
+credential variables; `install_fixture_controls` at `:442-472` decodes the
 first one present and panics if none arrived). Every fixture test therefore
 proves the credential row is the only channel from snapshot to child.
 
-- `opencode_argv_env_stdin_contract` (`:1437-1550`) reads the child's
+- `opencode_argv_env_stdin_contract` (`:1446-1559`) reads the child's
   `env.json` and asserts the adapter variables, `ANTHROPIC_API_KEY`
-  equal to the sentinel (`:1516-1520`), and the absence of both identity names
-  (`:1521-1522`).
-- `pi_argv_privacy_contract` (`:1642-1791`) does the same for Pi at
-  `:1755-1774`.
+  equal to the sentinel (`:1525-1529`), and the absence of both identity names
+  (`:1530-1531`).
+- `pi_argv_privacy_contract` (`:1651-1800`) does the same for Pi at
+  `:1764-1783`.
 
 `credential_snapshot_must_match_before_backend_spawn`
 (`tests/model_execution_protocol.rs:728-793`) covers the send-time check in
@@ -117,7 +117,7 @@ assertion that `env.json` lacks `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`
 would pin "exactly one provider variable" at the spawn boundary rather than at
 the `provider_row` unit boundary. `install_fixture_controls` iterates its
 credential names in order and returns on the first hit
-(`tests/model_execution_subprocess.rs:439-461`), so today a
+(`tests/model_execution_subprocess.rs:448-469`), so today a
 leaked `ANTHROPIC_API_KEY` in the Pi run would silently become the decoded
 control channel and the test would still pass.
 

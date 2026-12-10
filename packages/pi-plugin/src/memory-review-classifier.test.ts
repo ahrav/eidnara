@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { AuthStorage, type ExtensionContext, ModelRegistry } from "@earendil-works/pi-coding-agent";
+import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import {
+    type ExtensionContext,
+    ModelRegistry,
+    ModelRuntime,
+} from "@earendil-works/pi-coding-agent";
 import { ReviewClassifierError } from "@eidnara/opencode/shared/memory-review-classifier";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 
@@ -48,22 +53,44 @@ describe("piHasReviewClassifier", () => {
         expect(piHasReviewClassifier(context(listed), "typesafe/jev-latest")).toBe(false);
     });
 
-    // `docs/memory-reviewer-operations.md` ("Stage 1 by a typed classifier") states that the Pi this package pins and CI tests has a registry without the classifier surface. A pin that moves to a Pi with the surface changes this case, that sentence, and the peer range together.
-    it("finds no classifier in the registry the pinned Pi builds", async () => {
-        const pinned = ModelRegistry.inMemory(AuthStorage.inMemory()) as unknown as Record<
-            string,
-            unknown
-        >;
+    // `docs/memory-reviewer-operations.md` ("Stage 1 by a typed classifier") states that the Pi this package pins and CI tests has a registry with the classifier surface, that its catalog lists `typesafe/jev-latest`, and that a classifier without a configured credential leaves the small chat model to decide.
+    it("leaves the chat model to decide for the registry the pinned Pi builds without a credential", async () => {
+        const runtime = await ModelRuntime.create({
+            credentials: new InMemoryCredentialStore(),
+            modelsPath: null,
+            refreshOnCreate: false,
+        });
+        const pinned = new ModelRegistry(runtime) as unknown as Record<string, unknown>;
         expect(typeof pinned.hasConfiguredAuth).toBe("function");
-        expect(typeof pinned.getModelOfType).toBe("undefined");
-        expect(typeof pinned.classify).toBe("undefined");
+        expect(typeof pinned.getModelOfType).toBe("function");
+        expect(typeof pinned.classify).toBe("function");
         expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(false);
-        const call = piReviewClassifierExecutor(context(pinned))(
+        const listed = piReviewClassifierExecutor(context(pinned))(
             WORK,
             new AbortController().signal,
         );
-        await expect(call).rejects.toBeInstanceOf(ReviewClassifierError);
-        await expect(call).rejects.toMatchObject({ code: "provider_unavailable" });
+        await expect(listed).rejects.toBeInstanceOf(ReviewClassifierError);
+        await expect(listed).rejects.toMatchObject({ code: "cancelled" });
+        expect(piHasReviewClassifier(context(pinned), "typesafe/unlisted")).toBe(false);
+        const unlisted = piReviewClassifierExecutor(context(pinned))(
+            { ...WORK, classifier: "typesafe/unlisted" },
+            new AbortController().signal,
+        );
+        await expect(unlisted).rejects.toMatchObject({ code: "provider_unavailable" });
+        // With a credential configured for the provider, the same registry reports the listed
+        // classifier; no classifier call is made, so nothing leaves the test.
+        const ambient = process.env.TYPESAFE_API_KEY;
+        delete process.env.TYPESAFE_API_KEY;
+        try {
+            await runtime.setRuntimeApiKey("typesafe", "test-key");
+            expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(true);
+            expect(piHasReviewClassifier(context(pinned), "typesafe/unlisted")).toBe(false);
+            // Removing the credential in the same process leaves the chat model to decide again.
+            await runtime.removeRuntimeApiKey("typesafe");
+            expect(piHasReviewClassifier(context(pinned), "typesafe/jev-latest")).toBe(false);
+        } finally {
+            if (ambient !== undefined) process.env.TYPESAFE_API_KEY = ambient;
+        }
     });
 });
 

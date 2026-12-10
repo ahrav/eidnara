@@ -82,7 +82,8 @@ harness's own store with the independent reader (`src/source-corpus/`), and requ
 expected unit to be a live source descriptor or a predicted loss (`unit_too_large`,
 `secret_bearing`), with no unclassified unit and no descriptor the reader does not name. Both
 files also run the capture-off control, and the Pi file runs the cross-harness check.
-`bun scripts/freeze-source-corpus.ts` freezes the same mix into the corpus.
+`bun scripts/freeze-source-corpus.ts --run <store-dir>` freezes the same mix into the corpus,
+under the Pi version gate the corpus README's Regenerating section describes.
 
 ## Compression fidelity delivery
 
@@ -330,9 +331,10 @@ until the runtime can start the shared-memory channel.
 
 ## CI
 
-The `native-addon` job installs OpenCode 1.18.22 and Pi 0.80.2 on Node 24.18.0,
-builds the daemon examples, exports their paths through the variables above,
-and runs `validate-mode-manifest` and `test:rust` with
+The `native-addon` job installs OpenCode 1.18.22 and Node 24.18.0; the Pi suites run the
+Pi 1.8.0 the pi-plugin package pins, and the Bedrock-only files install the release
+closure's Pi 0.80.2 for model execution. It builds the daemon examples, exports their
+paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with
 `EIDNARA_E2E_REQUIRE_PI=1` after its payload smoke, with
 `EIDNARA_E2E_PAYLOAD_DIR` naming the payload that smoke built.
 
@@ -355,7 +357,8 @@ and tokens per caller, and memory.
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
 - Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The `on` arms strip the temperature from every Eidnara model call
+  `oc-on`. The three Pi arms launch the release closure's Pi 0.80.2, which is below the
+  pi-plugin package's Pi 1.8.0 floor, so their results are not evidence for Pi 1.8. The `on` arms strip the temperature from every Eidnara model call
   at the gateway, since Opus 5.5 on Bedrock refuses the parameter; `pi-onraw`
   forwards those calls with the temperature the plugin set. On every arm the
   gateway removes the harness's `thinking` request field from each forwarded

@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -89,14 +89,15 @@ interface ExtensionApi {
 async function loadRuntime() {
     const resolveFrom = (specifier: string) => Bun.resolveSync(specifier, pluginRoot);
     const shared = join(pluginRoot, "../opencode-plugin/src");
-    const [pi, ai, plugin, transport, client] = await Promise.all([
+    const [pi, ai, compat, plugin, transport, client] = await Promise.all([
         import(resolveFrom("@earendil-works/pi-coding-agent")),
+        import(resolveFrom("@earendil-works/pi-ai")),
         import(resolveFrom("@earendil-works/pi-ai/compat")),
         import(join(pluginRoot, "src/index.ts")),
         import(join(shared, "hooks/context/module-transport.ts")),
         import(join(shared, "hooks/context/transform-session-client.ts")),
     ]);
-    return { pi, ai, plugin, transport, client };
+    return { pi, ai, compat, plugin, transport, client };
 }
 
 const runtime = await loadRuntime();
@@ -113,7 +114,7 @@ interface CallMarks {
     gcEnd?: number;
     lengthIn?: number;
     lengthOut?: number;
-    seen?: unknown;
+    /** Whether the plugin's context handler returned replacement messages for this call. */
     replaced?: boolean;
     firstRole?: unknown;
     /** SHA-256 of the first sent message's text: m0 on a published pass, Pi's summary otherwise. */
@@ -176,11 +177,9 @@ function bracket(position: "before" | "after") {
             if (position === "before") {
                 marks.beforePlugin = now;
                 marks.lengthIn = messages.length;
-                marks.seen = messages;
             } else {
                 marks.afterPlugin = now;
                 marks.lengthOut = messages.length;
-                marks.replaced = messages !== marks.seen;
                 const first = messages[0] as
                     | { role?: unknown; summary?: unknown; content?: unknown }
                     | undefined;
@@ -204,6 +203,38 @@ function bracket(position: "before" | "after") {
             else marks.agentEndEnd = performance.now();
         });
     };
+}
+
+/**
+ * The plugin's factory with its `context` handler wrapped to record whether the call returned
+ * replacement messages. Pi 1.8 hands each handler a fresh array, so the brackets cannot read a
+ * replacement from array identity. The wrapper forwards the handler's result unchanged.
+ */
+function observed(factory: (pi: ExtensionApi) => unknown) {
+    return (pi: ExtensionApi) =>
+        factory(
+            new Proxy(pi, {
+                get(target, key) {
+                    const value = Reflect.get(target, key);
+                    if (key !== "on")
+                        return typeof value === "function" ? value.bind(target) : value;
+                    return (event: string, handler: Handler) =>
+                        target.on(
+                            event,
+                            event !== "context"
+                                ? handler
+                                : async (payload, ctx) => {
+                                      marks.replaced = false;
+                                      const result = await handler(payload, ctx);
+                                      marks.replaced =
+                                          (result as { messages?: unknown } | undefined)
+                                              ?.messages !== undefined;
+                                      return result;
+                                  },
+                        );
+                },
+            }),
+        );
 }
 
 /**
@@ -286,26 +317,45 @@ async function measureSession(
         }),
     );
     process.env.XDG_CONFIG_HOME = configHome;
-    const { pi, ai, plugin } = runtime;
-    const faux = ai.registerFauxProvider({
+    const { pi, ai, compat, plugin } = runtime;
+    // Each arm runs the Pi its plugin root installs. Pi 0.81 replaced AuthStorage and the
+    // in-memory registry with ModelRuntime, so an arm on Pi 0.80 registers the faux provider
+    // through pi-ai's compat registry instead.
+    const legacy = typeof pi.ModelRuntime !== "function";
+    const fauxOptions = {
         provider: "faux",
         models: [{ id: "faux-model", contextWindow, maxTokens: 8_192 }],
-    });
+    };
+    const faux = legacy ? compat.registerFauxProvider(fauxOptions) : ai.fauxProvider(fauxOptions);
     const model = faux.getModel();
-    faux.setResponses(Array.from({ length: samples + 8 }, () => ai.fauxAssistantMessage("ok")));
+    faux.setResponses(Array.from({ length: samples + 8 }, () => compat.fauxAssistantMessage("ok")));
     const loadStartedAt = performance.now();
-    const sessionManager = pi.SessionManager.open(file, undefined, project);
+    // The file's folder as `sessionDir`, as the plugin's `openSessionFile` passes it.
+    const sessionManager = pi.SessionManager.open(file, dirname(file), project);
     const loadMs = performance.now() - loadStartedAt;
     // Pi's compaction settings stay at their defaults, as a Pi user's do.
     const settingsManager = pi.SettingsManager.inMemory({});
-    const authStorage = pi.AuthStorage.inMemory();
-    authStorage.setRuntimeApiKey("faux", "scale-key");
+    let models: Json;
+    if (legacy) {
+        const authStorage = pi.AuthStorage.inMemory();
+        authStorage.setRuntimeApiKey("faux", "scale-key");
+        models = { authStorage, modelRegistry: pi.ModelRegistry.inMemory(authStorage) };
+    } else {
+        const modelRuntime = await pi.ModelRuntime.create({
+            credentials: new ai.InMemoryCredentialStore(),
+            modelsPath: null,
+            refreshOnCreate: false,
+        });
+        modelRuntime.registerNativeProvider(faux.provider);
+        await modelRuntime.setRuntimeApiKey("faux", "scale-key");
+        models = { modelRuntime };
+    }
     plugin.__test?.clearPiEidnaraActive?.();
     const resourceLoader = new pi.DefaultResourceLoader({
         cwd: project,
         agentDir: root,
         settingsManager,
-        extensionFactories: [bracket("before"), plugin.default, bracket("after")],
+        extensionFactories: [bracket("before"), observed(plugin.default), bracket("after")],
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
@@ -315,8 +365,7 @@ async function measureSession(
     const { session } = await pi.createAgentSession({
         cwd: project,
         agentDir: root,
-        authStorage,
-        modelRegistry: pi.ModelRegistry.inMemory(authStorage),
+        ...models,
         model,
         settingsManager,
         sessionManager,
@@ -469,7 +518,7 @@ async function measureSession(
         unobserve();
         await runner.emit({ type: "session_shutdown", reason: "quit" }).catch(() => undefined);
         session.dispose();
-        faux.unregister();
+        faux.unregister?.();
         await stack.stop();
         rmSync(root, { recursive: true, force: true });
     }

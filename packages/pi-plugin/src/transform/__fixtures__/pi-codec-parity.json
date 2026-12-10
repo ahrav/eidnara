@@ -632,6 +632,78 @@
         "role": "user"
       },
       "mid": "a0000011"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `cat big`\n```\ntail\n```\n\n[Output truncated. Could not save the full output: disk full]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 12,
+          "harness_id": "a0000012"
+        },
+        "role": "user"
+      },
+      "mid": "a0000012"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `cat bigger`\n```\ntail\n```\n\n[Output truncated]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 13,
+          "harness_id": "a0000013"
+        },
+        "role": "user"
+      },
+      "mid": "a0000013"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `make`\n```\ntail\n```\n\nCommand exited with code 2\n\n[Output truncated. Full output: /tmp/pi-bash-make.log]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 14,
+          "harness_id": "a0000014"
+        },
+        "role": "user"
+      },
+      "mid": "a0000014"
+    },
+    {
+      "ck": {
+        "content": [
+          {
+            "kind": {
+              "text": "Ran `make all`\n```\ntail\n```\n\n[Output truncated. Full output: /tmp/pi-bash-all.log]",
+              "type": "text"
+            }
+          }
+        ],
+        "meta": {
+          "created_at_ms": 15,
+          "harness_id": "a0000015"
+        },
+        "role": "user"
+      },
+      "mid": "a0000015"
     }
   ],
   "rows": [
@@ -1132,6 +1204,66 @@
         "role": "bashExecution",
         "timestamp": 11,
         "truncated": false
+      }
+    },
+    {
+      "id": "a0000012",
+      "type": "message",
+      "parentId": "a0000011",
+      "message": {
+        "cancelled": false,
+        "command": "cat big",
+        "exitCode": 0,
+        "fullOutputError": "disk full",
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 12,
+        "truncated": true
+      }
+    },
+    {
+      "id": "a0000013",
+      "type": "message",
+      "parentId": "a0000012",
+      "message": {
+        "cancelled": false,
+        "command": "cat bigger",
+        "exitCode": 0,
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 13,
+        "truncated": true
+      }
+    },
+    {
+      "id": "a0000014",
+      "type": "message",
+      "parentId": "a0000013",
+      "message": {
+        "cancelled": false,
+        "command": "make",
+        "exitCode": 2,
+        "fullOutputPath": "/tmp/pi-bash-make.log",
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 14,
+        "truncated": true
+      }
+    },
+    {
+      "id": "a0000015",
+      "type": "message",
+      "parentId": "a0000014",
+      "message": {
+        "cancelled": false,
+        "command": "make all",
+        "exitCode": 0,
+        "fullOutputError": "disk full",
+        "fullOutputPath": "/tmp/pi-bash-all.log",
+        "output": "tail",
+        "role": "bashExecution",
+        "timestamp": 15,
+        "truncated": true
       }
     }
   ]

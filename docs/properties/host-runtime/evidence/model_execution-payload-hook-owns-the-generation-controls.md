@@ -28,7 +28,7 @@ temperature.
 
 Delivery. `run_pi` writes `PI_MODEL_EXECUTION_EXTENSION_BYTES` to a 0600 file in the
 per-run 0700 directory through `PrivateDir::write_private_async` (`pi.rs:430-433`;
-`subprocess.rs:1382-1390`, `create_new` refuses an existing path or symlink), so
+`subprocess.rs:1453-1466`, `create_new` refuses an existing path or symlink), so
 no installed hook can be swapped under the daemon. The argv disables
 extension discovery with `--no-approve --no-extensions` (`pi.rs:502-503`),
 pushes each trusted closure extension (`:505-508`), and pushes the hook last
@@ -65,11 +65,11 @@ a block that held only a `cachePoint` is dropped. The function reads a block's
 own members only. A `system` or `developer` message and the payload's
 `system` field pass through with their markers, so only the system prompt can
 carry cache markers in a run. `withoutConversationCacheMarkers` in
-`packages/pi-plugin/src/memory-capture-native.ts:38-58` applies the same rule
-to the plugin's capture call through `onPayload` (`:105`).
+`packages/pi-plugin/src/memory-capture-native.ts:46-66` applies the same rule
+to the plugin's capture call through `onPayload` (`:110`).
 
 Check. `pi_model_execution_hook_owns_generation_controls`
-(`tests/model_execution_subprocess.rs:2272`) writes the compiled-in bytes to a
+(`tests/model_execution_subprocess.rs:2305`) writes the compiled-in bytes to a
 scratch file, registers a handler ahead of the hook that sets `temperature: 9`
 and adds `providerTouched`, and drives the payloads under Node or Bun with the
 two environment variables set to `32000` and `0.25`. It asserts the OpenAI-style
@@ -80,13 +80,13 @@ fields; the Gemini-style payload carries the rewritten `generationConfig` with
 `inferenceConfig` is rejected; a payload with both `max_completion_tokens` and
 `max_tokens` has both rewritten; and `{ foo: "bar" }` is rejected. It then
 deletes `EIDNARA_MODEL_EXECUTION_TEMPERATURE` and drops the tampering handler
-(`:2297-2298`) to model revision 2: an OpenAI-style payload gains
-`max_output_tokens == 32000` and no `temperature` (`:2363-2364`), and a Bedrock-style
+(`tests/model_execution_subprocess.rs:2330-2331`) to model revision 2: an OpenAI-style payload gains
+`max_output_tokens == 32000` and no `temperature` (`:2396-2397`), and a Bedrock-style
 payload keeps its own `inferenceConfig.temperature == 1` beside the rewritten
-bound (`:2367-2368`). The binary is `harness = false`.
+bound (`:2400-2401`). The binary is `harness = false`.
 
 `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt`
-(`tests/model_execution_subprocess.rs:2148`) drives the hook with a Bedrock
+(`tests/model_execution_subprocess.rs:2181`) drives the hook with a Bedrock
 Converse payload, an Anthropic Messages payload, and OpenAI-completions
 payloads that carry the system prompt as a `system` and as a `developer`
 message. It asserts each user message comes back with its other blocks and no
@@ -162,7 +162,7 @@ run.
 
 ### Q: Can a project-owned extension run after the hook?
 
-- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1913-1963`.
+- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1922-1972`.
 - Findings: `--no-extensions` disables discovery, only closure extensions and
   the hook are passed with `--extension`, and the hook is pushed last;
   `pi_project_pi_resources_ignored` asserts exactly one `--extension` ending in
@@ -206,7 +206,7 @@ run.
   `crates/host-runtime/src/model_execution/pi.rs` still covers models the
   registry does not mark.
   `pi_model_execution_hook_omits_temperature_for_registry_refusing_models`
-  (`tests/model_execution_subprocess.rs:2372`) drives refusing, accepting,
+  (`tests/model_execution_subprocess.rs:2405`) drives refusing, accepting,
   unmarked, throwing, and absent contexts, and refusing contexts whose payloads
   already carry a `temperature` in each of the three places.
 - Missing evidence: the driver passes a context object; no test runs the hook

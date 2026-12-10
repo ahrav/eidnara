@@ -30,17 +30,17 @@ function rowEntry(id: string): { entryId: string; role?: string } | undefined {
 
 /**
  * The id of the message `entry` contributes to Pi's context when `message` is that message,
- * `null` when it is another, and `undefined` when the entry contributes none. A live custom
- * message is stamped before its entry is written, so custom and branch summary messages match
- * by content rather than by timestamp. The tool results of one batch can share a millisecond,
- * so a tool result matches the entry that answers the same tool call.
+ * `null` when it is another, and `undefined` when the entry contributes none, as a system message
+ * entry does because Pi's `context` event omits system messages. A live custom message is stamped
+ * before its entry is written, so custom and branch summary messages match by content. The tool
+ * results of one batch can share a millisecond, so a tool result matches the entry that answers it.
  */
-function entryIdFor(entry: SessionEntry, message: Json): string | null | undefined {
+function entryIdFor(entry: SessionEntry | undefined, message: Json): string | null | undefined {
     const record = entry as unknown as Json;
-    switch (entry.type) {
+    switch (entry?.type) {
         case "message": {
             const own = record.message as Json | undefined;
-            if (!own) return undefined;
+            if (!own || own.role === "system") return undefined;
             const same =
                 own.role === message.role &&
                 own.timestamp === message.timestamp &&
@@ -90,10 +90,10 @@ export function entryRow(
     return { id, type: entry.type, parentId: entry.parentId ?? null, message };
 }
 
-function isToolResultEntry(entry: SessionEntry | undefined): boolean {
+function isMessageEntry(entry: SessionEntry | undefined, role: string): boolean {
     return (
         entry?.type === "message" &&
-        ((entry as unknown as Json).message as Json | undefined)?.role === "toolResult"
+        ((entry as unknown as Json).message as Json | undefined)?.role === role
     );
 }
 
@@ -101,7 +101,7 @@ function separatesResultFromCall(entry: SessionEntry | undefined): boolean {
     if (entry === undefined) return false;
     switch (entry.type) {
         case "message":
-            return isToolResultEntry(entry);
+            return isMessageEntry(entry, "toolResult") || isMessageEntry(entry, "system");
         case "custom_message":
         case "branch_summary":
         case "compaction":
@@ -144,7 +144,7 @@ export class PiAlignment {
         const row = rowEntry(id);
         if (!row) return false;
         const position = this.branch.indexOf(row.entryId);
-        if (position === undefined) return false;
+        if (position === undefined || this.branch.omits(row.entryId)) return false;
         const compaction = this.branch.latestCompaction();
         if (row.role === "compactionSummary") return position === compaction;
         if (compaction === undefined || position >= compaction) return true;
@@ -171,7 +171,7 @@ export class PiAlignment {
             this.entriesRead += 1;
             const entry = id === undefined ? undefined : this.reader.getEntry(id);
             if (!entry) break;
-            const matched = entryIdFor(entry, message);
+            const matched = entryIdFor(this.branch.projected(entry), message);
             if (matched === undefined) continue;
             if (matched !== null) {
                 this.fromEnd.push(matched);
@@ -359,8 +359,10 @@ export function createPiTransform(options: PiTransformOptions) {
     /**
      * The compaction that evicts the history before the acknowledged rendered boundary: its end
      * entry is the first kept entry, so the boundary stays in view (C3). `undefined` when no
-     * boundary is acknowledged, its end entry is off the branch (as after a navigation), or the
-     * branch's latest compaction already evicted through it, whichever path committed that one.
+     * boundary is acknowledged, its end entry is off the branch (as after a navigation), the
+     * latest context edit naming its end entry omits it (a later edit with content restores it),
+     * or the branch's latest compaction already evicted through it, whichever path committed that
+     * one.
      */
     function eviction(
         sessionId: string,
@@ -376,11 +378,18 @@ export function createPiTransform(options: PiTransformOptions) {
         const branch = options.branchOf(sessionId);
         branch.sync(reader);
         let keptAt = branch.indexOf(row.entryId);
-        if (keptAt === undefined) return undefined;
-        // The walk skips intervening settings, labels, session info, extension entries, and
+        // A boundary a context edit omits is out of Pi's context, so it keeps nothing in view.
+        if (keptAt === undefined || branch.omits(row.entryId)) return undefined;
+        // The walk skips intervening settings, labels, session info, extension entries, system
+        // messages, entries a context edit omits, branch summaries with no summary text, and
         // sibling results to keep each `toolResult` with the assistant message carrying its
-        // call; Pi can append those entries while a tool runs.
-        while (keptAt > 0 && separatesResultFromCall(reader.getEntry(branch.idAt(keptAt) ?? ""))) {
+        // call; Pi can append those while a tool runs. Each contributes no message to Pi's context.
+        const passes = (id: string) => {
+            const entry = reader.getEntry(id);
+            if (entry?.type === "branch_summary" && !entry.summary) return true;
+            return branch.omits(id) || separatesResultFromCall(entry);
+        };
+        while (keptAt > 0 && passes(branch.idAt(keptAt) ?? "")) {
             keptAt -= 1;
         }
         const kept = branch.idAt(keptAt);

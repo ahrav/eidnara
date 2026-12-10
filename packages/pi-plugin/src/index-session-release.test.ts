@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
@@ -15,6 +17,31 @@ import {
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
+
+/** A Pi virtual model as Pi 1.8's registry returns it, beside the physical model it routes to. */
+async function virtualAndPhysicalModels() {
+    const faux = fauxProvider({
+        provider: "physical",
+        models: [{ id: "m", contextWindow: 32_000, maxTokens: 16_000 }],
+    });
+    const runtime = await ModelRuntime.create({
+        credentials: new InMemoryCredentialStore(),
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    runtime.registerNativeProvider(faux.provider);
+    runtime.registerVirtualModel({
+        provider: "physical",
+        id: "auto",
+        name: "auto",
+        route: () => ({ model: faux.getModel(), thinkingLevel: "off" }),
+    });
+    const registry = new ModelRegistry(runtime);
+    const virtual = registry.find("physical", "auto");
+    const physical = registry.find("physical", "m");
+    if (!virtual || !physical) throw new Error("test models not registered");
+    return { virtual, physical };
+}
 
 const tempRoots: string[] = [];
 const originalEnv = {
@@ -123,7 +150,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
 
     function captureContext(args: {
-        model?: { provider: string; id: string };
+        model?: { provider: string; id: string; api?: string };
         branch?: unknown[];
         setStatus?: ReturnType<typeof mock>;
     }) {
@@ -383,6 +410,36 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "eidnara-capture",
                 "Memory capture: unconfirmed",
             );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // A virtual model routes each request to a physical model, so a capture lease cannot name it.
+    it.each([
+        ["a virtual model sends no capture model", "virtual", undefined],
+        ["a physical model sends its provider/id", "physical", "physical/m"],
+    ] as const)("on the session's model, %s", async (_name, selected, hint) => {
+        const models = await virtualAndPhysicalModels();
+        const sent: Record<string, unknown>[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method === "memory.capture" || input.method === "memory.capture.next")
+                    sent.push({ method: input.method, ...JSON.parse(JSON.stringify(input.body)) });
+                return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+            },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            await agentEnd({}, captureContext({ model: models[selected] }));
+            await __test.settleMemoryCapture();
+            expect(sent.map((body) => [body.method, body.model])).toEqual([
+                ["memory.capture", hint],
+                ["memory.capture.next", hint],
+            ]);
+            expect(
+                sent.every((body) => Object.hasOwn(body, "model") === (hint !== undefined)),
+            ).toBe(true);
         } finally {
             call.mockRestore();
         }

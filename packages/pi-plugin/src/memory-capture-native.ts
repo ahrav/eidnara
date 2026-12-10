@@ -1,4 +1,4 @@
-import { streamSimple } from "@earendil-works/pi-ai/compat";
+import { type Context, type SimpleStreamOptions, streamSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
     NativeCaptureError,
@@ -6,15 +6,23 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { resolveModelRefForHost } from "./subagent-runner";
 
-/** Provider auth and transport failures say nothing about the model's output, so they must not
- * spend the daemon's model-failure allowance. Pi surfaces them only as `errorMessage` text at
- * this pin; the classes match Pi's own retry matcher plus credential rejections. */
+/** Provider status, auth, and transport failures say nothing about the model's output, so they
+ * must not spend the daemon's model-failure allowance. This is a local text heuristic over the
+ * `errorMessage` of a stream error event and the message of a thrown error; `setupFailure`
+ * recognizes Pi's request-setup diagnostics by their full text for the capture's own target. */
 const PROVIDER_UNAVAILABLE =
     /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
 
-function failureCode(message: string | undefined, signal: AbortSignal): NativeCaptureError["code"] {
+function failureCode(
+    message: string | undefined,
+    signal: AbortSignal,
+    target: CaptureTarget,
+): NativeCaptureError["code"] {
     if (signal.aborted) return "cancelled";
-    return PROVIDER_UNAVAILABLE.test(message ?? "") ? "provider_unavailable" : "model_failed";
+    const text = message ?? "";
+    return PROVIDER_UNAVAILABLE.test(text) || setupFailure(text, target)
+        ? "provider_unavailable"
+        : "model_failed";
 }
 
 type Payload = Record<string, unknown>;
@@ -71,7 +79,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             ctx.model?.provider === provider && ctx.model.id === id
                 ? ctx.model
                 : ctx.modelRegistry.find(provider, id);
-        if (!model) throw new NativeCaptureError("provider_unavailable");
+        // A virtual model routes each request to a physical model the lease does not name, and
+        // the answer would name that model; capture refuses it before any request leaves.
+        if (!model || isVirtualModel(model)) throw new NativeCaptureError("provider_unavailable");
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
@@ -80,31 +90,42 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
             if (!auth.ok) throw new NativeCaptureError("provider_unavailable");
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
-            const stream = streamSimple(
-                model,
-                {
-                    systemPrompt: work.system,
-                    messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
-                    tools: [],
-                },
-                {
-                    apiKey: auth.apiKey,
-                    headers: auth.headers,
-                    env: auth.env,
-                    signal: controller.signal,
-                    maxTokens: Math.max(
-                        1,
-                        Math.min(
-                            work.maxOutputTokens,
-                            model.maxTokens,
-                            Math.floor(model.contextWindow / 4),
-                        ),
+            const context: Context = {
+                systemPrompt: work.system,
+                messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
+                tools: [],
+            };
+            const options: SimpleStreamOptions = {
+                signal: controller.signal,
+                maxTokens: Math.max(
+                    1,
+                    Math.min(
+                        work.maxOutputTokens,
+                        model.maxTokens,
+                        Math.floor(model.contextWindow / 4),
                     ),
-                    timeoutMs: work.maxDurationMs,
-                    maxRetries: 0,
-                    onPayload: withoutConversationCacheMarkers,
-                },
-            );
+                ),
+                timeoutMs: work.maxDurationMs,
+                maxRetries: 0,
+                onPayload: withoutConversationCacheMarkers,
+            };
+            // A registry that streams resolves the provider, its credential, and the endpoint
+            // that credential names at request time, which reaches providers an extension
+            // registered. A registry without `streamSimple` streams through pi-ai with the
+            // resolved credential applied to a request-local copy of the model.
+            const stream =
+                typeof ctx.modelRegistry.streamSimple === "function"
+                    ? ctx.modelRegistry.streamSimple(model, context, options)
+                    : streamSimple(
+                          auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model,
+                          context,
+                          {
+                              ...options,
+                              apiKey: auth.apiKey,
+                              headers: auth.headers,
+                              env: auth.env,
+                          },
+                      );
             let text = "";
             let bytes = 0;
             for await (const event of stream) {
@@ -117,7 +138,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     text += event.delta;
                 }
                 if (event.type === "error")
-                    throw new NativeCaptureError(failureCode(event.error.errorMessage, signal));
+                    throw new NativeCaptureError(
+                        failureCode(event.error.errorMessage, signal, model),
+                    );
                 if (event.type === "done" && event.reason !== "stop")
                     throw new NativeCaptureError(
                         event.reason === "length" ? "output_limit" : "model_failed",
@@ -133,10 +156,66 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             throw error instanceof NativeCaptureError
                 ? error
                 : new NativeCaptureError(
-                      failureCode(error instanceof Error ? error.message : undefined, signal),
+                      failureCode(
+                          error instanceof Error ? error.message : undefined,
+                          signal,
+                          model,
+                      ),
                   );
         } finally {
             signal.removeEventListener("abort", abort);
         }
     };
+}
+
+/** Whether `model` is a Pi virtual model, one that routes each request to a physical model. */
+export function isVirtualModel(model: { api: string }): boolean {
+    return model.api === "pi-virtual";
+}
+
+type CaptureTarget = { provider: string; id: string; api: string };
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether `message` is one of Pi's request-setup diagnostics, at 1.8 and 1.9, for the capture's
+ * own provider, model, or API. Pi raises them before a request leaves: the provider is
+ * unregistered, has no credential, or implements no adapter for the API; an adapter receives no
+ * key; no adapter serves the API; or a virtual-model provider receives an unrouted request. These end with the provider or API name. When reading,
+ * checking, refreshing, or resolving the credential fails, Pi wraps the cause as
+ * `<diagnostic>: <detail>`, and a configured header or key that resolves to nothing names its
+ * source. The two "No API key found" spellings follow the registry's `ok: false` text and the
+ * first line of AgentSession's, as an extension provider can stream them; stock Pi's capture
+ * path reports neither through this function. Text alone does not prove where a message came
+ * from: a provider that answers with a copy of one of these diagnostics for the same target
+ * matches as well.
+ */
+function setupFailure(message: string, { provider, id, api }: CaptureTarget): boolean {
+    const source = String.raw`(?: from shell command: [\s\S]*| from environment variables?: [^\n]*)?$`;
+    return (
+        [
+            `Provider is not configured: ${provider}`,
+            `Unknown provider: ${provider}`,
+            `Provider ${provider} has no API implementation for "${api}"`,
+            `No API key for provider: ${provider}`,
+            `No API key provided for provider "${provider}"`,
+            // Pi 1.9's Google Interactions adapter with no Authorization header.
+            api === "google-interactions" ? `No credentials for provider: ${provider}` : undefined,
+            `Virtual model ${provider}/${id} must be routed before streaming`,
+            `No API key found for "${provider}"`,
+            `No API key found for ${provider}.`,
+            `No API provider registered for api: ${api}`,
+        ].includes(message) ||
+        [
+            `API key auth check failed for provider ${provider}`,
+            `API key auth failed for provider ${provider}`,
+            `Credential store read failed for ${provider}`,
+            `Credential store modify failed for ${provider}`,
+            `OAuth refresh failed for ${provider}`,
+            `OAuth auth derivation failed for ${provider}`,
+        ].some((head) => message === head || message.startsWith(`${head}: `)) ||
+        new RegExp(
+            `^Failed to resolve (?:(?:model "${escaped(`${provider}/${id}`)}"|provider "${escaped(provider)}") header "[^"]*"|API key for provider "${escaped(provider)}")${source}`,
+        ).test(message)
+    );
 }

@@ -8,13 +8,14 @@
  * stores a previous `--run` left in `<store-dir>`; the same stores yield the same fixture bytes.
  * Either mode writes `crates/daemon/testdata/corpus/sessions/<closure>/mix.json` and rewrites the
  * corpus digest pins in Rust and TypeScript. `--run` requires the OpenCode on `PATH` to be the
- * version `OPENCODE_CLOSURE` names and records it in `store.json`; `--from` requires the recorded
- * version to match.
+ * version `OPENCODE_CLOSURE` names and the Pi the mix imports, the pi-plugin package's resolution
+ * of `@earendil-works/pi-coding-agent`, to be the version `PI_CLOSURE` names, and records both in
+ * `store.json`; `--from` requires the recorded versions to match.
  */
 
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -23,12 +24,14 @@ import {
     OPENCODE_CLOSURE,
     PI_CLOSURE,
     requireOpenCodeClosure,
+    requirePiClosure,
     type ScratchRoot,
     snapshotStore,
 } from "../src/corpus-sessions/freeze";
 import { openCodeWorkspace, startOpenCode, startPi } from "../src/corpus-sessions/harnesses";
 import { runOpenCodeMix } from "../src/corpus-sessions/opencode-mix";
 import { runPiMix } from "../src/corpus-sessions/pi-mix";
+import { PI_PLUGIN_ROOT } from "../src/pi-runner/spawn";
 import { corpusDigest, corpusFiles, SOURCE_CORPUS_DIR } from "../src/source-corpus/corpus";
 
 const { copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } =
@@ -40,7 +43,14 @@ const TS_PIN = join(REPO, "packages/e2e-tests/src/source-corpus/corpus.ts");
 
 interface StoreManifest {
     opencode: { version: string; sessionId: string; roots: ScratchRoot[] };
-    pi: { roots: ScratchRoot[] };
+    pi: { version?: string; roots: ScratchRoot[] };
+}
+
+/** The version of the Pi package the in-process Pi mix imports. */
+function mixPiVersion(): string {
+    const entry = Bun.resolveSync("@earendil-works/pi-coding-agent", PI_PLUGIN_ROOT);
+    const manifest = JSON.parse(readFileSync(join(dirname(entry), "..", "package.json"), "utf8"));
+    return String(manifest.version ?? "");
 }
 
 async function runOpenCode(store: string): Promise<StoreManifest["opencode"]> {
@@ -68,11 +78,13 @@ async function runOpenCode(store: string): Promise<StoreManifest["opencode"]> {
 }
 
 async function runPi(store: string): Promise<StoreManifest["pi"]> {
+    const version = requirePiClosure(mixPiVersion());
     const pi = await startPi(true);
     try {
         await runPiMix(pi.harness);
         copyFileSync(pi.file, join(store, "pi-session.jsonl"));
         return {
+            version,
             roots: [
                 { path: pi.project, as: "/corpus/ripgrep" },
                 { path: pi.root, as: "/corpus/pi" },
@@ -98,6 +110,7 @@ function writePins(digest: string): void {
 
 function freeze(store: string, manifest: StoreManifest): void {
     requireOpenCodeClosure(manifest.opencode.version ?? "");
+    requirePiClosure(manifest.pi.version ?? "");
     const db = new Database(join(store, "opencode.db"), { readonly: true });
     const opencode = freezeOpenCode(db, manifest.opencode.sessionId, manifest.opencode.roots);
     db.close();
@@ -124,6 +137,8 @@ if (!store || (values.run && values.from)) {
 mkdirSync(store, { recursive: true });
 const manifestPath = join(store, "store.json");
 if (values.run) {
+    // The Pi check runs before either mix, so a mismatched Pi leaves the stores as they were.
+    requirePiClosure(mixPiVersion());
     const manifest: StoreManifest = { opencode: await runOpenCode(store), pi: await runPi(store) };
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }

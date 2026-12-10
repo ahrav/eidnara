@@ -25,12 +25,16 @@ when the stored transcript gained its scanned digest, which adds one
 occurrence of `\n`. When the vocabulary gained the operands of Pi's `read`
 and `bash` calls, the three occurrences it adds, one each of `read`, `path`,
 and `command` in `tool_vocabulary.rs`, were added to the rows and the
-counts; the other rows were left as they were.
+counts; the other rows were left as they were. When the Pi codec gained
+Pi 1.8.0's truncation notes, `bash_execution_text` replaced one rendered
+literal with three, added the `fullOutputError` field and two empty
+strings, and moved its rendered pieces two lines down; those rows and the
+counts were updated.
 
-The extraction finds 257 distinct string literals at 900 occurrences.
-156 of them name a field, a tool, an argument key, or a discriminator
-value; they fill the 174 rows below (40 vocabulary, 35 Eidnara-owned,
-99 contract) and cover 758 occurrences. The other 101 are listed under
+The extraction finds 260 distinct string literals at 905 occurrences.
+157 of them name a field, a tool, an argument key, or a discriminator
+value; they fill the 175 rows below (40 vocabulary, 35 Eidnara-owned,
+100 contract) and cover 759 occurrences. The other 103 are listed under
 [Excluded literals](#excluded-literals) with the reason each is outside the rule.
 
 ## Classes
@@ -216,7 +220,8 @@ not defined once:
 | `file` | contract | part or content item type | - | `codec/opencode.rs:219, 222, 683, 968, 1235`; `codec/pi.rs:927, 930, 1730, 1857` |
 | `filename` | contract | file part field | - | `codec/opencode.rs:625, 1239, 1326`; `codec/pi.rs:743, 1805, 1849, 1860` |
 | `finish` | contract | OpenCode finish field | - | `codec/opencode.rs:105, 268` |
-| `fullOutputPath` | contract | Pi `bashExecution` field | - | `codec/pi.rs:337` |
+| `fullOutputError` | contract | Pi `bashExecution` field | - | `codec/pi.rs:337` |
+| `fullOutputPath` | contract | Pi `bashExecution` field | - | `crates/daemon/src/codec/pi.rs:337` |
 | `id` | contract | identity field | - | `codec/opencode.rs:157, 158, 490, 555, 851, 852, 861, 936, 1102, 1142, 1152`; `codec/pi.rs:169, 299, 734, 1088, 1178, 1251, 1252, 1470, 1474, 1556, 1588` |
 | `ignored` | contract | OpenCode text part flag | - | `codec/opencode.rs:180` |
 | `image` | contract | part or content item type | - | `codec/opencode.rs:219, 683`; `codec/pi.rs:599, 633, 779, 927, 930, 1025, 1027, 1730, 1855` |
@@ -280,7 +285,7 @@ not defined once:
 | `toolUse` | contract | Pi stop reason value | - | `codec/pi.rs:1514` |
 | `total` | contract | Pi cost field | - | `codec/pi.rs:1530` |
 | `totalTokens` | contract | Pi usage field | - | `codec/pi.rs:1529` |
-| `truncated` | contract | Pi `bashExecution` field | - | `codec/pi.rs:336` |
+| `truncated` | contract | Pi `bashExecution` field | - | `codec/pi.rs:349` |
 | `type` | contract | type discriminator field of a part, a content item, a media source, or a store row | - | `codec/opencode.rs:176, 451, 637, 642, 644, 646, 682, 692, 693, 835, 889, 890, 892, 976, 987, 996, 1008, 1022, 1081, 1159, 1161, 1168, 1177, 1198, 1235, 1242, 1326`; `codec/pi.rs:728, 753, 951, 964, 1016, 1054, 1327, 1443, 1455, 1462, 1471, 1513, 1562, 1574, 1581, 1587, 1603, 1706, 1708, 1726, 1735, 1743, 1766, 1769, 1772, 1789, 1790, 1805, 1840, 1842, 1844, 1855, 1857, 1863` |
 | `url` | contract | file part field | - | `codec/opencode.rs:639, 644, 1247, 1252, 1253, 1254, 1326`; `codec/pi.rs:742, 971, 1805, 1841, 1842, 1869, 1870, 1871` |
 | `usage` | contract | Pi assistant field | - | `codec/pi.rs:1524` |
@@ -318,7 +323,7 @@ or rendered output text carries no interpretation of a harness record.
 | <code>opencode-hash-{}</code> | format template | `codec/opencode.rs:159` |
 | <code>opencode-{}</code> | format template | `codec/opencode.rs:1100, 1112` |
 | <code>pi native message {index} ({}) must carry {sp...</code> | format template | `codec/pi.rs:154` |
-| <code>pi native message {index} has role {role:?}, ...</code> | format template | `codec/pi.rs:144` |
+| <code>pi native message {index} has role {role:?}, ...</code> | format template | `crates/daemon/src/codec/pi.rs:144` |
 | <code>pi native message {index} is not an {{id, mes...</code> | format template | `codec/pi.rs:140` |
 | <code>tool_result {tool_call_id} at {mid}#{block_in...</code> | format template | `wire.rs:209` |
 | <code>unsupported wire block {kind} at {mid}#{block...</code> | format template | `wire.rs:203` |
@@ -356,14 +361,16 @@ or rendered output text carries no interpretation of a harness record.
 | <code>\s+([,.;:])</code> | regular expression or replacement | `chunk_text.rs:226` |
 | <code>\s+,</code> | regular expression or replacement | `chunk_text.rs:211` |
 | <code>\s{2,}</code> | regular expression or replacement | `chunk_text.rs:221` |
-| <code>(empty)</code> | rendered text, marker, separator, or value | `selection.rs:234`; `chunk_text.rs:40, 41, 144, 146`; `codec/opencode.rs:520, 997, 1168`; `codec/pi.rs:368, 907, 1463, 1521, 1522, 1523, 1581` |
+| <code>(empty)</code> | rendered text, marker, separator, or value | `selection.rs:234`; `chunk_text.rs:40, 41, 144, 146`; `codec/opencode.rs:520, 997, 1168`; `codec/pi.rs:340, 368, 907, 1463, 1521, 1522, 1523, 1581` |
 | <code> </code> | rendered text, marker, separator, or value | `chunk_text.rs:44` |
 | <code> / </code> | rendered text, marker, separator, or value | `chunk_text.rs:115`; `crates/daemon/src/tool_outcome.rs:382`; `history_summarizer_chunk.rs:1196, 1209` |
 | <code>%Y-%m-%d</code> | rendered text, marker, separator, or value | `history_summarizer_chunk.rs:1150` |
-| <code>(no output)</code> | rendered text, marker, separator, or value | `codec/pi.rs:344` |
+| <code>(no output)</code> | rendered text, marker, separator, or value | `codec/pi.rs:346` |
 | <code>+</code> | rendered text, marker, separator, or value | `codec/pi.rs:368` |
 | <code>,</code> | rendered text, marker, separator, or value | `selection.rs:509, 513`; `chunk_text.rs:42` |
 | <code>, </code> | rendered text, marker, separator, or value | `chunk_text.rs:43, 113` |
+| <code>. Could not save the full output: </code> | rendered text, marker, separator, or value | `codec/pi.rs:339` |
+| <code>. Full output: </code> | rendered text, marker, separator, or value | `codec/pi.rs:338` |
 | <code>...[truncated]</code> | rendered text, marker, separator, or value | `selection.rs:36` |
 | <code>0123456789abcdef</code> | rendered text, marker, separator, or value | `wire.rs:651` |
 | <code>; </code> | rendered text, marker, separator, or value | `crates/daemon/src/tool_outcome.rs:199` |
@@ -373,7 +380,7 @@ or rendered output text carries no interpretation of a harness record.
 | <code>&lt;!-- OMO_INTERNAL_INITIATOR --&gt;</code> | rendered text, marker, separator, or value | `chunk_text.rs:14` |
 | <code>&lt;/summary&gt;</code> | rendered text, marker, separator, or value | `codec/pi.rs:48` |
 | <code>Execution denied</code> | rendered text, marker, separator, or value | `codec/opencode.rs:1273`; `codec/pi.rs:1773, 1823` |
-| <code>Ran &#96;</code> | rendered text, marker, separator, or value | `codec/pi.rs:341` |
+| <code>Ran &#96;</code> | rendered text, marker, separator, or value | `crates/daemon/src/codec/pi.rs:343` |
 | <code>The conversation history before this point wa...</code> | rendered text, marker, separator, or value | `codec/pi.rs:42` |
 | <code>The following is a summary of a branch that t...</code> | rendered text, marker, separator, or value | `codec/pi.rs:47` |
 | <code>[SYSTEM DIRECTIVE: EIDNARA</code> | rendered text, marker, separator, or value | `chunk_text.rs:13` |
@@ -385,12 +392,12 @@ or rendered output text carries no interpretation of a harness record.
 | <code>\n&lt;/summary&gt;</code> | rendered text, marker, separator, or value | `codec/pi.rs:43` |
 | <code>\n[… tokens truncated by the daemon to fit th...</code> | rendered text, marker, separator, or value | `history_summarizer_chunk.rs:1088` |
 | <code>\n\n(command cancelled)</code> | rendered text, marker, separator, or value | `codec/pi.rs:332` |
-| <code>\n\n[Output truncated. Full output: </code> | rendered text, marker, separator, or value | `codec/pi.rs:350` |
-| <code>\n&#96;&#96;&#96;</code> | rendered text, marker, separator, or value | `codec/pi.rs:343` |
+| <code>\n\n[Output truncated</code> | rendered text, marker, separator, or value | `crates/daemon/src/codec/pi.rs:350` |
+| <code>\n&#96;&#96;&#96;</code> | rendered text, marker, separator, or value | `codec/pi.rs:345` |
 | <code>\u{1}</code> | rendered text, marker, separator, or value | `injection.rs:87` |
-| <code>]</code> | rendered text, marker, separator, or value | `codec/pi.rs:350` |
-| <code>&#96;\n</code> | rendered text, marker, separator, or value | `codec/pi.rs:341` |
-| <code>&#96;&#96;&#96;\n</code> | rendered text, marker, separator, or value | `codec/pi.rs:343` |
+| <code>]</code> | rendered text, marker, separator, or value | `crates/daemon/src/codec/pi.rs:350` |
+| <code>&#96;\n</code> | rendered text, marker, separator, or value | `crates/daemon/src/codec/pi.rs:343` |
+| <code>&#96;&#96;&#96;\n</code> | rendered text, marker, separator, or value | `codec/pi.rs:345` |
 | <code>application/octet-stream</code> | rendered text, marker, separator, or value | `codec/opencode.rs:624`; `codec/pi.rs:960, 1838` |
 | <code>attachment</code> | rendered text, marker, separator, or value | `codec/opencode.rs:694` |
 | <code>…</code> | rendered text, marker, separator, or value | `tool_outcome.rs:161` |
