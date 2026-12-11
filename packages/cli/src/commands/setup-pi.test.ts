@@ -213,7 +213,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -246,7 +246,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -293,7 +293,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -383,7 +383,7 @@ describe("runSetup", () => {
 
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.8.0",
+                getPiVersion: () => "1.10.0",
                 getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
                 paths: {
                     getPiAgentConfigDir: () => agentDir,
@@ -441,7 +441,7 @@ describe("runSetup", () => {
 
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.8.0",
+                getPiVersion: () => "1.10.0",
                 getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
                 paths: {
                     getPiAgentConfigDir: () => agentDir,
@@ -490,7 +490,7 @@ describe("runSetup", () => {
 
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.8.0",
+                getPiVersion: () => "1.10.0",
                 getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
                 paths: {
                     getPiAgentConfigDir: () => agentDir,
@@ -538,7 +538,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -588,7 +588,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -644,7 +644,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -706,7 +706,7 @@ describe("runSetup", () => {
         try {
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.8.0",
+                getPiVersion: () => "1.10.0",
                 getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
                 paths: {
                     getPiAgentConfigDir: () => agentDir,
@@ -764,7 +764,7 @@ describe("runSetup", () => {
         try {
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.8.0",
+                getPiVersion: () => "1.10.0",
                 getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
                 paths: {
                     getPiAgentConfigDir: () => agentDir,
@@ -816,7 +816,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             // The single available model makes the picker deterministic.
             getAvailableModels: () => ["github-copilot/gpt-5.4"],
             paths: {
@@ -856,7 +856,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
@@ -910,7 +910,7 @@ describe("runSetup", () => {
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => [
                 "anthropic/claude-haiku-4-5",
                 "anthropic/claude-sonnet-4-6",
@@ -959,7 +959,7 @@ describe("runSetup", () => {
         writeFileSync(join(agentDir, "settings.json"), "{ malformed");
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: "/usr/local/bin/pi", source: "path" }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
