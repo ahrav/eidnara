@@ -589,20 +589,52 @@ pub struct Keyed<K, V> {
 
 /// Ascending positions per key within one source, so a nomination at or after the cursor is one
 /// binary search rather than a scan.
-struct KeyIndex<K> {
-    positions: HashMap<K, Vec<usize>>,
+///
+/// Keys are borrowed from the source and every key's positions are one contiguous run of a single
+/// shared table, so building the index hashes each key once and allocates the map and the table:
+/// never more than the map plus one vector per distinct key that a per-key layout needs.
+struct KeyIndex<'a, K> {
+    /// Each distinct key's run number.
+    run_of_key: HashMap<&'a K, usize>,
+    /// `4 * len` slots: the grouped positions in `[0, len)`, scratch for each entry's run number
+    /// in `[len, 2 * len)`, and run `r`'s `(start, len)` in the positions at `2 * len + 2 * r`.
+    table: Vec<usize>,
+    len: usize,
 }
 
-impl<K: Hash + Eq + Clone> KeyIndex<K> {
-    fn new<V>(entries: &[Keyed<K, V>]) -> Self {
-        let mut positions: HashMap<K, Vec<usize>> = HashMap::with_capacity(entries.len());
+impl<'a, K: Hash + Eq> KeyIndex<'a, K> {
+    fn new<V>(entries: &'a [Keyed<K, V>]) -> Self {
+        let len = entries.len();
+        let mut run_of_key: HashMap<&'a K, usize> = HashMap::with_capacity(len);
+        let mut table = vec![0; 4 * len];
+        let (positions, rest) = table.split_at_mut(len);
+        let (run_of_entry, runs) = rest.split_at_mut(len);
+        let mut run_count = 0;
         for (position, entry) in entries.iter().enumerate() {
-            positions
-                .entry(entry.key.clone())
-                .or_default()
-                .push(position);
+            let run = *run_of_key.entry(&entry.key).or_insert(run_count);
+            if run == run_count {
+                run_count += 1;
+            }
+            runs[2 * run + 1] += 1;
+            run_of_entry[position] = run;
         }
-        Self { positions }
+        let mut start = 0;
+        for run in runs[..2 * run_count].as_chunks_mut::<2>().0 {
+            let count = run[1];
+            run[0] = start;
+            run[1] = 0;
+            start += count;
+        }
+        for (position, &run) in run_of_entry.iter().enumerate() {
+            let filled = runs[2 * run] + runs[2 * run + 1];
+            positions[filled] = position;
+            runs[2 * run + 1] += 1;
+        }
+        Self {
+            run_of_key,
+            table,
+            len,
+        }
     }
 
     /// A shared budget limits deep comparisons for each output entry.
@@ -614,7 +646,10 @@ impl<K: Hash + Eq + Clone> KeyIndex<K> {
         equal: &dyn Fn(&V, &V) -> bool,
         remaining: &mut usize,
     ) -> Option<usize> {
-        let positions = self.positions.get(&wanted.key)?;
+        let run = *self.run_of_key.get(&wanted.key)?;
+        let at = 2 * self.len + 2 * run;
+        let (start, len) = (self.table[at], self.table[at + 1]);
+        let positions = &self.table[start..start + len];
         let first = positions.partition_point(|position| *position < cursor);
         for position in positions[first..].iter().take(*remaining).copied() {
             *remaining -= 1;

@@ -236,17 +236,34 @@ impl ServedMessage {
             .expect("CK wire message values must always serialize");
         let nesting_depth = canonical.nesting_depth;
         let canonical_bytes: Arc<[u8]> = Arc::from(canonical.bytes);
+        // A projection lists a message's blocks in index order, one each, so the slice is
+        // usually its own index and needs no map. Any other slice is keyed by its first block
+        // per index.
+        let projected = projected_blocks.unwrap_or_default();
+        let aligned = projected
+            .iter()
+            .enumerate()
+            .all(|(position, flat)| flat.block_index == position);
         let mut by_index = HashMap::new();
-        for flat in projected_blocks.into_iter().flatten().copied() {
-            by_index.entry(flat.block_index).or_insert(flat);
+        if !aligned {
+            for flat in projected.iter().copied() {
+                by_index.entry(flat.block_index).or_insert(flat);
+            }
         }
+        let positional = |served_index: usize| {
+            if aligned {
+                projected.get(served_index).copied()
+            } else {
+                by_index.get(&served_index).copied()
+            }
+        };
         let by_identity = std::cell::OnceCell::new();
         let block_fingerprints = message
             .content()
             .iter()
             .enumerate()
             .map(|(served_index, block)| {
-                let reused = if let Some(flat) = by_index.get(&served_index) {
+                let reused = if let Some(flat) = positional(served_index) {
                     wire::fingerprint_from_projected_wire(block, Some(flat))
                 } else if let Some(blocks) = projected_blocks.filter(|blocks| !blocks.is_empty()) {
                     let index = by_identity.get_or_init(|| {
@@ -3250,11 +3267,26 @@ fn apply_additive_only(
     messages.push(ServedMessage::from_message(
         WireMessage::synthetic_user_text(m1.frozen_payload.clone()),
     ));
-    messages.extend(
-        req.messages
-            .iter()
-            .map(|message| ServedMessage::from_message(message.ck.clone())),
-    );
+    // The projection flattened these same request messages, so each block's canonical bytes
+    // and their SHA-256 are already in its receipt; the reuse checks wire equality first.
+    // The projection lists blocks message by message in request order, so a cursor finds each
+    // message's run; a run whose mid differs passes no receipts and hashes afresh.
+    let mut remaining = projection.blocks.as_slice();
+    let mut blocks = Vec::new();
+    for message in &req.messages {
+        let count = message.ck.content().len();
+        blocks.clear();
+        if let Some((run, rest)) = remaining.split_at_checked(count)
+            && run.iter().all(|flat| flat.mid == message.mid)
+        {
+            blocks.extend(run);
+            remaining = rest;
+        }
+        messages.push(ServedMessage::from_message_reusing(
+            message.ck.clone(),
+            Some(blocks.as_slice()),
+        ));
+    }
     timings.build_output = elapsed_ms(build_started_at);
     timings.tail_messages_emitted = req.messages.len();
     timings.frozen_units = core.frozen_units.len();
