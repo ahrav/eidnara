@@ -2624,6 +2624,7 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The named-file memo holds each session's recorded path digests, each write slot holds one pass's paths, and the history reader's kept answers, queue and at most four workers, each with a copy of one root's answers and an estimate of its read's Git heap, count in it too (`named_files::RETAINED_BYTES_BOUND`); that estimate bounds no repository whose content needs more, since gix limits each object and nothing in aggregate, as the wire text states.
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
+/// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
@@ -2655,6 +2656,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + block_order::RETAINED_BYTES_BOUND
     + source_capture::RETAINED_BYTES_BOUND
     + use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND
+    + use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND
     + config::MERGED_CONFIG_RETAINED_BYTES_BOUND;
 
 const NATIVE_OUTPUT_BUDGET_BYTES: usize = 256 * 1024 * 1024;
@@ -3669,7 +3671,7 @@ struct AfterPass {
     harness: String,
     session_id: String,
     received_at_ms: Option<i64>,
-    completed_at_ms: i64,
+    completed_at_ms: Option<i64>,
     touch_at: Option<i64>,
 }
 
@@ -3680,7 +3682,7 @@ impl AfterPass {
         let _ = self.store.trace_pass_settled(
             &self.session_id,
             self.received_at_ms,
-            Some(self.completed_at_ms),
+            self.completed_at_ms,
         );
         if let Some(at) = self.touch_at
             && let Some(write) = use_outcome_writer::touch_after_serve(
@@ -9925,7 +9927,8 @@ impl HandlerCore {
         );
         let side_channel_drain_ms = side_channel_drain_started_at.elapsed().as_secs_f64() * 1_000.0;
         // The receipt is written after the response, or when the pass ends another way.
-        // The receipt is written when the pass ends; `trace_received` stays in the timing line.
+        // `trace_received` stays in the timing line at zero: the receive write left the reply
+        // path, and the pass writes its receipt when it ends.
         let receipt = PassReceipt {
             store: Arc::clone(&store),
             session_id: parsed.session_id.clone(),
@@ -10435,9 +10438,12 @@ impl HandlerCore {
         }
         let touch = pass.result.response.committed && self.touch_wanted(env);
         let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
-        // A pass whose response failed leaves its receipt to its drop and records no completion.
         if matches!(outcome, PreparedOutcome::Response(_)) {
-            self.after_pass(env, touch, now_ms());
+            self.after_pass(env, touch, Some(now_ms()));
+        } else {
+            // A pass whose response failed records no completion; a committed one keeps its
+            // divergence and its touch.
+            self.after_pass(env, touch, None);
         }
         outcome
     }
@@ -10456,7 +10462,7 @@ impl HandlerCore {
     /// write and, when `touch`, then advances `last_transform_at` with a Kernel wait of its own,
     /// counting a skip as the pass thread did. A tracked job does it after the response when an
     /// after-pass slot is free; otherwise, or when admission refuses the job, this thread does.
-    fn after_pass(&self, env: &PassEnv, touch: bool, completed_at_ms: i64) {
+    fn after_pass(&self, env: &PassEnv, touch: bool, completed_at_ms: Option<i64>) {
         let received_at_ms = env.receipt.take().then_some(env.receipt.received_at_ms);
         let job = || AfterPass {
             store: Arc::clone(&env.store),

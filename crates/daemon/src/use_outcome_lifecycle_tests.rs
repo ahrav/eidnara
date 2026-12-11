@@ -708,3 +708,54 @@ async fn a_pass_with_no_after_pass_slot_writes_its_breadcrumbs_and_touch_before_
     );
     drop(held);
 }
+
+/// A settled pass returns its response while its after-pass job still waits: with the Kernel writer held, the pass answers, its touch has not landed, and once the writer is released the job advances `last_transform_at`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_answers_before_its_after_pass_touch_lands() {
+    let (handler, _store, _dir, project) = served_handler().await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let touched = served(&handler, &project)[0]
+        .serve
+        .last_transform_at
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    let (entered, held) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let holder = {
+        let kernel = Arc::clone(&kernel);
+        std::thread::spawn(move || {
+            kernel
+                .commit(kernel_route_fixtures::intent("hold-writer"), |_| {
+                    entered.send(()).unwrap();
+                    released.recv().unwrap();
+                    Ok(String::new())
+                })
+                .unwrap();
+        })
+    };
+    held.recv().unwrap();
+    let next = transform_with_usage_leaving_serves_pending(
+        &handler,
+        vec![ck("m1", 1, "hello"), ck("m2", 2, "more")],
+        1_000,
+        200_000,
+    )
+    .await;
+    assert_eq!(next["committed"], true, "{next}");
+    assert_eq!(
+        served(&handler, &project)[0].serve.last_transform_at,
+        Some(touched),
+        "the pass answered while its touch waited on the writer"
+    );
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    handler.after_pass_jobs.settled().await;
+    assert!(
+        served(&handler, &project)[0]
+            .serve
+            .last_transform_at
+            .unwrap()
+            > touched,
+        "the after-pass job touched once the writer was free"
+    );
+}
