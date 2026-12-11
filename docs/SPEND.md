@@ -59,11 +59,12 @@ of review rounds).
 ## Campaign rsw-mem1 (running)
 
 A research campaign of one lead agent and ten helper agents on one workstation, from 2026-12-06T12:52Z to
-2026-12-11T21:58Z, with its own evaluators and held-out sets. Its driver books every model call by its relay's
+2026-12-13T21:58Z, with its own evaluators and held-out sets. Its driver books every model call by its relay's
 ledgers at list prices.
 
-- Recorded at 2026-12-09T17:02Z: 74,594 USD.
+- Recorded at 2026-12-11T19:01Z: 108,264 USD.
 - Stop of new work, set by the owner on 2026-12-08: 300,000 USD, counting two side workstreams at their ceilings
-  (9,500 USD).
+  (9,500 USD). On 2026-12-11 the owner set quality above cost; the stop now reads 950,000 USD, inside the
+  repository's 1,000,000 USD limit.
 - The campaign's full figures and their sources stay in the campaign's own records; this file takes its total at
   the close.
