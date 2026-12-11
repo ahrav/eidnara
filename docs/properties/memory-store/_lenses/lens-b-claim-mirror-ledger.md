@@ -5,7 +5,7 @@ and the staged claim-intent ledger, specifically their state, idempotency,
 replay, and reconciliation semantics. Other failure families appear only where
 they intersect this focus.
 
-System `/local/home/ahrav/scratch/eidnara` at `ed487e11`. Every line
+System `eidnara` at `ed487e11`. Every line
 reference below was read at that commit. The working tree carries modifications
 only under `.beads/` and untracked `docs/properties/` and `docs/research/`, so no
 cited source file is dirty.

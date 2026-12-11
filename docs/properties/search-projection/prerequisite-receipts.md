@@ -16,7 +16,7 @@ depend on it.
 
 ## Commons sources consulted
 
-Locators are relative to `/local/home/ahrav/scratch/commons/docs/plans/`. Each
+Locators are relative to `../commons/docs/plans/`. Each
 SHA-256 covers the complete file. The Eidnara revision does not pin these
 files.
 

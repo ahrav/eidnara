@@ -6,7 +6,7 @@ R2 preserves A2 while KTD1 introduces derived duplicate-field errors inside
 message and block envelopes. The failure and protocol lenses specialize the
 [canonical A2](../../../hot-path-optimization/latency-audit/catalog.md#route-and-typed-decode-are-independent-of-entry-path).
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 Plan baseline `e451a2b4` has the same decoder. HEAD's added
 `pub mod search_seed;` line shifts the following daemon references by +1.

@@ -1,6 +1,6 @@
 # Wildcard passes, last
 
-Date: 2026-09-10. Repository: `/local/home/ahrav/scratch/eidnara`.
+Date: 2026-09-10. Repository: `eidnara`.
 Verified HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 User-supplied evidence scope: plan, linked parent/index/research, and local repo.
 No incident logs are supplied. These passes follow the named model and property

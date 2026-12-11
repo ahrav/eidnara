@@ -7,7 +7,7 @@ bounded blocking scan, under the one budget derived at entry, and the U3c
 ticket asks for a witness that no synchronous embedding runs on the blocking
 scan thread (parent Q6).
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u3b-query-route` at
+Repository: `eidnara`; base `rp27/u3b-query-route` at
 `41fb5258`; inspected 2026-09-16.
 
 ## Evidence trail

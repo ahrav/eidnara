@@ -5,7 +5,7 @@ repository states about the facade contract, the advertised tool schemas, the
 response shape, note evaluation, and the claim intent ledger. Job 2 enumerates
 every claim-bearing check that reaches sub-part 4d.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`
+Provenance: `eidnara`, `HEAD` = `e447c927`
 ("refactor(shm): trim final review leftovers"). Method contract in
 [../../METHOD.md](../../METHOD.md). Scope and region map from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md).

@@ -93,7 +93,7 @@ aggregate is still a wrong aggregate, and the disposition does not treat "verbat
 from the lens" as a defence.
 
 Provenance for this pass. Read-only source system
-`/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927` ("refactor(shm):
+`eidnara`, `HEAD` = `e447c927` ("refactor(shm):
 trim final review leftovers"), confirmed with `git log -1`, which is what
 `catalog.md` already states. Every line reference below was printed individually at
 that commit. Verified for this disposition: `boundary.rs:322-346`, `:348-402`,

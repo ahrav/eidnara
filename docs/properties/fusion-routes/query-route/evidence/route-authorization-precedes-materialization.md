@@ -6,7 +6,7 @@ The RP2.7 specification requires authorization before candidate
 materialization and denial of a wrong project before any text load; the U3b
 ticket adds the harness comparison (parent Q3).
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u2-weighted-rrf` at
+Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 `6dea07f455d536eec50556116c882c8dc6a00d98`; inspected 2026-09-16.
 
 ## Evidence trail

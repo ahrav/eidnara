@@ -6,7 +6,7 @@ KTD3 rejects RawValue, Cow, and lifetime-parameterized requests. The accepted
 replacement must retain B1's shared-prefix behavior without body borrows.
 The state, concurrency, and lifecycle lenses identify distinct owner drops.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 Issue 438 supplies thread-mobility context; issue 524 supplies later
 private-input-release context. Neither issue is execution evidence.

@@ -6,7 +6,7 @@ The RP2.7 U3b acceptance criteria require a nonempty fused ranking whose
 order equals the U2 oracle over the lanes' rankings, so an always-refusing
 implementation fails.
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u2-weighted-rrf` at
+Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 `6dea07f455d536eec50556116c882c8dc6a00d98`; inspected 2026-09-16.
 
 ## Evidence trail

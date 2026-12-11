@@ -13,7 +13,7 @@ underlying state, and what the composition can silently drop, duplicate, or
 misattribute. The nudge overlay's own lifecycle belongs to a sibling lens; this
 pass owns rendering and tags.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`
+Provenance: `eidnara`, `HEAD` = `e447c927`
 ("refactor(shm): trim final review leftovers"). Method contract in
 [../../METHOD.md](../../METHOD.md). Scope and region maps taken from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md),

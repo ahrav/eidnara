@@ -1,6 +1,6 @@
 # cf-visible-memory-recovery
 
-Repository: `/local/home/ahrav/scratch/eidnara`.
+Repository: `eidnara`.
 Inspected revision: `99f68bd37516ca5351f8aadb8b0b51cb0f13dcc8`.
 Date: 2026-09-19. Exercise: not yet. Existing checks are unaudited.
 

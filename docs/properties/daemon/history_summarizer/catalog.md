@@ -18,7 +18,7 @@ escaping counterpart, `config.rs` for the model chain, and the TypeScript
 executes per pull request.
 
 Provenance in [../README.md](../../README.md). System
-`/local/home/ahrav/scratch/eidnara`. HEAD is `76cd6f41`
+`eidnara`. HEAD is `76cd6f41`
 ("refactor(shm): simplify fixed-ring ownership"), and all three lens agents read
 and verified their line references at that commit. All five scope files are
 verified stable since `1c193ae0`: `git diff --stat 1c193ae0 HEAD` over

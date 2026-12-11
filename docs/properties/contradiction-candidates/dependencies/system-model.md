@@ -1,6 +1,6 @@
 # System model: implemented surfaces the P5 mechanism depends on
 
-System: `/local/home/ahrav/scratch/eidnara`, HEAD `3a3b916b7`, 2026-10-24.
+System: `eidnara`, HEAD `3a3b916b7`, 2026-10-24.
 Working tree: one unrelated modification (`rust-toolchain.toml`, adds the
 `rust-analyzer` component; channel unchanged at 1.98).
 

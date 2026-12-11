@@ -6,7 +6,7 @@ Accepted R3 discards unknown envelope fields. KTD3 explicitly retains every
 classified payload Value. The data-integrity and version lenses find that
 these are different boundaries even when the same key appears at both.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 The settled plan is worktree-only accepted evidence, as cataloged.
 

@@ -1,6 +1,6 @@
 # Query-route fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: the `rp27/u1-identity-contract`
+System: `eidnara`. Base: the `rp27/u1-identity-contract`
 branch head on `main` at `8e0491225a7292ef077c675d44b94f94a24041d3` for the
 budget rows; `rp27/u2-weighted-rrf` at
 `6dea07f455d536eec50556116c882c8dc6a00d98` for the route rows.

@@ -1,6 +1,6 @@
 # export-fixed-s-exactly-once
 
-Repository: `/local/home/ahrav/scratch/eidnara`.
+Repository: `eidnara`.
 HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`. Date: 2026-09-10.
 User-supplied scope: plan, linked parent/index/research, and local repo.
 No incident logs or runtime evidence are supplied. Source aliases P/I/N/R/L/D

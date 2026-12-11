@@ -1,6 +1,6 @@
 # Accounting fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `aa69fca2`.
+System: `eidnara`. Base: `aa69fca2`.
 
 | Fault or state | Available seam | Marker | Records |
 | --- | --- | --- | --- |

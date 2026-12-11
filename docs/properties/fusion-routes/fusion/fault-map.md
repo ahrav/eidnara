@@ -1,6 +1,6 @@
 # Fusion identity fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base:
+System: `eidnara`. Base:
 `8e0491225a7292ef077c675d44b94f94a24041d3`.
 
 | Fault or state | Available seam | Records |

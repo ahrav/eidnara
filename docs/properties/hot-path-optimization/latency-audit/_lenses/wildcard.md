@@ -15,7 +15,7 @@ make "faster" a checkable claim, the process-global token-count cache and the
 estimator interface, the secret scanner's whole-input regex pass, the
 history_summarizer firing inputs, the cron stepper on the scheduler task, the per-pass
 config merge, and the repository-level constraints that bind any optimization
-regardless of stage. Anchors are checked in `/local/home/ahrav/scratch/eidnara`
+regardless of stage. Anchors are checked in `eidnara`
 at `913234433ae36a80a6e22c6aac14c7f9aab74386` on 2026-09-10. This is analysis
 only; no test ran and nothing outside this file changed.
 

@@ -7,7 +7,7 @@ is imported as truth. Where a document and the code disagree, both sides are
 cited and the disagreement is left open, per
 [../../METHOD.md](../../METHOD.md) rule 3.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`
+Provenance: `eidnara`, `HEAD` = `e447c927`
 ("refactor(shm): trim final review leftovers"). Every line reference in this file
 was read back at `HEAD` before it was written.
 

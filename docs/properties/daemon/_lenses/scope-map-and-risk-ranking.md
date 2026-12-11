@@ -12,7 +12,7 @@ Scoping pass only. No property records, no fixes, no source or CI edits. The
 deliverable is the sub-partition plan and the region maps that let later lens
 passes cite line ranges without re-reading two 30k-line files.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, branch
+Provenance: `eidnara`, branch
 `feat/shared-memory-release-gate-audit`, `HEAD` = `dde0c051` ("feat(doctor):
 report mandatory ring health"). Method contract in [../../METHOD.md](../../METHOD.md).
 

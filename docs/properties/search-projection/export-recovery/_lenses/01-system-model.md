@@ -1,6 +1,6 @@
 # Export and recovery: system-model passes
 
-Date: 2026-09-10. Repository: `/local/home/ahrav/scratch/eidnara`.
+Date: 2026-09-10. Repository: `eidnara`.
 Verified HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 External scope is supplied by the user: the RP2.1 plan, its linked
 parent/index/research, and the local repository. No incident logs are supplied.

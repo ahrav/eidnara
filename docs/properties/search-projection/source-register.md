@@ -2,8 +2,8 @@
 
 ## Authority and inspection boundary
 
-Inspection date: 2026-09-10. Product checkout:
-`/local/home/ahrav/scratch/eidnara`. Read-only revision inspection confirms HEAD
+Inspection date: 2026-09-10. Product repository:
+`eidnara`. Read-only revision inspection confirms HEAD
 `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 
 The Stage 2 parent is authoritative, followed by the settled RP2.1 plan and RP2
@@ -30,8 +30,8 @@ and `ks4` are provenance only. No bead lookup or mutation occurred.
 
 ## Primary sources and review references
 
-The following locators are relative to the exact filesystem base
-`/local/home/ahrav/scratch/commons/docs/`. Each SHA-256 hashes the complete
+The following locators are relative to
+`../commons/docs/`. Each SHA-256 hashes the complete
 consulted file, not a rendered excerpt. The Eidnara HEAD does not pin Commons
 working-tree files. Links are local source locators, not published issue links.
 
@@ -57,8 +57,8 @@ Read [root AGENTS](../../../AGENTS.md),
 METHOD remains the record-schema authority. The issue body uses every mandatory
 spec-template heading, not Rust API documentation scaffolding.
 
-These reference locators are relative to
-`/home/ahrav/.claude/plugins/marketplaces/ahrav-claude-plugins/`:
+These reference locators are relative to the root of the Claude Code plugin
+marketplace that holds the `research-planning` and `docs-writing` plugins:
 
 | Title | Exact relative locator | SHA-256 |
 | --- | --- | --- |

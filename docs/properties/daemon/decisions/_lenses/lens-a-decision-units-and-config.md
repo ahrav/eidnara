@@ -4,7 +4,7 @@ Attention focus: the algorithmic units in 4f that hold no durable state, plus th
 configuration reader that drives the whole crate. The harness codecs
 (`codec/*`, `wire.rs`) belong to a sibling lens and are not mined here.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` =
+Provenance: `eidnara`, `HEAD` =
 `e447c927ad734d6d54e57f02427e988e612cf246`. Method contract in
 [../../METHOD.md](../../METHOD.md). Scope and region maps from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md),

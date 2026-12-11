@@ -6,7 +6,7 @@ The RP2.7 specification's application lifecycle section and the RP2.7.U4
 acceptance criteria state this obligation; the companion bundle proposed the
 slug as an unexercised `test-only` record.
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u3c-dense-lane` at
+Repository: `eidnara`; base `rp27/u3c-dense-lane` at
 `f318c4a4`; inspected 2026-09-16.
 
 ## Evidence trail

@@ -31,7 +31,7 @@ and `storage:NNN` citations below are the source catalog's coordinates into
 those two files.
 
 Provenance in [../README.md](../../README.md). System
-`/local/home/ahrav/scratch/eidnara`. The two record-proposing lenses read
+`eidnara`. The two record-proposing lenses read
 and verified their line references at `76cd6f41` ("refactor(shm): simplify
 fixed-ring ownership"). The claims-and-checks lens read at `b5dc778e` ("fix(shm):
 close lifecycle and evidence gaps"), one commit later, and verified that

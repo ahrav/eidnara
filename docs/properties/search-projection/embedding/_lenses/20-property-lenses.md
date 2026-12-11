@@ -1,6 +1,6 @@
 # Embedding property lenses
 
-Date: 2026-09-10. Repository: `/local/home/ahrav/scratch/eidnara`.
+Date: 2026-09-10. Repository: `eidnara`.
 Revision: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Sources: [catalog source register](../catalog.md#source-register).
 Every proposed guarantee below is a claim under test.

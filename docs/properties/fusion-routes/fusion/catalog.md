@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: `8e0491225a7292ef077c675d44b94f94a24041d3` (the `main` commit the U1
 change was authored against). Method: `../../METHOD.md` and
 `property-discovery-and-catalog`.

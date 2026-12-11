@@ -8,7 +8,7 @@ to [lens-b-validation-gate.md](lens-b-validation-gate.md); where a claim lands i
 their territory this file records the claim and cites their record rather than
 restating the analysis.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `76cd6f41`
+Provenance: `eidnara`, `HEAD` = `76cd6f41`
 ("refactor(shm): simplify fixed-ring ownership"). Per METHOD.md rule 1 every CI
 reference below is against `HEAD`, read from
 `git show HEAD:.github/workflows/ci.yml`, with the working-tree line noted where

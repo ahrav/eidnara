@@ -1,6 +1,6 @@
 # Existing checks and reuse assessment
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `rp27/u3c-dense-lane` at
+System: `eidnara`. Base: `rp27/u3c-dense-lane` at
 `f318c4a4`. Every check below is `unaudited`: source inspection establishes its
 presence and assertions, not adequacy.
 

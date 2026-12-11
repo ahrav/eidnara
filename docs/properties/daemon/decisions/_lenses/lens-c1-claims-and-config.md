@@ -5,7 +5,7 @@ contract rather than from the code, then pointed back at the code. This lens
 inventories claimed guarantees and builds the configuration contract table. It
 does not enumerate tests; a sibling agent owns the check inventory.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`.
+Provenance: `eidnara`, `HEAD` = `e447c927`.
 Method contract in [../../METHOD.md](../../METHOD.md). Scope from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md)
 sub-part 4f (`:607-611`).

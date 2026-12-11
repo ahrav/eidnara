@@ -8,7 +8,7 @@ receipts by `preparation_id` alone, while one daemon binds many project routes
 and the kernel routes' durable receipts are prefixed by the project digest
 (`crates/daemon/src/kernel_routes/project.rs` `ProjectBinding::operation_key`).
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u3c-dense-lane` at
+Repository: `eidnara`; base `rp27/u3c-dense-lane` at
 `f318c4a4`; inspected 2026-09-16.
 
 ## Evidence trail

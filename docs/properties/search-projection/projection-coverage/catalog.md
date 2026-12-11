@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Date: 2026-09-10. Method: `../../METHOD.md` and
 `property-discovery-and-catalog`.

@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-- Repository: `/local/home/ahrav/scratch/eidnara`.
+- Repository: `eidnara`.
 - Revision: `913234433ae36a80a6e22c6aac14c7f9aab74386`, verified on 2026-09-10.
 - Method: `/property-discovery-and-catalog` and [METHOD.md](../../METHOD.md).
 - External-evidence scope is answered by the user: the settled RP2.1 plan,

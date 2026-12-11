@@ -2,7 +2,7 @@
 
 ## Provenance and review boundary
 
-- Repository: `/local/home/ahrav/scratch/eidnara`.
+- Repository: `eidnara`.
 - Revision: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 - Date: 2026-09-10.
 - Independent evaluator: central analyst session

@@ -6,7 +6,7 @@ served conversation. The state machine, phase durability, and publish ordering
 belong to a sibling lens and are cited here only where admission depends on
 them.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `76cd6f41`
+Provenance: `eidnara`, `HEAD` = `76cd6f41`
 ("refactor(shm): simplify fixed-ring ownership"). `git status` reports no
 modification to any file under `crates/daemon/`, so every `daemon` line
 reference below is both the `HEAD` and the working-tree line. The workflow files

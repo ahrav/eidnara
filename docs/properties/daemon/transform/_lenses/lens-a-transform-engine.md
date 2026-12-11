@@ -14,7 +14,7 @@ lost, duplicated, or left half-applied. Pass selection and pass ordering
 semantics belong to a sibling lens; this pass treats the classifier's verdict
 (`PassPlan`) as an opaque input and only asks what the engine does with it.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `76cd6f41`.
+Provenance: `eidnara`, `HEAD` = `76cd6f41`.
 Method contract in [../../METHOD.md](../../METHOD.md). Scope taken verbatim
 from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md)

@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Revision: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Date: 2026-09-10. Evidence is source inspection, not execution.
 The user supplied the evidence scope: the settled RP2.1 plan, its linked

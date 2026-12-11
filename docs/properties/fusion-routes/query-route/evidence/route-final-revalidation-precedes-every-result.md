@@ -6,7 +6,7 @@ The RP2.7 specification requires final canonical revalidation through the
 budget-aware kernel eligibility adapter on every result, with no
 retrieval-side verdict copy.
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u2-weighted-rrf` at
+Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 `6dea07f455d536eec50556116c882c8dc6a00d98`; inspected 2026-09-16.
 
 ## Evidence trail

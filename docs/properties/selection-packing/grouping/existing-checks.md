@@ -1,6 +1,6 @@
 # Existing checks and reuse assessment
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `89c5589e`. Every check
+System: `eidnara`. Base: `89c5589e`. Every check
 below is `unaudited`: source inspection establishes its presence and
 assertions, not adequacy. This table inventories checks that predate the part
 and checks that carry a claim without a record; the checks that exercise a

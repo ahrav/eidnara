@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: `cc5898c3e` (the `m6/897-mapped-int8-dense` commit the U1 change was
 authored against). Method: `../METHOD.md` and
 `property-discovery-and-catalog`.

@@ -8,7 +8,7 @@ deadline, not `deadline` and not dense completion, and that validation
 failure, cancellation, and corruption are never relabeled as degraded success
 (parent Q5).
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u3b-query-route` at
+Repository: `eidnara`; base `rp27/u3b-query-route` at
 `41fb5258`; inspected 2026-09-16.
 
 ## Evidence trail

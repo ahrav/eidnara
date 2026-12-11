@@ -1,6 +1,6 @@
 # Portfolio evaluation: completed
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Source HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 Evaluation and disposition date: 2026-09-13.
 Independent analyst: `ses_f6756093fffeVjNp36S3E8pKrM`.

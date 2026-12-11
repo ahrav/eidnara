@@ -1,6 +1,6 @@
 # System model: kernel.commit disposition path at HEAD
 
-System: `/local/home/ahrav/scratch/eidnara`, HEAD `3a3b916b7`
+System: `eidnara`, HEAD `3a3b916b7`
 (2026-10-25). Date: 2026-10-25. Method: `docs/properties/METHOD.md` and
 `/testing:property-discovery-and-catalog`.
 

@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: `aa69fca2` (the tip of the RP2.8 U3 branch the U4a change was authored
 against). Method: `../../METHOD.md` and `property-discovery-and-catalog`.
 

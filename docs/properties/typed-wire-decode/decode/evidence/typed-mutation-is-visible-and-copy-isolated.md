@@ -6,7 +6,7 @@ KTD1 removes mark_modified and retained originals but keeps content/kind
 accessors. Typed fields become the only serialization and equality authority.
 The replay and concurrency lenses identify stale-output and alias failures.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 This record extends B1; identity/hash equivalence stays with the identity agent.
 

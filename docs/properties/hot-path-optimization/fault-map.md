@@ -1,6 +1,6 @@
 # Fault and enabling-state map
 
-The system is `/local/home/ahrav/scratch/eidnara`, at
+The system is `eidnara`, at
 `913234433ae36a80a6e22c6aac14c7f9aab74386`, checked on 2026-09-10.
 The supplied audit and repository evidence define the
 [pending-confirmation scope](catalog.md#scope-and-provenance). No external

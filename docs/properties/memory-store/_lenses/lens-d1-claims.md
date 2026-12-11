@@ -10,7 +10,7 @@ Scope: `crates/memory-store`, `crates/context-core`, `crates/tokenizer`, plus th
 out-of-repo `storage` dependency resolved by root `Cargo.toml:16` to
 `../commons/crates/storage`. Citations to that crate are marked
 `storage:NNN` and resolve to
-`/local/home/ahrav/scratch/commons/crates/storage/src/lib.rs` (789
+its `src/lib.rs` (789
 lines).
 
 Two reference corrections, both verified before writing.

@@ -50,7 +50,7 @@ smoothing over.
   "Discovery trigger" section exactly what it drew from where, so a reader can tell
   inherited evidence from new verification.
 
-Provenance. System `/local/home/ahrav/scratch/eidnara`, `HEAD` =
+Provenance. System `eidnara`, `HEAD` =
 `e447c927` ("refactor(shm): trim final review leftovers"), which is what
 `catalog.md`, `existing-checks.md` and `fault-map.md` already state. The
 evaluation covered **24 records** on rendered output, tags and the nudge overlay.

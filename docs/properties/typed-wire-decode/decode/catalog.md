@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`. Source baseline:
+System: `eidnara`. Source baseline:
 `2e4433e6b511ae74944df8a9669c428e73915d29` (HEAD). Inspection date: 2026-09-13.
 These are discovery artifacts, not implementation or execution evidence.
 

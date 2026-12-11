@@ -1,6 +1,6 @@
 # Existing checks and reuse assessment
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `cc5898c3e` (the
+System: `eidnara`. Base: `cc5898c3e` (the
 `m6/897-mapped-int8-dense` commit the U1 change was authored against). Every
 check below exists at that base and is unchanged by the U1 change; `file:line`
 is read at the U1 head and found again with `git grep` at the base. Every
