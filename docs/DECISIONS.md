@@ -176,12 +176,12 @@ repository, on the evaluation host.
 
 - State: in force from 2026-12-09. D17 turns off the numbered block's default.
 - Choice: the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to
-  2026-12-11) lands each change on its own branch through the repository's checks, a scan for evaluation content,
-  and a review round. Each landed product change reaches `main` as a pull request during the run. Its body records
-  the review rounds with their outcomes, the evidence as it stands (development sets and their replicates), and
-  the stated limits. Held-out grades follow in later pull requests, and a grade that shows harm leads to a revert.
-  The first delivery is #1266: pasted-text capture with its default off, and the numbered memory block and compact
-  capture references on by default.
+  2026-12-13, extended by the owner on 2026-12-11) lands each change on its own branch through the repository's
+  checks, a scan for evaluation content, and a review round. Each landed product change reaches `main` as a pull
+  request during the run. Its body records the review rounds with their outcomes, the evidence as it stands
+  (development sets and their replicates), and the stated limits. Held-out grades follow in later pull requests, and
+  a grade that shows harm leads to a revert. The first delivery is #1266: pasted-text capture with its default off,
+  and the numbered memory block and compact capture references on by default.
 - Reason: the owner asked on 2026-12-08 for the campaign's work to reach this repository while the run goes on.
 
 ### D16. Pasted-text storage stays off by default until the opt-out fails closed
@@ -198,6 +198,11 @@ repository, on the evaluation host.
   0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
   statements, and cost per session differed by no more than that variation. The long-project sets were left
   ungraded for disk time, so the key has no reading over long sessions. The default stays off on both grounds.
+- Evidence, 2026-12-11: the grader then read the key on against off on a held-out long-project set, three
+  replicates each over 185 paired items. The key on answered 0.874 against 0.708 at the default context budget and
+  0.877 against 0.694 at a reduced budget, a gain in every replicate; delivered statements and cost differed by no
+  more than run-to-run variation. This is the largest held-out gain the campaign measured. The default stays off by
+  this entry's reason: the gain waits on an opt-out that fails closed in the four cases above.
 
 ### D17. The numbered memory block's default is off until a form shows no loss
 
@@ -215,3 +220,21 @@ repository, on the evaluation host.
 - Cost: the block's gain on the held-out rules set leaves with it. Against the reference build's 0.678, the numbered
   block read 0.703 without compact capture references and 0.701 with them, gains in every replicate and about 0.024 on
   average; the build with the numbered block and compact capture references both off read 0.669.
+
+### D18. The campaign's graded final and what it measures
+
+- State: in force from 2026-12-11.
+- Choice: the campaign's credited final is its tree 7f06f66a8, graded against the reference build on its largest
+  held-out long-project set, three replicates. That tree runs pasted-text storage on, the numbered block on and
+  compact capture references on. `main` ships the first two off (D16, D17), so the final measures the campaign's
+  best configuration and not the shipped one; a reading of the shipped defaults on the campaign's tree follows in a
+  later record.
+- Evidence: against the reference build, the final answered 0.813 against 0.666 at the default context budget and
+  0.802 against 0.636 at a reduced budget, gains in every replicate; delivered statements read 0.810 against 0.811
+  at the default budget, within run-to-run variation, and 0.791 against 0.772 at the reduced budget, a gain in every
+  replicate; cost per session read 0.892 and 0.887 of the reference's, cheaper in every replicate. A separate grade
+  of compact capture references on their own head, on the two smaller held-out capture sets, read capture cost at
+  0.823 and 0.857 of the reference's, a gain in every replicate.
+- Limits: the campaign measured on Pi 0.80.2, while `main` requires Pi 1.8 (#1270). The grader's sign test was
+  corrected on 2026-12-11 to stay finite past 1,023 discordant items; every earlier grade read the same value under
+  both forms.
