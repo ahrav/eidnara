@@ -6,7 +6,7 @@ The RP2.7 specification's adapter capability gate section and the RP2.7.U5
 acceptance criteria state this obligation; the companion bundle proposed the
 slug as an unexercised `test-only` record.
 
-Repository: `/local/home/ahrav/scratch/eidnara`; base `rp27/u4-context-edits` at
+Repository: `eidnara`; base `rp27/u4-context-edits` at
 `342cd18e`; inspected 2026-09-16.
 
 ## Evidence trail

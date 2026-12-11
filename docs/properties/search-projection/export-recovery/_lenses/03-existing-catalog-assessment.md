@@ -1,6 +1,6 @@
 # Existing-catalog coverage assessment
 
-Date: 2026-09-10. Repository: `/local/home/ahrav/scratch/eidnara`.
+Date: 2026-09-10. Repository: `eidnara`.
 Verified HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Evidence scope is supplied by the user; see [catalog.md](../catalog.md).
 

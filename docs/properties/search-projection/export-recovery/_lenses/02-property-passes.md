@@ -1,6 +1,6 @@
 # Export and recovery: property-mining passes
 
-Date: 2026-09-10. Repository: `/local/home/ahrav/scratch/eidnara`.
+Date: 2026-09-10. Repository: `eidnara`.
 Verified HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 The user-supplied evidence scope and source locators are in
 [catalog.md](../catalog.md). These passes use source inspection, not runtime

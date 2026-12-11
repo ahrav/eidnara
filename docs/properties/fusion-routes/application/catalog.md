@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: the `rp27/u3c-dense-lane` branch head at `f318c4a4`, itself on
 `main` at `8e0491225a7292ef077c675d44b94f94a24041d3` through the RP2.7 stack.
 Method: `../../METHOD.md` and `property-discovery-and-catalog`.

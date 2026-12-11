@@ -1,6 +1,6 @@
 # Decode fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`, 2026-09-13.
 The [catalog scope](catalog.md#scope-and-provenance) records accepted plan and
 external leads. No tests or benchmarks run. Availability below means that an

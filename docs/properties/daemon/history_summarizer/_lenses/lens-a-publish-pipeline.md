@@ -5,7 +5,7 @@ compare-and-swap, and what can be lost or double-applied. Content validation is
 a sibling lens's territory; this pass treats `validate_history_summarizer_output` as an
 opaque accept/reject oracle and only asks what happens on each side of it.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `76cd6f41`
+Provenance: `eidnara`, `HEAD` = `76cd6f41`
 ("refactor(shm): simplify fixed-ring ownership"). `git diff --stat
 dde0c051..HEAD -- crates/daemon/src/` is empty, so every `daemon` line
 reference in

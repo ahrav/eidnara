@@ -5,14 +5,14 @@ and end, how `SQLITE_BUSY` is handled, and whether schema and migrations are
 all-or-nothing. Other failure families are out of scope except where they
 intersect durability.
 
-The source-catalog references describe `/local/home/ahrav/scratch/eidnara` at
+The source-catalog references describe `eidnara` at
 `ed487e11`. The structure-map legend identifies citations verified against HEAD.
 
 One boundary note that shapes the whole lens. The PRAGMAs, the transaction
 primitive, and the migration runner are **not** in this repository. They live in
 `storage`, resolved by `Cargo.toml:16` to
-`../commons/crates/storage` (789 lines, absolute path
-`/local/home/ahrav/scratch/commons/crates/storage/src/lib.rs`). That
+`../commons/crates/storage` (its
+`src/lib.rs`, 789 lines). That
 file is read-only context for this lens: it is the durability contract, and
 `memory-store` only consumes it. Citations to it are marked `storage:NNN`.
 

@@ -12,7 +12,7 @@ This lens records the equivalences that hold today between a cloned input and
 the artifact derived from it, at every place the per-turn `transform` pass
 copies the request or the projection and then consumes the copy read-only or
 with one small mutation. Anchors are checked in
-`/local/home/ahrav/scratch/eidnara` at
+`eidnara` at
 `913234433ae36a80a6e22c6aac14c7f9aab74386` on 2026-09-10. It is analysis
 only; no test ran and nothing outside this file changed. The pass-internal
 synthetic shadow is already the subject of

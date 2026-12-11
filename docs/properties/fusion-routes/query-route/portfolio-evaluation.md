@@ -1,6 +1,6 @@
 # Portfolio evaluation: query-route budget and cancellation bridge
 
-Repository: `/local/home/ahrav/scratch/eidnara`.
+Repository: `eidnara`.
 Verified HEAD for code references: `5c1042324516825f1dff3f72355c0e2c908b6320`;
 the catalog artifacts are described as of the change that carries this file.
 Date: 2026-09-16. Scope: the three RP2.7.U3a records in `catalog.md`, their

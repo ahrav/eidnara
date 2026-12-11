@@ -19,7 +19,7 @@ and the Pi tool sends `agent:pi` (`PI_EIDNARA_MEMORY_ACTOR`,
 `agent:opencode`. The active records in `dispute-evidence/catalog.md`
 state the #1161 behavior.
 
-Repository: /local/home/ahrav/scratch/eidnara (Rust 1.98 workspace + Bun/TypeScript packages). Read root AGENTS.md and packages/opencode-plugin/AGENTS.md before citing package rules. Settled plan: docs/plans/2026-10-24-adaptive-discovery/04-contradiction-report-plan.md; plan-set index: docs/plans/2026-10-24-adaptive-discovery/00-index.md; related P3 plan: 03-use-outcome-record-plan.md.
+Repository: eidnara (Rust 1.98 workspace + Bun/TypeScript packages). Read root AGENTS.md and packages/opencode-plugin/AGENTS.md before citing package rules. Settled plan: docs/plans/2026-10-24-adaptive-discovery/04-contradiction-report-plan.md; plan-set index: docs/plans/2026-10-24-adaptive-discovery/00-index.md; related P3 plan: 03-use-outcome-record-plan.md.
 
 ## Route today
 - `kernel.commit` route: crates/daemon/src/kernel_routes/commit.rs. `CommitRequest { intent: IntentRequest{producer, operation_key, request_digest, actor, cause}, tokens, operations, source_kind, asserted_source_class?, asserted_taint_class?, deadline_ms?, preview }` with `deny_unknown_fields` (commit.rs:107-127; IntentRequest in kernel_routes/project.rs:135-141).

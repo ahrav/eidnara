@@ -9,7 +9,7 @@ is separate from historical `d6060f79` results. Final Bun passes. The earlier
 rebased full workspace failed two daemon deadlines and an additional embedding
 timing-sensitive case; no workspace pass is claimed.
 
-The system is `/local/home/ahrav/scratch/eidnara`, at
+The system is `eidnara`, at
 `913234433ae36a80a6e22c6aac14c7f9aab74386`, checked on 2026-09-10.
 The [catalog scope](catalog.md#scope-and-provenance) governs this inventory.
 The supplied audit motivates inspection of these checks; external plans and

@@ -1,6 +1,6 @@
 # Application fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `rp27/u3c-dense-lane` at
+System: `eidnara`. Base: `rp27/u3c-dense-lane` at
 `f318c4a4`.
 
 | Fault or state | Available seam | Records |

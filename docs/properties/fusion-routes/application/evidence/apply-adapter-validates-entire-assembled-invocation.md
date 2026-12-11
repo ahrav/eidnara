@@ -6,7 +6,7 @@ The RP2.7 adapter capability gate requires a host adapter to validate the
 whole invocation, not only the packed payload. The Rust-core cleanup deleted
 the dormant Pi adapter, so its former test cannot remain evidence.
 
-Repository: `/local/home/ahrav/scratch/eidnara-stack`; inspected 2026-09-19 at
+Repository: `eidnara`; inspected 2026-09-19 at
 `d34ff88300ec947c5d3ed0ed5162422993a98d34` before this documentation change.
 
 ## Evidence trail

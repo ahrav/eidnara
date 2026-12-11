@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: `cb259ee05a610ad56beea8f3bd2c414e1b3eb771` (the tip of the RP2.7.U1
 branch the U1 change was authored against). Method: `../../METHOD.md` and
 `property-discovery-and-catalog`.

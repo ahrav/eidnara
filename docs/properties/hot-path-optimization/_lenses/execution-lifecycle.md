@@ -2,7 +2,7 @@
 
 This summarizes separate prior read-only surface discovery supplied in the
 task, not a new test run or portfolio evaluation. Anchors are rechecked in
-`/local/home/ahrav/scratch/eidnara` at
+`eidnara` at
 `913234433ae36a80a6e22c6aac14c7f9aab74386` on 2026-09-10. The
 [external-evidence scope](../catalog.md#scope-and-provenance) is pending final
 confirmation; historical citations and exercise are not carried forward.

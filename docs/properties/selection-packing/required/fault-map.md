@@ -1,6 +1,6 @@
 # Required-phase fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `d3d7663b`.
+System: `eidnara`. Base: `d3d7663b`.
 
 | Fault or state | Available seam | Marker | Records |
 | --- | --- | --- | --- |

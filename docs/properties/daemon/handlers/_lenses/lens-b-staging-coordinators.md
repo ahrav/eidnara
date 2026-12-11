@@ -5,7 +5,7 @@ state persists between steps, what happens when a step fails or is abandoned,
 and what guarantees survive a restart. Per-handler atomicity and idempotency
 belong to the sibling lens and are not restated here.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, branch
+Provenance: `eidnara`, branch
 `feat/shared-memory-release-gate-audit`. The task named `HEAD` = `76cd6f41`; the
 actual `HEAD` at read time is `b5dc778e` ("fix(shm): close lifecycle and
 evidence gaps"). `git diff --stat 76cd6f41 b5dc778e -- crates/daemon/` is

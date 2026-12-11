@@ -1,6 +1,6 @@
 # Dense numerical fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `cc5898c3e`. Every seam
+System: `eidnara`. Base: `cc5898c3e`. Every seam
 below is a pure function or a value constructor in
 `crates/retrieval/src/dense/`; no fault injection framework is needed for the
 U1 records. Each row names the fault or state a record's `Required faults and

@@ -1,6 +1,6 @@
 # Grouping and optional-scan fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `89c5589e`.
+System: `eidnara`. Base: `89c5589e`.
 
 | Fault or state | Available seam | Marker | Records |
 | --- | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 ## Provenance and authority
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Verified source HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Date: 2026-09-10. Plan/source provenance is in
 [_lenses/model.md](_lenses/model.md#source-register).

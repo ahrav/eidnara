@@ -5,7 +5,7 @@ kernel content-addressed store (CAS) promise about memory residency, payload
 copies, and artifact byte accounting, so that deferred page punching, direct
 response serialization, a zero-fill-free `to_vec`, and a durable usage counter
 can be judged against preserved properties rather than against the audit's
-timing numbers. Anchors are checked in `/local/home/ahrav/scratch/eidnara` at
+timing numbers. Anchors are checked in `eidnara` at
 `913234433ae36a80a6e22c6aac14c7f9aab74386` on 2026-09-10. It is analysis only;
 nothing outside this file changed and no test ran. Punch soundness itself is
 already catalogued in the shm-transport part

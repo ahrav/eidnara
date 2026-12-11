@@ -46,7 +46,7 @@ workspace member, so `storage:NNN` citations name
 longer applies. There is no migration runner in this tree.
 
 Provenance in [../README.md](../README.md). System
-`/local/home/ahrav/scratch/eidnara`. The two record-proposing storage
+`eidnara`. The two record-proposing storage
 lenses and the core-semantics lens read and verified their line references at
 `ed487e11`. The history-and-checks lens read at `dde0c051`, three commits ahead,
 and verified that `git diff --stat ed487e11..dde0c051` touches only

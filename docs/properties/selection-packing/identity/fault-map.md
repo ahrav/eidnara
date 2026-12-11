@@ -1,6 +1,6 @@
 # Selection identity fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base:
+System: `eidnara`. Base:
 `cb259ee05a610ad56beea8f3bd2c414e1b3eb771`.
 
 | Fault or state | Available seam | Marker | Records |

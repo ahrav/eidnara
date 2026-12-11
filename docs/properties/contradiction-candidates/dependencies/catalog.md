@@ -1,6 +1,6 @@
 # Property catalog: implemented surfaces the P5 mechanism depends on
 
-System: `/local/home/ahrav/scratch/eidnara`, HEAD `3a3b916b7`, 2026-10-24.
+System: `eidnara`, HEAD `3a3b916b7`, 2026-10-24.
 References re-verified at the #1164 branch tip (base `979fb814e`, scorer
 commit `05acd0107`); see `../README.md`.
 Slug prefix `p5dep-`. Method: `docs/properties/METHOD.md` and the

@@ -6,7 +6,7 @@ R2 accepts a new Tree lane outcome for duplicate message/block fields under
 derived serde. A safety comparison can pass without reaching that transition.
 The failure-recovery and wildcard lenses require an independent witness.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 The accepted replacement is absent; this record imports no prior exercise.
 

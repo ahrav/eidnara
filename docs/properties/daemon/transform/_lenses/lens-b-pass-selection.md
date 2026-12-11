@@ -14,7 +14,7 @@ reads, what budget the firing has, and what the selection promises. The state
 transition and commit ordering belong to a sibling lens and are not analysed
 here.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `76cd6f41`
+Provenance: `eidnara`, `HEAD` = `76cd6f41`
 ("refactor(shm): simplify fixed-ring ownership"). Method contract in
 [../../METHOD.md](../../METHOD.md). Region maps taken from
 [../../part-4-module/\_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md);

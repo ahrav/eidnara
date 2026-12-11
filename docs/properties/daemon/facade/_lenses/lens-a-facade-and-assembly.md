@@ -6,7 +6,7 @@ leaks. A sibling lens owns note evaluation (`conditional_note_evaluation.rs`, th
 `note.evaluation.*` protocol at `lib.rs:10880-11481`, and note delivery at
 `lib.rs:11483-11545`); this lens touches those only as validation contrast.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`
+Provenance: `eidnara`, `HEAD` = `e447c927`
 ("refactor(shm): trim final review leftovers"). Method contract in
 [../../METHOD.md](../../METHOD.md). Scope and region map from
 [../../_lenses/scope-map-and-risk-ranking.md](../../_lenses/scope-map-and-risk-ranking.md).

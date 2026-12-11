@@ -7,7 +7,7 @@ This is an accepted prospective contract, not an assertion about HEAD.
 The architecture and resource lenses find the same construction mechanism.
 Their agreement is not independent corroboration.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 The plan is worktree-only; its hash and external leads are in the catalog.
 

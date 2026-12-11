@@ -1,6 +1,6 @@
 # RP2.1 fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 Date: 2026-09-10. External sources and evidence limits:
 [_lenses/model.md](_lenses/model.md#source-register).

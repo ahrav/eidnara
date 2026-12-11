@@ -1,6 +1,6 @@
 # Existing checks and reuse assessment
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `d3d7663b`. Every check
+System: `eidnara`. Base: `d3d7663b`. Every check
 below is `unaudited`: source inspection establishes its presence and
 assertions, not adequacy.
 

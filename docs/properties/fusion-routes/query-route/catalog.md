@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 Base: the `rp27/u1-identity-contract` branch head this change was authored
 against, itself on `main` at `8e0491225a7292ef077c675d44b94f94a24041d3`.
 Method: `../../METHOD.md` and `property-discovery-and-catalog`.

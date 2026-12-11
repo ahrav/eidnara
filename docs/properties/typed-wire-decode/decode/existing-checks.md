@@ -1,6 +1,6 @@
 # Existing decode, ownership, and mutation checks
 
-System: `/local/home/ahrav/scratch/eidnara`.
+System: `eidnara`.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`, inspected 2026-09-13.
 The [catalog scope](catalog.md#scope-and-provenance) records the worktree-only
 settled plan, host contract, A1-A3/B1/W1, and issue leads. No separate incident

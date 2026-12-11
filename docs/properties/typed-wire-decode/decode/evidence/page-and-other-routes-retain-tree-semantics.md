@@ -6,7 +6,7 @@ KTD5 and the plan's scope boundary retain tree decoding for pages and every
 non-transform route. R3 must not move normalization ahead of page hashing.
 This specializes A2 without duplicating page-collector lifecycle properties.
 
-System: `/local/home/ahrav/scratch/eidnara`, 2026-09-13.
+System: `eidnara`, 2026-09-13.
 HEAD: `2e4433e6b511ae74944df8a9669c428e73915d29`.
 Dirty daemon lib.rs is read from git show HEAD throughout this evidence.
 

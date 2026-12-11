@@ -18,7 +18,7 @@ a specification. It does not authorize implementation or create tickets.
 
 ### Historical discovery baseline, 2026-09-10
 
-- The system is `/local/home/ahrav/scratch/eidnara`.
+- The system is `eidnara`.
 - The baseline is `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 - This is a working-tree supplement against that source baseline, not an
   artifact contained in the baseline commit.

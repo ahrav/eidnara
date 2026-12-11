@@ -28,7 +28,7 @@ three overlay tables and the transform commit transaction in
 in `crates/daemon/src/codec/`.
 
 Provenance in [../README.md](../../../README.md). System
-`/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927` ("refactor(shm):
+`eidnara`, `HEAD` = `e447c927` ("refactor(shm):
 trim final review leftovers"). Method contract in [../METHOD.md](../../../METHOD.md).
 
 ### CI line-reference drift

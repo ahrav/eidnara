@@ -1,6 +1,6 @@
 # Serialization fault and enabling-state map
 
-System: `/local/home/ahrav/scratch/eidnara`. Base: `016c7127`.
+System: `eidnara`. Base: `016c7127`.
 
 | Fault or state | Available seam | Marker | Records |
 | --- | --- | --- | --- |

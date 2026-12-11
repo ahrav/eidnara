@@ -6,7 +6,7 @@ The RP2.7 adapter gate requires every enabled class to have a witness on its
 real harness path. The Rust-core cleanup deleted dormant host application
 clients, so daemon route tests must not be presented as host edit proof.
 
-Repository: `/local/home/ahrav/scratch/eidnara-stack`; inspected 2026-09-19 at
+Repository: `eidnara`; inspected 2026-09-19 at
 `d34ff88300ec947c5d3ed0ed5162422993a98d34` before this documentation change.
 
 ## Evidence trail

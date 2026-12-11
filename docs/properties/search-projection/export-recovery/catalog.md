@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-- Repository: `/local/home/ahrav/scratch/eidnara`.
+- Repository: `eidnara`.
 - Verified HEAD: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
 - Inspection date: 2026-09-10.
 - Method: `/property-discovery-and-catalog` and

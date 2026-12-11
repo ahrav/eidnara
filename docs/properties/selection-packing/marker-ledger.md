@@ -1,6 +1,6 @@
 # Precondition-marker ledger
 
-System: `/local/home/ahrav/scratch/eidnara`. Base:
+System: `eidnara`. Base:
 `cb259ee05a610ad56beea8f3bd2c414e1b3eb771` (the tip of the RP2.7.U1 branch the
 U1 change was authored against). Current witness review:
 `d34ff88300ec947c5d3ed0ed5162422993a98d34` before the 2026-09-19 cleanup

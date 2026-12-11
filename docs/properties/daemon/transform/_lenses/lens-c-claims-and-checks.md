@@ -16,7 +16,7 @@ This lens proposes no property records. The state transition belongs to
 [lens B](lens-b-pass-selection.md); where a claim here corresponds to a record
 there, this file cites the record rather than restating it.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`. Method contract in
+Provenance: `eidnara`. Method contract in
 [../../METHOD.md](../../METHOD.md).
 
 **A provenance correction the reader needs first.** The task states `HEAD` =

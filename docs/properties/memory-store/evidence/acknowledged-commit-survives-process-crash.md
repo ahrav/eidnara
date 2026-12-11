@@ -20,7 +20,7 @@ The write path, outermost to innermost:
 - `lib.rs:7354-7357` reads the current `row_version` inside that transaction.
 - `lib.rs:7390-7397` `INSERT INTO cache_state ... ON CONFLICT` upsert.
 - `lib.rs:7598` returns `CommitOutcome::Committed(next)` from the closure.
-- `/local/home/ahrav/scratch/commons/crates/storage/src/lib.rs:229`
+- `storage:229`
   runs the closure; `:230-231` calls `tx.commit()` and maps its error.
 - `lib.rs:7599` receives the result and `:7600-7608` converts the outcome.
 

@@ -7,7 +7,7 @@ code actually claims. Sibling lens
 envelope, response assembly, the claim-intent surface, and the `eidnara_note`
 argument-trust surface. This lens does not restate any of its 12 records.
 
-Provenance: `/local/home/ahrav/scratch/eidnara`, `HEAD` = `e447c927`
+Provenance: `eidnara`, `HEAD` = `e447c927`
 ("refactor(shm): trim final review leftovers"). Method contract in
 [../../METHOD.md](../../METHOD.md).
 
