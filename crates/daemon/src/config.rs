@@ -210,9 +210,9 @@ pub fn default_stage1_model(review_model: &str) -> Stage1Model {
 }
 
 /// Whether the `<project-memory>` block of a Pi or OpenCode session numbers
-/// its lines (`DaemonConfig::memory_numbered_block`). On in this build: such
-/// a block opens each line that stands for a stored object with its number.
-pub(crate) const NUMBERED_BLOCK: bool = true;
+/// its lines (`DaemonConfig::memory_numbered_block`). Off in this build: a
+/// block opens each line that stands for a stored object with its object id.
+pub(crate) const NUMBERED_BLOCK: bool = false;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaemonConfig {
@@ -229,9 +229,9 @@ pub struct DaemonConfig {
     /// place of its object id; the block's note then says that
     /// `eidnara_search` on an entry's words returns the matching entries
     /// with their ids. No tier sets it: it holds
-    /// [`NUMBERED_BLOCK`], the build's choice, and is a field so the read of
-    /// each pass takes it with the rest of the binding's configuration and a
-    /// test can build a binding of either form.
+    /// [`NUMBERED_BLOCK`], the build's choice of object ids, and is a field so
+    /// the read of each pass takes it with the rest of the binding's
+    /// configuration and a test can build a binding of either form.
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,

@@ -1238,9 +1238,14 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
         ..default_test_config()
     };
     const ELEMENT: &str = "\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
-    // Under an opencode binding with the numbered block on, the pass's read
-    // and the summarizer's own facts-only read both number the prompt's lines.
-    for numbered in [false, true] {
+    // The pass's read and the summarizer's own facts-only read both number the
+    // prompt's lines exactly when the binding numbers the block and its harness
+    // is opencode; the other two bindings keep the ids.
+    for (numbered, harness) in [
+        (false, "opencode"),
+        (true, "opencode"),
+        (true, "daemon-test"),
+    ] {
         let (mut pinned_revision, mut facts_only_revision) = (None, None);
         for auto_inject in [false, true] {
             let producer = Arc::new(ProducerState::default());
@@ -1249,11 +1254,7 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             std::fs::create_dir_all(project.join("docs")).unwrap();
             std::fs::write(project.join(NOTES), BODY).unwrap();
             let kernel = handler.kernel.kernel_store().unwrap();
-            let session = binding_with_harness(
-                project.to_str().unwrap(),
-                if numbered { "opencode" } else { "daemon-test" },
-                "ses",
-            );
+            let session = binding_with_harness(project.to_str().unwrap(), harness, "ses");
             named_files::record(
                 &kernel,
                 &session.kernel_project,
@@ -1321,7 +1322,7 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             }
             wait_for_count(&producer.starts, 1).await;
             let prompt = producer.prompts.lock().unwrap()[0].clone();
-            if numbered {
+            if numbered && harness == "opencode" {
                 assert!(
                     prompt.contains("\n1: Keep the public contract.\n")
                         && !prompt.contains("mem-rule"),
