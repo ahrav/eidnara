@@ -337,7 +337,7 @@ describe("Pi context handler under createAgentSession", () => {
             const prompts = harness.requests.map((request) => request.systemPrompt ?? "");
             expect(prompts).toHaveLength(3);
             for (const prompt of prompts) {
-                expect(prompt).toContain(snippet);
+                expect(prompt).toContain(`<tools>\n${snippet}\n`);
                 expect(prompt).toContain(guidance);
                 expect(prompt).toContain("<marker>\nLATER-EXTENSION-MARKER\n</marker>");
             }
