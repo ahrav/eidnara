@@ -238,3 +238,19 @@ repository, on the evaluation host.
 - Limits: the campaign measured on Pi 0.80.2, while `main` requires Pi 1.8 (#1270). The grader's sign test was
   corrected on 2026-12-11 to stay finite past 1,023 discordant items; every earlier grade read the same value under
   both forms.
+
+### D19. The project-documents listing stays on by default
+
+- State: in force from 2026-12-12.
+- Choice: `main` keeps the `CHANGED_DOCS` element of #1274 on, so the `<project-memory>` block lists up to three
+  governed markdown files committed after the project began.
+- Evidence, 2026-12-12: the campaign's grader read the listing on its own head against the reference build and
+  against the campaign's tree just before it, on four smaller held-out sets, three replicates each. On the held-out
+  documents set the listing followed 0.726 against the reference's 0.587, a gain in every replicate, and the tree
+  before it read 0.560, so the listing carries 0.166 of instructions followed there. On the held-out rules set it
+  followed 0.697 against 0.678 and followed stale statements at 0.052 against 0.064, both within run-to-run
+  variation. On the two held-out capture sets, delivered statements, false admissions and calls per turn read within
+  run-to-run variation, and cost read 0.824 and 0.851 of the reference's, a gain the tree before it shares.
+- Limits: against the tree before it, which read 0.703 and 0.036 on the held-out rules set, the listing moves stale
+  statements followed from 0.036 to 0.052; against the reference that row reads within run-to-run variation. The
+  grade ran on Pi 0.80.2 (D18).

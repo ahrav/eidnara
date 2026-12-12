@@ -30,16 +30,38 @@ these hold on `main`:
   (D8).
 - 2026-12-04: the README states the install path from tarballs (D10).
 - 2026-12-04: the evaluation pins `eval/w15` and `eval/w15r` and their handoff note exist (D13).
+- 2026-12-12: Pi composes the system prompt, and the sections other extensions add stay in it (#1285).
+- 2026-12-12: the project-documents listing stays on after its held-out grade (D19).
 
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. Configuration lookup that tells a missing file from an unreadable one, in the daemon and both plugin loaders,
-   with an unreadable file reading as off for every consent key. It closes the limits of #1266 and is the condition
-   of D16.
+2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on. It reads the key as on
+   only after a clean read of the user's configuration, which is the condition of D16.
 3. Take the first item of the list below.
 
 ## After the MVP
+
+### First: findings of the outside run of 2026-12-12
+
+An outside run on `4c1ab0a65` held 21,174 Pi, Claude Code and Codex sessions over multi-day projects, with Opus 5.5
+and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take them.
+
+1. Standing statements after a long pasted block: a first message of 1,700 to 2,600 characters whose two rules
+   follow a pasted issue had them followed later in 0 to 12 of 44 cells, against 33 to 44 of 44 when the message is
+   shorter or the rules come first. Claude Code followed them in 37 to 44 of 44.
+2. Remarks about one piece of work stored as standing rules: over 48 sessions the block grew from about 5,400 to
+   12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
+3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
+   4.09 s against 2.63 s on Opus. Some first passes on a cold daemon decline with a module-transport deadline and
+   carry no block.
+4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
+   cells, against 53 for Claude Code. A statement carries no speaker scope.
+5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
+6. A speed reading of the Pi plugin's prompt observation when its cached record is invalidated by a compaction, a
+   context edit or a branch change (#1285, limits).
+
+### Then: the long-project evaluator's failing probes
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
 evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review
@@ -61,6 +83,16 @@ unsized.
 
 ## Maintenance debts
 
+- On OpenCode 1.19.6 the plugin reports its daemon as `harness_unavailable` and every pass declines, so memory is
+  off; OpenCode 1.18.22 starts the daemon and delivers memory. The plugin's typecheck against `@opencode-ai/plugin`
+  1.19.6 reports 3 errors in `context-researcher/agent.ts`. Found by the outside run of 2026-12-12.
+- `eidnara setup --harness opencode` writes the plugin entry `@eidnara/opencode`, which OpenCode resolves from the
+  npm registry, so a tarball install loads no plugin; a `file://` entry to the installed bundle loads.
+- One OpenCode 1.18.22 turn with Opus 5.5 thinking failed with "Invalid `signature` in `thinking` block" after the
+  plugin rewrote earlier message content.
+- Two OpenCode plugin tests fail under load and pass on a rerun: `promptSyncWithModelSuggestionRetry > timeout path
+  leaves no live timers behind`, and `EidnaraRpcClient > stops sending RPC calls to a cached port once the server's
+  process exits` (#1285's native addon job).
 - The named-files git reader is one shared thread with an unbounded repository open: a read that blocks through a
   gitfile pointer, `commondir`, or `objects/info/alternates` reaching a pipe holds it for every project root until
   the daemon restarts (`crates/daemon/src/named_files/changes.rs`, test
