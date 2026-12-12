@@ -143,6 +143,8 @@ link the check, and mark its status `unaudited`. Adequacy verdicts belong to
 `/low-level-systems:defensive-assertions-and-invariant-guards` for production
 guards.
 
+Name record sources per [docs/properties/README.md](README.md#coverage-authority).
+
 ## Pipeline
 
 1. **Scope survey.** Module sizes, test inventory, docs, assertion density.
