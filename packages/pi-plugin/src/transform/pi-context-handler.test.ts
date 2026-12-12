@@ -314,6 +314,38 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
+    it("puts Eidnara's tool guidance and a later extension's section in every provider request", async () => {
+        const { call } = daemon(keepWindow);
+        const snippet = "- todowrite: Manage a task list to track multi-step progress";
+        const guidance = "Use `todowrite` for non-trivial work spanning 3+ steps";
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["todowrite"],
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("before_agent_start", (event) => {
+                            event.systemPromptOptions.sections.marker = "LATER-EXTENSION-MARKER";
+                        });
+                    },
+                ],
+            });
+            await harness.session.prompt("first question");
+            await harness.session.prompt("second question");
+            await harness.session.prompt("third question");
+            const prompts = harness.requests.map((request) => request.systemPrompt ?? "");
+            expect(prompts).toHaveLength(3);
+            for (const prompt of prompts) {
+                expect(prompt).toContain(`<tools>\n${snippet}\n`);
+                expect(prompt).toContain(guidance);
+                expect(prompt).toContain("<marker>\nLATER-EXTENSION-MARKER\n</marker>");
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("keeps a later extension's changing system section in the provider request", async () => {
         const { call, transforms } = daemon(keepWindow);
         const checkPrompt = (index: number, expected: string) => {
