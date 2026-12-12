@@ -189,6 +189,7 @@ describe("Pi doctor", () => {
         expect(output).toContain("Added npm:@eidnara/pi");
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
+        expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
