@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -306,6 +307,82 @@ describe("Pi context handler under createAgentSession", () => {
             const completedAt = Date.parse(entry?.timestamp ?? "");
             expect(completedAt).toBeGreaterThan(streamStartedAt);
             expect(transforms.at(-1)?.prev_response_completed_at_ms).toBe(completedAt);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps a later extension's changing system section in the provider request", async () => {
+        const { call, transforms } = daemon(keepWindow);
+        const checkPrompt = (index: number, expected: string) => {
+            const prompt = harness?.requests[index]?.systemPrompt;
+            expect(prompt).toContain(expected);
+            expect(transforms.at(-1)?.system_prompt_hash).toBe(
+                createHash("md5").update(prompt!).digest("hex"),
+            );
+        };
+        let date = "Today's date: Mon Jan 01 2024";
+        let note = "Inspect the changelog before release.";
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [
+                    (pi) => {
+                        pi.on("before_agent_start", (event) => {
+                            event.systemPromptOptions.sections.schedule = date;
+                        });
+                    },
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("before_agent_start", (event) => {
+                            event.systemPromptOptions.sections.handoff = note;
+                        });
+                    },
+                ],
+            });
+            await harness.session.prompt("first question");
+            checkPrompt(0, `<handoff>\n${note}\n</handoff>`);
+            const previous = note;
+            date = "Today's date: Tue Jan 02 2024";
+            note = "Review the updated release notes.";
+            await harness.session.prompt("second question");
+            checkPrompt(1, `<handoff>\n${note}\n</handoff>`);
+            expect(harness.requests[1]?.systemPrompt).not.toContain(previous);
+            expect(harness.requests[1]?.systemPrompt).toContain(`<schedule>\n${date}\n</schedule>`);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("clears the previous prompt hash when a later extension contributes a skip signature", async () => {
+        const signature = "omit prompt diagnostics for this run";
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "fixture/deterministic" },
+                system_prompt_injection: { skip_signatures: [signature] },
+            }),
+        );
+        const { call, transforms } = daemon(keepWindow);
+        let skip = false;
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("before_agent_start", (event) => {
+                            if (skip) event.systemPromptOptions.sections.handoff = signature;
+                        });
+                    },
+                ],
+            });
+            await harness.session.prompt("first question");
+            expect(transforms.at(-1)?.system_prompt_hash).toMatch(/^[a-f0-9]{32}$/);
+            skip = true;
+            await harness.session.prompt("second question");
+            expect(harness.requests[1]?.systemPrompt).toContain(signature);
+            expect(transforms.at(-1)?.system_prompt_hash).toBe("");
         } finally {
             call.mockRestore();
         }

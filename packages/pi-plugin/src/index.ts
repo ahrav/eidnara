@@ -74,7 +74,7 @@ import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subage
 import {
     clearPiSystemPromptSession,
     piSystemPromptStateFor,
-    processSystemPromptForCache,
+    recordPiSystemPrompt,
 } from "./system-prompt";
 import { registerEidnaraTools } from "./tools";
 import {
@@ -556,8 +556,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     registerEidnaraMemoryMarkCommand(pi, { kernelClient });
     info("registered /eidnara-memory-mark");
 
-    const systemPromptRefreshSessions = new Set<string>();
-
     // Memory capture and the transform read one branch index per session.
     const branchIndexes = new Map<string, PiBranchIndex>();
     function branchOf(sessionId: string): PiBranchIndex {
@@ -626,82 +624,44 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     });
     info("registered context transform handler");
 
-    pi.on("before_agent_start", async (event, ctx) => {
+    pi.on("before_agent_start", (_event, ctx) => {
         scheduleMemoryDrainFor(ctx);
+    });
+    // Pi has applied all before_agent_start contributions here. Returning even an unchanged
+    // systemPrompt from that earlier hook would force the text and hide later sections.
+    pi.on("agent_start", (_event, ctx) => {
+        let sessionId: string | undefined;
         try {
-            const effectiveProjectDeps = resolveCurrentProjectDeps(ctx);
-            const effectiveConfig = effectiveProjectDeps.config;
-
-            // `sessionManager.getSessionId()` is available only after Pi creates a session.
-            // `before_agent_start` resolves the session ID because it fires once per agent turn.
-            const sm = ctx.sessionManager;
-            let sessionId: string | undefined;
-            if (sm !== undefined) {
-                const getId = (sm as { getSessionId?: () => string | undefined }).getSessionId;
-                if (typeof getId === "function") {
-                    try {
-                        const id = getId.call(sm);
-                        if (typeof id === "string" && id.length > 0) sessionId = id;
-                    } catch {
-                        // A session manager that cannot answer leaves the handler without a session id.
-                    }
-                }
-            }
-
-            // The handler resolves `effectiveConfig` from the current checkout after a project switch.
-            // A switched-into project may contain `.eidnara/eidnara.jsonc`.
-            if (effectiveConfig.system_prompt_injection?.enabled === false) {
-                return;
-            }
-            const skipSigs = effectiveConfig.system_prompt_injection?.skip_signatures ?? [];
-            if (skipSigs.some((sig) => sig.length > 0 && event.systemPrompt.includes(sig))) {
-                return;
-            }
-
-            // Without `sessionId`, the handler skips cache processing; a later turn with `sessionId` initializes the hash and sticky date.
+            sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
-
-            const isCacheBusting = systemPromptRefreshSessions.has(sessionId);
-
-            const promptSurfaceModel = (ctx as { model?: { provider?: unknown; id?: unknown } })
-                .model;
-            const promptSurfaceModelKey =
-                typeof promptSurfaceModel?.provider === "string" &&
-                promptSurfaceModel.provider.length > 0 &&
-                typeof promptSurfaceModel.id === "string" &&
-                promptSurfaceModel.id.length > 0
-                    ? canonicalPiModelKey(promptSurfaceModel.provider, promptSurfaceModel.id)
-                    : undefined;
-            const promptSurface = promptSurfaceGuidanceEpochs.resolve(
+            const config = resolveCurrentProjectDeps(ctx).config;
+            if (config.system_prompt_injection?.enabled === false) {
+                clearPiSystemPromptSession(sessionId);
+                return;
+            }
+            const prompt = ctx.getSystemPrompt();
+            if (
+                config.system_prompt_injection?.skip_signatures?.some(
+                    (sig) => sig.length > 0 && prompt.includes(sig),
+                )
+            ) {
+                clearPiSystemPromptSession(sessionId);
+                return;
+            }
+            const modelKey = ctx.model
+                ? canonicalPiModelKey(ctx.model.provider, ctx.model.id)
+                : undefined;
+            const surface = promptSurfaceGuidanceEpochs.resolve(
                 sessionId,
-                effectiveConfig.prompt_surface,
-                promptSurfaceModelKey,
+                config.prompt_surface,
+                modelKey,
             );
-
-            const result = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: event.systemPrompt,
-                isCacheBusting,
-                promptSurfacePreset: promptSurface.preset,
-            });
-
-            if (result.hashChanged) {
-                systemPromptRefreshSessions.add(sessionId);
-            }
-
-            // The handler clears the refresh signal only when the pass-start `isCacheBusting` was true.
-            // Using the pass-start value preserves a signal raised during the pass (`result.hashChanged`) for the next prompt.
-            if (isCacheBusting) {
-                systemPromptRefreshSessions.delete(sessionId);
-            }
-
-            return { systemPrompt: result.systemPrompt };
+            recordPiSystemPrompt(sessionId, prompt, surface.preset);
         } catch (error) {
-            warn("failed to process system prompt:", error);
-            return;
+            if (sessionId) clearPiSystemPromptSession(sessionId);
+            warn("failed to observe system prompt:", error);
         }
     });
-    info("registered before_agent_start system prompt handler");
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
@@ -1093,7 +1053,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
         promptSurfaceGuidanceEpochs.clear(sessionId);
-        systemPromptRefreshSessions.delete(sessionId);
         moduleClient.closeSession?.(sessionId);
         for (const deps of projectDepsByDir.values()) {
             closeKernelSession(deps.config, sessionId);
