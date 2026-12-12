@@ -11,11 +11,9 @@ import {
     type Api,
     type AssistantMessage,
     createAssistantMessageEventStream,
-    getApiProviders,
     type Model,
     piMessagesApi,
     registerApiProvider,
-    registerBuiltInApiProviders,
     streamSimple,
     unregisterApiProviders,
 } from "@earendil-works/pi-ai/compat";
@@ -27,13 +25,7 @@ import {
 import { piMemoryCaptureExecutor, withoutConversationCacheMarkers } from "./memory-capture-native";
 
 const source = "eidnara-capture-test";
-const builtInApis = getApiProviders().map((provider) => provider.api);
-// A test may override a built-in API under `source`; removing the override leaves that API
-// unregistered until pi-ai's built-ins are registered again, which adds only the missing ones.
-afterEach(() => {
-    unregisterApiProviders(source);
-    registerBuiltInApiProviders();
-});
+afterEach(() => unregisterApiProviders(source));
 
 it("uses native custom-provider auth without exposing credentials or reasoning", async () => {
     const model: Model<Api> = {
@@ -1082,7 +1074,9 @@ it("matches setup diagnostics against the host provider a canonical lease resolv
 
 it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", async () => {
     const interactions: Model<Api> = { ...captureModel, api: "google-interactions" };
-    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (model) => {
+    const reached: string[] = [];
+    const stream = (model: Model<Api>) => {
+        reached.push(model.api);
         const events = createAssistantMessageEventStream();
         const error = { ...captureResult(""), api: model.api, stopReason: "error" as const };
         events.push({
@@ -1092,13 +1086,12 @@ it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", 
         });
         return events;
     };
-    registerApiProvider({ api: "google-interactions", stream, streamSimple: stream }, source);
-    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
     const codeFor = async (model: Model<Api>) => {
         const executor = piMemoryCaptureExecutor({
             modelRegistry: {
                 find: () => model,
                 getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+                streamSimple: stream,
             },
         } as never);
         try {
@@ -1113,12 +1106,5 @@ it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", 
     };
     expect(await codeFor(interactions)).toBe("provider_unavailable");
     expect(await codeFor(captureModel)).toBe("model_failed");
-});
-
-it("leaves every built-in API provider registered after tests that override one", () => {
-    expect(
-        getApiProviders()
-            .map((provider) => provider.api)
-            .sort(),
-    ).toEqual(builtInApis.toSorted());
+    expect(reached).toEqual(["google-interactions", captureModel.api]);
 });

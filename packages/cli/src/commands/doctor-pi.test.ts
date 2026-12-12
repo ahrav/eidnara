@@ -161,16 +161,21 @@ describe("Pi doctor", () => {
         expect(output).toContain("FAIL 0");
     });
 
-    it("repairs missing package entry and missing user config in --force mode", async () => {
+    it.each([
+        PI_MINIMUM_VERSION,
+        "1.10.0",
+    ])("repairs missing package entry and missing user config in --force mode on Pi %s", async (version) => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
         const prompts = new MockPrompts();
+        const options = baseOptions(root, cwd, prompts);
 
         const code = await runDoctor({
-            ...baseOptions(root, cwd, prompts),
+            ...options,
+            deps: { ...options.deps, getPiVersion: () => version },
             force: true,
         });
 
@@ -184,6 +189,7 @@ describe("Pi doctor", () => {
         expect(output).toContain("Added npm:@eidnara/pi");
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
+        expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
     for (const [label, override] of [
@@ -1109,25 +1115,6 @@ describe("Pi doctor", () => {
 
         expect(code).toBe(1);
         expect(stderr.join("\n")).toContain("Pi 1.8.0-beta.1 is older than required 1.8.0");
-    });
-
-    it("accepts a Pi that reports exactly the minimum", async () => {
-        const root = makeTempRoot();
-        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
-        const agentDir = setEnv(root, cwd);
-        writeHealthyFiles(agentDir, cwd);
-        const prompts = new MockPrompts();
-        const options = baseOptions(root, cwd, prompts);
-
-        const code = await runDoctor({
-            ...options,
-            deps: { ...options.deps, getPiVersion: () => PI_MINIMUM_VERSION },
-        });
-
-        expect(code).toBe(0);
-        expect(prompts.messages.join("\n")).toContain(
-            `PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`,
-        );
     });
 
     it("does not write a default eidnara.jsonc over an existing eidnara.json in --force mode", async () => {
