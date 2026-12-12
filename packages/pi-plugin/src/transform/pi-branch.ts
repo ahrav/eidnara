@@ -25,6 +25,14 @@ export class PiBranchIndex {
     /** Per target entry id, the replacements of the edits naming it, in branch order. */
     private readonly replacements = new Map<string, Replacement[]>();
 
+    private promptRevision = Symbol();
+
+    /** A cached replay survives ordinary appends, but not a different branch, patch, edit or compaction. */
+    systemPromptRevision(reader: PiBranchReader): symbol {
+        this.sync(reader);
+        return this.promptRevision;
+    }
+
     /** Returns the count of entries the walk read. */
     sync(reader: PiBranchReader): number {
         const leaf = reader.getLeafId() ?? undefined;
@@ -38,14 +46,22 @@ export class PiBranchIndex {
             cursor = entry.parentId ?? undefined;
         }
         const meet = cursor === undefined ? -1 : (this.positions.get(cursor) ?? -1);
+        let promptChanged = meet + 1 < this.ids.length;
         this.truncate(meet + 1);
         for (let index = fresh.length - 1; index >= 0; index -= 1) {
             const entry = fresh[index] as SessionEntry;
             this.positions.set(entry.id, this.ids.length);
             if (entry.type === "compaction") this.compactions.push(this.ids.length);
             if (entry.type === "context_edit") this.recordEdit(entry);
+            if (
+                entry.type === "compaction" ||
+                entry.type === "context_edit" ||
+                (entry.type === "message" && entry.message.role === "system")
+            )
+                promptChanged = true;
             this.ids.push(entry.id);
         }
+        if (promptChanged) this.promptRevision = Symbol();
         return fresh.length;
     }
 

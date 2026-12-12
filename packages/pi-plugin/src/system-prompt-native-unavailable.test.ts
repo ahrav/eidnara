@@ -29,14 +29,13 @@ describe("Pi system prompt without native token counting", () => {
             writeFileSync(
                 join(directory, "driver.ts"),
                 [
-                    `import { processSystemPromptForCache, piSystemPromptStateFor } from ${JSON.stringify(systemPromptUrl)};`,
+                    `import { observePiSystemPrompt, piSystemPromptStateFor } from ${JSON.stringify(systemPromptUrl)};`,
                     `import { buildPiStatusDetail, showStatusDialog } from ${JSON.stringify(statusUrl)};`,
                     `import { fakeContext, fakeKernelResolver } from ${JSON.stringify(testUtilsUrl)};`,
                     'const sessionId = "native-unavailable";',
-                    'const result = processSystemPromptForCache({ sessionId, systemPrompt: "Base\\nToday\'s date: Mon Jan 01 2024", isCacheBusting: false });',
+                    'observePiSystemPrompt(sessionId, undefined, "full", () => "Base prompt");',
                     "const state = piSystemPromptStateFor(sessionId);",
-                    'const frozen = processSystemPromptForCache({ sessionId, systemPrompt: "Base\\nToday\'s date: Tue Jan 02 2024", isCacheBusting: false });',
-                    'const changed = processSystemPromptForCache({ sessionId, systemPrompt: "Changed\\nToday\'s date: Tue Jan 02 2024", isCacheBusting: false });',
+                    'observePiSystemPrompt(sessionId, undefined, "full", () => "Changed prompt");',
                     "const kernel = fakeKernelResolver();",
                     'const pi = { getAllTools: () => [{ name: "read", description: "Read a file", parameters: {} }] };',
                     'const deps = { kernelClient: kernel.kernelClient, projectIdentity: "test-project" };',
@@ -46,7 +45,7 @@ describe("Pi system prompt without native token counting", () => {
                     "    try { rendered = component.render(90); } finally { component.dispose(); } } } };",
                     'const detail = buildPiStatusDetail(pi, ctx, deps, sessionId, kernel.kernel.snapshot("explicit_search"));',
                     "await showStatusDialog(pi, ctx, deps);",
-                    "console.log(JSON.stringify({ result, state, frozen, changed, latestState: piSystemPromptStateFor(sessionId), detail, rendered }));",
+                    "console.log(JSON.stringify({ state, latestState: piSystemPromptStateFor(sessionId), detail, rendered }));",
                 ].join("\n"),
             );
             const run = Bun.spawnSync({
@@ -63,27 +62,17 @@ describe("Pi system prompt without native token counting", () => {
             });
             expect(run.exitCode, run.stderr.toString()).toBe(0);
             const report = JSON.parse(run.stdout.toString()) as {
-                result: { systemPrompt: string; currentHash: string };
-                frozen: { systemPrompt: string; hashChanged: boolean };
-                changed: { systemPrompt: string; hashChanged: boolean; currentHash: string };
                 latestState: { systemPromptHash: string; systemPromptTokens: number | null };
                 detail: { systemPromptTokens: number | null; toolDefinitionTokens: number | null };
                 rendered: string[];
                 state: {
                     systemPromptHash: string;
                     systemPromptTokens: number | null;
-                    stickyDate?: string;
                 };
             };
-            expect(report.result.systemPrompt).toContain("Today's date: Mon Jan 01 2024");
-            expect(report.state.systemPromptHash).toBe(report.result.currentHash);
-            expect(report.state.stickyDate).toBe("Today's date: Mon Jan 01 2024");
+            expect(report.state.systemPromptHash).toHaveLength(32);
             expect(report.state.systemPromptTokens).toBeNull();
-            expect(report.frozen.systemPrompt).toBe(report.result.systemPrompt);
-            expect(report.frozen.hashChanged).toBe(false);
-            expect(report.changed.hashChanged).toBe(true);
-            expect(report.changed.systemPrompt).toContain("Today's date: Tue Jan 02 2024");
-            expect(report.latestState.systemPromptHash).toBe(report.changed.currentHash);
+            expect(report.latestState.systemPromptHash).not.toBe(report.state.systemPromptHash);
             expect(report.latestState.systemPromptTokens).toBeNull();
             expect(report.detail.systemPromptTokens).toBeNull();
             expect(report.detail.toolDefinitionTokens).toBeNull();

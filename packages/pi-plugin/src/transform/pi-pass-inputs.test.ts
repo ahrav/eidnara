@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 
 import { resolvePiWindowGeometry } from "../pi-context-limit";
 import { piPassFields, projectRelativeDirectory } from "./pi-pass-inputs";
@@ -10,6 +11,7 @@ import { piPassFields, projectRelativeDirectory } from "./pi-pass-inputs";
 type Json = Record<string, unknown>;
 
 const config = EidnaraConfigSchema.parse({});
+const promptSurface = promptSurfaceWireFields(undefined, config.prompt_surface, "faux/faux-model");
 const geometry = resolvePiWindowGeometry({
     model: { provider: "faux", id: "faux-model", contextWindow: 200_000, maxTokens: 8_192 },
 });
@@ -24,6 +26,7 @@ function fields(
 ) {
     return piPassFields({
         config,
+        promptSurface,
         geometry,
         providerId: "faux",
         modelKey: "faux/faux-model",
@@ -147,6 +150,7 @@ describe("Pi pass working directory", () => {
     it("is sent when the session's directory is known and left out otherwise", () => {
         const args = {
             config,
+            promptSurface,
             geometry,
             providerId: "faux",
             modelKey: "faux/faux-model",
@@ -174,6 +178,7 @@ describe("Pi pass capability fields", () => {
     ])("reports eidnara_reduce registered %p and todowrite registered %p", (reduce, todo) => {
         const sent = piPassFields({
             config,
+            promptSurface,
             geometry,
             providerId: "faux",
             modelKey: "faux/faux-model",

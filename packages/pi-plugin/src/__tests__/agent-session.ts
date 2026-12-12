@@ -40,6 +40,7 @@ export function openSessionFile(path: string, cwd: string): SessionManager {
 export async function createTestAgentSession(args: {
     cwd: string;
     extensionFactories: ExtensionFactory[];
+    additionalModelId?: string;
     sessionManager?: SessionManager;
     contextWindow?: number;
     settings?: Record<string, unknown>;
@@ -50,9 +51,9 @@ export async function createTestAgentSession(args: {
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",
-        models: [
-            { id: "faux-model", contextWindow: args.contextWindow ?? 200_000, maxTokens: 8_192 },
-        ],
+        models: ["faux-model", ...(args.additionalModelId ? [args.additionalModelId] : [])].map(
+            (id) => ({ id, contextWindow: args.contextWindow ?? 200_000, maxTokens: 8_192 }),
+        ),
         ...(args.tokenSize ? { tokenSize: args.tokenSize } : {}),
         ...(args.tokensPerSecond ? { tokensPerSecond: args.tokensPerSecond } : {}),
     });
@@ -82,6 +83,10 @@ export async function createTestAgentSession(args: {
         modelsPath: null,
         refreshOnCreate: false,
     });
+    // Pi checks configured auth before an extension may switch models. The faux request itself needs none.
+    if (args.additionalModelId && faux.provider.auth.apiKey) {
+        faux.provider.auth.apiKey.check = async () => ({ type: "api_key" });
+    }
     modelRuntime.registerNativeProvider(faux.provider);
     await modelRuntime.setRuntimeApiKey("faux", "test-key");
     const sessionManager = args.sessionManager ?? SessionManager.inMemory(args.cwd);

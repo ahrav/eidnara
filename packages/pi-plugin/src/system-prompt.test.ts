@@ -1,236 +1,87 @@
-import { describe, expect, it } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-    createPromptSurfaceGuidanceEpochCache,
-    createPromptSurfaceRuntime,
-} from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { describe, expect, it, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import * as formatting from "@eidnara/opencode/hooks/context/read-session-formatting";
 import {
     clearPiSystemPromptSession,
+    observePiSystemPrompt,
     piSystemPromptStateFor,
-    processSystemPromptForCache,
 } from "./system-prompt";
+import { PiBranchIndex } from "./transform/pi-branch";
 
-function tempDir(prefix: string): string {
-    return mkdtempSync(join(tmpdir(), prefix));
-}
-
-describe("Pi prompt-surface guidance epochs", () => {
-    it("folds once when a preset/model epoch selects authored light", () => {
-        const directory = tempDir("pi-prompt-epoch-");
-        const sessionId = "ses-prompt-surface-epoch";
-        const warnings: string[] = [];
-        const runtime = createPromptSurfaceRuntime({
-            userConfigDirectory: directory,
-            warn: (warning) => warnings.push(warning),
-        });
-        const epochs = createPromptSurfaceGuidanceEpochCache(runtime);
-        const config = {
-            default: "full" as const,
-            models: { "provider/light": "light" as const },
-        };
-        const render = (selection: ReturnType<typeof epochs.resolve>) =>
-            `Base prompt\npreset=${selection.preset}\noverride=${selection.primaryOverride ?? ""}`;
-
-        try {
-            const firstSelection = epochs.resolve(sessionId, config, "provider/full");
-            const firstPrompt = render(firstSelection);
-            const first = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: firstPrompt,
-                isCacheBusting: false,
-                promptSurfacePreset: firstSelection.preset,
-            });
-            expect(first.hashChanged).toBe(false);
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptHash).toBe(first.currentHash);
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens).not.toBeNull();
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens ?? 0).toBeGreaterThan(0);
-
-            for (let pass = 0; pass < 5; pass++) {
-                const frozenSelection = epochs.resolve(sessionId, config, "provider/full");
-                expect(frozenSelection.primaryOverride).toBeUndefined();
-                const frozen = processSystemPromptForCache({
-                    sessionId,
-                    systemPrompt: render(frozenSelection),
-                    isCacheBusting: false,
-                    promptSurfacePreset: frozenSelection.preset,
-                });
-                expect(frozen.hashChanged).toBe(false);
-                expect(frozen.currentHash).toBe(first.currentHash);
-            }
-
-            const changedSelection = epochs.resolve(sessionId, config, "provider/light");
-            expect(changedSelection.preset).toBe("light");
-            expect(changedSelection.primaryOverride).toBeUndefined();
-            expect(render(changedSelection)).not.toBe(firstPrompt);
-            const changed = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: render(changedSelection),
-                isCacheBusting: false,
-                promptSurfacePreset: changedSelection.preset,
-            });
-            expect(changed.hashChanged).toBe(true);
-            expect(changed.currentHash).not.toBe(first.currentHash);
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptHash).toBe(changed.currentHash);
-
-            expect(warnings).toEqual([]);
-
-            for (let pass = 0; pass < 5; pass++) {
-                const stableSelection = epochs.resolve(sessionId, config, "provider/light");
-                const stable = processSystemPromptForCache({
-                    sessionId,
-                    systemPrompt: render(stableSelection),
-                    isCacheBusting: false,
-                    promptSurfacePreset: stableSelection.preset,
-                });
-                expect(stable.hashChanged).toBe(false);
-                expect(stable.currentHash).toBe(changed.currentHash);
-            }
-        } finally {
-            clearPiSystemPromptSession(sessionId);
-            expect(piSystemPromptStateFor(sessionId)).toBeUndefined();
-        }
-    });
-
-    it("coalesces a midnight date and preset flip into one hash change", () => {
-        const sessionId = "ses-midnight-preset";
-        try {
-            const first = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Mon Jan 01 2024",
-                isCacheBusting: false,
-                promptSurfacePreset: "full",
-            });
-            expect(first.hashChanged).toBe(false);
-
-            const changed = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Tue Jan 02 2024",
-                isCacheBusting: false,
-                promptSurfacePreset: "light",
-            });
-            expect(changed.hashChanged).toBe(true);
-            expect(changed.currentHash).not.toBe(first.currentHash);
-            expect(changed.systemPrompt).toContain("Today's date: Tue Jan 02 2024");
-
-            const stable = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Tue Jan 02 2024",
-                isCacheBusting: false,
-                promptSurfacePreset: "light",
-            });
-            expect(stable.hashChanged).toBe(false);
-            expect(stable.currentHash).toBe(changed.currentHash);
-        } finally {
-            clearPiSystemPromptSession(sessionId);
-        }
-    });
-
-    it("freezes a date-only change on a cache-stable pass and advances it on a cache-busting pass", () => {
-        // The sticky date lives in the bounded session entry and leaves with the session.
-        const sessionId = "ses-date-freeze";
-        try {
-            const first = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Mon Jan 01 2024",
-                isCacheBusting: false,
-            });
-            expect(first.hashChanged).toBe(false);
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(
-                "Today's date: Mon Jan 01 2024",
+describe("Pi system prompt observation", () => {
+    it("replays only when the projected system entries or observation settings can have changed", () => {
+        const manager = SessionManager.inMemory();
+        const branch = new PiBranchIndex();
+        const id = manager.getSessionId();
+        const read = mock(() => "prompt");
+        const config = { enabled: true, skip_signatures: [] as string[] };
+        const observe = (preset: "full" | "light" = "full") =>
+            observePiSystemPrompt(id, config, preset, read, () =>
+                branch.systemPromptRevision(manager),
             );
-
-            const frozen = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Tue Jan 02 2024",
-                isCacheBusting: false,
+        try {
+            const first = manager.appendMessage({ role: "system", content: "one", timestamp: 1 });
+            const digest = observe();
+            expect(digest).toBe(createHash("md5").update("prompt").digest("hex"));
+            const user = manager.appendMessage({
+                role: "user",
+                content: "ordinary turn",
+                timestamp: 2,
             });
-            expect(frozen.hashChanged).toBe(false);
-            expect(frozen.currentHash).toBe(first.currentHash);
-            expect(frozen.systemPrompt).toContain("Today's date: Mon Jan 01 2024");
-
-            const advanced = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: "Base prompt\nToday's date: Tue Jan 02 2024",
-                isCacheBusting: true,
-            });
-            expect(advanced.hashChanged).toBe(true);
-            expect(advanced.systemPrompt).toContain("Today's date: Tue Jan 02 2024");
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptHash).toBe(advanced.currentHash);
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(
-                "Today's date: Tue Jan 02 2024",
-            );
+            expect(observe()).toBe(digest);
+            expect(read).toHaveBeenCalledTimes(1);
+            manager.appendMessage({ role: "system", content: "two", timestamp: 3 });
+            observe();
+            expect(read).toHaveBeenCalledTimes(2);
+            manager.appendCompaction("summary", first, 10);
+            observe();
+            expect(read).toHaveBeenCalledTimes(3);
+            manager.appendContextEdit(user, null);
+            observe();
+            expect(read).toHaveBeenCalledTimes(4);
+            manager.branch(first);
+            observe();
+            expect(read).toHaveBeenCalledTimes(5);
+            expect(observe("light")).not.toBe(digest);
+            config.skip_signatures.push("prompt");
+            expect(observe("light")).toBe("");
+            expect(piSystemPromptStateFor(id)).toBeUndefined();
+            expect(observe("light")).toBe("");
+            expect(read).toHaveBeenCalledTimes(7);
         } finally {
-            clearPiSystemPromptSession(sessionId);
-            expect(piSystemPromptStateFor(sessionId)).toBeUndefined();
+            clearPiSystemPromptSession(id);
         }
     });
 
-    it("freezes every date line when the prompt repeats it", () => {
-        const sessionId = "ses-date-multi";
-        const first = "Header\nToday's date: Mon Jan 01 2024\nBody\nToday's date: Mon Jan 01 2024";
-        const later = "Header\nToday's date: Tue Jan 02 2024\nBody\nToday's date: Tue Jan 02 2024";
-        try {
-            const initial = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: first,
-                isCacheBusting: false,
-            });
-
-            const frozen = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: later,
-                isCacheBusting: false,
-            });
-            expect(frozen.hashChanged).toBe(false);
-            expect(frozen.currentHash).toBe(initial.currentHash);
-            expect(frozen.systemPrompt).toBe(first);
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(
-                "Today's date: Mon Jan 01 2024",
+    it("retries an unavailable count and reuses a known count on identical turns", () => {
+        const id = "ses-prompt-count";
+        const revision = Symbol();
+        const observe = () =>
+            observePiSystemPrompt(
+                id,
+                undefined,
+                "full",
+                () => "Same prompt",
+                () => revision,
             );
-        } finally {
-            clearPiSystemPromptSession(sessionId);
-        }
-    });
-
-    it("freezes only the host date line when project docs mention the phrase", () => {
-        const sessionId = "ses-date-prose";
-        const dayOne = "Today's date: Mon Jan 01 2024";
-        const dayTwo = "Today's date: Tue Jan 02 2024";
-        const prose = "Today's date: comes from the host env block; do not ask the user for it.";
-        const example = `The host writes a line like "${dayTwo}" inside <env>; never ask for the date.`;
-        const render = (date: string) =>
-            `${prose}\n<env>\n  ${date}\n  Platform: linux\n</env>\n${example}`;
+        const count = spyOn(formatting, "estimateTokens")
+            .mockImplementationOnce(() => {
+                throw new Error("tokenizer unavailable");
+            })
+            .mockReturnValue(8);
         try {
-            const initial = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: render(dayOne),
-                isCacheBusting: false,
-            });
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(dayOne);
-
-            const frozen = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: render(dayTwo),
-                isCacheBusting: false,
-            });
-            expect(frozen.hashChanged).toBe(false);
-            expect(frozen.currentHash).toBe(initial.currentHash);
-            expect(frozen.systemPrompt).toBe(render(dayOne));
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(dayOne);
-
-            // Editing the prose is a content change: the hash moves and the date advances with it.
-            const edited = processSystemPromptForCache({
-                sessionId,
-                systemPrompt: render(dayTwo).replace(prose, "Today's date: comes from <env>."),
-                isCacheBusting: false,
-            });
-            expect(edited.hashChanged).toBe(true);
-            expect(edited.systemPrompt).toContain(`<env>\n  ${dayTwo}\n`);
-            expect(piSystemPromptStateFor(sessionId)?.stickyDate).toBe(dayTwo);
+            observe();
+            expect(piSystemPromptStateFor(id)?.systemPromptTokens).toBeNull();
+            observe();
+            expect(piSystemPromptStateFor(id)?.systemPromptTokens).toBe(8);
+            observe();
+            expect(count).toHaveBeenCalledTimes(2);
+            observePiSystemPrompt(id, undefined, "full", () => "Changed prompt");
+            expect(count).toHaveBeenCalledTimes(3);
         } finally {
-            clearPiSystemPromptSession(sessionId);
+            count.mockRestore();
+            clearPiSystemPromptSession(id);
         }
     });
 });
