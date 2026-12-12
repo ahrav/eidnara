@@ -9,7 +9,13 @@
  */
 
 import { resolve } from "node:path";
-import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+import type {
+    BuildSystemPromptOptions,
+    ExtensionAPI,
+    ExtensionContext,
+    SessionEntry,
+} from "@earendil-works/pi-coding-agent";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import type {
     ContextResearcherConfig,
@@ -47,8 +53,8 @@ import {
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
 import {
-    createPromptSurfaceGuidanceEpochCache,
     createPromptSurfaceRuntime,
+    promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 
@@ -71,11 +77,7 @@ import { registerStatusLine } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
-import {
-    clearPiSystemPromptSession,
-    piSystemPromptStateFor,
-    recordPiSystemPrompt,
-} from "./system-prompt";
+import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
 import { registerEidnaraTools } from "./tools";
 import {
     parseTodos,
@@ -380,7 +382,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
-    const promptSurfaceGuidanceEpochs = createPromptSurfaceGuidanceEpochCache(promptSurfaceRuntime);
     const projectIdentity =
         resolveProjectIdentityForSession(projectDir, config.allow_home_project) ?? "";
     info(`loaded | harness=pi | project=${projectIdentity} | dir=${projectDir}`);
@@ -570,6 +571,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     // Sessions whose latest context pass served daemon messages under fold authority, the only
     // passes that tag blocks; any other turn's answer streams and saves as written.
     const taggedSessions = new Set<string>();
+    // Pi shares these options across before_agent_start handlers. Read the override flag only
+    // after the last handler, and keep no prompt text while the run continues.
+    const runPromptModes = new WeakMap<
+        ExtensionContext["sessionManager"],
+        WeakRef<BuildSystemPromptOptions> | boolean
+    >();
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
@@ -583,6 +590,27 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
                 ? resolvePiWindowGeometry({ rawContextWindow: model.contextWindow, model })
                 : undefined;
             const modelKey = model ? canonicalPiModelKey(model.provider, model.id) : null;
+            const promptSurface = promptSurfaceWireFields(
+                promptSurfaceRuntime,
+                deps.config.prompt_surface,
+                modelKey,
+            );
+            const reader = ctx.sessionManager;
+            const forced = runPromptModes.get(reader) === true;
+            const systemPromptHash = observePiSystemPrompt(
+                sessionId,
+                deps.config.system_prompt_injection,
+                promptSurface.prompt_surface_preset,
+                () =>
+                    forced
+                        ? ctx.getSystemPrompt()
+                        : getCurrentSystemPrompt(
+                              reader
+                                  .buildSessionProjection()
+                                  .messages.filter((m) => m.role === "system"),
+                          ),
+                forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
+            );
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -596,11 +624,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
                 fields: (messages, completedAtMs) =>
                     piPassFields({
                         config: deps.config,
-                        promptSurfaceRuntime,
+                        promptSurface,
                         geometry,
                         providerId: model?.provider ?? null,
                         modelKey,
-                        systemPromptHash: piSystemPromptStateFor(sessionId)?.systemPromptHash ?? "",
+                        systemPromptHash,
                         // `eidnara_reduce` registration is process-wide and latched at boot.
                         reduceRegistered: !compactionOff,
                         todowriteRegistered: todowriteEnabled,
@@ -624,48 +652,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     });
     info("registered context transform handler");
 
-    pi.on("before_agent_start", (_event, ctx) => {
+    pi.on("before_agent_start", (event, ctx) => {
         scheduleMemoryDrainFor(ctx);
+        runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
     });
-    // Pi has applied every before_agent_start contribution and prepared the turn's loadout.
-    // Observe it again on tool continuations: Pi can rebuild the prompt within one run.
-    pi.on("turn_start", (_event, ctx) => {
-        let sessionId: string | undefined;
-        try {
-            sessionId = sessionIdFromContext(ctx);
-            if (!sessionId) return;
-            const config = resolveCurrentProjectDeps(ctx).config;
-            if (config.system_prompt_injection?.enabled === false) {
-                clearPiSystemPromptSession(sessionId);
-                return;
-            }
-            const prompt = ctx.getSystemPrompt();
-            if (
-                config.system_prompt_injection?.skip_signatures?.some(
-                    (sig) => sig.length > 0 && prompt.includes(sig),
-                )
-            ) {
-                clearPiSystemPromptSession(sessionId);
-                return;
-            }
-            const model = ctx.model;
-            const modelKey =
-                typeof model?.provider === "string" &&
-                model.provider.length > 0 &&
-                typeof model.id === "string" &&
-                model.id.length > 0
-                    ? canonicalPiModelKey(model.provider, model.id)
-                    : undefined;
-            const surface = promptSurfaceGuidanceEpochs.resolve(
-                sessionId,
-                config.prompt_surface,
-                modelKey,
-            );
-            recordPiSystemPrompt(sessionId, prompt, surface.preset);
-        } catch (error) {
-            if (sessionId) clearPiSystemPromptSession(sessionId);
-            warn("failed to observe system prompt:", error);
-        }
+    pi.on("agent_start", (_event, ctx) => {
+        const reader = ctx.sessionManager;
+        const pending = runPromptModes.get(reader);
+        if (typeof pending === "object")
+            runPromptModes.set(reader, pending.deref()?.forceSystemPrompt !== undefined);
+    });
+    pi.on("agent_settled", (_event, ctx) => {
+        runPromptModes.delete(ctx.sessionManager);
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -1057,7 +1055,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
-        promptSurfaceGuidanceEpochs.clear(sessionId);
         moduleClient.closeSession?.(sessionId);
         for (const deps of projectDepsByDir.values()) {
             closeKernelSession(deps.config, sessionId);

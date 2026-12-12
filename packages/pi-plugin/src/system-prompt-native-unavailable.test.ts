@@ -29,13 +29,13 @@ describe("Pi system prompt without native token counting", () => {
             writeFileSync(
                 join(directory, "driver.ts"),
                 [
-                    `import { recordPiSystemPrompt, piSystemPromptStateFor } from ${JSON.stringify(systemPromptUrl)};`,
+                    `import { observePiSystemPrompt, piSystemPromptStateFor } from ${JSON.stringify(systemPromptUrl)};`,
                     `import { buildPiStatusDetail, showStatusDialog } from ${JSON.stringify(statusUrl)};`,
                     `import { fakeContext, fakeKernelResolver } from ${JSON.stringify(testUtilsUrl)};`,
                     'const sessionId = "native-unavailable";',
-                    'recordPiSystemPrompt(sessionId, "Base prompt", "full");',
+                    'observePiSystemPrompt(sessionId, undefined, "full", () => "Base prompt");',
                     "const state = piSystemPromptStateFor(sessionId);",
-                    'recordPiSystemPrompt(sessionId, "Changed prompt", "full");',
+                    'observePiSystemPrompt(sessionId, undefined, "full", () => "Changed prompt");',
                     "const kernel = fakeKernelResolver();",
                     'const pi = { getAllTools: () => [{ name: "read", description: "Read a file", parameters: {} }] };',
                     'const deps = { kernelClient: kernel.kernelClient, projectIdentity: "test-project" };',

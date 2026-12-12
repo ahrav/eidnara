@@ -1,84 +1,87 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import * as formatting from "@eidnara/opencode/hooks/context/read-session-formatting";
 import {
-    createPromptSurfaceGuidanceEpochCache,
-    createPromptSurfaceRuntime,
-} from "@eidnara/opencode/shared/prompt-surface-runtime";
-import {
     clearPiSystemPromptSession,
+    observePiSystemPrompt,
     piSystemPromptStateFor,
-    recordPiSystemPrompt,
 } from "./system-prompt";
+import { PiBranchIndex } from "./transform/pi-branch";
 
-describe("Pi prompt-surface guidance epochs", () => {
-    it("keeps the observed hash stable within a preset and distinguishes authored light", () => {
-        const directory = mkdtempSync(join(tmpdir(), "pi-prompt-epoch-"));
-        const sessionId = "ses-prompt-surface-epoch";
-        const warnings: string[] = [];
-        const runtime = createPromptSurfaceRuntime({
-            userConfigDirectory: directory,
-            warn: (warning) => warnings.push(warning),
-        });
-        const epochs = createPromptSurfaceGuidanceEpochCache(runtime);
-        const config = { default: "full" as const, models: { "provider/light": "light" as const } };
-        const observe = (model: string) => {
-            const selection = epochs.resolve(sessionId, config, model);
-            recordPiSystemPrompt(sessionId, "Base prompt", selection.preset);
-            return piSystemPromptStateFor(sessionId);
-        };
+describe("Pi system prompt observation", () => {
+    it("replays only when the projected system entries or observation settings can have changed", () => {
+        const manager = SessionManager.inMemory();
+        const branch = new PiBranchIndex();
+        const id = manager.getSessionId();
+        const read = mock(() => "prompt");
+        const config = { enabled: true, skip_signatures: [] as string[] };
+        const observe = (preset: "full" | "light" = "full") =>
+            observePiSystemPrompt(id, config, preset, read, () =>
+                branch.systemPromptRevision(manager),
+            );
         try {
-            const full = observe("provider/full");
-            expect(full?.systemPromptTokens ?? 0).toBeGreaterThan(0);
-            expect(observe("provider/full")).toEqual(full);
-            const light = observe("provider/light");
-            expect(light?.systemPromptHash).not.toBe(full?.systemPromptHash);
-            expect(observe("provider/light")).toEqual(light);
-            expect(warnings).toEqual([]);
+            const first = manager.appendMessage({ role: "system", content: "one", timestamp: 1 });
+            const digest = observe();
+            expect(digest).toBe(createHash("md5").update("prompt").digest("hex"));
+            const user = manager.appendMessage({
+                role: "user",
+                content: "ordinary turn",
+                timestamp: 2,
+            });
+            expect(observe()).toBe(digest);
+            expect(read).toHaveBeenCalledTimes(1);
+            manager.appendMessage({ role: "system", content: "two", timestamp: 3 });
+            observe();
+            expect(read).toHaveBeenCalledTimes(2);
+            manager.appendCompaction("summary", first, 10);
+            observe();
+            expect(read).toHaveBeenCalledTimes(3);
+            manager.appendContextEdit(user, null);
+            observe();
+            expect(read).toHaveBeenCalledTimes(4);
+            manager.branch(first);
+            observe();
+            expect(read).toHaveBeenCalledTimes(5);
+            expect(observe("light")).not.toBe(digest);
+            config.skip_signatures.push("prompt");
+            expect(observe("light")).toBe("");
+            expect(piSystemPromptStateFor(id)).toBeUndefined();
+            expect(observe("light")).toBe("");
+            expect(read).toHaveBeenCalledTimes(7);
         } finally {
-            clearPiSystemPromptSession(sessionId);
-            rmSync(directory, { recursive: true, force: true });
+            clearPiSystemPromptSession(id);
         }
-        expect(piSystemPromptStateFor(sessionId)).toBeUndefined();
     });
 
     it("retries an unavailable count and reuses a known count on identical turns", () => {
-        const sessionId = "ses-prompt-count";
+        const id = "ses-prompt-count";
+        const revision = Symbol();
+        const observe = () =>
+            observePiSystemPrompt(
+                id,
+                undefined,
+                "full",
+                () => "Same prompt",
+                () => revision,
+            );
         const count = spyOn(formatting, "estimateTokens")
             .mockImplementationOnce(() => {
                 throw new Error("tokenizer unavailable");
             })
             .mockReturnValue(8);
         try {
-            recordPiSystemPrompt(sessionId, "Same prompt", "full");
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens).toBeNull();
-            recordPiSystemPrompt(sessionId, "Same prompt", "full");
-            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens).toBe(8);
-            recordPiSystemPrompt(sessionId, "Same prompt", "full");
+            observe();
+            expect(piSystemPromptStateFor(id)?.systemPromptTokens).toBeNull();
+            observe();
+            expect(piSystemPromptStateFor(id)?.systemPromptTokens).toBe(8);
+            observe();
             expect(count).toHaveBeenCalledTimes(2);
-            recordPiSystemPrompt(sessionId, "Changed prompt", "full");
+            observePiSystemPrompt(id, undefined, "full", () => "Changed prompt");
             expect(count).toHaveBeenCalledTimes(3);
         } finally {
             count.mockRestore();
-            clearPiSystemPromptSession(sessionId);
-        }
-    });
-
-    it("records the date as supplied by Pi instead of substituting an earlier date", () => {
-        const sessionId = "ses-current-date";
-        try {
-            for (const date of ["Mon Jan 01 2024", "Tue Jan 02 2024"]) {
-                const prompt = `Base prompt\nToday's date: ${date}`;
-                recordPiSystemPrompt(sessionId, prompt, "full");
-                expect(piSystemPromptStateFor(sessionId)?.systemPromptHash).toBe(
-                    createHash("md5").update(prompt).digest("hex"),
-                );
-            }
-        } finally {
-            clearPiSystemPromptSession(sessionId);
+            clearPiSystemPromptSession(id);
         }
     });
 });

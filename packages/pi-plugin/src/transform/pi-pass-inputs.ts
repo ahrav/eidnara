@@ -13,17 +13,14 @@ import {
     transformGeometryForWire,
     transformPassFields,
 } from "@eidnara/opencode/hooks/context/transform-pass-fields";
-import {
-    type PromptSurfaceRuntime,
-    promptSurfaceWireFields,
-} from "@eidnara/opencode/shared/prompt-surface-runtime";
+import type { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import type { WindowGeometryResult } from "@eidnara/opencode/shared/window-geometry";
 
 type Json = Record<string, unknown>;
 
 export interface PiPassFieldsArgs {
     config: EidnaraConfig;
-    promptSurfaceRuntime?: PromptSurfaceRuntime;
+    promptSurface: ReturnType<typeof promptSurfaceWireFields>;
     geometry: WindowGeometryResult | undefined;
     providerId: string | null;
     modelKey: string | null;
@@ -135,7 +132,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
             working_directory: args.workingDirectory,
             tool_present: args.reduceRegistered,
             todo_tool_present: args.todowriteRegistered,
-            ...promptSurfaceWireFields(args.promptSurfaceRuntime, config.prompt_surface, modelKey),
+            ...args.promptSurface,
             protected_tags: config.protected_tags ?? DEFAULT_PROTECTED_TAGS,
         },
         usage: usage && contextLimit ? passUsage(usage, contextLimit) : undefined,

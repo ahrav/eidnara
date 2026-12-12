@@ -10,6 +10,7 @@ import { Type } from "typebox";
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import eidnaraPiExtension, { __test } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { observePiSystemPrompt, piSystemPromptStateFor } from "../system-prompt";
 
 type Json = Record<string, unknown>;
 
@@ -355,6 +356,89 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
+    it("hashes the replayed section order after a late insertion and an order-only change", async () => {
+        const { call, transforms } = daemon(keepWindow);
+        let order = ["handoff"];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("before_agent_start", ({ systemPromptOptions }) => {
+                            for (const name of order)
+                                systemPromptOptions.sections[name] = `text for ${name}`;
+                        });
+                    },
+                ],
+            });
+            await harness.session.prompt("first question");
+            order = ["schedule", "handoff"];
+            await harness.session.prompt("second question");
+            order.reverse();
+            await harness.session.prompt("third question");
+            const prompts = harness.requests.map((request) => request.systemPrompt!);
+            expect(prompts).toHaveLength(3);
+            expect(prompts[0]).not.toContain("text for schedule");
+            expect(prompts[1]).toContain("text for schedule");
+            expect(prompts[1]).toBe(prompts[2]);
+            expect(transforms.map((body) => body.system_prompt_hash)).toEqual(
+                prompts.map((prompt) => createHash("md5").update(prompt).digest("hex")),
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("salts a later extension's forced prompt with the model selected for this pass", async () => {
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "fixture/deterministic" },
+                prompt_surface: { default: "full", models: { "faux/light-model": "light" } },
+            }),
+        );
+        const { call, transforms } = daemon(keepWindow);
+        let forced = "Use this exact prompt.";
+        let switched = false;
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                additionalModelId: "light-model",
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("before_agent_start", () => ({ systemPrompt: forced }));
+                        pi.on("turn_start", async (_event, ctx) => {
+                            if (switched) return;
+                            const target = ctx.modelRegistry.find("faux", "light-model");
+                            if (target) switched = await pi.setModel(target);
+                        });
+                    },
+                ],
+            });
+            await harness.session.prompt("first question");
+            await harness.session.prompt("second question");
+            forced = "";
+            await harness.session.prompt("third question");
+            expect(switched).toBe(true);
+            const prompts = harness.requests.map((request) => request.systemPrompt);
+            expect(prompts).toEqual(["Use this exact prompt.", "Use this exact prompt.", ""]);
+            expect(transforms).toHaveLength(3);
+            for (const [i, body] of transforms.entries()) {
+                expect(body.model_key).toBe("faux/light-model");
+                expect(body.prompt_surface_preset).toBe("light");
+                expect(body.system_prompt_hash).toBe(
+                    createHash("md5")
+                        .update(`${prompts[i]}\n\0eidnara-prompt-surface:light`)
+                        .digest("hex"),
+                );
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("hashes the prompt rebuilt after a tool changes the active loadout in the same run", async () => {
         const { call, transforms } = daemon(keepWindow);
         const snippet = "Finish the setup step before continuing.";
@@ -431,7 +515,75 @@ describe("Pi context handler under createAgentSession", () => {
             await harness.session.prompt("second question");
             expect(harness.requests[1]?.systemPrompt).toContain(signature);
             expect(transforms.at(-1)?.system_prompt_hash).toBe("");
+            skip = false;
+            await harness.session.prompt("third question");
+            expect(transforms.at(-1)?.system_prompt_hash).toBe(
+                createHash("md5").update(harness.requests[2]!.systemPrompt!).digest("hex"),
+            );
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        true,
+        false,
+    ])("clears a prior digest on an unavailable observation (disabled: %p)", async (disabled) => {
+        if (disabled)
+            writeFileSync(
+                join(root, "config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify({
+                    history_summarizer: { model: "fixture/deterministic" },
+                    system_prompt_injection: { enabled: false },
+                }),
+            );
+        const { call, transforms } = daemon(keepWindow);
+        let refuse = true;
+        let reads = 0;
+        let restore: (() => void) | undefined;
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [
+                    (pi) => {
+                        pi.on("context", (_event, ctx) => {
+                            if (!refuse) return;
+                            const projection = spyOn(
+                                ctx.sessionManager,
+                                "buildSessionProjection",
+                            ).mockImplementation(() => {
+                                reads++;
+                                throw new Error("projection unavailable");
+                            });
+                            restore = () => projection.mockRestore();
+                        });
+                    },
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.on("context", () => {
+                            restore?.();
+                            restore = undefined;
+                        });
+                    },
+                ],
+            });
+            const id = harness.sessionManager.getSessionId();
+            expect(observePiSystemPrompt(id, undefined, "full", () => "previous")).toMatch(
+                /^[a-f0-9]{32}$/,
+            );
+            await harness.session.prompt("first question");
+            expect(reads).toBe(disabled ? 0 : 1);
+            expect(transforms[0]?.system_prompt_hash).toBe("");
+            expect(piSystemPromptStateFor(id)).toBeUndefined();
+            if (!disabled) {
+                refuse = false;
+                await harness.session.prompt("second question");
+                expect(transforms[1]?.system_prompt_hash).toBe(
+                    createHash("md5").update(harness.requests[1]!.systemPrompt!).digest("hex"),
+                );
+            }
+        } finally {
+            restore?.();
             call.mockRestore();
         }
     });

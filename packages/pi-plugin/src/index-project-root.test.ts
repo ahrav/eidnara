@@ -79,7 +79,7 @@ describe("Pi project config resolves from the checkout root", () => {
         const registrations = createCountingPi();
         await eidnaraPiExtension(registrations.pi);
         const beforeAgentStart = registrations.handlers.get("before_agent_start") as
-            | ((event: { systemPrompt: string }, ctx: unknown) => Promise<unknown>)
+            | ((event: { systemPromptOptions: object }, ctx: unknown) => Promise<unknown>)
             | undefined;
         if (!beforeAgentStart) throw new Error("before_agent_start not registered");
 
@@ -87,7 +87,7 @@ describe("Pi project config resolves from the checkout root", () => {
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => undefined);
         try {
             await beforeAgentStart(
-                { systemPrompt: "You are a helpful assistant." },
+                { systemPromptOptions: {} },
                 { cwd: nested, sessionManager: { getSessionId: () => "ses-nested" } },
             );
             expect(configLoadMessages(logSpy).some((m) => m.includes(configPath))).toBe(true);
