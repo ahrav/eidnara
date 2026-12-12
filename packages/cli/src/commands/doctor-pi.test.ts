@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
+import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
 
@@ -1108,6 +1109,25 @@ describe("Pi doctor", () => {
 
         expect(code).toBe(1);
         expect(stderr.join("\n")).toContain("Pi 1.8.0-beta.1 is older than required 1.8.0");
+    });
+
+    it("accepts a Pi that reports exactly the minimum", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const prompts = new MockPrompts();
+        const options = baseOptions(root, cwd, prompts);
+
+        const code = await runDoctor({
+            ...options,
+            deps: { ...options.deps, getPiVersion: () => PI_MINIMUM_VERSION },
+        });
+
+        expect(code).toBe(0);
+        expect(prompts.messages.join("\n")).toContain(
+            `PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`,
+        );
     });
 
     it("does not write a default eidnara.jsonc over an existing eidnara.json in --force mode", async () => {

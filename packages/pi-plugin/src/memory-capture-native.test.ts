@@ -11,9 +11,11 @@ import {
     type Api,
     type AssistantMessage,
     createAssistantMessageEventStream,
+    getApiProviders,
     type Model,
     piMessagesApi,
     registerApiProvider,
+    registerBuiltInApiProviders,
     streamSimple,
     unregisterApiProviders,
 } from "@earendil-works/pi-ai/compat";
@@ -25,7 +27,13 @@ import {
 import { piMemoryCaptureExecutor, withoutConversationCacheMarkers } from "./memory-capture-native";
 
 const source = "eidnara-capture-test";
-afterEach(() => unregisterApiProviders(source));
+const builtInApis = getApiProviders().map((provider) => provider.api);
+// A test may override a built-in API under `source`; removing the override leaves that API
+// unregistered until pi-ai's built-ins are registered again, which adds only the missing ones.
+afterEach(() => {
+    unregisterApiProviders(source);
+    registerBuiltInApiProviders();
+});
 
 it("uses native custom-provider auth without exposing credentials or reasoning", async () => {
     const model: Model<Api> = {
@@ -1105,4 +1113,12 @@ it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", 
     };
     expect(await codeFor(interactions)).toBe("provider_unavailable");
     expect(await codeFor(captureModel)).toBe("model_failed");
+});
+
+it("leaves every built-in API provider registered after tests that override one", () => {
+    expect(
+        getApiProviders()
+            .map((provider) => provider.api)
+            .sort(),
+    ).toEqual(builtInApis.toSorted());
 });
