@@ -314,8 +314,9 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
-    it("sends Eidnara's tool guidance and a later extension's section on every turn", async () => {
+    it("puts Eidnara's tool guidance and a later extension's section in every provider request", async () => {
         const { call } = daemon(keepWindow);
+        const snippet = "- todowrite: Manage a task list to track multi-step progress";
         const guidance = "Use `todowrite` for non-trivial work spanning 3+ steps";
         try {
             harness = await createTestAgentSession({
@@ -336,6 +337,7 @@ describe("Pi context handler under createAgentSession", () => {
             const prompts = harness.requests.map((request) => request.systemPrompt ?? "");
             expect(prompts).toHaveLength(3);
             for (const prompt of prompts) {
+                expect(prompt).toContain(snippet);
                 expect(prompt).toContain(guidance);
                 expect(prompt).toContain("<marker>\nLATER-EXTENSION-MARKER\n</marker>");
             }
