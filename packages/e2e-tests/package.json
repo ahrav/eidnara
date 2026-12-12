@@ -30,7 +30,7 @@
     },
     "dependencies": {
         "@eidnara/shm-native": "0.1.0",
-        "@opencode-ai/sdk": "^1.17.11"
+        "@opencode-ai/sdk": "^1.19.6"
     },
     "devDependencies": {
         "@aws-sdk/client-bedrock-runtime": "3.1048.0",

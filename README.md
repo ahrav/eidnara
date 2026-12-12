@@ -26,7 +26,7 @@ sessions, and a long session keeps working inside its context window.
 | Harness | Package | State |
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
-| OpenCode 1.18.22 | `@eidnara/opencode` | supported |
+| OpenCode 1.19.6 | `@eidnara/opencode` | supported |
 | Oh My Pi | `@eidnara/pi` | set up by `eidnara setup --harness omp` |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is

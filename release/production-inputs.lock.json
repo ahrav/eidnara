@@ -44,18 +44,18 @@
             "source_path": "opencode.exe"
           }
         },
-        "manifest_path": "release/harness-closures/opencode-linux-x64-1.18.22.json",
+        "manifest_path": "release/harness-closures/opencode-linux-x64-1.19.6.json",
         "platforms": [
           "linux-x64-gnu"
         ],
         "qualified": true,
-        "sha256": "4b61f1d84075351d2195e98148beddd0341a3725ffa870da5ef15b02674abfde",
+        "sha256": "e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390",
         "source_roots": [
           "runtime"
         ]
       },
       "package": "opencode-ai",
-      "version": "1.18.22"
+      "version": "1.19.6"
     },
     "pi": {
       "closure": {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +25,11 @@ import {
     withClaudeMaxCacheTtl,
     withoutDcpConflict,
 } from "./setup-opencode";
+
+/** The repository's plugin package, which a checkout's CLI registers by its directory URL. */
+const CHECKOUT_PLUGIN_ENTRY = pathToFileURL(
+    realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+).href;
 
 const tempDirs: string[] = [];
 
@@ -250,18 +255,42 @@ describe("setup-opencode config safety", () => {
         expect(hasAnthropicModel(["openai/gpt-5", "anthropic/claude-haiku-4-5", null])).toBe(true);
     });
 
-    it("appends the bare plugin name once and leaves a second run unchanged", () => {
+    it("appends the installed plugin's directory URL once and leaves a second run unchanged", () => {
         const path = join(tempDir(), "opencode.jsonc");
         writeFileSync(path, `{"plugin":["other"]}`);
 
         addPluginToOpenCodeConfig(path, "jsonc");
         const afterFirst = readFileSync(path, "utf-8");
         expect(parseJsonc(afterFirst)).toMatchObject({
-            plugin: ["other", "@eidnara/opencode"],
+            plugin: ["other", CHECKOUT_PLUGIN_ENTRY],
         });
 
         addPluginToOpenCodeConfig(path, "jsonc");
         expect(readFileSync(path, "utf-8")).toBe(afterFirst);
+    });
+
+    it("replaces a package-name entry, which OpenCode would fetch from npm, in both configs", () => {
+        const root = tempDir();
+        const opencodePath = join(root, "opencode.jsonc");
+        const tuiPath = join(root, "tui.jsonc");
+        writeFileSync(
+            opencodePath,
+            `{\n  // keep\n  "plugin": ["other", "@eidnara/opencode", "@eidnara/opencode@latest"]\n}\n`,
+        );
+        writeFileSync(tuiPath, `{"plugin":["@eidnara/opencode"]}`);
+
+        addPluginToOpenCodeConfig(opencodePath, "jsonc");
+        addPluginToTuiConfig(tuiPath, "jsonc");
+
+        const opencode = readFileSync(opencodePath, "utf-8");
+        expect(opencode).toContain("// keep");
+        expect((parseJsonc(opencode) as { plugin: string[] }).plugin).toEqual([
+            "other",
+            CHECKOUT_PLUGIN_ENTRY,
+        ]);
+        expect((parseJsonc(readFileSync(tuiPath, "utf-8")) as { plugin: string[] }).plugin).toEqual(
+            [CHECKOUT_PLUGIN_ENTRY],
+        );
     });
 
     it("does not add the global entry when a project config already registers Eidnara", () => {
@@ -283,20 +312,22 @@ describe("setup-opencode config safety", () => {
             compaction: { auto: false, prune: false },
         });
 
+        const fresh = join(root, "fresh", "opencode.jsonc");
+        addPluginToOpenCodeConfig(fresh, "none", false, EIDNARA_FOLDS_COMPACTION, [
+            pathToFileURL(devPlugin).href,
+        ]);
+        expect(parseJsonc(readFileSync(fresh, "utf-8"))).toEqual({
+            compaction: { auto: false, prune: false },
+        });
+
+        // A package-name entry in another layer loads nothing, so the global entry is added.
         addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [
             "@eidnara/opencode@latest",
         ]);
         expect((parseJsonc(readFileSync(path, "utf-8")) as { plugin: string[] }).plugin).toEqual([
             "other",
+            CHECKOUT_PLUGIN_ENTRY,
         ]);
-
-        const fresh = join(root, "fresh", "opencode.jsonc");
-        addPluginToOpenCodeConfig(fresh, "none", false, EIDNARA_FOLDS_COMPACTION, [
-            "@eidnara/opencode",
-        ]);
-        expect(parseJsonc(readFileSync(fresh, "utf-8"))).toEqual({
-            compaction: { auto: false, prune: false },
-        });
     });
 
     it("re-detects targets created after discovery and merges them", () => {
@@ -312,11 +343,11 @@ describe("setup-opencode config safety", () => {
 
         expect(parseJsonc(readFileSync(opencodePath, "utf-8"))).toMatchObject({
             theme: "dark",
-            plugin: ["other", "@eidnara/opencode"],
+            plugin: ["other", CHECKOUT_PLUGIN_ENTRY],
         });
         expect(parseJsonc(readFileSync(tuiPath, "utf-8"))).toMatchObject({
             layout: "wide",
-            plugin: ["other-tui", "@eidnara/opencode"],
+            plugin: ["other-tui", CHECKOUT_PLUGIN_ENTRY],
         });
     });
 
@@ -700,7 +731,15 @@ describe("setup-opencode compaction-off writer (issue #266)", () => {
 
 describe("setup-opencode JSONC byte preservation", () => {
     it("removes DCP and updates compaction without reformatting the existing config", () => {
-        const configPath = join(tempDir(), "opencode.jsonc");
+        const root = tempDir();
+        const configPath = join(root, "opencode.jsonc");
+        const devPlugin = join(root, "plugin");
+        mkdirSync(devPlugin, { recursive: true });
+        writeFileSync(
+            join(devPlugin, "package.json"),
+            JSON.stringify({ name: "@eidnara/opencode" }),
+        );
+        const eidnara = JSON.stringify(pathToFileURL(devPlugin).href);
         const original =
             "// leading comment\r\n" +
             "{\r\n" +
@@ -710,7 +749,7 @@ describe("setup-opencode JSONC byte preservation", () => {
             "\t\t// removed DCP plugin\r\n" +
             '\t\t"@tarquinen/opencode-dcp@latest",\r\n' +
             "\t\t// Eidnara stays\r\n" +
-            '\t\t"@eidnara/opencode@latest",\r\n' +
+            `\t\t${eidnara},\r\n` +
             "\t], // array comment\r\n" +
             '\t"compaction": {\r\n' +
             "\t\t// preserve nested comment\r\n" +
@@ -726,7 +765,7 @@ describe("setup-opencode JSONC byte preservation", () => {
             "\t\t// first plugin\r\n" +
             '\t\t"@keep/first",\r\n' +
             "\t\t// Eidnara stays\r\n" +
-            '\t\t"@eidnara/opencode@latest",\r\n' +
+            `\t\t${eidnara},\r\n` +
             "\t], // array comment\r\n" +
             '\t"compaction": {\r\n' +
             "\t\t// preserve nested comment\r\n" +

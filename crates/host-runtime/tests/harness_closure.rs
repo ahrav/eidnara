@@ -766,7 +766,7 @@ fn production_closures_from_environment_materialize() {
     let opencode = store
         .materialize(
             &ClosureCandidate {
-                manifest: read_manifest("opencode-linux-x64-1.18.22.json"),
+                manifest: read_manifest("opencode-linux-x64-1.19.6.json"),
                 source_roots: BTreeMap::from([(
                     "runtime".to_owned(),
                     PathBuf::from(opencode_root),

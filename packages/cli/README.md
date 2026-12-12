@@ -30,8 +30,12 @@ several are installed. Add `--harness opencode`, `--harness pi`, or
 `setup` detects the harness, asks for the history_summarizer and ContextResearcher models, and
 writes:
 
-- OpenCode: the `@eidnara/opencode` plugin entry in `opencode.jsonc` and
-  `tui.jsonc`. When Eidnara compaction is on (the default), setup also turns
+- OpenCode: the plugin entry in `opencode.jsonc` and `tui.jsonc`: the `file://`
+  URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
+  loads the server and TUI plugins from that directory; a bare package name
+  would send OpenCode to the npm registry, where the package is not published,
+  so setup replaces one it finds. When Eidnara compaction is on (the default),
+  setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
   `compaction.enabled` is `false` in `eidnara.jsonc`, setup leaves those
   native fields as they are.

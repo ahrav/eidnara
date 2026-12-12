@@ -31,6 +31,7 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import {
+    installedPluginEntry,
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
@@ -90,15 +91,16 @@ export function addPluginToOpenCodeConfig(
     removeDcp = false,
     /** The `compaction` keys to write and their target values; keys it omits are left as found. */
     compaction: CompactionPatch = EIDNARA_FOLDS_COMPACTION,
-    /** Plugin entries already effective from other config layers, such as a project config's dev path; an Eidnara entry among them suppresses the global one so OpenCode does not load the plugin twice. */
+    /** Plugin entries already effective from other config layers, such as a project config's dev path; a local Eidnara entry among them suppresses the global one so OpenCode does not load the plugin twice. */
     effectiveElsewhere: readonly unknown[] = [],
+    /** The entry to register; see `installedPluginEntry`. */
+    pluginEntry: () => string = installedPluginEntry,
 ): void {
     const existsAtCommit = existsSync(configPath);
     const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
     assertPluginListValue(configPath, existing.plugin);
-    const registeredElsewhere = effectiveElsewhere.some(
-        (plugin) => matchesPluginEntry(plugin, PLUGIN_NAME) || isDevPathPluginEntry(plugin),
-    );
+    // A package-name entry in another layer loads nothing, so only a local entry counts.
+    const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
     if (registeredElsewhere) {
         log.info(
             "Eidnara is already registered by a project OpenCode config; not adding it globally.",
@@ -108,7 +110,7 @@ export function addPluginToOpenCodeConfig(
         ensureDir(dirname(configPath));
         const created: Record<string, unknown> = registeredElsewhere
             ? {}
-            : { plugin: [PLUGIN_NAME] };
+            : { plugin: [pluginEntry()] };
         if (Object.keys(compaction).length > 0) {
             created.compaction = { ...compaction };
         }
@@ -147,16 +149,18 @@ export function addPluginToOpenCodeConfig(
             }
         }
 
-        const hasNpmEntry = retainedPlugins.some((plugin) =>
-            matchesPluginEntry(plugin, PLUGIN_NAME),
+        const replaced = replacePackageNameEntries(
+            text,
+            retainedPlugins,
+            registeredElsewhere,
+            pluginEntry,
         );
-        const hasDevEntry = retainedPlugins.some((plugin) => isDevPathPluginEntry(plugin));
-        if (!hasNpmEntry && !hasDevEntry && !registeredElsewhere) {
-            text = appendJsoncArrayValues(text, ["plugin"], [PLUGIN_NAME]);
+        if (replaced !== text) {
+            text = replaced;
             changed = true;
         }
     } else if (!registeredElsewhere) {
-        text = setJsoncValue(text, ["plugin"], [PLUGIN_NAME]);
+        text = setJsoncValue(text, ["plugin"], [pluginEntry()]);
         changed = true;
     }
 
@@ -177,13 +181,18 @@ export function addPluginToOpenCodeConfig(
     if (changed) writeFileAtomic(configPath, text);
 }
 
-export function addPluginToTuiConfig(configPath: string, _format: "json" | "jsonc" | "none"): void {
+export function addPluginToTuiConfig(
+    configPath: string,
+    _format: "json" | "jsonc" | "none",
+    /** The entry to register; see `installedPluginEntry`. */
+    pluginEntry: () => string = installedPluginEntry,
+): void {
     const existsAtCommit = existsSync(configPath);
     const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
     assertPluginListValue(configPath, existing.plugin);
     if (!existsAtCommit) {
         ensureDir(dirname(configPath));
-        writeFileAtomic(configPath, `${stringifyJsonc({ plugin: [PLUGIN_NAME] }, null, 2)}\n`);
+        writeFileAtomic(configPath, `${stringifyJsonc({ plugin: [pluginEntry()] }, null, 2)}\n`);
         return;
     }
 
@@ -201,14 +210,32 @@ export function addPluginToTuiConfig(configPath: string, _format: "json" | "json
         );
     }
 
-    const hasNpmEntry = rawPlugins.some((plugin) => matchesPluginEntry(plugin, PLUGIN_NAME));
-    const hasDevEntry = rawPlugins.some((plugin) => isDevPathPluginEntry(plugin));
-    if (hasNpmEntry || hasDevEntry) return;
+    const text = readRegularFileSync(configPath);
+    const next = Array.isArray(existing.plugin)
+        ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry)
+        : setJsoncValue(text, ["plugin"], [pluginEntry()]);
+    if (next !== text) writeFileAtomic(configPath, next);
+}
 
-    const text = Array.isArray(existing.plugin)
-        ? appendJsoncArrayValues(readRegularFileSync(configPath), ["plugin"], [PLUGIN_NAME])
-        : setJsoncValue(readRegularFileSync(configPath), ["plugin"], [PLUGIN_NAME]);
-    writeFileAtomic(configPath, text);
+/**
+ * Registers `pluginEntry` in the `plugin` array of `text`, whose parsed entries are `plugins`.
+ * OpenCode resolves a package-name entry such as `@eidnara/opencode` from the npm registry, where
+ * this package is not published, so every such entry is removed. A local entry that names this
+ * package is kept, and with one present, or with `registeredElsewhere`, no entry is added.
+ */
+function replacePackageNameEntries(
+    text: string,
+    plugins: readonly unknown[],
+    registeredElsewhere: boolean,
+    pluginEntry: () => string,
+): string {
+    let next = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
+        matchesPluginEntry(plugin, PLUGIN_NAME),
+    ).text;
+    if (!registeredElsewhere && !plugins.some((plugin) => isDevPathPluginEntry(plugin))) {
+        next = appendJsoncArrayValues(next, ["plugin"], [pluginEntry()]);
+    }
+    return next;
 }
 
 export function findDcpPluginIndexes(plugins: unknown[]): number[] {

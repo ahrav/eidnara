@@ -33,8 +33,8 @@ pub fn production_inputs_lock_sha256() -> &'static str {
 pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] = &[
     (
         "opencode",
-        "4b61f1d84075351d2195e98148beddd0341a3725ffa870da5ef15b02674abfde",
-        include_str!("../../../release/harness-closures/opencode-linux-x64-1.18.22.json"),
+        "e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390",
+        include_str!("../../../release/harness-closures/opencode-linux-x64-1.19.6.json"),
     ),
     (
         "pi",

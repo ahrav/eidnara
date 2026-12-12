@@ -23,6 +23,7 @@ import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
@@ -58,6 +59,8 @@ import { compareVersionStrings } from "../lib/version";
 import { OPENCODE_MINIMUM_VERSION } from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
+/** The OpenCode release whose binary the daemon's harness closure pins; the daemon runs model calls only with that binary. */
+const QUALIFIED_OPENCODE_VERSION = productionInputs.harnesses.opencode.version;
 
 function nativeEnablementOnly(result: ConflictResult): ConflictResult {
     return {
@@ -342,11 +345,14 @@ export async function runDoctor(
             log.info(`  Run 'setup' to register the ${what}`);
             return false;
         }
-        pass(
-            isDevPathPluginEntry(entry)
-                ? `${what} registered in ${configName} (dev path: ${pluginEntryName(entry)})`
-                : `${what} registered in ${configName} (${pluginEntryName(entry)})`,
-        );
+        if (!isDevPathPluginEntry(entry)) {
+            fail(
+                `${what} is registered in ${configName} by the package name ${pluginEntryName(entry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`,
+            );
+            log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            return false;
+        }
+        pass(`${what} registered in ${configName} (${pluginEntryName(entry)})`);
         return true;
     };
 
@@ -396,6 +402,17 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
+            if (
+                compareVersionStrings(activeInstallation.version, QUALIFIED_OPENCODE_VERSION) !== 0
+            ) {
+                openCodeSupported = false;
+                unsupportedReason = `the daemon runs only with OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
+                fail(
+                    `OpenCode ${activeInstallation.version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon refuses to start with harness_unavailable and memory stays off. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION}.`,
+                );
+            } else {
+                pass(`OpenCode ${QUALIFIED_OPENCODE_VERSION} is the release the daemon runs with`);
+            }
         }
     }
 
