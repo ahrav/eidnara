@@ -103,7 +103,7 @@ stores an earlier run kept there, freezes it, and rewrites both digest pins. It 
 `<store-dir>/store.json`; `--from` refuses a store whose recorded versions differ, or that records
 no Pi version, including a store an earlier version of the script wrote. `PI_CLOSURE` in
 `packages/e2e-tests/src/corpus-sessions/freeze.ts` is the gate: the pi-plugin package pins Pi
-1.8.0, so `--run` refuses before either mix starts and neither session fixture set can be
+1.10.0, so `--run` refuses before either mix starts and neither session fixture set can be
 regenerated in this checkout. Moving `PI_CLOSURE`, the `sessions/pi-*` directory, and the closure
 table above to the pinned Pi lifts the refusal, with fixtures regenerated under the new name.
 

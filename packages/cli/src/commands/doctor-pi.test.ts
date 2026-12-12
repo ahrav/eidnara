@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
+import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
 
@@ -113,7 +114,7 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
                 path: join(root, ".pi", "bin", "pi"),
                 source: "home",
             }),
-            getPiVersion: () => "1.8.0",
+            getPiVersion: () => "1.10.0",
             now: () => new Date("2026-04-28T12:34:56Z"),
             execFileSync: () => {
                 throw new Error("gh unavailable");
@@ -152,7 +153,7 @@ describe("Pi doctor", () => {
 
         expect(code).toBe(0);
         const output = prompts.messages.join("\n");
-        expect(output).toContain("PASS Pi 1.8.0 detected");
+        expect(output).toContain("PASS Pi 1.10.0 detected");
         expect(output).toContain("PASS npm:@eidnara/pi is registered");
         expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
         expect(output).toContain("INFO Other Pi extensions registered: npm:other-pi-extension");
@@ -160,16 +161,21 @@ describe("Pi doctor", () => {
         expect(output).toContain("FAIL 0");
     });
 
-    it("repairs missing package entry and missing user config in --force mode", async () => {
+    it.each([
+        PI_MINIMUM_VERSION,
+        "1.10.0",
+    ])("repairs missing package entry and missing user config in --force mode on Pi %s", async (version) => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
         const prompts = new MockPrompts();
+        const options = baseOptions(root, cwd, prompts);
 
         const code = await runDoctor({
-            ...baseOptions(root, cwd, prompts),
+            ...options,
+            deps: { ...options.deps, getPiVersion: () => version },
             force: true,
         });
 
@@ -183,6 +189,8 @@ describe("Pi doctor", () => {
         expect(output).toContain("Added npm:@eidnara/pi");
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
+        expect(output).toContain(`PASS Pi ${version} detected`);
+        expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
     for (const [label, override] of [
@@ -349,7 +357,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -450,7 +458,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -535,7 +543,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -610,7 +618,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -705,7 +713,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -808,7 +816,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
@@ -887,7 +895,7 @@ describe("Pi doctor", () => {
             pluginVersion: "0.1.0",
             piInstalled: true,
             piPath: join(root, ".pi", "bin", "pi"),
-            piVersion: "1.8.0",
+            piVersion: "1.10.0",
             settings: {
                 path: join(agentDir, "settings.json"),
                 exists: true,
