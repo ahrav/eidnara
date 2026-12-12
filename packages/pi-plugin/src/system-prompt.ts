@@ -6,7 +6,7 @@ import type { PromptSurfacePreset } from "@eidnara/opencode/shared/prompt-surfac
 import { promptSurfaceHashMaterial } from "@eidnara/opencode/shared/prompt-surface-runtime";
 
 export interface PiSystemPromptState {
-    /** Hash of Pi's composed prompt at run start and the prompt-surface preset. */
+    /** Hash of Pi's composed prompt at turn start and the prompt-surface preset. */
     systemPromptHash: string;
     /** Native count, or `null` when native token counting is unavailable. */
     systemPromptTokens: number | null;
@@ -27,13 +27,15 @@ export function recordPiSystemPrompt(
     const hash = createHash("md5")
         .update(promptSurfaceHashMaterial(systemPrompt, preset))
         .digest("hex");
+    const previous = systemPromptStateBySession.get(sessionId);
+    if (previous?.systemPromptHash === hash && previous.systemPromptTokens !== null) return;
+
     let tokens: number | null = null;
     try {
         tokens = estimateTokens(systemPrompt);
     } catch {
         // The hash is still available without native token counting.
     }
-    const previous = systemPromptStateBySession.peek(sessionId);
     systemPromptStateBySession.set(sessionId, {
         systemPromptHash: hash,
         systemPromptTokens: tokens,

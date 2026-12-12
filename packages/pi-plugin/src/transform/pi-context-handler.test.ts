@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai/compat";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import eidnaraPiExtension, { __test } from "../index";
@@ -349,6 +350,53 @@ describe("Pi context handler under createAgentSession", () => {
             checkPrompt(1, `<handoff>\n${note}\n</handoff>`);
             expect(harness.requests[1]?.systemPrompt).not.toContain(previous);
             expect(harness.requests[1]?.systemPrompt).toContain(`<schedule>\n${date}\n</schedule>`);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("hashes the prompt rebuilt after a tool changes the active loadout in the same run", async () => {
+        const { call, transforms } = daemon(keepWindow);
+        const snippet = "Finish the setup step before continuing.";
+        let executed = false;
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["finish_setup"],
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.registerTool({
+                            name: "finish_setup",
+                            label: "Finish setup",
+                            description: "Finish the setup step.",
+                            promptSnippet: snippet,
+                            parameters: Type.Object({}),
+                            execute: async () => {
+                                pi.setActiveTools([]);
+                                executed = true;
+                                return {
+                                    content: [{ type: "text", text: "Setup complete." }],
+                                    details: {},
+                                };
+                            },
+                        });
+                    },
+                ],
+            });
+            harness.respond([
+                fauxAssistantMessage(fauxToolCall("finish_setup", {})),
+                fauxAssistantMessage("done"),
+            ]);
+            await harness.session.prompt("Finish setup.");
+            expect(executed).toBe(true);
+            const prompts = harness.requests.map((request) => request.systemPrompt);
+            expect(prompts).toHaveLength(2);
+            expect(prompts[0]).toContain(snippet);
+            expect(prompts[1]).not.toContain(snippet);
+            expect(transforms.map((body) => body.system_prompt_hash)).toEqual(
+                prompts.map((prompt) => createHash("md5").update(prompt!).digest("hex")),
+            );
         } finally {
             call.mockRestore();
         }

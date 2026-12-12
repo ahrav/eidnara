@@ -627,9 +627,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     pi.on("before_agent_start", (_event, ctx) => {
         scheduleMemoryDrainFor(ctx);
     });
-    // Pi has applied all before_agent_start contributions here. Returning even an unchanged
-    // systemPrompt from that earlier hook would force the text and hide later sections.
-    pi.on("agent_start", (_event, ctx) => {
+    // Pi has applied every before_agent_start contribution and prepared the turn's loadout.
+    // Observe it again on tool continuations: Pi can rebuild the prompt within one run.
+    pi.on("turn_start", (_event, ctx) => {
         let sessionId: string | undefined;
         try {
             sessionId = sessionIdFromContext(ctx);
@@ -648,9 +648,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
                 clearPiSystemPromptSession(sessionId);
                 return;
             }
-            const modelKey = ctx.model
-                ? canonicalPiModelKey(ctx.model.provider, ctx.model.id)
-                : undefined;
+            const model = ctx.model;
+            const modelKey =
+                typeof model?.provider === "string" &&
+                model.provider.length > 0 &&
+                typeof model.id === "string" &&
+                model.id.length > 0
+                    ? canonicalPiModelKey(model.provider, model.id)
+                    : undefined;
             const surface = promptSurfaceGuidanceEpochs.resolve(
                 sessionId,
                 config.prompt_surface,

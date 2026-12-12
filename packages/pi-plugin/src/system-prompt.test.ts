@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as formatting from "@eidnara/opencode/hooks/context/read-session-formatting";
 import {
     createPromptSurfaceGuidanceEpochCache,
     createPromptSurfaceRuntime,
@@ -42,6 +43,28 @@ describe("Pi prompt-surface guidance epochs", () => {
             rmSync(directory, { recursive: true, force: true });
         }
         expect(piSystemPromptStateFor(sessionId)).toBeUndefined();
+    });
+
+    it("retries an unavailable count and reuses a known count on identical turns", () => {
+        const sessionId = "ses-prompt-count";
+        const count = spyOn(formatting, "estimateTokens")
+            .mockImplementationOnce(() => {
+                throw new Error("tokenizer unavailable");
+            })
+            .mockReturnValue(8);
+        try {
+            recordPiSystemPrompt(sessionId, "Same prompt", "full");
+            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens).toBeNull();
+            recordPiSystemPrompt(sessionId, "Same prompt", "full");
+            expect(piSystemPromptStateFor(sessionId)?.systemPromptTokens).toBe(8);
+            recordPiSystemPrompt(sessionId, "Same prompt", "full");
+            expect(count).toHaveBeenCalledTimes(2);
+            recordPiSystemPrompt(sessionId, "Changed prompt", "full");
+            expect(count).toHaveBeenCalledTimes(3);
+        } finally {
+            count.mockRestore();
+            clearPiSystemPromptSession(sessionId);
+        }
     });
 
     it("records the date as supplied by Pi instead of substituting an earlier date", () => {
