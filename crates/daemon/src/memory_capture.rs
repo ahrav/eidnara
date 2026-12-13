@@ -48,15 +48,28 @@ use serde::{Deserialize, Serialize};
 use crate::memory_render::MEMORY_CATEGORY_ORDER;
 
 pub const CAPTURE_SCHEMA_VERSION: u32 = 1;
-/// The version of a frozen plan. A plan of version 3 holds, for each memory
+/// The version of a plan this build freezes. A plan of version 3 or 4 holds, for each memory
 /// of a user source, the speaker the extractor attributed its quotation to
 /// ([`Speaker`]), and the lifetime classes as this build reads them:
 /// `current_work` is work the user leaves open beyond the turn, and
-/// `request` is an instruction the turn answers. A plan an earlier build
-/// froze carries no speaker, and its statements were approved by a rule
-/// that read quotation marks, so the write closure of a commit refuses a
-/// plan of another version.
-const CAPTURE_PLAN_VERSION: u32 = 3;
+/// `request` is an instruction the turn answers. A plan of version 4 holds a pasted block only
+/// when the request that queued its source consented to it ([`PastedTextKey`]), so its commit
+/// writes the block as frozen. A plan of version 3 was frozen by an earlier build, which asked
+/// the key again when it published; its pasted blocks carry no answer this build can show, so
+/// its commit writes its other memories under their ids and none of its pasted blocks. A plan
+/// an earlier build froze before version 3 carries no speaker, and its statements were
+/// approved by a rule that read quotation marks, so the write closure of a commit refuses a
+/// plan of any other version.
+const CAPTURE_PLAN_VERSION: u32 = 4;
+
+/// The version of a plan an earlier build froze with the speaker of each quotation, before
+/// consent travelled with a plan ([`CAPTURE_PLAN_VERSION`]).
+const LEGACY_CAPTURE_PLAN_VERSION: u32 = 3;
+
+/// Whether a commit writes a plan of `version` ([`CAPTURE_PLAN_VERSION`]).
+fn writes_plan_version(version: u32) -> bool {
+    version == CAPTURE_PLAN_VERSION || version == LEGACY_CAPTURE_PLAN_VERSION
+}
 pub const MAX_CAPTURE_MESSAGES: usize = 32;
 pub const MAX_CAPTURE_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_CAPTURE_OUTPUT_BYTES: usize = 128 * 1024;
@@ -5873,7 +5886,7 @@ fn publish_captured_memories(
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
     // A plan of another version writes nothing, so it reads no target.
-    if !targets.is_empty() && output.version == CAPTURE_PLAN_VERSION {
+    if !targets.is_empty() && writes_plan_version(output.version) {
         // The reads wait for a pooled reader no later than the publication's deadline, as the
         // commit does, so busy readers end the publication with `Deadline` and the plan is
         // retained instead of the capture gate being held past it.
@@ -6000,7 +6013,7 @@ fn write_captured_memories(
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
     // completes its source.
-    if output.version != CAPTURE_PLAN_VERSION {
+    if !writes_plan_version(output.version) {
         return Err(kernel::KernelError::InvalidInput);
     }
     let mut domains = HashSet::new();
@@ -6033,10 +6046,15 @@ fn write_captured_memories(
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
         }
-        // A pasted block is in the plan only when the request that queued its source answered
-        // on (`PastedTextKey`), so the commit writes every memory the plan holds and asks
-        // nothing.
+        // A pasted block is in a plan of this build's version only when the request that
+        // queued its source answered on (`PastedTextKey`), so the commit writes it as frozen
+        // and asks nothing. A plan of the earlier version carries no such answer, so none of
+        // its pasted blocks is written; they are its last memories, so the others keep their
+        // indexes and ids.
         let pasted_block = memory.category == PASTED_TEXT_CATEGORY;
+        if pasted_block && output.version == LEGACY_CAPTURE_PLAN_VERSION {
+            continue;
+        }
         let Statement { whole, stated } = stated[index];
         // Approval requires the Kernel to accept the statement record and
         // the admission that rests on it.

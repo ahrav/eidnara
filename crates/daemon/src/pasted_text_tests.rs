@@ -1659,3 +1659,80 @@ async fn an_abandoned_source_settles_its_answer() {
     assert_eq!((status.pending, status.failed), (0, 1), "abandoned");
     assert!(!handler.pasted_text.holds_on(&key, &job));
 }
+
+/// A plan of version 3, frozen by an earlier build that asked the key again when it published,
+/// carries no consent of the request that queued its source: this build writes its other
+/// memories, under the ids a build with the key off gives them, and none of its pasted blocks,
+/// though the key is on. The same plan committed and held before its completion replays its
+/// receipt, which writes nothing again. A plan of this build's version, the control, stores its
+/// block.
+#[tokio::test]
+async fn a_plan_an_earlier_build_froze_publishes_no_pasted_block() {
+    let source = || json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
+    let shared = tempfile::tempdir().unwrap();
+    let project = shared.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let (control, _state, _store, _dir, _) = pasted_text_handler(false).await;
+    bind_project(&control, &project);
+    capture_round(&control, source(), report_sentence).await;
+    let expected = searchable_rows(&control, &project);
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    let legacy = |store: &MemoryStore| {
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET prepared_json=replace(prepared_json,'\"version\":4,','\"version\":3,') WHERE prepared_json IS NOT NULL",
+            )
+            .unwrap();
+        let plans = frozen_plans(store);
+        assert_eq!(plans.len(), 1);
+        assert!(plans[0].starts_with("{\"version\":3,"), "{}", plans[0]);
+        assert!(plans[0].contains("PASTED_TEXT"), "{}", plans[0]);
+    };
+    // A legacy plan published by this build.
+    let (handler, _state, store, _dir, _) = pasted_text_handler(true).await;
+    bind_project(&handler, &project);
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(&handler, source(), report_sentence).await;
+    legacy(&store);
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    assert_eq!(frozen_plans(&store), Vec::<String>::new());
+    assert_eq!(searchable_rows(&handler, &project), expected);
+    // A legacy plan committed and held before its completion replays its receipt.
+    let shared = tempfile::tempdir().unwrap();
+    let project = shared.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let (handler, _state, store, _dir, _) = pasted_text_handler(true).await;
+    bind_project(&handler, &project);
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(&handler, source(), report_sentence).await;
+    legacy(&store);
+    store
+        .execute_tag_sql_for_test(
+            "CREATE TRIGGER hold_plans BEFORE UPDATE ON memory_capture_jobs
+             WHEN NEW.commit_seq IS NOT NULL BEGIN SELECT RAISE(ABORT,'held'); END",
+        )
+        .unwrap();
+    capture_waits(&handler, Duration::from_secs(3));
+    drain_plans(&handler, &store).await;
+    let committed = searchable_memories(&handler, &project);
+    assert_eq!(committed.len(), 1, "{committed:?}");
+    assert_eq!(committed[0].2, format!("User stated: {LEAD_IN}"));
+    assert_eq!(frozen_plans(&store).len(), 1, "the completion is held");
+    store
+        .execute_tag_sql_for_test("DROP TRIGGER hold_plans")
+        .unwrap();
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    assert_eq!(frozen_plans(&store), Vec::<String>::new());
+    assert_eq!(searchable_memories(&handler, &project), committed);
+    // The control: a plan of this build's version stores its block.
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(&handler, source(), report_sentence).await;
+    assert!(frozen_plans(&store)[0].starts_with("{\"version\":4,"));
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    let rows = searchable_rows(&handler, &project);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.iter().any(|row| row.1 == "PASTED_TEXT"));
+}

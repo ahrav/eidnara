@@ -1649,9 +1649,11 @@ ask runs before the request takes the capture commit gate, so a slow file
 holds no gate. A document rewritten in place is empty or cut off between its
 truncation and its write, and an ask in that moment reads off: that
 request's sources hold off, and the next request reads the document again. A plan that holds these
-memories is a plan of version 3 like any other (below), and every build
-writes every memory such a plan holds, as this one does; an earlier binary
-is not run against a store a newer release has written (the rollback rule of
+memories is a plan of version 4 like any other (below), and its commit writes
+every memory it holds; a plan of version 3, frozen by an earlier build that
+asked the key again when it published, is written without its pasted blocks
+(below). An earlier binary refuses a plan of version 4, and it is not run
+against a store a newer release has written (the rollback rule of
 `docs/memory-reviewer-operations.md`). No additional model call is made for
 these memories: the source goes through the ordinary extraction request like
 every source, and the daemon selects and copies the text itself. They are
@@ -2093,8 +2095,13 @@ settled (below), is an instruction for one occasion: it is stored with
 the fact it contests under that rule's conditions. A `current_work` fact frozen with no such contest,
 because it names none, contests only labeled facts, or another fact of its
 source or batch holds the contest, keeps its class. A frozen plan carries
-plan version 3, which names the classes and the speaker of each quotation as this section defines them.
-A plan of another version meets the recoveries above in publication's
+plan version 4, which names the classes and the speaker of each quotation as this section defines them,
+and holds a pasted block only when the request that queued its source consented to it (Section
+7.9). A plan of version 3, which an earlier build froze under the same classes and speakers, is
+written as one of version 4 except its pasted blocks, none of which is written: that build asked
+the key again at publication, and its plan carries no answer of the request that queued the
+source. They are the plan's last memories, so its other memories keep their ids. A plan of any
+other version meets the recoveries above in publication's
 order: frozen bytes that do not decode are `invalid_preparation`; a decoded
 plan whose receipt the Kernel holds for the same source and the same frozen
 bytes replays it, which completes its source; a receipt for the source
