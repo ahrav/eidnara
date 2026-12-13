@@ -2392,6 +2392,9 @@ pub(crate) struct PastedTextKey {
     /// A test's hook run after each lookup of a held answer ([`Self::holds_on`]).
     #[cfg(test)]
     after_lookup: Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>,
+    /// The asks of [`Self::request_answer`] that started no read and were made again.
+    #[cfg(test)]
+    not_started: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 /// The sources whose request answered on, at most [`PASTED_TEXT_HELD_ANSWERS`], the oldest
@@ -2483,6 +2486,8 @@ impl PastedTextKey {
             wait: PASTED_TEXT_ASK_WAIT,
             #[cfg(test)]
             after_lookup: Arc::default(),
+            #[cfg(test)]
+            not_started: Arc::default(),
         }
     }
 
@@ -2509,30 +2514,34 @@ impl PastedTextKey {
         }
     }
 
-    /// The pasted-text answer of a request that queues sources and names `named`: on only when
-    /// it names the daemon's base and its ask answers on within the key's wait
-    /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). An ask
-    /// that is not known at once, because no read could start, is made again within the same
-    /// cutoff; an answer still not known at the cutoff is off, and the daemon log says so. A
-    /// request that names another base reads nothing.
+    /// The pasted-text answer of a request that queues sources, which named the daemon's base
+    /// when `names_own_base`: on only when it did and its ask answers on within the key's wait
+    /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). An ask that started no read, because
+    /// [`PASTED_TEXT_READS_OUTSTANDING`] reads are outstanding or no thread started, is made
+    /// again within the same cutoff. A read that started and gave no answer (it panicked, or
+    /// did not answer by the cutoff) answers off at once, as does an ask still not started at
+    /// the cutoff; the daemon log says so ([`log_consent_unknown`]). A request that names
+    /// another base reads nothing.
     pub(crate) fn request_answer(&self, names_own_base: bool) -> bool {
         if !names_own_base {
             return false;
         }
         let until = Instant::now() + self.wait;
         loop {
-            if let Some(enabled) = self.ask_until(until) {
-                return enabled;
+            match self.ask(until) {
+                Ask::Answered(enabled) => return enabled,
+                Ask::NotStarted if Instant::now() < until => {
+                    #[cfg(test)]
+                    self.not_started
+                        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let left = until.saturating_duration_since(Instant::now());
+                    std::thread::sleep(left.min(PASTED_TEXT_ASK_RETRY));
+                }
+                Ask::NotStarted | Ask::Unanswered => break,
             }
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                eprintln!(
-                    "daemon: memory capture pasted_text consent not known in time; the request's sources store no pasted block"
-                );
-                return false;
-            }
-            std::thread::sleep(left.min(PASTED_TEXT_ASK_RETRY));
         }
+        log_consent_unknown();
+        false
     }
 
     /// Holds `answer` for the source an enqueue of `session`'s message into capture project
@@ -2646,13 +2655,24 @@ impl PastedTextKey {
     }
 
     /// The key as one read answers it by `until`: `Some` of the read's answer, and `None` when it
-    /// is not known by then. The read runs on a thread of its own, so the caller's wait ends at
-    /// `until` even when the file system's does not; the wait is for the answer, and the
-    /// scheduler can still deliver it late. A read that ends after `until` is not known, whenever
-    /// its answer is received, so a late read decides nothing. No read is started for an
-    /// `until` that has passed, nor while [`PASTED_TEXT_READS_OUTSTANDING`] reads have not
-    /// returned, and a read that panics or a thread that cannot start is not known either.
+    /// is not known by then, for whatever reason ([`Self::ask`]), for a test that asks as a
+    /// request does once.
+    #[cfg(test)]
     pub(crate) fn ask_until(&self, until: Instant) -> Option<bool> {
+        match self.ask(until) {
+            Ask::Answered(enabled) => Some(enabled),
+            Ask::NotStarted | Ask::Unanswered => None,
+        }
+    }
+
+    /// The key as one read answers it by `until`. The read runs on a thread of its own, so the
+    /// caller's wait ends at `until` even when the file system's does not; the wait is for the
+    /// answer, and the scheduler can still deliver it late. No read is started for an `until`
+    /// that has passed ([`Ask::Unanswered`]), nor while [`PASTED_TEXT_READS_OUTSTANDING`] reads
+    /// have not returned or when no thread starts ([`Ask::NotStarted`]). A read that panics, or
+    /// ends after `until`, whenever its answer is received, is [`Ask::Unanswered`], so a late
+    /// read decides nothing.
+    fn ask(&self, until: Instant) -> Ask {
         use std::sync::atomic::Ordering;
         /// Counts one read as outstanding until it ends, by a panic too, so
         /// a read that failed does not keep later asks unknown.
@@ -2662,15 +2682,17 @@ impl PastedTextKey {
                 self.0.fetch_sub(1, Ordering::AcqRel);
             }
         }
-        if Instant::now() >= until
-            || self
-                .reading
-                .try_update(Ordering::AcqRel, Ordering::Acquire, |reads| {
-                    (reads < PASTED_TEXT_READS_OUTSTANDING).then_some(reads + 1)
-                })
-                .is_err()
+        if Instant::now() >= until {
+            return Ask::Unanswered;
+        }
+        if self
+            .reading
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |reads| {
+                (reads < PASTED_TEXT_READS_OUTSTANDING).then_some(reads + 1)
+            })
+            .is_err()
         {
-            return None;
+            return Ask::NotStarted;
         }
         let outstanding = Outstanding(Arc::clone(&self.reading));
         let (answer, answered) = std::sync::mpsc::sync_channel(1);
@@ -2687,13 +2709,53 @@ impl PastedTextKey {
             });
         if started.is_err() {
             // The closure, and the count with it, is dropped with the error.
-            return None;
+            return Ask::NotStarted;
         }
-        answered
-            .recv_timeout(until.saturating_duration_since(Instant::now()))
-            .ok()
-            .flatten()
+        match answered.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(Some(enabled)) => Ask::Answered(enabled),
+            // A read that panicked drops its sender; one that ended late sends no answer.
+            Ok(None) | Err(_) => Ask::Unanswered,
+        }
     }
+}
+
+/// What one ask of `memory.pasted_text.enabled` came to ([`PastedTextKey::ask`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    /// The read answered in time.
+    Answered(bool),
+    /// No read started: every read slot was taken, or no thread started. The request may ask
+    /// again within its cutoff.
+    NotStarted,
+    /// A read started and gave no answer in time, or the cutoff had passed: the request's
+    /// answer is off.
+    Unanswered,
+}
+
+/// The longest the daemon log goes without a line for requests whose pasted-text answer was not
+/// known in time, while such requests come; the requests in between are counted on the next
+/// line.
+const CONSENT_UNKNOWN_LOG_EVERY: Duration = Duration::from_secs(60);
+
+/// Logs that a request's pasted-text answer was not known in time, at most one line a
+/// [`CONSENT_UNKNOWN_LOG_EVERY`] whatever the number of such requests, so a stalled file system
+/// does not hold each enqueue on a write to the log.
+fn log_consent_unknown() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static UNLOGGED: AtomicU64 = AtomicU64::new(0);
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let unlogged = UNLOGGED.fetch_add(1, Ordering::AcqRel) + 1;
+    let Ok(mut last) = LAST.try_lock() else {
+        return;
+    };
+    if last.is_some_and(|at| at.elapsed() < CONSENT_UNKNOWN_LOG_EVERY) {
+        return;
+    }
+    *last = Some(Instant::now());
+    UNLOGGED.fetch_sub(unlogged, Ordering::AcqRel);
+    eprintln!(
+        "daemon: memory capture pasted_text consent not known in time for {unlogged} request(s); their sources store no pasted block"
+    );
 }
 
 #[derive(Serialize, Deserialize)]
@@ -6490,6 +6552,106 @@ mod tests {
             Some(true)
         );
         assert_eq!(reads.load(SeqCst), 2);
+    }
+
+    /// A request's ask retries only an ask that started no read. A started read that panics
+    /// answers the request off after that one read, though the next read would answer on; a
+    /// later request reads again and answers on.
+    #[test]
+    fn a_request_whose_started_read_panics_answers_off_after_one_read() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let reads = Arc::new(AtomicUsize::new(0));
+        let key = {
+            let reads = Arc::clone(&reads);
+            PastedTextKey {
+                wait: Duration::from_secs(5),
+                ..PastedTextKey::of_read(move || {
+                    assert_ne!(reads.fetch_add(1, SeqCst), 0, "the first read fails");
+                    true
+                })
+            }
+        };
+        assert!(!key.request_answer(true));
+        settled(&key);
+        assert_eq!(reads.load(SeqCst), 1, "no second read for the same request");
+        assert_eq!(key.not_started.load(SeqCst), 0);
+        assert!(key.request_answer(true));
+        assert_eq!(reads.load(SeqCst), 2);
+        assert!(!key.request_answer(false), "another base reads nothing");
+        assert_eq!(reads.load(SeqCst), 2);
+    }
+
+    /// A request whose first ask finds every read slot taken asks again within its cutoff:
+    /// once a slot frees inside the cutoff its read answers on, and with no slot freed the
+    /// request answers off at the cutoff.
+    #[test]
+    fn a_request_asks_again_while_no_read_can_start_within_its_cutoff() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let key = PastedTextKey {
+            wait: Duration::from_secs(5),
+            ..PastedTextKey::of_read(|| true)
+        };
+        key.reading.store(PASTED_TEXT_READS_OUTSTANDING, SeqCst);
+        let freeing = {
+            let key = key.clone();
+            std::thread::spawn(move || {
+                let until = Instant::now() + Duration::from_secs(60);
+                while key.not_started.load(SeqCst) == 0 {
+                    assert!(Instant::now() < until, "the request asks");
+                    std::thread::yield_now();
+                }
+                key.reading.fetch_sub(1, SeqCst);
+            })
+        };
+        assert!(key.request_answer(true), "the slot freed inside the cutoff");
+        freeing.join().unwrap();
+        assert!(
+            key.not_started.load(SeqCst) >= 1,
+            "the first ask found no slot"
+        );
+        settled_at(&key, PASTED_TEXT_READS_OUTSTANDING - 1);
+        let short = PastedTextKey {
+            wait: Duration::from_millis(50),
+            ..PastedTextKey::of_read(|| true)
+        };
+        short.reading.store(PASTED_TEXT_READS_OUTSTANDING, SeqCst);
+        assert!(!short.request_answer(true), "no slot freed by the cutoff");
+        assert!(short.not_started.load(SeqCst) >= 1);
+    }
+
+    /// Waits until `key` has `reads` reads outstanding.
+    fn settled_at(key: &PastedTextKey, reads: usize) {
+        let until = Instant::now() + Duration::from_secs(60);
+        while key.reading.load(std::sync::atomic::Ordering::SeqCst) > reads {
+            assert!(Instant::now() < until, "the reads return");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The key a daemon builds waits a tenth of a second for a request's read, and a request
+    /// that names the daemon's base reads the user file through it: on for a file that says
+    /// on.
+    #[test]
+    fn the_daemons_key_answers_a_request_of_its_base_from_the_user_file() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join("eidnara")).unwrap();
+        std::fs::write(
+            home.path().join("eidnara").join("eidnara.jsonc"),
+            r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
+        )
+        .unwrap();
+        let base = home.path().to_str().unwrap().to_owned();
+        let named = format!("{base}/eidnara/eidnara");
+        let key = PastedTextKey::of_user_tier(move || (Some(base.clone().into()), None));
+        assert_eq!(key.wait, Duration::from_millis(100));
+        assert_eq!(PASTED_TEXT_ASK_WAIT, Duration::from_millis(100));
+        // A loaded test host may take longer than the daemon's wait to start a thread.
+        let key = PastedTextKey {
+            wait: Duration::from_secs(5),
+            ..key
+        };
+        assert!(key.request_answer(key.names_own_base(Some(&named))));
+        assert!(!key.request_answer(key.names_own_base(Some("/elsewhere/eidnara/eidnara"))));
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
