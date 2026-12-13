@@ -5,17 +5,19 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { parse as parseJsonc } from "comment-json";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { proposeEidnaraConfig, runSetup } from "./setup-opencode";
+import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
 const ENV_KEYS = [
@@ -33,6 +35,7 @@ const ENV_KEYS = [
 
 class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
     constructor(
         private readonly confirms: boolean[],
         private readonly selections: string[],
@@ -59,7 +62,8 @@ class ScriptedPrompts implements PromptIO {
         return { start() {}, stop() {}, message() {} };
     }
     // `resolveDcpConflictBeforeSetup` destructures `confirm` off the PromptIO, so it is bound here.
-    confirm = async (message: string): Promise<boolean> => {
+    confirm = async (message: string, initialValue?: boolean): Promise<boolean> => {
+        this.confirmDefaults.push([message, initialValue]);
         this.beforePrompt(message);
         const answer = this.confirms.shift();
         if (answer === undefined) throw new Error(`unexpected confirm: ${message}`);
@@ -102,7 +106,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const fake = join(bin, "opencode");
         writeFileSync(
             fake,
-            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo 1.18.0; fi\n`,
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
         );
         chmodSync(fake, 0o755);
         const configHome = join(root, ".config");
@@ -146,6 +150,128 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(text).toContain("compaction.auto=true, compaction.prune left as found");
         expect(text).toContain("Written, restart required");
         expect(text).not.toContain("applied");
+    });
+
+    const reportVersion = (version: string) =>
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo "${version}"; fi\n`,
+        );
+
+    it.each([
+        "1.18.22",
+        "99.0.0",
+        `${QUALIFIED_OPENCODE_VERSION}+local`,
+    ])("OpenCode %s warns once with a default-no prompt, and declining writes nothing", async (version) => {
+        reportVersion(version);
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+        expect(prompts.confirmDefaults).toEqual([["Continue with setup anyway?", false]]);
+        expect(prompts.transcript()).toContain(
+            `warn:OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins`,
+        );
+    });
+
+    it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
+        reportVersion("1.18.22");
+        const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        const entry = pathToFileURL(
+            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+        ).href;
+        expect(readJson(opencodeConfig).plugin).toEqual([entry]);
+        expect(readJson(join(root, ".config", "opencode", "tui.jsonc")).plugin).toEqual([entry]);
+        expect(prompts.confirmDefaults[0]).toEqual(["Continue with setup anyway?", false]);
+    });
+
+    it("accepting the below-minimum prompt asks once and continues", async () => {
+        reportVersion("1.14.9");
+        const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(
+            prompts.confirmDefaults.filter(
+                ([message]) => message === "Continue with setup anyway?",
+            ),
+        ).toEqual([["Continue with setup anyway?", false]]);
+        expect(prompts.transcript()).not.toContain("the release the daemon's harness closure pins");
+    });
+
+    it("a wrapper line above an off-pin version warns with the parsed version", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo "notice: wrapper"; echo "v1.18.22"; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+        expect(prompts.transcript()).toContain("warn:OpenCode 1.18.22 is not OpenCode");
+        expect(prompts.transcript()).not.toContain("notice: wrapper");
+        expect(existsSync(opencodeConfig)).toBe(false);
+    });
+
+    it.each([
+        ["a failing version probe", "exit 1"],
+        ["a version probe with no standalone version line", 'echo "OpenCode 1.14.9 build"'],
+    ])("%s warns once with a default-no prompt, and declining writes nothing", async (_label, probe) => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else ${probe}; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults).toEqual([["Continue with setup anyway?", false]]);
+        expect(prompts.transcript()).toContain(
+            `warn:The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}`,
+        );
+        expect(prompts.transcript()).not.toContain("OpenCode 1.14.9 build");
+        expect(prompts.transcript()).toContain("--version` print its version on a line of its own");
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+    });
+
+    it("accepting the unreadable-version prompt continues setup with native folds", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else exit 1; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(
+            prompts.confirmDefaults.filter(
+                ([message]) => message === "Continue with setup anyway?",
+            ),
+        ).toEqual([["Continue with setup anyway?", false]]);
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+    });
+
+    it("a release below the minimum warns about the minimum alone and asks once", async () => {
+        reportVersion("1.14.9");
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        const text = prompts.transcript();
+        expect(text).toContain("warn:OpenCode 1.14.9 is older than the required 1.15.0");
+        expect(text).not.toContain("the release the daemon's harness closure pins");
+        expect(prompts.confirmDefaults).toHaveLength(1);
+    });
+
+    it("a wrapper line above a v-prefixed pinned version raises no version prompt", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo "notice: wrapper"; echo "v${QUALIFIED_OPENCODE_VERSION}"; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(prompts.confirmDefaults.map(([message]) => message)).not.toContain(
+            "Continue with setup anyway?",
+        );
     });
 
     it("a dry run prints the same native proposal and writes nothing", async () => {

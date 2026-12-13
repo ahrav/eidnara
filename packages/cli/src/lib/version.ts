@@ -1,5 +1,5 @@
 /**
- * Returns 0 when either input has no `X.Y.Z` triple, so an unrecognized version banner never blocks setup.
+ * Returns 0 when either input has no `X.Y.Z` triple; callers handle an unreadable version before comparing.
  * A prerelease (`1.15.0-beta.1`) orders below its release, as in SemVer, so it does not satisfy a `>=1.15.0` floor.
  */
 export function compareVersionStrings(a: string, b: string): number {

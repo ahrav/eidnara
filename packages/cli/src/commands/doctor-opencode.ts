@@ -55,7 +55,11 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { OPENCODE_MINIMUM_VERSION } from "./setup-opencode";
+import {
+    OPENCODE_MINIMUM_VERSION,
+    QUALIFIED_OPENCODE_VERSION,
+    unpinnedOpenCodeMessage,
+} from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 
@@ -327,11 +331,11 @@ export async function runDoctor(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
         }
-        const entry = rawPlugins.find(
-            (candidate) =>
-                matchesPluginEntry(candidate, PLUGIN_NAME) || isDevPathPluginEntry(candidate),
+        const packageNameEntry = rawPlugins.find((candidate) =>
+            matchesPluginEntry(candidate, PLUGIN_NAME),
         );
-        if (entry === undefined) {
+        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate));
+        if (packageNameEntry === undefined && localEntry === undefined) {
             if (registeredInAnotherLayer) {
                 pass(
                     `${what} registered in another loaded OpenCode config layer (not in ${configName})`,
@@ -342,17 +346,23 @@ export async function runDoctor(
             log.info(`  Run 'setup' to register the ${what}`);
             return false;
         }
-        pass(
-            isDevPathPluginEntry(entry)
-                ? `${what} registered in ${configName} (dev path: ${pluginEntryName(entry)})`
-                : `${what} registered in ${configName} (${pluginEntryName(entry)})`,
-        );
+        if (packageNameEntry !== undefined) {
+            fail(
+                localEntry === undefined
+                    ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
+                    : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
+            );
+            log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            return localEntry !== undefined || registeredInAnotherLayer;
+        }
+        pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };
 
-    // A host below the plugin minimum, or one whose version cannot be read, may
-    // not load the plugin, so nothing may replace the native managers a repair
-    // would turn off. `unsupportedReason` names which case applies.
+    // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
+    // release other than the one the daemon's harness closure pins leave doctor without a
+    // verified replacement for the native managers a repair would turn off.
+    // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
     let unsupportedReason = "";
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
@@ -396,6 +406,15 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
+            if (activeInstallation.version !== QUALIFIED_OPENCODE_VERSION) {
+                openCodeSupported = false;
+                unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
+                fail(unpinnedOpenCodeMessage(activeInstallation.version));
+            } else {
+                pass(
+                    `OpenCode reports version ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins`,
+                );
+            }
         }
     }
 
@@ -557,15 +576,16 @@ export async function runDoctor(
             if (disabling) fail(`Conflict: ${reason}`);
             else warn(`Conflict: ${reason}`);
         }
-        // Disabling native compaction needs a plugin that loads to replace it; turning
-        // `compaction.auto` back on under native folds needs neither, so that repair still runs.
+        // Disabling native compaction needs a local server plugin entry and a supported OpenCode
+        // (`openCodeSupported`, which includes the closure pin); turning `compaction.auto` back
+        // on under native folds needs neither, so that repair still runs.
         const blocked =
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
         if (blocked) {
             fail(
                 !serverPluginRegistered
-                    ? `Leaving conflicts in place: ${PLUGIN_NAME} is not registered in the OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
-                    : `Leaving conflicts in place: ${unsupportedReason}, so the plugin may not load to replace native compaction.`,
+                    ? `Leaving conflicts in place: doctor found no local ${PLUGIN_NAME} entry in the loaded OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
+                    : `Leaving conflicts in place: ${unsupportedReason}, so Eidnara may not run to replace native compaction.`,
             );
         }
         if (options.force) {

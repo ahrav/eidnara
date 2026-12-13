@@ -1153,7 +1153,7 @@ jobs:
           EIDNARA_E2E_PAYLOAD_DIR: "${{ github.workspace }}\
             /packages/host-linux-x64-gnu"
         run: |
-          npm install -g opencode-ai@1.18.22
+          npm install -g opencode-ai@1.19.6
           cargo +1.98 build -p daemon --example direct_host_fixture \
             --example search_admission_records \
             --features direct-host-fixture --locked

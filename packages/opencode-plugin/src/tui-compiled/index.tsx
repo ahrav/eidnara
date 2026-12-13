@@ -75,7 +75,7 @@ function showConflictDialog(api, directory, result, redetect) {
             message: `${outcome}\n\n${findings}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`,
             onConfirm: () => {
               showToast(api, {
-                message: disabled ? "Eidnara remains disabled. Run: npx @eidnara/opencode@latest doctor" : "The configuration warning remains. Run: npx @eidnara/opencode@latest doctor",
+                message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
                 variant: "warning"
               });
             }
@@ -105,7 +105,7 @@ function showConflictDialog(api, directory, result, redetect) {
     },
     onCancel: () => {
       showToast(api, {
-        message: disabled ? "Eidnara remains disabled. Run: npx @eidnara/opencode@latest doctor" : "The configuration warning remains. Run: npx @eidnara/opencode@latest doctor",
+        message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
         variant: "warning"
       });
     }

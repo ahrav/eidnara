@@ -11,11 +11,13 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import { parse as parseJsonc } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
 import { runDoctor } from "./doctor-opencode";
@@ -29,6 +31,7 @@ const ENV_KEYS = [
     "OPENCODE_CONFIG",
     "OPENCODE_CONFIG_CONTENT",
     "OPENCODE_DISABLE_AUTOCOMPACT",
+    "OPENCODE_DISABLE_PROJECT_CONFIG",
     "EIDNARA_LOG_PATH",
 ] as const;
 
@@ -63,10 +66,12 @@ afterEach(() => {
  * data roots, and `PATH` (which carries only a fake `opencode` binary so the
  * host's real installation cannot leak into detection).
  */
-const OPENCODE_VERSION = "1.18.0";
+/** The release the harness closure pins, which the doctor requires. */
+const OPENCODE_VERSION = productionInputs.harnesses.opencode.version;
 
 function installIsolatedHome(): { configDir: string; opencodeConfigPath: string } {
     snapshotEnv();
+    delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
     const root = makeTempDir();
     const binDir = join(root, "bin");
     const configHome = join(root, ".config");
@@ -129,20 +134,22 @@ function writeJsonc(path: string, value: unknown): void {
     writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-const REGISTERED_TUI = { plugin: ["@eidnara/opencode"] };
+/** The repository's plugin package by its directory URL, the entry setup writes. */
+const PLUGIN_ENTRY = pathToFileURL(join(import.meta.dir, "..", "..", "..", "opencode-plugin")).href;
+const REGISTERED_TUI = { plugin: [PLUGIN_ENTRY] };
 // `detectConflicts` treats an absent `compaction` block as `auto: true`.
 const REGISTERED_PLUGIN = {
-    plugin: ["@eidnara/opencode"],
+    plugin: [PLUGIN_ENTRY],
     compaction: { auto: false, prune: false },
 };
-const CONFLICTING_PLUGIN = { plugin: ["@eidnara/opencode"], compaction: { auto: true } };
+const CONFLICTING_PLUGIN = { plugin: [PLUGIN_ENTRY], compaction: { auto: true } };
 const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
 
 describe("doctor OpenCode conflict repair", () => {
     it("reports a native compaction conflict, repairs it only under --force, and never touches the network", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
-        writeJsonc(join(configDir, "tui.jsonc"), { plugin: ["@eidnara/opencode@latest"] });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
         const fetchCalls = installThrowingFetch();
 
         const { errors, successes, restore } = captureDoctorLog();
@@ -177,7 +184,7 @@ describe("doctor OpenCode conflict repair", () => {
             expect(repaired.compaction?.auto).toBe(false);
             // Only `auto` conflicted, so the fixer leaves `prune` untouched.
             expect(repaired.compaction?.prune).toBeUndefined();
-            expect(repaired.plugin).toEqual(["@eidnara/opencode"]);
+            expect(repaired.plugin).toEqual([PLUGIN_ENTRY]);
 
             errors.length = 0;
             const cleanCode = await runDoctor({});
@@ -222,17 +229,13 @@ describe("doctor OpenCode conflict repair", () => {
             label: "a project-only config file",
             register: (cwd: string) => {
                 mkdirSync(join(cwd, ".opencode"), { recursive: true });
-                writeJsonc(join(cwd, ".opencode", "opencode.json"), {
-                    plugin: ["@eidnara/opencode"],
-                });
+                writeJsonc(join(cwd, ".opencode", "opencode.json"), { plugin: [PLUGIN_ENTRY] });
             },
         },
         {
             label: "OPENCODE_CONFIG_CONTENT",
             register: () => {
-                process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
-                    plugin: ["@eidnara/opencode"],
-                });
+                process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: [PLUGIN_ENTRY] });
             },
         },
     ])("counts a plugin registration supplied through $label and lets --force repair the conflict", async ({
@@ -258,6 +261,69 @@ describe("doctor OpenCode conflict repair", () => {
             expect(
                 errors.some((message) => message.startsWith("Leaving conflicts in place:")),
             ).toBe(false);
+        } finally {
+            restore();
+        }
+    });
+
+    it.each([
+        ["only a package name", () => ["@eidnara/opencode"], true],
+        ["a package name before a local entry", () => ["@eidnara/opencode", PLUGIN_ENTRY], false],
+        ["a package name after a local entry", () => [PLUGIN_ENTRY, "@eidnara/opencode"], false],
+    ])("with %s in opencode.jsonc, --force fails and repairs only when a local entry exists", async (_label, plugins, autoStaysOn) => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { plugin: plugins(), compaction: { auto: true } });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({ force: true, cwd });
+
+            expect(code).toBe(1);
+            expect(successes.includes("Fixed: Disabled auto-compaction")).toBe(!autoStaysOn);
+            expect(
+                errors.some((message) => message.startsWith("Leaving conflicts in place:")),
+            ).toBe(autoStaysOn);
+            expect(
+                errors.some((message) =>
+                    message.startsWith(
+                        "Leaving conflicts in place: doctor found no local @eidnara/opencode entry",
+                    ),
+                ),
+            ).toBe(autoStaysOn);
+            expect(
+                (
+                    parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
+                        compaction: { auto: boolean };
+                    }
+                ).compaction.auto,
+            ).toBe(autoStaysOn);
+        } finally {
+            restore();
+        }
+    });
+
+    it("counts no package-name entry in another layer and leaves native compaction on under --force", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { plugin: [], compaction: { auto: true } });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".opencode"), { recursive: true });
+        writeJsonc(join(cwd, ".opencode", "opencode.json"), { plugin: ["@eidnara/opencode"] });
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({ force: true, cwd });
+
+            expect(code).toBe(1);
+            expect(successes).not.toContain("Fixed: Disabled auto-compaction");
+            expect(
+                errors.some((message) => message.startsWith("Leaving conflicts in place:")),
+            ).toBe(true);
+            expect(JSON.parse(readFileSync(opencodeConfigPath, "utf-8")).compaction.auto).toBe(
+                true,
+            );
         } finally {
             restore();
         }
@@ -622,7 +688,7 @@ describe("doctor OpenCode read-only checks", () => {
     it("leaves DCP and OMO hooks in place under --force when Eidnara is disabled", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, {
-            plugin: ["@eidnara/opencode", "@tarquinen/opencode-dcp"],
+            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp"],
             compaction: { auto: true },
         });
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
@@ -646,6 +712,71 @@ describe("doctor OpenCode read-only checks", () => {
                 plugin?: unknown[];
             };
             expect(untouched.plugin).toContain("@tarquinen/opencode-dcp");
+        } finally {
+            restore();
+        }
+    });
+
+    it("fails a package-name plugin entry, which OpenCode fetches from the npm registry", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: ["@eidnara/opencode"] });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { errors, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({});
+
+            expect(code).toBe(1);
+            expect(errors).toContain(
+                "Plugin is registered in opencode.jsonc by the package name @eidnara/opencode, which OpenCode installs from the npm registry; @eidnara/opencode is not published there, so OpenCode does not load it",
+            );
+        } finally {
+            restore();
+        }
+    });
+
+    it.each([
+        "1.18.22",
+        "99.0.0",
+        `${OPENCODE_VERSION}+local`,
+    ])("fails OpenCode %s, which is not the release the harness closure pins", async (version) => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeFileSync(
+            join(configDir, "..", "..", "bin", "opencode"),
+            `#!/bin/sh\necho ${version}\n`,
+        );
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { errors, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({});
+
+            expect(code).toBe(1);
+            expect(errors).toContain(
+                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`,
+            );
+        } finally {
+            restore();
+        }
+    });
+
+    it.each([
+        ["a package name before the local entry", (local: string) => ["@eidnara/opencode", local]],
+        ["a package name after the local entry", (local: string) => [local, "@eidnara/opencode"]],
+    ])("fails %s in one config", async (_label, plugins) => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: plugins(PLUGIN_ENTRY) });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { errors, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({});
+
+            expect(code).toBe(1);
+            expect(errors).toContain(
+                `opencode.jsonc lists Plugin by the package name @eidnara/opencode beside ${PLUGIN_ENTRY}; OpenCode tries to install the package name from the npm registry, where @eidnara/opencode is not published`,
+            );
         } finally {
             restore();
         }
@@ -726,6 +857,16 @@ describe("doctor OpenCode read-only checks", () => {
             },
             reason: "Leaving conflicts in place: this OpenCode is older than",
         },
+        ...["1.18.22", "99.0.0"].map((version) => ({
+            label: `OpenCode is ${version}, not the pinned release`,
+            prepare: (configDir: string) => {
+                writeFileSync(
+                    join(configDir, "..", "..", "bin", "opencode"),
+                    `#!/bin/sh\necho ${version}\n`,
+                );
+            },
+            reason: "Leaving conflicts in place: the daemon's harness closure pins OpenCode",
+        })),
     ])("leaves conflicts in place under --force when $label", async ({ prepare, reason }) => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         prepare(configDir);

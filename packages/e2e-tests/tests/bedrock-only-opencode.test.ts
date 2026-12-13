@@ -251,7 +251,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     }, 420_000);
 
     it("reached only the Bedrock peers, signed with the Bedrock row", () => {
-        auditPeers(peers, { transport: "http1", userAgent: "opencode/1.18.22" });
+        auditPeers(peers, { transport: "http1", userAgent: "opencode/1.19.6" });
     });
 });
 

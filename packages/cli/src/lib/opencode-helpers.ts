@@ -47,9 +47,11 @@ export const OPENCODE_VERSION_PROBE_TIMEOUT_MS = 2_000;
  */
 export const OPENCODE_MODELS_PROBE_TIMEOUT_MS = 20_000;
 
+/** The standalone version line of `opencode --version`, or null when the probe fails or prints none. */
 export function getOpenCodeVersion(binary?: string | null): string | null {
-    const output = runOpenCode(["--version"], binary, OPENCODE_VERSION_PROBE_TIMEOUT_MS);
-    return output ? output : null;
+    return standaloneVersion(
+        runOpenCode(["--version"], binary, OPENCODE_VERSION_PROBE_TIMEOUT_MS) || null,
+    );
 }
 
 export interface OpenCodeInstallationReport extends OpenCodeInstallation {
@@ -66,7 +68,7 @@ export function describeOpenCodeInstallations(
         // Only the parsed semver enters the report; a wrapper's stdout can carry warnings naming paths or credentials.
         version:
             installation.kind === "cli"
-                ? (standaloneVersion(getOpenCodeVersion(installation.path)) ?? "unknown")
+                ? (getOpenCodeVersion(installation.path) ?? "unknown")
                 : "unknown",
         active: index === 0,
     }));

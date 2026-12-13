@@ -55,7 +55,7 @@ case-insensitive filesystem would resolve them to one entry.
 | Fixture set | Harness closure |
 | --- | --- |
 | `repos/*.json` | none; manifests come from upstream git trees |
-| `sessions/opencode-1.18.22/` | OpenCode 1.18.22, the version CI installs |
+| `sessions/opencode-1.18.22/` | OpenCode 1.18.22, the version the fixture was frozen with |
 | `sessions/pi-0.80.2/` | Pi 0.80.2 (`@earendil-works/pi-coding-agent`) |
 | `../opencode-tool-outcome-trace.json` | OpenCode 1.19.0 trace shape, recorded beside the 1.18.22 shape |
 

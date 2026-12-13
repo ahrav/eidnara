@@ -36,7 +36,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { isDevPathPluginEntry, matchesPluginEntry } from "../adapters/opencode";
+import { isDevPathPluginEntry } from "../adapters/opencode";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
 import { detectOpenCodeInstallations } from "./opencode-detect";
@@ -52,8 +52,6 @@ export type {
     HistorySummarizerDumpMeta,
     HistorySummarizerDumpSummary,
 } from "./history_summarizer-dumps";
-
-const OPENCODE_PLUGIN_NAME = "@eidnara/opencode";
 
 /**
  * One Eidnara config tier as the plugin loader resolves it: `.jsonc` first, then `.json`.
@@ -229,8 +227,8 @@ export function describeProbeText(text: string): string {
 
 /** Without a resolvable user config directory (no home), only the layers that can be located count. */
 /**
- * Whether any config layer the host loads — both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files — registers the plugin.
+ * Whether any config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
+ * `OPENCODE_CONFIG_CONTENT`, and the project files) registers the plugin by a local entry.
  */
 export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     let entries: unknown[];
@@ -239,10 +237,8 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     } catch {
         return false;
     }
-    return entries.some(
-        (entry) =>
-            matchesPluginEntry(entry, OPENCODE_PLUGIN_NAME) || isDevPathPluginEntry(entry, cwd),
-    );
+    // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
+    return entries.some((entry) => isDevPathPluginEntry(entry, cwd));
 }
 
 function readUserOpenCodeConfigs(configDir: string): {
@@ -290,11 +286,8 @@ function readEidnaraConfigTier(basePath: string): EidnaraConfigTier {
 
 function configHasPluginEntry(config: Record<string, unknown> | null, baseDir: string): boolean {
     const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
-    // `ensurePluginEntry` treats a local checkout of this package as registered; diagnostics must agree.
-    return plugins.some(
-        (entry) =>
-            matchesPluginEntry(entry, OPENCODE_PLUGIN_NAME) || isDevPathPluginEntry(entry, baseDir),
-    );
+    // Setup registers a local entry for this package; a package-name entry loads nothing.
+    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir));
 }
 
 /**

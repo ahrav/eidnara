@@ -26,7 +26,7 @@ sessions, and a long session keeps working inside its context window.
 | Harness | Package | State |
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
-| OpenCode 1.18.22 | `@eidnara/opencode` | supported |
+| OpenCode 1.19.6 | `@eidnara/opencode` | supported |
 | Oh My Pi | `@eidnara/pi` | set up by `eidnara setup --harness omp` |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
@@ -95,9 +95,17 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
-For OpenCode, `eidnara setup --harness opencode` writes the plugin entry and the configuration and asks for the
-summarizer model. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what setup writes for
-each harness, and the daemon lifecycle.
+For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
+with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
+registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
+configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
+`@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from every OpenCode
+config that lists it (`opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` file, and
+`OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: close every harness session that uses the daemon, install the
+new tarballs and OpenCode, rerun setup, run `eidnara daemon stop`, and let the upgraded OpenCode make the first
+demand. `eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when
+the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what
+setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the

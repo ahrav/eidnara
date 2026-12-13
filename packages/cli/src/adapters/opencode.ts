@@ -1,6 +1,6 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
@@ -11,6 +11,54 @@ import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/pa
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
 const PLUGIN_NAME = "@eidnara/opencode";
+const CLI_PACKAGE_NAME = "@eidnara/cli";
+
+/** The `name` of `dir/package.json`, or undefined when the file is absent, unreadable, or nameless. */
+function packageName(dir: string): string | undefined {
+    try {
+        const name = (
+            JSON.parse(readRegularFileSync(join(dir, "package.json"))) as {
+                name?: unknown;
+            }
+        ).name;
+        return typeof name === "string" ? name : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The plugin entry setup writes: the `file://` URL of the `@eidnara/opencode` package directory
+ * installed beside this CLI. OpenCode reads that directory's `package.json` and loads `main` as the
+ * server plugin and `exports["./tui"]` as the TUI plugin, so one URL serves `opencode.json` and
+ * `tui.json`. The package ships as a tarball (README, Install), and OpenCode resolves a bare
+ * package name from the npm registry, so the entry names the installed files.
+ *
+ * The CLI's package root is the nearest directory above `moduleUrl` whose `package.json` names
+ * `@eidnara/cli`. An install holds the plugin at `<root>/../opencode` (`node_modules/@eidnara/`);
+ * a repository checkout holds it at `<root>/../opencode-plugin` (`packages/`).
+ */
+export function installedPluginEntry(moduleUrl: string = import.meta.url): string {
+    let dir = dirname(fileURLToPath(moduleUrl));
+    const top = parsePath(dir).root;
+    while (packageName(dir) !== CLI_PACKAGE_NAME) {
+        if (dir === top) {
+            throw new Error(
+                `cannot find the ${CLI_PACKAGE_NAME} package that holds ${fileURLToPath(moduleUrl)}`,
+            );
+        }
+        dir = dirname(dir);
+    }
+    for (const sibling of ["opencode", "opencode-plugin"]) {
+        const candidate = join(dir, "..", sibling);
+        if (packageName(candidate) === PLUGIN_NAME) {
+            return pathToFileURL(realpathSync(candidate)).href;
+        }
+    }
+    throw new Error(
+        `${PLUGIN_NAME} is not installed beside ${CLI_PACKAGE_NAME} at ${dir}; install both tarballs into one directory as the README describes`,
+    );
+}
 
 export class OpenCodeAdapter implements HarnessAdapter {
     readonly kind = "opencode" as const;
@@ -31,9 +79,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         if (result.kind !== "parsed") return false;
         const plugin = result.value.plugin;
         if (!Array.isArray(plugin)) return false;
-        return plugin.some(
-            (entry) => matchesPluginEntry(entry, PLUGIN_NAME) || isDevPathPluginEntry(entry),
-        );
+        return plugin.some((entry) => isDevPathPluginEntry(entry));
     }
 
     getConfigPaths(): HarnessConfigPaths {
@@ -46,7 +92,9 @@ export class OpenCodeAdapter implements HarnessAdapter {
         };
     }
 
-    async ensurePluginEntry(): Promise<PluginEntryResult> {
+    async ensurePluginEntry(
+        pluginEntry: () => string = installedPluginEntry,
+    ): Promise<PluginEntryResult> {
         const paths = detectConfigPaths();
         const target = paths.opencodeConfig;
         try {
@@ -55,7 +103,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
             if (!exists) {
                 const initial = {
                     $schema: "https://opencode.ai/config.json",
-                    plugin: [PLUGIN_NAME],
+                    plugin: [pluginEntry()],
                 };
                 ensureParentDir(target);
                 writeFileAtomic(file, `${JSON.stringify(initial, null, 4)}\n`);
@@ -73,28 +121,33 @@ export class OpenCodeAdapter implements HarnessAdapter {
                 throw new Error("`plugin` is not an array; refusing to replace it");
             }
             const plugin = cfg.plugin ?? [];
-            const existingIdx = plugin.findIndex((e) => matchesPluginEntry(e, PLUGIN_NAME));
             const existingDevIdx = plugin.findIndex((e) => isDevPathPluginEntry(e));
 
-            // Setup preserves local dev-path entries instead of adding or replacing them.
-            if (existingIdx === -1 && existingDevIdx === -1) {
-                plugin.push(PLUGIN_NAME);
+            // A bare package name never loads (see `installedPluginEntry`), so it is replaced; a
+            // local entry naming this package is kept as it is.
+            if (existingDevIdx === -1) {
+                const entry = pluginEntry();
+                const replaced = plugin.some((e) => matchesPluginEntry(e, PLUGIN_NAME));
+                for (let i = plugin.length - 1; i >= 0; i--) {
+                    if (matchesPluginEntry(plugin[i], PLUGIN_NAME)) plugin.splice(i, 1);
+                }
+                plugin.push(entry);
                 cfg.plugin = plugin;
                 writeFileAtomic(file, `${stringifyJsonc(cfg, null, 4)}\n`);
                 return {
                     ok: true,
                     action: "added",
-                    message: `Added ${PLUGIN_NAME} to ${target}.`,
+                    message: `${replaced ? "Replaced the package-name entry with" : "Added"} ${entry} in ${target}.`,
                     configPath: target,
                 };
             }
-
-            if (existingDevIdx !== -1) {
-                const devEntry = String(plugin[existingDevIdx]);
+            if (plugin.some((e) => matchesPluginEntry(e, PLUGIN_NAME))) {
+                cfg.plugin = plugin.filter((e) => !matchesPluginEntry(e, PLUGIN_NAME));
+                writeFileAtomic(file, `${stringifyJsonc(cfg, null, 4)}\n`);
                 return {
                     ok: true,
-                    action: "already_present",
-                    message: `Plugin already present (dev path: ${devEntry}) in ${target}.`,
+                    action: "added",
+                    message: `Removed the package-name entry beside ${String(plugin[existingDevIdx])} in ${target}.`,
                     configPath: target,
                 };
             }
@@ -102,7 +155,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
             return {
                 ok: true,
                 action: "already_present",
-                message: `Plugin entry already present in ${target}.`,
+                message: `Plugin already present (${String(plugin[existingDevIdx])}) in ${target}.`,
                 configPath: target,
             };
         } catch (err) {

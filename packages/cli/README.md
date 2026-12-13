@@ -30,8 +30,12 @@ several are installed. Add `--harness opencode`, `--harness pi`, or
 `setup` detects the harness, asks for the history_summarizer and ContextResearcher models, and
 writes:
 
-- OpenCode: the `@eidnara/opencode` plugin entry in `opencode.jsonc` and
-  `tui.jsonc`. When Eidnara compaction is on (the default), setup also turns
+- OpenCode: the plugin entry in `opencode.jsonc` and `tui.jsonc`: the `file://`
+  URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
+  loads the server and TUI plugins from that directory; a bare package name
+  would send OpenCode to the npm registry, where the package is not published,
+  so setup replaces one it finds. When Eidnara compaction is on (the default),
+  setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
   `compaction.enabled` is `false` in `eidnara.jsonc`, setup leaves those
   native fields as they are.
@@ -56,8 +60,16 @@ dumps. It writes nothing. `doctor --force` repairs configuration only, and what
 it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
-  OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc` and a
-  missing `eidnara.jsonc` are reported; run `setup` to write them.
+  OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
+  plugin entry by package name, and a missing `eidnara.jsonc` are reported;
+  run `setup` to write them. A reported OpenCode version other than the
+  release the harness closure pins
+  ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
+  fails. OpenCode Desktop, an unreadable version, a release below the plugin
+  minimum, an off-pin release, and a missing local server plugin entry each
+  make `--force` withhold the repairs that turn off native compaction, remove
+  DCP, or disable OMO hooks; turning `compaction.auto` back on under native
+  folds still runs.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a

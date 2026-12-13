@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -12,7 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isLocalPathPluginEntry, OpenCodeAdapter } from "./opencode";
+import { installedPluginEntry, isLocalPathPluginEntry, OpenCodeAdapter } from "./opencode";
+
+/** The repository's plugin package, which a checkout's CLI registers by its directory URL. */
+const CHECKOUT_PLUGIN_ENTRY = pathToFileURL(
+    realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+).href;
 
 const originalConfigDir = process.env.OPENCODE_CONFIG_DIR;
 const roots: string[] = [];
@@ -42,7 +48,7 @@ describe("OpenCodeAdapter config safety", () => {
         const written = readFileSync(configPath, "utf-8");
         expect(written).toContain("// keep me");
         expect(written).toContain("/* trailing */");
-        expect(written).toContain('"@eidnara/opencode"');
+        expect(written).toContain(JSON.stringify(CHECKOUT_PLUGIN_ENTRY));
     });
 
     it.if(process.platform !== "win32")(
@@ -58,7 +64,9 @@ describe("OpenCodeAdapter config safety", () => {
 
             expect(result).toMatchObject({ ok: true, action: "added", configPath: link });
             expect(lstatSync(link).isSymbolicLink()).toBe(true);
-            expect(JSON.parse(readFileSync(target, "utf-8")).plugin).toEqual(["@eidnara/opencode"]);
+            expect(JSON.parse(readFileSync(target, "utf-8")).plugin).toEqual([
+                CHECKOUT_PLUGIN_ENTRY,
+            ]);
             expect(existsSync(join(root, "opencode.jsonc"))).toBe(false);
         },
     );
@@ -148,17 +156,87 @@ describe("OpenCodeAdapter config safety", () => {
         expect(readFileSync(configPath, "utf-8")).toBe(before);
     });
 
-    it("leaves a version-pinned plugin entry as written", async () => {
+    it("replaces a package-name entry, pinned or not, with the installed package", async () => {
         const root = configRoot();
         const configPath = join(root, "opencode.json");
-        const before = JSON.stringify({ plugin: ["@eidnara/opencode@0.1.0"] });
-        writeFileSync(configPath, before);
-        const adapter = new OpenCodeAdapter();
+        writeFileSync(
+            configPath,
+            JSON.stringify({ plugin: ["@eidnara/opencode@0.1.0", "other", "@eidnara/opencode"] }),
+        );
 
+        const result = await new OpenCodeAdapter().ensurePluginEntry();
+
+        expect(result.action).toBe("added");
+        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual([
+            "other",
+            CHECKOUT_PLUGIN_ENTRY,
+        ]);
+        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("already_present");
+    });
+});
+
+describe("OpenCodeAdapter.ensurePluginEntry beside a local entry", () => {
+    it.each([
+        ["before", (local: string) => ["@eidnara/opencode", local, "other"]],
+        ["after", (local: string) => [local, "other", "@eidnara/opencode@0.1.0"]],
+    ])("removes a package name %s the local entry and keeps the rest", async (_order, plugins) => {
+        const root = configRoot();
+        const configPath = join(root, "opencode.json");
+        writeFileSync(configPath, JSON.stringify({ plugin: plugins(CHECKOUT_PLUGIN_ENTRY) }));
+
+        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("added");
+        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual(
+            plugins(CHECKOUT_PLUGIN_ENTRY).filter((e) => !e.startsWith("@eidnara/opencode")),
+        );
+        const after = readFileSync(configPath, "utf-8");
+        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("already_present");
+        expect(readFileSync(configPath, "utf-8")).toBe(after);
+    });
+});
+
+describe("OpenCodeAdapter.hasPluginEntry", () => {
+    it("counts a local entry and no package-name entry", () => {
+        const root = configRoot();
+        const configPath = join(root, "opencode.json");
+        const adapter = new OpenCodeAdapter();
+        for (const plugin of [["@eidnara/opencode"], ["@eidnara/opencode@0.1.0"]]) {
+            writeFileSync(configPath, JSON.stringify({ plugin }));
+            expect(adapter.hasPluginEntry()).toBe(false);
+        }
+        writeFileSync(configPath, JSON.stringify({ plugin: [CHECKOUT_PLUGIN_ENTRY] }));
         expect(adapter.hasPluginEntry()).toBe(true);
-        const result = await adapter.ensurePluginEntry();
-        expect(result.action).toBe("already_present");
-        expect(readFileSync(configPath, "utf-8")).toBe(before);
+    });
+});
+
+describe("installedPluginEntry", () => {
+    function writePackage(dir: string, name: string): void {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+    }
+
+    it("names the plugin package installed beside the CLI package", () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-plugin-entry-")));
+        roots.push(root);
+        const scope = join(root, "node_modules", "@eidnara");
+        writePackage(join(scope, "cli"), "@eidnara/cli");
+        writePackage(join(scope, "opencode"), "@eidnara/opencode");
+        mkdirSync(join(scope, "cli", "dist"));
+        const cliModule = pathToFileURL(join(scope, "cli", "dist", "index.js")).href;
+
+        expect(installedPluginEntry(cliModule)).toBe(pathToFileURL(join(scope, "opencode")).href);
+    });
+
+    it("refuses when no plugin package sits beside the CLI package", () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-plugin-entry-")));
+        roots.push(root);
+        const scope = join(root, "node_modules", "@eidnara");
+        writePackage(join(scope, "cli"), "@eidnara/cli");
+        writePackage(join(scope, "opencode"), "eidnara-theme");
+        const cliModule = pathToFileURL(join(scope, "cli", "index.js")).href;
+
+        expect(() => installedPluginEntry(cliModule)).toThrow(
+            "@eidnara/opencode is not installed beside @eidnara/cli",
+        );
     });
 });
 
