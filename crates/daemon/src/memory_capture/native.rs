@@ -1480,14 +1480,14 @@ impl CaptureWork {
             // that takes it (`validate_capture_messages`).
             // Each source freezes under the answer of the request that queued it, whatever the
             // client of this submission or this route's settings say; the submission asks
-            // nothing, and the frozen plan carries the answer through its publication. The
-            // lookup and every freeze attempt of this source run under the capture commit gate,
-            // which an enqueue holds across its insert and the answer it holds and a session
-            // deletion across its sweep: the plan is frozen into the same queued source whose
-            // answer was read, and no source is read before its answer is held. The gate is
-            // released before the publication, which takes it again.
-            let gate = self.commit_gate.lock().expect("capture publication mutex");
-            let blocks = if states_whole && self.pasted_text.holds_on(&job.project, &job.job_id) {
+            // nothing, and the frozen plan carries the answer through its publication. The blocks
+            // are found before any gate is taken; each freeze attempt then looks the answer up
+            // and writes its plan under the capture commit gate, which an enqueue holds across
+            // its insert and the answer it holds and a session deletion across its sweep: the
+            // plan is frozen into the same queued source whose answer was read, and no source is
+            // read before its answer is held. The gate is released before the publication, which
+            // takes it again.
+            let blocks = if states_whole {
                 pasted_text::memories(&job.text)
             } else {
                 Vec::new()
@@ -1512,11 +1512,10 @@ impl CaptureWork {
             // where the store's secret scan can read a pasted block as it did
             // not read the source, and the blocks add to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
-                let mut memories = finish(memories);
+                let memories = finish(memories);
                 let existing = referenced(&memories);
                 let extracted = memories.len();
                 let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
-                memories.extend(blocks.iter().take(room).cloned());
                 let mut output = PreparedCapture {
                     version: super::CAPTURE_PLAN_VERSION,
                     model: plan.model.clone(),
@@ -1524,6 +1523,10 @@ impl CaptureWork {
                     memories,
                     head: head.clone(),
                 };
+                let _gate = self.commit_gate.lock().expect("capture publication mutex");
+                if !blocks.is_empty() && self.pasted_text.holds_on(&job.project, &job.job_id) {
+                    output.memories.extend(blocks.iter().take(room).cloned());
+                }
                 let prepared = freeze(&output)?;
                 if output.memories.len() > extracted && refused(&prepared) {
                     output.memories.truncate(extracted);
@@ -1545,7 +1548,6 @@ impl CaptureWork {
             if attached && refused(&prepared) {
                 prepared = freeze_with_blocks(quoted)?;
             }
-            drop(gate);
             let prepared = match prepared {
                 Ok(prepared) => prepared,
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {
