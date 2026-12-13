@@ -243,6 +243,16 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
             "lock digest for {name} must equal the embedded digest"
         );
         assert_eq!(closure["qualified"], serde_json::json!(true));
+        assert_eq!(
+            harnesses[*name]["version"].as_str(),
+            Some(manifest.version.as_str()),
+            "lock version for {name} must equal the embedded manifest's version"
+        );
+        assert_eq!(
+            harnesses[*name]["package"].as_str(),
+            Some(manifest.package.as_str()),
+            "lock package for {name} must equal the embedded manifest's package"
+        );
         let manifest_path = closure["manifest_path"]
             .as_str()
             .expect("lock names the manifest path");
