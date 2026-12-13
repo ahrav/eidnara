@@ -1518,15 +1518,20 @@ queues holds the request's answer. A source the store already held, as a
 `memory.capture` of a message the checkpoint queued is, keeps the answer of
 the request that first queued it, and the later request grants nothing. The
 daemon holds the answers in memory, keyed by the source's capture project and
-job, at most 16,384 at once (the oldest is forgotten past it); a source whose
-answer is not held, one queued before the daemon started or one forgotten,
-holds off. It does not read the copy a route saved when it was bound. The
+job, at most 16,384 at once (twice the queue's limit of pending sources; the
+oldest is forgotten past it). A source's answer goes when its plan is
+published, when the queue abandons it, and when its session is deleted; a
+source whose answer is not held, one queued before the daemon started or one
+forgotten, holds off. The lookup of a source's answer and the freeze it
+decides run under the capture commit gate, which each enqueue holds across its
+insert and the answer it holds, and a session deletion across its sweep. It does not read the copy a route saved when it was bound. The
 capture queue is shared by the sessions of a project and harness and any of
 their routes may extract and publish a queued source; a submission freezes a
 source's pasted blocks only when the source holds on, whichever client
-extracts it, and asks nothing itself. After the user turns the key off, no
-request that queues a source answers on; a message queued while the key was
-on still stores its block. A frozen plan carries the answer through its
+extracts it, and asks nothing itself. The cutoff of an opt-out is the
+request's read of the document: after the user turns the key off, a request
+that reads it after the change answers off, and a source whose request read on
+before the change can still store its block. A frozen plan carries the answer through its
 publication, which asks nothing either, whichever request publishes it and
 whatever the user's file says by then, a later daemon's publication of it
 included: a plan frozen with its pasted blocks writes them even when the user
@@ -1609,15 +1614,15 @@ document the daemon admitted before:
   default then applies unless another rule reads off, as a member of
   `memory` that no setting names does.
 - The base is taken from `XDG_CONFIG_HOME` when it is an absolute path, judged
-  on its first byte, and from `HOME` otherwise, as the plugins take it; the
-  variable not taken is not looked at. The taken variable set to a value that
-  is no clean text gives off: a value that is no UTF-8, which every other
-  setting takes for unset, and a value that holds U+FFFD, which the plugins'
-  Node or Bun hands on in place of bytes that are no UTF-8 and which may name
-  another directory than the user's. The launcher passes
-  an absolute value on as the bytes it holds, and a relative one that is no
-  clean text as the one character U+FFFD, so the daemon sees such a
-  value. A path that holds U+FFFD for itself reads off as well.
+  on its first byte, and from `HOME` when that is an absolute path otherwise,
+  as the plugins take it; the variable not taken is not looked at, and with
+  neither absolute there is no base and the key takes its default. The taken
+  variable set to a value that is no clean text gives off: a value that is no
+  UTF-8, which every other setting takes for unset, and a value that holds
+  U+FFFD, which the plugins' Node or Bun hands on in place of bytes that are
+  no UTF-8 and which may name another directory than the user's. The launcher
+  passes on an absolute value alone, as the bytes it holds, so the daemon sees
+  such a value. A path that holds U+FFFD for itself reads off as well.
 - A user configuration base that holds a `..` names two places: the one the
   plugins read, with the `..` folded with the name before it and never above
   the root as their `path.join` folds it, and the one the file system

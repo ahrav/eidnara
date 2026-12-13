@@ -2871,7 +2871,8 @@ pub struct HandlerCore {
     config: Mutex<ConfigCache>,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
-    /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
+    /// The user's `memory.pasted_text.enabled`, read once by each request that queues capture
+    /// sources; each source holds its request's answer through its freeze and publication.
     pasted_text: memory_capture::PastedTextKey,
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]

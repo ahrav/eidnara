@@ -2394,9 +2394,8 @@ pub(crate) struct PastedTextKey {
     read: Arc<dyn Fn() -> bool + Send + Sync>,
     /// The reads of asks that have not returned.
     reading: Arc<std::sync::atomic::AtomicUsize>,
-    /// The daemon's own configuration base, resolved anew at each request; unset for a key
-    /// whose clients are not checked (a test's fixed key).
-    own_base: Arc<std::sync::OnceLock<OwnBase>>,
+    /// The configuration base a request's named base is compared with ([`ClientBase`]).
+    own_base: ClientBase,
     /// The sources, by capture project key and job id, whose request answered on.
     held: Arc<Mutex<HeldAnswers>>,
     /// How long a request's ask waits for its read: [`PASTED_TEXT_ASK_WAIT`], and longer for a
@@ -2404,7 +2403,7 @@ pub(crate) struct PastedTextKey {
     wait: Duration,
     /// A test's hook run after each lookup of a held answer ([`Self::holds_on`]).
     #[cfg(test)]
-    after_lookup: Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>,
+    after_lookup: Arc<Mutex<Option<LookupHook>>>,
     /// The asks of [`Self::request_answer`] that started no read and were made again.
     #[cfg(test)]
     not_started: Arc<std::sync::atomic::AtomicUsize>,
@@ -2458,8 +2457,25 @@ impl HeldAnswers {
     }
 }
 
+/// A test's hook run after each lookup of a held answer.
+#[cfg(test)]
+type LookupHook = Box<dyn Fn() + Send + Sync>;
+
 /// Resolves the configuration base a daemon reads its user file under.
 type OwnBase = Arc<dyn Fn() -> crate::config::ConfigBaseText + Send + Sync>;
+
+/// What a key compares the base a request names with. Every key of a daemon is built
+/// [`ClientBase::Checked`] against the daemon's own base; only a test's key can be built to
+/// match every request.
+#[derive(Clone)]
+enum ClientBase {
+    /// The daemon's own base, resolved anew at each request.
+    Checked(OwnBase),
+    /// A test's base: `None` matches every request, as a handler test that names no base
+    /// needs; a test that checks its clients sets one before it sends a request.
+    #[cfg(test)]
+    Test(Arc<Mutex<Option<crate::config::ConfigBaseText>>>),
+}
 
 impl PastedTextKey {
     /// Reads the user document of the configuration under the base
@@ -2479,22 +2495,30 @@ impl PastedTextKey {
     ) -> Self {
         let base = Arc::new(base);
         let own = Arc::clone(&base);
-        let key = Self::of_read(move || {
-            let (xdg_config_home, home) = base();
-            crate::config::pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
-        });
-        let _ = key.own_base.set(Arc::new(move || {
-            let (xdg_config_home, home) = own();
-            crate::config::pasted_text_config_base(xdg_config_home.as_deref(), home.as_deref())
-        }));
-        key
+        Self::with_base(
+            ClientBase::Checked(Arc::new(move || {
+                let (xdg_config_home, home) = own();
+                crate::config::pasted_text_config_base(xdg_config_home.as_deref(), home.as_deref())
+            })),
+            move || {
+                let (xdg_config_home, home) = base();
+                crate::config::pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+            },
+        )
     }
 
+    /// A test's key that reads `read` and matches every request's base until the test sets one
+    /// ([`Self::check_clients`]).
+    #[cfg(test)]
     fn of_read(read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self::with_base(ClientBase::Test(Arc::default()), read)
+    }
+
+    fn with_base(own_base: ClientBase, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         Self {
             read: Arc::new(read),
             reading: Arc::default(),
-            own_base: Arc::default(),
+            own_base,
             held: Arc::default(),
             wait: PASTED_TEXT_ASK_WAIT,
             #[cfg(test)]
@@ -2504,23 +2528,40 @@ impl PastedTextKey {
         }
     }
 
-    /// Checks this key's clients from now on against `own`, the base a test's daemon reads
-    /// under, for a key a test built unchecked.
+    /// Checks a test key's clients against `own`, the base the test's daemon reads under, for
+    /// the requests the test sends from now on.
     #[cfg(test)]
     pub(crate) fn check_clients(&self, own: crate::config::ConfigBaseText) {
-        let _ = self.own_base.set(Arc::new(move || own.clone()));
+        match &self.own_base {
+            ClientBase::Test(base) => {
+                *base
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(own);
+            }
+            ClientBase::Checked(_) => panic!("a daemon's key is checked from its construction"),
+        }
     }
 
     /// Whether a request that names `named` (its `user_config_base`, `None` when it names
     /// none) names the base the daemon reads the key under: the same text, or none where the
-    /// daemon resolved none. A base the daemon cannot represent as text matches nothing. A key
-    /// whose clients are not checked answers `true`.
+    /// daemon resolved none. A base the daemon cannot represent as text matches nothing.
     pub(crate) fn names_own_base(&self, named: Option<&str>) -> bool {
         use crate::config::ConfigBaseText;
-        let Some(own) = self.own_base.get() else {
-            return true;
+        let own = match &self.own_base {
+            ClientBase::Checked(own) => own(),
+            #[cfg(test)]
+            ClientBase::Test(base) => {
+                match base
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone()
+                {
+                    Some(own) => own,
+                    None => return true,
+                }
+            }
         };
-        match (own(), named) {
+        match (own, named) {
             (ConfigBaseText::None, None) => true,
             (ConfigBaseText::Text(own), Some(named)) => own == named,
             _ => false,
@@ -6670,6 +6711,20 @@ mod tests {
         };
         assert!(key.request_answer(key.names_own_base(Some(&named))));
         assert!(!key.request_answer(key.names_own_base(Some("/elsewhere/eidnara/eidnara"))));
+    }
+
+    /// A daemon's key is checked from its construction: with no absolute base variable it
+    /// resolves no base, which matches only a request that names none, and a test cannot turn
+    /// its check off.
+    #[test]
+    fn a_daemons_key_compares_every_request_from_its_construction() {
+        let key = PastedTextKey::of_user_tier(|| (None, Some("relative/home".into())));
+        assert!(key.names_own_base(None));
+        assert!(!key.names_own_base(Some("/home/user/.config/eidnara/eidnara")));
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            key.check_clients(crate::config::ConfigBaseText::None)
+        }));
+        assert!(checked.is_err(), "a checked key takes no test base");
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {

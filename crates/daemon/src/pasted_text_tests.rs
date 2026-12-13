@@ -489,12 +489,11 @@ fn bind_earlier_session(handler: &HandlerCore, project: &Path) {
     );
 }
 
-/// The user's key as it stands when a source is extracted decides for every
-/// route, whichever session sent the source and whatever the route saved at
-/// its bind. After the user turned the key off, a session that connected
-/// while it was on extracts a later session's report, and its own, and
-/// neither plan holds a pasted block. With the key on, a session whose saved
-/// settings hold it off stores the block.
+/// The user's key as it stands when the request that queues a source reads it decides, for
+/// every route, whichever session sent the source and whatever the route saved at its bind.
+/// After the user turned the key off, a session that connected while it was on extracts a
+/// later session's report, and its own, and neither plan holds a pasted block. With the key
+/// on, a report queued by a session whose saved settings hold it off stores the block.
 #[tokio::test]
 async fn the_users_key_decides_for_every_route_whatever_the_route_saved_at_its_bind() {
     let (handler, _state, store, _dir, project) = pasted_text_handler(false).await;
@@ -548,9 +547,9 @@ fn the_key_is_read_from_the_users_configuration_file_at_each_call() {
     let directory = home.path().join("eidnara");
     std::fs::create_dir_all(&directory).unwrap();
     let file = directory.join("eidnara.jsonc");
-    // Each rewrite carries its own modification time, so the tier cache
-    // sees a change even when the filesystem's clock granularity would
-    // give both writes one timestamp.
+    // Each rewrite carries its own modification time, so the test does not
+    // rest on the reader seeing a change the filesystem's clock granularity
+    // would give one timestamp; the reader keeps no cache.
     let write = |enabled: &str, age_seconds: u64| {
         std::fs::write(
             &file,
@@ -1735,4 +1734,54 @@ async fn a_plan_an_earlier_build_froze_publishes_no_pasted_block() {
     let rows = searchable_rows(&handler, &project);
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows.iter().any(|row| row.1 == "PASTED_TEXT"));
+}
+
+/// The base a Pi transform request names travels in its wire body to the capture checkpoint of
+/// the pass: through the transform route, a pass whose body names the daemon's base stores its
+/// report's pasted block, and a pass whose body names another base, or none, stores none,
+/// though the key is on.
+#[tokio::test]
+async fn a_transform_body_naming_the_daemons_base_stores_its_block_through_the_route() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
+    let key = capture_key(&project);
+    let mut window = Vec::new();
+    for (ordinal, base) in [Some(DAEMON_BASE), Some(OTHER_BASE), None]
+        .into_iter()
+        .enumerate()
+    {
+        let text = if ordinal == 0 {
+            PASTED_REPORT
+        } else {
+            OTHER_REPORT
+        };
+        window.push(capture_ingress(
+            &format!("native-user-{ordinal}"),
+            "user",
+            text,
+            ordinal as u64 + 1,
+        ));
+        let mut body = serde_json::to_value(capture_transform_request(&window)).unwrap();
+        assert!(body.get("user_config_base").is_none());
+        if let Some(base) = base {
+            body["user_config_base"] = json!(base);
+        }
+        let answer = call_transform_request(&handler, body).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let until = Instant::now() + Duration::from_secs(30);
+        while store.memory_capture_status(&key).unwrap().pending < ordinal as i64 + 1 {
+            assert!(Instant::now() < until, "the checkpoint runs");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.completed, status.failed), (3, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)],
+        "only the pass that named the daemon's base stores its block"
+    );
 }

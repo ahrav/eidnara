@@ -133,7 +133,7 @@ user is most likely to change:
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's size, from 500 to 20,000 |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
-| `memory.pasted_text.enabled` | `true` | with capture on, after an accepted extraction answer, a fenced block a user pastes under a paragraph of their own is copied from the redacted message (cut to fit when long) for `eidnara_search`, with no additional model call; user-only; set `false` to stop storing them (stored ones stay) |
+| `memory.pasted_text.enabled` | `true` | with capture on, after an accepted extraction answer, a fenced block a user pastes under a paragraph of their own is copied from the redacted message (cut to fit when long) for `eidnara_search`, with no additional model call; user-only; set `false` to stop storing blocks for messages sent after the change (a block whose request read `true` before it, or whose plan was already frozen, can still be stored; stored ones stay) |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 

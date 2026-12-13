@@ -508,30 +508,19 @@ pub fn glibc_version() -> Option<String> {
 }
 
 /// The `NAME=value` entries the served daemon inherits: only the configured names, in the order
-/// given, when set to an absolute path, passed on as it is, or to a relative value that is no
-/// clean text (no UTF-8, or holding U+FFFD), passed on as the one character U+FFFD. A value is passed on as the bytes it holds, so that the daemon can tell a variable
-/// that is no clean text, which turns the pasted-text key off whichever variable the base would
-/// be taken from (`daemon::config::pasted_text_enabled`), from one that is not set. The daemon
-/// takes a base from an absolute value alone, so a relative value names no directory there.
+/// given, and only when set to an absolute path, which is passed on as the bytes it holds. The
+/// daemon takes a base from an absolute value alone, so a relative value would name no
+/// directory there, and a value that is no UTF-8 text reaches it as it is: the daemon reads the
+/// pasted-text key off for a base it takes that is no clean text
+/// (`daemon::config::pasted_text_enabled`), which a dropped value would read as unset.
 fn config_env(vars: [(&str, Option<OsString>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {
             let value = value?;
-            let absolute = !value.is_empty() && Path::new(&value).is_absolute();
-            let unclean = value
-                .to_str()
-                .is_none_or(|text| text.contains(char::REPLACEMENT_CHARACTER));
-            // A relative value names no base, so only its uncleanness matters to the daemon: it
-            // is passed on as the one character U+FFFD, which keeps a long value from taking
-            // the room of the child's environment.
-            let value = if absolute {
-                value.as_bytes()
-            } else if unclean {
-                "\u{fffd}".as_bytes()
-            } else {
+            if value.is_empty() || !Path::new(&value).is_absolute() {
                 return None;
-            };
-            CString::new([name.as_bytes(), b"=", value].concat()).ok()
+            }
+            CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).ok()
         })
         .collect()
 }
@@ -558,26 +547,29 @@ mod tests {
             ("HOME", Some(OsString::new())),
         ]);
         assert!(dropped.is_empty());
-        // A relative value that is no clean text is passed on too, as the one character U+FFFD:
-        // the daemon reads the key off for it, and a dropped value would read to it as a
-        // variable that is not set.
+        // A relative value is dropped whatever it holds: the daemon takes no base from it.
         let relative_no_text = std::os::unix::ffi::OsStringExt::from_vec(b"home\xff".to_vec());
         assert_eq!(
             config_env([
                 ("XDG_CONFIG_HOME", Some("/etc/xdg".into())),
                 ("HOME", Some(relative_no_text)),
             ]),
-            [
-                CString::new("XDG_CONFIG_HOME=/etc/xdg").unwrap(),
-                CString::new("HOME=\u{fffd}").unwrap()
-            ]
+            [CString::new("XDG_CONFIG_HOME=/etc/xdg").unwrap()]
         );
-        assert_eq!(
+        assert!(
             config_env([
                 ("XDG_CONFIG_HOME", None),
                 ("HOME", Some("caf\u{fffd}".into()))
+            ])
+            .is_empty()
+        );
+        // An absolute value holding U+FFFD is passed on as it is.
+        assert_eq!(
+            config_env([
+                ("XDG_CONFIG_HOME", Some("/x/caf\u{fffd}".into())),
+                ("HOME", None)
             ]),
-            [CString::new("HOME=\u{fffd}").unwrap()]
+            [CString::new("XDG_CONFIG_HOME=/x/caf\u{fffd}").unwrap()]
         );
         // An absolute path that is no text is passed on byte for byte: dropped, it would
         // read to the daemon as a variable that is not set.
