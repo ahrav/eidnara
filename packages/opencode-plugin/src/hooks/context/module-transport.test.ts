@@ -51,6 +51,7 @@ type TransportInternals = {
     nextProbeMs: number;
     clientOptions(deadline?: Deadline): HostClientOptions;
     canonicalRoot(root: string): string;
+    dispatchNextLaneWaiter(sessionId: string, lane: unknown): void;
     invalidateConnection(client?: HostClient | null): Promise<void>;
     ensureConnected(
         deadline: Deadline,
@@ -1759,29 +1760,120 @@ describe("HostModuleTransport prepareSession", () => {
 
     test("closing a call still waiting to connect leaves the shared client open", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
-        const connecting = Promise.withResolvers<void>();
+        const bothConnecting = Promise.withResolvers<void>();
         const connected = Promise.withResolvers<{ client: HostClient }>();
-        const client = {} as HostClient;
-        transport.client = client;
-        let invalidations = 0;
-        transport.invalidateConnection = async () => {
-            invalidations += 1;
+        const opened: string[] = [];
+        const client = {
+            routeOpen: async (_target: unknown, identity: { session: string }) => {
+                opened.push(identity.session);
+                return new RouteHandle(9, 1);
+            },
+            request: async () => ({ ok: true }),
+        } as unknown as HostClient;
+        transport.connectionPromise = connected.promise;
+        const ensureConnected = transport.ensureConnected.bind(transport);
+        let entrants = 0;
+        transport.ensureConnected = (deadline, signal) => {
+            const waiting = ensureConnected(deadline, signal);
+            if (++entrants === 2) bothConnecting.resolve();
+            return waiting;
         };
-        transport.ensureConnected = () => {
-            connecting.resolve();
-            return connected.promise;
-        };
-        const call = transport.call({
-            sessionId: "s",
-            projectRoot: "/tmp",
-            method: "session.status",
-            body: { method: "session.status" },
-        });
-        await connecting.promise;
+        const call = (sessionId: string) =>
+            transport.call({
+                sessionId,
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        const a = call("s");
+        const b = call("other");
+        await bothConnecting.promise;
         transport.closeSession("s");
+        expect(transport.connectionPromise).toBe(connected.promise);
+        expect(transport.connectionGeneration).toBe(0);
+        transport.client = client;
         connected.resolve({ client });
-        await expect(call).rejects.toMatchObject({ code: "session_closed" });
-        expect(invalidations).toBe(0);
+        await expect(a).rejects.toMatchObject({ code: "session_closed" });
+        await expect(b).resolves.toEqual({ ok: true });
+        expect(opened).toEqual(["other"]);
+    });
+
+    test("a preparation closed at FIFO promotion leaves another session's request live", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const requestA = Promise.withResolvers<{ ok: true }>();
+        const requestB = Promise.withResolvers<{ ok: true }>();
+        const opened: string[] = [];
+        const client = {
+            routeOpen: async (_target: unknown, identity: { session: string }) => {
+                opened.push(identity.session);
+                return new RouteHandle(opened.length, 1);
+            },
+            closeRoute: async () => {},
+            request: (route: RouteHandle) =>
+                route.channel === 1 ? requestA.promise : requestB.promise,
+        } as unknown as HostClient;
+        transport.client = client;
+        const call = (sessionId: string) =>
+            transport.call({
+                sessionId,
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        const a = call("s");
+        const b = call("other");
+        await Bun.sleep(0);
+        expect(opened).toEqual(["s", "other"]);
+        transport.routes.delete("s\0/tmp");
+        const queued = transport.prepareSession("s", "/tmp").catch((error: unknown) => error);
+        const dispatch = transport.dispatchNextLaneWaiter.bind(transport);
+        let promoted = false;
+        transport.dispatchNextLaneWaiter = (id, lane) => {
+            dispatch(id, lane);
+            if (id === "s" && !promoted) {
+                promoted = true;
+                transport.closeSession(id);
+            }
+        };
+        requestA.resolve({ ok: true });
+        await expect(a).resolves.toEqual({ ok: true });
+        await expect(queued).resolves.toMatchObject({ code: "session_closed" });
+        requestB.resolve({ ok: true });
+        await expect(b).resolves.toEqual({ ok: true });
+        expect(promoted).toBe(true);
+        expect(opened).toEqual(["s", "other"]);
+        expect(transport.connectionGeneration).toBe(0);
+    });
+
+    test("closing a call during its route bind keeps another session live", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const bound = Promise.withResolvers<RouteHandle>();
+        const late = new RouteHandle(9, 1);
+        const closed: RouteHandle[] = [];
+        const client = {
+            routeOpen: async (_target: unknown, identity: { session: string }) =>
+                identity.session === "s" ? bound.promise : new RouteHandle(10, 1),
+            closeRoute: async (route: RouteHandle) => {
+                closed.push(route);
+            },
+            request: async () => ({ ok: true }),
+        } as unknown as HostClient;
+        transport.client = client;
+        const call = (sessionId: string) =>
+            transport.call({
+                sessionId,
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        const a = call("s");
+        await Bun.sleep(0);
+        transport.closeSession("s");
+        bound.resolve(late);
+        await expect(a).rejects.toMatchObject({ code: "session_closed" });
+        await expect(call("other")).resolves.toEqual({ ok: true });
+        expect(closed).toEqual([late]);
+        expect(transport.connectionGeneration).toBe(0);
     });
 
     test("aborting during a shared dial leaves the connection available to another session", async () => {
@@ -1802,12 +1894,21 @@ describe("HostModuleTransport prepareSession", () => {
         await Bun.sleep(0);
         abort.abort(reason);
         await expect(preparing.catch((error: unknown) => error)).resolves.toBe(reason);
+        const entered = Promise.withResolvers<void>();
+        const ensureConnected = transport.ensureConnected.bind(transport);
+        transport.ensureConnected = (deadline, signal) => {
+            const connecting = ensureConnected(deadline, signal);
+            entered.resolve();
+            return connecting;
+        };
         const request = transport.call({
             sessionId: "other",
             projectRoot: "/tmp",
             method: "session.status",
             body: { method: "session.status" },
         });
+        await entered.promise;
+        expect(opened).toEqual([]);
         transport.client = client;
         shared.resolve({ client });
         await expect(request).resolves.toEqual({ ok: true });
