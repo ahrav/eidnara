@@ -114,8 +114,8 @@ function showConflictDialog(
                                 onConfirm={() => {
                                     showToast(api, {
                                         message: disabled
-                                            ? "Eidnara remains disabled. Run: npx @eidnara/opencode@latest doctor"
-                                            : "The configuration warning remains. Run: npx @eidnara/opencode@latest doctor",
+                                            ? "Eidnara remains disabled. Run: eidnara doctor"
+                                            : "The configuration warning remains. Run: eidnara doctor",
                                         variant: "warning",
                                     });
                                 }}
@@ -158,8 +158,8 @@ function showConflictDialog(
             onCancel={() => {
                 showToast(api, {
                     message: disabled
-                        ? "Eidnara remains disabled. Run: npx @eidnara/opencode@latest doctor"
-                        : "The configuration warning remains. Run: npx @eidnara/opencode@latest doctor",
+                        ? "Eidnara remains disabled. Run: eidnara doctor"
+                        : "The configuration warning remains. Run: eidnara doctor",
                     variant: "warning",
                 });
             }}

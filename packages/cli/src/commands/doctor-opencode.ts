@@ -353,7 +353,7 @@ export async function runDoctor(
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
             log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
-            return localEntry !== undefined;
+            return localEntry !== undefined || registeredInAnotherLayer;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
@@ -576,8 +576,9 @@ export async function runDoctor(
             if (disabling) fail(`Conflict: ${reason}`);
             else warn(`Conflict: ${reason}`);
         }
-        // Disabling native compaction needs a plugin that loads to replace it; turning
-        // `compaction.auto` back on under native folds needs neither, so that repair still runs.
+        // Disabling native compaction needs a local server plugin entry and a supported OpenCode
+        // (`openCodeSupported`, which includes the closure pin); turning `compaction.auto` back
+        // on under native folds needs neither, so that repair still runs.
         const blocked =
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
         if (blocked) {

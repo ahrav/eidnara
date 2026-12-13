@@ -175,6 +175,25 @@ describe("OpenCodeAdapter config safety", () => {
     });
 });
 
+describe("OpenCodeAdapter.ensurePluginEntry beside a local entry", () => {
+    it.each([
+        ["before", (local: string) => ["@eidnara/opencode", local, "other"]],
+        ["after", (local: string) => [local, "other", "@eidnara/opencode@0.1.0"]],
+    ])("removes a package name %s the local entry and keeps the rest", async (_order, plugins) => {
+        const root = configRoot();
+        const configPath = join(root, "opencode.json");
+        writeFileSync(configPath, JSON.stringify({ plugin: plugins(CHECKOUT_PLUGIN_ENTRY) }));
+
+        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("added");
+        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual(
+            plugins(CHECKOUT_PLUGIN_ENTRY).filter((e) => !e.startsWith("@eidnara/opencode")),
+        );
+        const after = readFileSync(configPath, "utf-8");
+        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("already_present");
+        expect(readFileSync(configPath, "utf-8")).toBe(after);
+    });
+});
+
 describe("OpenCodeAdapter.hasPluginEntry", () => {
     it("counts a local entry and no package-name entry", () => {
         const root = configRoot();

@@ -31,6 +31,7 @@ const ENV_KEYS = [
     "OPENCODE_CONFIG",
     "OPENCODE_CONFIG_CONTENT",
     "OPENCODE_DISABLE_AUTOCOMPACT",
+    "OPENCODE_DISABLE_PROJECT_CONFIG",
     "EIDNARA_LOG_PATH",
 ] as const;
 
@@ -70,6 +71,7 @@ const OPENCODE_VERSION = productionInputs.harnesses.opencode.version;
 
 function installIsolatedHome(): { configDir: string; opencodeConfigPath: string } {
     snapshotEnv();
+    delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
     const root = makeTempDir();
     const binDir = join(root, "bin");
     const configHome = join(root, ".config");
@@ -282,6 +284,13 @@ describe("doctor OpenCode conflict repair", () => {
             expect(successes.includes("Fixed: Disabled auto-compaction")).toBe(!autoStaysOn);
             expect(
                 errors.some((message) => message.startsWith("Leaving conflicts in place:")),
+            ).toBe(autoStaysOn);
+            expect(
+                errors.some((message) =>
+                    message.startsWith(
+                        "Leaving conflicts in place: doctor found no local @eidnara/opencode entry",
+                    ),
+                ),
             ).toBe(autoStaysOn);
             expect(
                 (

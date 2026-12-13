@@ -5,11 +5,13 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
@@ -33,6 +35,7 @@ const ENV_KEYS = [
 
 class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
     constructor(
         private readonly confirms: boolean[],
         private readonly selections: string[],
@@ -59,7 +62,6 @@ class ScriptedPrompts implements PromptIO {
         return { start() {}, stop() {}, message() {} };
     }
     // `resolveDcpConflictBeforeSetup` destructures `confirm` off the PromptIO, so it is bound here.
-    readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
     confirm = async (message: string, initialValue?: boolean): Promise<boolean> => {
         this.confirmDefaults.push([message, initialValue]);
         this.beforePrompt(message);
@@ -179,8 +181,52 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
-        expect(existsSync(opencodeConfig)).toBe(true);
+        const entry = pathToFileURL(
+            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+        ).href;
+        expect(readJson(opencodeConfig).plugin).toEqual([entry]);
+        expect(readJson(join(root, ".config", "opencode", "tui.jsonc")).plugin).toEqual([entry]);
         expect(prompts.confirmDefaults[0]).toEqual(["Continue with setup anyway?", false]);
+    });
+
+    it("accepting the below-minimum prompt asks once and continues", async () => {
+        reportVersion("1.14.9");
+        const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(
+            prompts.confirmDefaults.filter(
+                ([message]) => message === "Continue with setup anyway?",
+            ),
+        ).toEqual([["Continue with setup anyway?", false]]);
+        expect(prompts.transcript()).not.toContain("the release the daemon's harness closure pins");
+    });
+
+    it("a wrapper line above an off-pin version warns with the parsed version", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo "notice: wrapper"; echo "v1.18.22"; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+        expect(prompts.transcript()).toContain("warn:OpenCode 1.18.22 is not OpenCode");
+        expect(prompts.transcript()).not.toContain("notice: wrapper");
+        expect(existsSync(opencodeConfig)).toBe(false);
+    });
+
+    it.each([
+        ["a failing version probe", "exit 1"],
+        ["a version probe with no standalone version line", 'echo "OpenCode 1.14.9 build"'],
+    ])("%s raises no version prompt and setup continues", async (_label, probe) => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else ${probe}; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(prompts.confirmDefaults.map(([message]) => message)).not.toContain(
+            "Continue with setup anyway?",
+        );
+        expect(prompts.transcript()).not.toContain("OpenCode 1.14.9 build");
     });
 
     it("a release below the minimum warns about the minimum alone and asks once", async () => {

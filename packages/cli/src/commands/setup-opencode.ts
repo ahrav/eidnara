@@ -51,7 +51,6 @@ import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { type ConfigPaths, detectConfigPaths } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { standaloneVersion } from "../lib/semver";
 import { compareVersionStrings } from "../lib/version";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -551,8 +550,13 @@ export async function runSetup(
             "Model auto-discovery needs the OpenCode CLI; you will enter models manually. Install the CLI to auto-populate: https://opencode.ai",
         );
     } else {
-        const version = standaloneVersion(getOpenCodeVersion(detection.binary));
-        s.stop(`OpenCode ${version ?? ""} detected`);
+        const version = getOpenCodeVersion(detection.binary);
+        // An unreadable version is no evidence of a mismatch, so setup asks nothing; doctor fails it.
+        s.stop(
+            version === null
+                ? "OpenCode detected (its version could not be read)"
+                : `OpenCode ${version} detected`,
+        );
         const versionWarning =
             version === null
                 ? undefined

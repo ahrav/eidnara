@@ -141,6 +141,16 @@ export class OpenCodeAdapter implements HarnessAdapter {
                     configPath: target,
                 };
             }
+            if (plugin.some((e) => matchesPluginEntry(e, PLUGIN_NAME))) {
+                cfg.plugin = plugin.filter((e) => !matchesPluginEntry(e, PLUGIN_NAME));
+                writeFileAtomic(file, `${stringifyJsonc(cfg, null, 4)}\n`);
+                return {
+                    ok: true,
+                    action: "added",
+                    message: `Removed the package-name entry beside ${String(plugin[existingDevIdx])} in ${target}.`,
+                    configPath: target,
+                };
+            }
 
             return {
                 ok: true,
