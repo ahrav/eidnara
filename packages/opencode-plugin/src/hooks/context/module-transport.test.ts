@@ -1555,3 +1555,207 @@ describe("managed startup envelope harness closures", () => {
         }
     });
 });
+
+describe("HostModuleTransport prepareSession", () => {
+    test("opens the session's route so the session's first call sends on it without a second open", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 5, epoch: 1 } as unknown as RouteHandle;
+        let opens = 0;
+        const sent: unknown[] = [];
+        const client = {
+            routeOpen: async () => {
+                opens += 1;
+                return route;
+            },
+            closeRoute: async () => {},
+            request: async (handle: RouteHandle, body: unknown) => {
+                sent.push({ handle, body });
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+
+        await (transport as unknown as HostModuleTransport).prepareSession("s", "/tmp");
+        expect(opens).toBe(1);
+        expect(sent).toEqual([]);
+        expect(transport.routes.size).toBe(1);
+
+        await transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        expect(opens).toBe(1);
+        expect(sent).toEqual([{ handle: route, body: { method: "session.status" } }]);
+    });
+
+    test("a refused route open is tried once, and the session's first call opens the route with its own retries", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
+        let opens = 0;
+        const sent: string[] = [];
+        const client = {
+            routeOpen: async () => {
+                opens += 1;
+                if (opens <= 2) {
+                    throw new HostCallError("terminal", "module is reloading", "module_reloading");
+                }
+                return route;
+            },
+            closeRoute: async () => {},
+            request: async (_handle: RouteHandle, body: { method: string }) => {
+                sent.push(body.method);
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+
+        await expect(
+            (transport as unknown as HostModuleTransport).prepareSession("s", "/tmp"),
+        ).rejects.toThrow("module is reloading");
+        expect(opens).toBe(1);
+        expect(transport.routes.size).toBe(0);
+
+        await transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        expect(opens).toBe(3);
+        expect(sent).toEqual(["session.status"]);
+    });
+
+    test("an abort of the preparation's signal while it waits for the lane ends it with no route open", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        let answer: () => void = () => {};
+        const answered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        let opens = 0;
+        const route = { channel: 8, epoch: 1 } as unknown as RouteHandle;
+        const client = {
+            routeOpen: async () => {
+                opens += 1;
+                return route;
+            },
+            closeRoute: async () => {},
+            request: async () => {
+                await answered;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+        const ahead = transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        await Bun.sleep(0);
+        const abort = new AbortController();
+        const preparation = (transport as unknown as HostModuleTransport).prepareSession(
+            "s",
+            "/tmp",
+            abort.signal,
+        );
+        abort.abort(new Error("session released"));
+        await expect(preparation).rejects.toThrow("session released");
+        answer();
+        await ahead;
+        expect(opens).toBe(1);
+    });
+
+    test("a close while the preparation opens the route leaves no route cached", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        let finishOpen: ((route: RouteHandle) => void) | undefined;
+        const closed: RouteHandle[] = [];
+        const client = {
+            routeOpen: () =>
+                new Promise<RouteHandle>((resolve) => {
+                    finishOpen = resolve;
+                }),
+            closeRoute: async (handle: RouteHandle) => {
+                closed.push(handle);
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+
+        const preparation = (transport as unknown as HostModuleTransport).prepareSession(
+            "s",
+            "/tmp",
+        );
+        await Bun.sleep(0);
+        transport.closeSession("s");
+        const route = { channel: 6, epoch: 1 } as unknown as RouteHandle;
+        finishOpen?.(route);
+
+        await expect(preparation).rejects.toBeDefined();
+        expect(transport.routes.size).toBe(0);
+        expect(closed).toEqual([route]);
+    });
+});
+
+describe("HostModuleTransport session lane behind a capture call", () => {
+    function laneTransport(captureAnswered: Promise<void>) {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+        const sent: string[] = [];
+        const client = {
+            routeOpen: async () => route,
+            closeRoute: async () => {},
+            request: async (_handle: RouteHandle, body: { method: string }) => {
+                sent.push(body.method);
+                if (body.method === "memory.capture.next") await captureAnswered;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+        const call = (method: "memory.capture.next" | "transform.boundary", timeoutMs: number) =>
+            (transport as unknown as HostModuleTransport).call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method,
+                body: { method },
+                timeoutMs,
+            });
+        return { call, sent };
+    }
+
+    test("a pass queued behind a drain call that publishes is sent once that call answers", async () => {
+        let answer: () => void = () => {};
+        const captureAnswered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        const { call, sent } = laneTransport(captureAnswered);
+        const capture = call("memory.capture.next", 30_000);
+        const pass = call("transform.boundary", 1_000);
+        await Bun.sleep(150);
+        expect(sent).toEqual(["memory.capture.next"]);
+        answer();
+        await capture;
+        await pass;
+        expect(sent).toEqual(["memory.capture.next", "transform.boundary"]);
+    });
+
+    test("a pass whose discovery read expires behind that call declines while queued and sends nothing", async () => {
+        let answer: () => void = () => {};
+        const captureAnswered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        const { call, sent } = laneTransport(captureAnswered);
+        const capture = call("memory.capture.next", 30_000);
+        await expect(call("transform.boundary", 200)).rejects.toThrow(
+            "module transport deadline expired while queued",
+        );
+        expect(sent).toEqual(["memory.capture.next"]);
+        answer();
+        await capture;
+    });
+});

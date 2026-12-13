@@ -433,6 +433,10 @@ export function createPiTransform(options: PiTransformOptions) {
         folds(sessionId: string): boolean {
             return !declined.has(sessionId);
         },
+        /** A declined context pass serves Pi's original message array. */
+        declinePass(sessionId: string): void {
+            declined.add(sessionId);
+        },
         /** The fold authority the daemon last reported for the session: `true` under native authority, which serves Pi's messages untagged. */
         nativeAuthority(sessionId: string): boolean | undefined {
             return client.state(sessionId).nativeAuthority;

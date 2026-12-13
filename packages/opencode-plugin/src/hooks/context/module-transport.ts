@@ -995,6 +995,36 @@ export class HostModuleTransport {
         });
     }
 
+    /**
+     * `prepareSession` opens the session's route before its first call.
+     * Lane acquisition and route setup share one `requestTimeoutMs` deadline, and a `closeSession` or an abort of `signal` during either step invalidates the pending route.
+     * On a route-open refusal, `prepareSession` releases the session lane and propagates the error.
+     */
+    async prepareSession(
+        sessionId: string,
+        projectRoot: string,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        const deadline = Deadline.start(this.requestTimeoutMs);
+        const closeEpoch = this.sessionLanes.get(sessionId)?.closeEpoch ?? 0;
+        const releaseLane = await this.acquireCorrectnessLane(sessionId, signal, deadline);
+        try {
+            const sessionClosed = (): boolean =>
+                (this.sessionLanes.get(sessionId)?.closeEpoch ?? 0) !== closeEpoch;
+            await this.ensureRoute(
+                sessionId,
+                projectRoot,
+                deadline,
+                signal,
+                sessionClosed,
+                undefined,
+                false,
+            );
+        } finally {
+            releaseLane();
+        }
+    }
+
     hasSessionRoute(sessionId: string): boolean {
         const prefix = `${sessionId}\0`;
         return (
@@ -1040,6 +1070,8 @@ export class HostModuleTransport {
         sessionClosed: () => boolean = () => false,
         /** Receives the client the route is opened on, so a caller whose opening fails knows which client failed. */
         connected?: { client?: HostClient },
+        /** `retryOpen` permits `ensureRoute` to retry a retryable route-open refusal within the shared deadline. */
+        retryOpen = true,
     ): Promise<EnsuredRoute> {
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         const projectRoot = this.canonicalRoot(rawProjectRoot);
@@ -1124,7 +1156,8 @@ export class HostModuleTransport {
                         isHostCallError(error) &&
                         error.kind === "terminal" &&
                         isRetryableRouteOpenCode(error.code);
-                    if (!retryable || state.closed || this.client !== client) throw error;
+                    if (!retryable || !retryOpen || state.closed || this.client !== client)
+                        throw error;
                     await new Promise<void>((resolve) =>
                         setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
                     );
@@ -1516,6 +1549,8 @@ export function createHostModuleClient(connectionFile: string | undefined): Host
     return {
         call: (args) => transport.call(args),
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
+        prepareSession: (sessionId, projectRoot, signal) =>
+            transport.prepareSession(sessionId, projectRoot, signal),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         disconnect: () => transport.disconnect(),

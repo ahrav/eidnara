@@ -1315,11 +1315,22 @@ fn running_generation_matches(
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
         .ok_or(invalid)?;
-    let validated = store
-        .validate(running)
+    generation_staged_from(&store, running, expected)
+}
+
+/// Checks that generation `digest` was staged from payload manifest digest `expected`.
+///
+/// The check reads the manifest alone: its bytes hash to `digest`, which binds the recorded source digest. The running daemon executes the launcher that `start` validated before the exec, and every launch validates the generation it starts, so the check costs one small read on every demand against a running daemon.
+fn generation_staged_from(
+    store: &GenerationStore,
+    digest: &str,
+    expected: &str,
+) -> Result<(), &'static str> {
+    let manifest = store
+        .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
-    if validated.manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err(invalid);
+    if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
+        return Err("native_payload_invalid");
     }
     Ok(())
 }
@@ -2169,6 +2180,57 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// A demand against a running daemon reads the running generation's manifest alone: a staged
+    /// file changed on disk after the launch leaves the check's answer as the manifest gives it.
+    #[test]
+    fn generation_staged_from_reads_the_manifest_alone() {
+        let store_root = tempfile::tempdir().expect("store root");
+        let sources = tempfile::tempdir().expect("sources");
+        let model = sources.path().join("model");
+        std::fs::write(&model, b"model-v1").expect("model");
+        let expected = "c".repeat(64);
+        let store = GenerationStore::open(Some(store_root.path())).expect("store");
+        let digest = store
+            .stage_and_promote(
+                &[host_runtime::generation::SourceSpec {
+                    rel_path: "payload/model/model.onnx".to_owned(),
+                    source: model,
+                    executable: false,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: "a".repeat(64),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: expected.clone(),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("stage");
+        let staged = store_root
+            .path()
+            .join("eidnara/lifecycle/generations")
+            .join(&digest)
+            .join("payload/model/model.onnx");
+        std::fs::set_permissions(&staged, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .expect("chmod");
+        std::fs::write(&staged, b"model-v2").expect("mutate staged file");
+        assert!(
+            store.validate(&digest).is_err(),
+            "the full validation sees the change"
+        );
+        assert_eq!(generation_staged_from(&store, &digest, &expected), Ok(()));
+        assert_eq!(
+            generation_staged_from(&store, &digest, &"d".repeat(64)),
+            Err("native_payload_invalid")
+        );
+        assert_eq!(
+            generation_staged_from(&store, &"e".repeat(64), &expected),
+            Err("native_payload_invalid")
+        );
+    }
 
     #[test]
     fn phase_cap_override_only_widens() {
