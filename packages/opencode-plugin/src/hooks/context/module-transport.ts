@@ -525,6 +525,8 @@ interface SerialLane {
     waiters: SerialLaneWaiter[];
     /** Incremented by `closeSession`; a call that observes a change must not replay its body. */
     closeEpoch: number;
+    /** Set while `prepareSession` holds the lane; that holder sends no body. */
+    preparing?: boolean;
 }
 
 interface OpeningRoute {
@@ -1008,6 +1010,8 @@ export class HostModuleTransport {
         const deadline = Deadline.start(this.requestTimeoutMs);
         const closeEpoch = this.sessionLanes.get(sessionId)?.closeEpoch ?? 0;
         const releaseLane = await this.acquireCorrectnessLane(sessionId, signal, deadline);
+        const lane = this.sessionLanes.get(sessionId);
+        if (lane) lane.preparing = true;
         try {
             const sessionClosed = (): boolean =>
                 (this.sessionLanes.get(sessionId)?.closeEpoch ?? 0) !== closeEpoch;
@@ -1021,6 +1025,7 @@ export class HostModuleTransport {
                 false,
             );
         } finally {
+            if (lane) lane.preparing = false;
             releaseLane();
         }
     }
@@ -1057,7 +1062,8 @@ export class HostModuleTransport {
                 });
             }
         }
-        if (routes.length === 0 && !closedOpenings && lane?.active) {
+        // A body-free preparation holding the lane is fenced by the close epoch, so the shared connection stays.
+        if (routes.length === 0 && !closedOpenings && lane?.active && !lane.preparing) {
             void this.invalidateConnection(client);
         }
     }

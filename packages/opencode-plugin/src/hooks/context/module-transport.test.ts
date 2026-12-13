@@ -1670,6 +1670,43 @@ describe("HostModuleTransport prepareSession", () => {
         expect(opens).toBe(1);
     });
 
+    test("a close while the preparation connects fences the session and keeps the shared connection", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        let opens = 0;
+        const client = {
+            routeOpen: async () => {
+                opens += 1;
+                return { channel: 9, epoch: 1 } as unknown as RouteHandle;
+            },
+            closeRoute: async () => {},
+        } as unknown as HostClient;
+        transport.client = client;
+        let connect: () => void = () => {};
+        const connected = new Promise<void>((resolve) => {
+            connect = resolve;
+        });
+        transport.ensureConnected = async () => {
+            await connected;
+            return { client };
+        };
+        let invalidations = 0;
+        transport.invalidateConnection = async () => {
+            invalidations += 1;
+        };
+
+        const preparation = (transport as unknown as HostModuleTransport).prepareSession(
+            "s",
+            "/tmp",
+        );
+        await Bun.sleep(0);
+        transport.closeSession("s");
+        connect();
+        await expect(preparation).rejects.toBeDefined();
+        expect(invalidations).toBe(0);
+        expect(opens).toBe(0);
+        expect(transport.routes.size).toBe(0);
+    });
+
     test("a close while the preparation opens the route leaves no route cached", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let finishOpen: ((route: RouteHandle) => void) | undefined;
