@@ -1785,3 +1785,89 @@ async fn a_transform_body_naming_the_daemons_base_stores_its_block_through_the_r
         "only the pass that named the daemon's base stores its block"
     );
 }
+
+/// The capture commit gate is held from the lookup of a source's answer to the end of the
+/// freeze it decides: a session deletion and the same message queued again with the key off,
+/// started between the lookup and the freeze, wait for the freeze. The deletion then sweeps
+/// the plan frozen into the earlier source, the source queued again holds off, and no pasted
+/// block is stored; with the gate released after the lookup, the freeze would write the earlier
+/// answer's block into the source queued again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deletion_and_a_requeue_between_the_lookup_and_the_freeze_wait_for_the_freeze() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    enqueue(&handler, report.clone()).await;
+    // With no time to commit, the submission freezes and publishes nothing.
+    capture_waits(&handler, Duration::ZERO);
+    let core = Arc::clone(&handler.core);
+    let racer: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished_early = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let (racer, fired, finished_early) = (
+            Arc::clone(&racer),
+            Arc::clone(&fired),
+            Arc::clone(&finished_early),
+        );
+        let project = project.clone();
+        handler.pasted_text.after_lookup_for_test(move || {
+            if fired.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            let (done, finished) = std::sync::mpsc::channel();
+            let (core, request, project) = (Arc::clone(&core), request.clone(), project.clone());
+            let thread = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let deleted = core
+                        .handle_session_delete_value(
+                            test_route(7),
+                            &json!({"method":"session.delete","session_id":"ses"}),
+                        )
+                        .await;
+                    assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+                    set_pasted_text(&core, false);
+                    bind_project(&core, &project);
+                    let again =
+                        tool_body(core.handle_memory_capture(test_route(7), &request).await);
+                    assert_eq!(again["state"], "accepted", "{again}");
+                });
+                let _ = done.send(());
+            });
+            // The deletion waits for the gate this freeze holds; with no gate it ends at once.
+            if finished.recv_timeout(Duration::from_millis(300)).is_ok() {
+                finished_early.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            *racer.lock().unwrap() = Some(thread);
+        });
+    }
+    extraction_round(&handler, report_sentence).await;
+    assert!(
+        fired.load(std::sync::atomic::Ordering::SeqCst),
+        "the lookup ran"
+    );
+    let thread = racer
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the racing deletion started");
+    thread.join().unwrap();
+    assert!(
+        !finished_early.load(std::sync::atomic::Ordering::SeqCst),
+        "the deletion and the requeue ran between the lookup and the freeze"
+    );
+    assert_eq!(
+        frozen_plans(&store),
+        Vec::<String>::new(),
+        "the deletion swept the earlier freeze, and the source queued again holds no plan"
+    );
+    capture_waits(&handler, Duration::from_secs(3));
+    extraction_round(&handler, report_sentence).await;
+    let rows = searchable_rows(&handler, &project);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].3, format!("User stated: {LEAD_IN}"));
+}
