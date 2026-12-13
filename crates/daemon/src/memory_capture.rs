@@ -1932,10 +1932,11 @@ pub(crate) struct CaptureCheckpoint {
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
-    /// The key the transform's pasted-text answer is asked of, and the user configuration base
-    /// the transform request named: the sources this checkpoint queues take that request's
-    /// answer ([`PastedTextKey::request_answer`]).
-    pasted_text: (PastedTextKey, Option<String>),
+    /// The key the transform's pasted-text answer is asked of, and whether the transform
+    /// request named the daemon's configuration base: the sources this checkpoint queues take
+    /// that request's answer ([`PastedTextKey::request_answer`]). The base the request named
+    /// is compared when the checkpoint is built and goes no further.
+    pasted_text: (PastedTextKey, bool),
 }
 
 impl CaptureCheckpoint {
@@ -1949,11 +1950,11 @@ impl CaptureCheckpoint {
             harness,
             pin,
             fragments,
-            pasted_text: (key, named),
+            pasted_text: (key, names_own_base),
         } = self;
         kernel_routes::blocking(move || {
             // The transform's pasted-text answer, asked before the gate is taken.
-            let answer = key.request_answer(named.as_deref());
+            let answer = key.request_answer(names_own_base);
             let MemoPin {
                 memo,
                 session,
@@ -2124,7 +2125,11 @@ impl HandlerCore {
                 epoch,
             },
             fragments,
-            pasted_text: (self.pasted_text.clone(), request.user_config_base.clone()),
+            pasted_text: (
+                self.pasted_text.clone(),
+                self.pasted_text
+                    .names_own_base(request.user_config_base.as_deref()),
+            ),
         })
     }
 
@@ -2177,11 +2182,13 @@ impl HandlerCore {
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
         let key = self.pasted_text.clone();
+        // The named base is compared here, on the request, and only the match goes on.
+        let names_own_base = key.names_own_base(named);
         // Session deletion sweeps under the same gate, so a batch lands whole
         // before the sweep or whole after it, never half-swept.
         kernel_routes::blocking(move || {
             // This request's pasted-text answer, asked before the gate is taken.
-            let answer = key.request_answer(named.as_deref());
+            let answer = key.request_answer(names_own_base);
             let _gate = gate.lock().expect("capture publication mutex");
             let mut accepted = Vec::new();
             for message in messages {
@@ -2290,10 +2297,10 @@ impl HandlerCore {
 
 /// The user configuration base a `memory.capture` request names (`user_config_base`): a
 /// nonempty string when present, and `invalid_params` for any other value.
-fn named_config_base(request: &Value) -> Result<Option<String>, PreparedOutcome> {
+fn named_config_base(request: &Value) -> Result<Option<&str>, PreparedOutcome> {
     match request.get(USER_CONFIG_BASE_FIELD) {
         None => Ok(None),
-        Some(Value::String(base)) if !base.is_empty() => Ok(Some(base.clone())),
+        Some(Value::String(base)) if !base.is_empty() => Ok(Some(base.as_str())),
         Some(_) => Err(invalid_params_error(
             "memory capture user_config_base must be a nonempty string",
         )),
@@ -2464,8 +2471,8 @@ impl PastedTextKey {
     /// that is not known at once, because no read could start, is made again within the same
     /// cutoff; an answer still not known at the cutoff is off, and the daemon log says so. A
     /// request that names another base reads nothing.
-    pub(crate) fn request_answer(&self, named: Option<&str>) -> bool {
-        if !self.names_own_base(named) {
+    pub(crate) fn request_answer(&self, names_own_base: bool) -> bool {
+        if !names_own_base {
             return false;
         }
         let until = Instant::now() + self.wait;

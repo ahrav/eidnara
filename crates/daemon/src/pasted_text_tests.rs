@@ -1328,10 +1328,10 @@ fn a_base_other_than_the_daemons_reads_off_with_a_user_file_that_says_on() {
     assert!(key.names_own_base(Some(&named)));
     assert!(!key.names_own_base(Some(OTHER_BASE)));
     assert!(
-        !key.request_answer(Some(OTHER_BASE)),
+        !key.request_answer(key.names_own_base(Some(OTHER_BASE))),
         "the file still says on"
     );
-    assert!(!key.request_answer(None));
+    assert!(!key.request_answer(key.names_own_base(None)));
     assert!(key.names_own_base(Some(&named)));
     assert_eq!(
         key.ask_until(Instant::now() + Duration::from_secs(5)),
@@ -1463,4 +1463,37 @@ fn a_key_holds_each_sources_latest_answer_within_its_bound() {
     assert!(!key.holds_on("project", "job-0"), "the oldest is forgotten");
     assert!(key.holds_on("project", "job-1"));
     assert!(key.holds_on("project", &format!("job-{bound}")));
+}
+
+/// A transform request's `user_config_base` is compared on the request and goes no further: a
+/// pass that names a base of a mebibyte publishes a ready snapshot that holds no base and is
+/// charged as one without it.
+#[tokio::test]
+async fn a_transform_pass_keeps_no_named_base_past_the_request() {
+    let (handler, _store, _dir, _project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let session = "ses";
+    let mut request = serde_json::to_value(native_cache_request(
+        session,
+        vec![ck("base-1", 1, "one")],
+        vec![json!({
+            "info": { "id": "base-1", "role": "user" },
+            "parts": [{ "type": "text", "text": "one" }],
+        })],
+    ))
+    .unwrap();
+    let base = format!("/{}/eidnara/eidnara", "b".repeat(1024 * 1024));
+    request["user_config_base"] = json!(base);
+    let answer = call_transform_request(&handler, request).await;
+    assert_eq!(answer["status"], "ok", "{answer}");
+    let lease = match handler.transform_snapshots.lock().unwrap().get(session) {
+        TransformSnapshotLookup::Ready(lease) => lease,
+        _ => panic!("the accepted pass must publish a ready snapshot"),
+    };
+    assert_eq!(lease.request.user_config_base, None);
+    assert!(
+        lease._charge.retained_bytes < 64 * 1024,
+        "{}",
+        lease._charge.retained_bytes
+    );
 }

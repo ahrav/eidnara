@@ -1053,12 +1053,10 @@ impl<'de> Deserialize<'de> for TransformRequest {
             tool_present: wire.tool_present,
             todo_tool_present: wire.todo_tool_present,
             working_directory: wire.working_directory,
-            user_config_base: wire
-                .user_config_base
-                .as_ref()
-                .and_then(Value::as_str)
-                .filter(|base| !base.is_empty())
-                .map(str::to_owned),
+            user_config_base: match wire.user_config_base {
+                Some(Value::String(base)) if !base.is_empty() => Some(base),
+                _ => None,
+            },
             prompt_surface_preset: wire.prompt_surface_preset,
             prompt_surface_model_key: wire.prompt_surface_model_key,
             prompt_surface_config_identity: wire.prompt_surface_config_identity,
