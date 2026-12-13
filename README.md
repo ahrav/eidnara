@@ -97,11 +97,14 @@ eidnara doctor --harness pi --force
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
-writes the plugin entry, the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, and the
-configuration, and asks for the summarizer model. After upgrading the tarballs or OpenCode, run
-`eidnara daemon stop` and let the plugin start a fresh daemon; `eidnara daemon restart` reuses the running daemon's
-harness selection and reports `harness_unavailable` when the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what setup writes for
-each harness, and the daemon lifecycle.
+registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
+configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
+`@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from `opencode.json(c)`
+and `tui.json(c)` first. To upgrade a running install: close every harness session that uses the daemon, install the
+new tarballs and OpenCode, rerun setup, run `eidnara daemon stop`, and let the upgraded OpenCode make the first
+demand. `eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when
+the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what
+setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the

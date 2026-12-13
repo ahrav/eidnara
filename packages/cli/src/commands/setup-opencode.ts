@@ -51,6 +51,7 @@ import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { type ConfigPaths, detectConfigPaths } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
+import { standaloneVersion } from "../lib/semver";
 import { compareVersionStrings } from "../lib/version";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -59,6 +60,11 @@ const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
 export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 /** The OpenCode release whose binary the daemon's harness closure pins. */
 export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
+
+/** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
+export function unpinnedOpenCodeMessage(version: string): string {
+    return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
+}
 
 /** With `enabled: false` the plugin skips every hook at startup, so native compaction must stay on. */
 function resolveWriterModes(
@@ -545,22 +551,18 @@ export async function runSetup(
             "Model auto-discovery needs the OpenCode CLI; you will enter models manually. Install the CLI to auto-populate: https://opencode.ai",
         );
     } else {
-        const version = getOpenCodeVersion(detection.binary);
+        const version = standaloneVersion(getOpenCodeVersion(detection.binary));
         s.stop(`OpenCode ${version ?? ""} detected`);
-        const belowMinimum =
-            version !== undefined &&
-            version !== null &&
-            compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0;
-        if (belowMinimum) {
-            log.warn(
-                `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`,
-            );
-        } else if (version && version !== QUALIFIED_OPENCODE_VERSION) {
-            log.warn(
-                `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; a managed daemon start that stages the closure from this binary fails with harness_unavailable. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm.`,
-            );
-        }
-        if (belowMinimum || (version && version !== QUALIFIED_OPENCODE_VERSION)) {
+        const versionWarning =
+            version === null
+                ? undefined
+                : compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0
+                  ? `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`
+                  : version !== QUALIFIED_OPENCODE_VERSION
+                    ? unpinnedOpenCodeMessage(version)
+                    : undefined;
+        if (versionWarning !== undefined) {
+            log.warn(versionWarning);
             const proceed = await confirm("Continue with setup anyway?", false);
             if (!proceed) {
                 io.outro(

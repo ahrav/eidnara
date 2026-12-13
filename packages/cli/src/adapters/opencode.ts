@@ -79,9 +79,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         if (result.kind !== "parsed") return false;
         const plugin = result.value.plugin;
         if (!Array.isArray(plugin)) return false;
-        return plugin.some(
-            (entry) => matchesPluginEntry(entry, PLUGIN_NAME) || isDevPathPluginEntry(entry),
-        );
+        return plugin.some((entry) => isDevPathPluginEntry(entry));
     }
 
     getConfigPaths(): HarnessConfigPaths {

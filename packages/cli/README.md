@@ -62,9 +62,11 @@ it repairs depends on the harness:
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
-  run `setup` to write them. An OpenCode other than the release the harness
-  closure pins (README, Supported harnesses) fails, and `--force` then leaves
-  native compaction on.
+  run `setup` to write them. A reported OpenCode version other than the
+  release the harness closure pins (README, Supported harnesses) fails. With
+  that failure or without a local server plugin entry, `--force` withholds the
+  repairs that turn off native compaction, remove DCP, or disable OMO hooks;
+  turning `compaction.auto` back on under native folds still runs.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a

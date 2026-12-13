@@ -264,6 +264,37 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it.each([
+        ["only a package name", () => ["@eidnara/opencode"], true],
+        ["a package name before a local entry", () => ["@eidnara/opencode", PLUGIN_ENTRY], false],
+        ["a package name after a local entry", () => [PLUGIN_ENTRY, "@eidnara/opencode"], false],
+    ])("with %s in opencode.jsonc, --force fails and repairs only when a local entry exists", async (_label, plugins, autoStaysOn) => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { plugin: plugins(), compaction: { auto: true } });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            const code = await runDoctor({ force: true, cwd });
+
+            expect(code).toBe(1);
+            expect(successes.includes("Fixed: Disabled auto-compaction")).toBe(!autoStaysOn);
+            expect(
+                errors.some((message) => message.startsWith("Leaving conflicts in place:")),
+            ).toBe(autoStaysOn);
+            expect(
+                (
+                    parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
+                        compaction: { auto: boolean };
+                    }
+                ).compaction.auto,
+            ).toBe(autoStaysOn);
+        } finally {
+            restore();
+        }
+    });
+
     it("counts no package-name entry in another layer and leaves native compaction on under --force", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, { plugin: [], compaction: { auto: true } });
@@ -714,7 +745,7 @@ describe("doctor OpenCode read-only checks", () => {
 
             expect(code).toBe(1);
             expect(errors).toContain(
-                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; a managed daemon start that stages the closure from this binary fails with harness_unavailable. Install opencode-ai@${OPENCODE_VERSION} with npm.`,
+                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`,
             );
         } finally {
             restore();

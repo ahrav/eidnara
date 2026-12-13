@@ -228,9 +228,23 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
         daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.len(),
         "every locked harness has an embedded closure manifest"
     );
+    let embedded: std::collections::BTreeSet<&str> =
+        daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+            .iter()
+            .map(|(name, _, _)| *name)
+            .collect();
+    assert_eq!(
+        embedded,
+        harnesses.keys().map(String::as_str).collect(),
+        "embedded closure names are exactly the locked harness names, each once"
+    );
     for (name, digest, bytes) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES {
         let manifest: ClosureManifest =
             serde_json::from_str(bytes).expect("qualified closure manifest parses");
+        assert_eq!(
+            manifest.harness, *name,
+            "embedded manifest for {name} must declare that harness"
+        );
         assert_eq!(
             manifest_digest(&manifest).expect("manifest validates and digests"),
             *digest,

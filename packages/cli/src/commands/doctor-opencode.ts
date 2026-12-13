@@ -55,7 +55,11 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { OPENCODE_MINIMUM_VERSION, QUALIFIED_OPENCODE_VERSION } from "./setup-opencode";
+import {
+    OPENCODE_MINIMUM_VERSION,
+    QUALIFIED_OPENCODE_VERSION,
+    unpinnedOpenCodeMessage,
+} from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 
@@ -349,15 +353,16 @@ export async function runDoctor(
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
             log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
-            return false;
+            return localEntry !== undefined;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };
 
-    // A host below the plugin minimum, or one whose version cannot be read, may
-    // not load the plugin, so nothing may replace the native managers a repair
-    // would turn off. `unsupportedReason` names which case applies.
+    // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
+    // release other than the one the daemon's harness closure pins leave doctor without a
+    // verified replacement for the native managers a repair would turn off.
+    // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
     let unsupportedReason = "";
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
@@ -404,9 +409,7 @@ export async function runDoctor(
             if (activeInstallation.version !== QUALIFIED_OPENCODE_VERSION) {
                 openCodeSupported = false;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
-                fail(
-                    `OpenCode ${activeInstallation.version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; a managed daemon start that stages the closure from this binary fails with harness_unavailable. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm.`,
-                );
+                fail(unpinnedOpenCodeMessage(activeInstallation.version));
             } else {
                 pass(
                     `OpenCode reports version ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins`,
@@ -580,7 +583,7 @@ export async function runDoctor(
         if (blocked) {
             fail(
                 !serverPluginRegistered
-                    ? `Leaving conflicts in place: ${PLUGIN_NAME} is not registered in the OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
+                    ? `Leaving conflicts in place: doctor found no local ${PLUGIN_NAME} entry in the loaded OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
                     : `Leaving conflicts in place: ${unsupportedReason}, so Eidnara may not run to replace native compaction.`,
             );
         }

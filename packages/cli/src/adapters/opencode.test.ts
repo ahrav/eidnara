@@ -175,6 +175,20 @@ describe("OpenCodeAdapter config safety", () => {
     });
 });
 
+describe("OpenCodeAdapter.hasPluginEntry", () => {
+    it("counts a local entry and no package-name entry", () => {
+        const root = configRoot();
+        const configPath = join(root, "opencode.json");
+        const adapter = new OpenCodeAdapter();
+        for (const plugin of [["@eidnara/opencode"], ["@eidnara/opencode@0.1.0"]]) {
+            writeFileSync(configPath, JSON.stringify({ plugin }));
+            expect(adapter.hasPluginEntry()).toBe(false);
+        }
+        writeFileSync(configPath, JSON.stringify({ plugin: [CHECKOUT_PLUGIN_ENTRY] }));
+        expect(adapter.hasPluginEntry()).toBe(true);
+    });
+});
+
 describe("installedPluginEntry", () => {
     function writePackage(dir: string, name: string): void {
         mkdirSync(dir, { recursive: true });

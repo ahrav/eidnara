@@ -25,6 +25,8 @@ const ENV_KEYS = [
     "OPENCODE_CONFIG_DIR",
     "OPENCODE_DB_PATH",
     "OPENCODE_DISABLE_PROJECT_CONFIG",
+    "OPENCODE_CONFIG",
+    "OPENCODE_CONFIG_CONTENT",
     "EIDNARA_LOG_PATH",
 ] as const;
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -49,6 +51,9 @@ function isolatedRoot(): { root: string; configHome: string; cwd: string } {
     process.env.XDG_CACHE_HOME = join(root, "cache");
     delete process.env.OPENCODE_CONFIG_DIR;
     delete process.env.OPENCODE_DB_PATH;
+    delete process.env.OPENCODE_CONFIG;
+    delete process.env.OPENCODE_CONFIG_CONTENT;
+    delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
     process.env.EIDNARA_LOG_PATH = join(root, "log", "eidnara.log");
     mkdirSync(join(configHome, "opencode"), { recursive: true });
     mkdirSync(join(configHome, "eidnara"), { recursive: true });
