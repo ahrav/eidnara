@@ -7323,6 +7323,9 @@ impl HandlerCore {
                     .lock()
                     .expect("capture memo mutex")
                     .remove_session(&session_id);
+                // So do the pasted-text answers its sources held, under the same gate the
+                // enqueue of a successor takes, so a later source keeps its own answer.
+                core.pasted_text.forget_session(&session_id);
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
                 // its source gone from the queue and is dropped.

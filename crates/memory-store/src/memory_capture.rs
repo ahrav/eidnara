@@ -561,6 +561,7 @@ impl MemoryStore {
     /// Failures retain the source and any frozen output for later recovery.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
+    /// Returns whether this failure abandoned the source.
     pub fn fail_memory_capture(
         &self,
         project: &str,
@@ -569,21 +570,23 @@ impl MemoryStore {
         retry_at_ms: i64,
         model_failure: bool,
         now_ms: i64,
-    ) -> Result<(), MemoryStoreError> {
+    ) -> Result<bool, MemoryStoreError> {
         valid_error_code(code)?;
         prepared_write(project, job, job)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL",params![project,job,code,retry_at_ms, i64::from(model_failure)])?;
+            let mut abandoned_now = false;
             if model_failure {
                 let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts>=?4",params![project,job,now_ms,MAX_CAPTURE_ATTEMPTS])?;
                 if abandoned == 1 {
                     retire_capture_scans(tx, project, job)?;
+                    abandoned_now = true;
                 }
                 // Reaching the failure limit pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
                 tx.execute("UPDATE memory_capture_jobs SET failures=0,paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![project,job,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
             }
-            Ok(WriteDisposition::Applied(()))
+            Ok(WriteDisposition::Applied(abandoned_now))
         })
     }
 

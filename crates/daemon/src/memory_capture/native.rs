@@ -786,21 +786,20 @@ impl CaptureWork {
         }
         if let Some(error) = error {
             for job in &plan.jobs {
-                if self
-                    .store
-                    .fail_memory_capture(
-                        &job.project,
-                        &job.job_id,
-                        error,
-                        // Every dispatch backs off, cancellation included, so a
-                        // claim/cancel loop cannot spin the store.
-                        now.saturating_add(capture_retry_delay_ms(job.attempts)),
-                        matches!(error, "model_failed" | "output_limit"),
-                        now,
-                    )
-                    .is_err()
-                {
-                    return respond(json!({"state":"store_failed"}));
+                match self.store.fail_memory_capture(
+                    &job.project,
+                    &job.job_id,
+                    error,
+                    // Every dispatch backs off, cancellation included, so a
+                    // claim/cancel loop cannot spin the store.
+                    now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                    matches!(error, "model_failed" | "output_limit"),
+                    now,
+                ) {
+                    // An abandoned source is never frozen, so its pasted-text answer goes with it.
+                    Ok(true) => self.pasted_text.settle(&job.project, &job.job_id),
+                    Ok(false) => {}
+                    Err(_) => return respond(json!({"state":"store_failed"})),
                 }
             }
             return respond(json!({"state":"pending"}));
@@ -1481,7 +1480,13 @@ impl CaptureWork {
             // that takes it (`validate_capture_messages`).
             // Each source freezes under the answer of the request that queued it, whatever the
             // client of this submission or this route's settings say; the submission asks
-            // nothing, and the frozen plan carries the answer through its publication.
+            // nothing, and the frozen plan carries the answer through its publication. The
+            // lookup and every freeze attempt of this source run under the capture commit gate,
+            // which an enqueue holds across its insert and the answer it holds and a session
+            // deletion across its sweep: the plan is frozen into the same queued source whose
+            // answer was read, and no source is read before its answer is held. The gate is
+            // released before the publication, which takes it again.
+            let gate = self.commit_gate.lock().expect("capture publication mutex");
             let blocks = if states_whole && self.pasted_text.holds_on(&job.project, &job.job_id) {
                 pasted_text::memories(&job.text)
             } else {
@@ -1540,6 +1545,7 @@ impl CaptureWork {
             if attached && refused(&prepared) {
                 prepared = freeze_with_blocks(quoted)?;
             }
+            drop(gate);
             let prepared = match prepared {
                 Ok(prepared) => prepared,
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {

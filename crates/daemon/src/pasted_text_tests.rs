@@ -1435,34 +1435,66 @@ async fn a_publication_reads_its_targets_within_its_deadline() {
     );
 }
 
-/// A key holds the answers of the sources the requests queued, by capture project and job: an
-/// answer of off replaces an earlier on for the same source, as for a source queued again after
-/// a session deletion swept it; a published source's answer is settled; past the bound the
-/// oldest answer is forgotten and its source holds off.
+/// A key holds the answers of the sources the requests queued, by capture project and job: a
+/// source the store already held keeps its first answer; an answer of off replaces an earlier
+/// on for the same source, as for a source queued again after a session deletion swept it; a
+/// published or abandoned source's answer is settled; a deleted session's answers go; and past
+/// the bound the oldest answer is forgotten and its source holds off.
 #[test]
 fn a_key_holds_each_sources_latest_answer_within_its_bound() {
     let key = crate::memory_capture::PastedTextKey::of_switch(
         Arc::new(std::sync::atomic::AtomicBool::new(true)),
         Arc::default(),
     );
-    key.hold_answer("project", "job-1", true);
+    let queued =
+        |job: &str, replayed: bool| memory_store::memory_capture::CaptureEnqueue::Accepted {
+            job_id: job.to_owned(),
+            replayed,
+        };
+    key.hold_enqueued("project", "ses", &queued("job-1", false), true);
     assert!(key.holds_on("project", "job-1"));
     assert!(!key.holds_on("another-project", "job-1"));
-    key.hold_answer("project", "job-1", false);
+    key.hold_enqueued("project", "ses", &queued("job-1", true), false);
+    assert!(
+        key.holds_on("project", "job-1"),
+        "a replay grants and takes nothing"
+    );
+    key.hold_enqueued("project", "ses", &queued("job-1", false), false);
     assert!(
         !key.holds_on("project", "job-1"),
         "a fresh off replaces the on"
     );
-    key.hold_answer("project", "job-1", true);
+    key.hold_enqueued("project", "ses", &queued("job-2", true), true);
+    assert!(!key.holds_on("project", "job-2"), "a replay grants nothing");
+    key.hold_enqueued("project", "ses", &queued("job-1", false), true);
     key.settle("project", "job-1");
-    assert!(!key.holds_on("project", "job-1"), "settled on publication");
+    assert!(!key.holds_on("project", "job-1"), "settled");
+    key.hold_enqueued("project", "ses", &queued("job-1", false), true);
+    key.hold_enqueued("project", "other", &queued("job-3", false), true);
+    key.forget_session("ses");
+    assert!(
+        !key.holds_on("project", "job-1"),
+        "the deleted session's answer goes"
+    );
+    assert!(key.holds_on("project", "job-3"), "another session's stays");
+    key.settle("project", "job-3");
     let bound = crate::memory_capture::PASTED_TEXT_HELD_ANSWERS;
+    assert_eq!(bound, 16_384, "twice the queue's limit of pending sources");
     for job in 0..=bound {
-        key.hold_answer("project", &format!("job-{job}"), true);
+        key.hold_enqueued(
+            "project",
+            "ses",
+            &queued(&format!("job-{job}"), false),
+            true,
+        );
     }
     assert!(!key.holds_on("project", "job-0"), "the oldest is forgotten");
     assert!(key.holds_on("project", "job-1"));
     assert!(key.holds_on("project", &format!("job-{bound}")));
+    // A settled source frees its place: the next answer forgets no live one.
+    key.settle("project", "job-5");
+    key.hold_enqueued("project", "ses", &queued("job-new", false), true);
+    assert!(key.holds_on("project", "job-1"), "no live answer evicted");
 }
 
 /// A transform request's `user_config_base` is compared on the request and goes no further: a
@@ -1496,4 +1528,134 @@ async fn a_transform_pass_keeps_no_named_base_past_the_request() {
         "{}",
         lease._charge.retained_bytes
     );
+}
+
+/// The lookup of a source's answer and the freeze it decides run under the capture commit gate,
+/// which a session deletion and every enqueue also take, so neither can change the queued
+/// source between the two. A published plan's answer is settled.
+#[tokio::test]
+async fn the_answer_lookup_and_the_freeze_hold_the_capture_commit_gate() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let lookups = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let unfenced = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    {
+        let (lookups, unfenced) = (Arc::clone(&lookups), Arc::clone(&unfenced));
+        handler.pasted_text.after_lookup_for_test(move || {
+            lookups.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if gate.try_lock().is_ok() {
+                unfenced.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        });
+    }
+    let accepted = tool_body(
+        handler
+            .handle_memory_capture(
+                test_route(7),
+                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}]}),
+            )
+            .await,
+    );
+    let job = accepted["jobs"][0].as_str().unwrap().to_owned();
+    let key = capture_key(&project);
+    assert!(handler.pasted_text.holds_on(&key, &job));
+    lookups.store(0, std::sync::atomic::Ordering::SeqCst);
+    unfenced.store(0, std::sync::atomic::Ordering::SeqCst);
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(lookups.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        unfenced.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the lookup ran without the gate"
+    );
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)]
+    );
+    assert!(
+        !handler.pasted_text.holds_on(&key, &job),
+        "the published source's answer is settled"
+    );
+}
+
+/// A session deletion forgets the pasted-text answers of the sources it swept, and a source
+/// of the same message queued again afterwards takes its own request's answer: queued again
+/// with the key off, it stores no pasted block.
+#[tokio::test]
+async fn a_deleted_source_queued_again_takes_its_new_requests_answer() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    let accepted = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+    let job = accepted["jobs"][0].as_str().unwrap().to_owned();
+    let key = capture_key(&project);
+    assert!(handler.pasted_text.holds_on(&key, &job));
+    let deleted = handler
+        .core
+        .handle_session_delete_value(
+            test_route(7),
+            &json!({"method":"session.delete","session_id":"ses"}),
+        )
+        .await;
+    assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+    assert!(
+        !handler.pasted_text.holds_on(&key, &job),
+        "the deletion forgets the answer"
+    );
+    set_pasted_text(&handler, false);
+    bind_project(&handler, &project);
+    let again = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+    assert_eq!(again["state"], "accepted", "{again}");
+    assert_eq!(
+        again["jobs"][0].as_str(),
+        Some(job.as_str()),
+        "the same job id"
+    );
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!(status.failed, 0);
+    assert_eq!(searchable_memories(&handler, &project), []);
+}
+
+/// A source the queue abandons after its model failures freezes nothing, so its pasted-text
+/// answer goes with it.
+#[tokio::test]
+async fn an_abandoned_source_settles_its_answer() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let accepted = tool_body(
+        handler
+            .handle_memory_capture(
+                test_route(7),
+                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}]}),
+            )
+            .await,
+    );
+    let job = accepted["jobs"][0].as_str().unwrap().to_owned();
+    let key = capture_key(&project);
+    for _ in 0..=memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS {
+        if store.memory_capture_status(&key).unwrap().pending == 0 {
+            break;
+        }
+        assert!(
+            handler.pasted_text.holds_on(&key, &job),
+            "held until abandoned"
+        );
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET retry_at_ms=0, paused_until_ms=0",
+            )
+            .unwrap();
+        let work = claim(&handler).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        let answer = tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &submission)
+                .await,
+        );
+        assert_eq!(answer["state"], "pending", "{answer}");
+    }
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.pending, status.failed), (0, 1), "abandoned");
+    assert!(!handler.pasted_text.holds_on(&key, &job));
 }

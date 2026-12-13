@@ -1985,10 +1985,8 @@ impl CaptureCheckpoint {
                     },
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { job_id, replayed }) => {
-                        if !replayed {
-                            key.hold_answer(&project, &job_id, answer);
-                        }
+                    Ok(enqueued @ CaptureEnqueue::Accepted { .. }) => {
+                        key.hold_enqueued(&project, &session, &enqueued, answer);
                         accepted.push(fragment.digest);
                     }
                     _ => {
@@ -2206,11 +2204,11 @@ impl HandlerCore {
                     },
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { job_id, replayed }) => {
-                        if !replayed {
-                            key.hold_answer(&project, &job_id, answer);
+                    Ok(enqueued @ CaptureEnqueue::Accepted { .. }) => {
+                        key.hold_enqueued(&project, &session, &enqueued, answer);
+                        if let CaptureEnqueue::Accepted { job_id, .. } = enqueued {
+                            accepted.push(job_id);
                         }
-                        accepted.push(job_id);
                     }
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -2346,7 +2344,8 @@ const PASTED_TEXT_READS_OUTSTANDING: usize = 2;
 /// The sources whose answer a key holds at once: twice the capture queue's limit of pending
 /// sources overall. Past it the oldest answer is forgotten, and a source whose answer is
 /// forgotten freezes no pasted block, so the record stays bounded and fails closed.
-pub(crate) const PASTED_TEXT_HELD_ANSWERS: usize = 16_384;
+pub(crate) const PASTED_TEXT_HELD_ANSWERS: usize =
+    2 * memory_store::memory_capture::MAX_PENDING_CAPTURE_TOTAL as usize;
 
 /// The field of `memory.capture` and of a `transform` request that names the user
 /// configuration base the client resolved: the base its own user file is read under,
@@ -2362,7 +2361,7 @@ pub(crate) const USER_CONFIG_BASE_FIELD: &str = "user_config_base";
 /// request's answer ([`Self::request_answer`]) is on only when the request names the daemon's
 /// own base ([`Self::names_own_base`]) and one ask of the key on that request answers on
 /// ([`Self::ask_until`]); a request that names another base, or whose ask is off or not known,
-/// answers off. Each source the request queues holds that answer ([`Self::hold_answer`]), in
+/// answers off. Each source the request queues holds that answer ([`Self::hold_enqueued`]), in
 /// memory and keyed by its capture project and job id; a source the store already held keeps
 /// the answer of the request that first queued it. A submission freezes a source's pasted
 /// blocks only when the source holds on ([`Self::holds_on`]), and asks nothing; the frozen plan
@@ -2390,14 +2389,57 @@ pub(crate) struct PastedTextKey {
     /// How long a request's ask waits for its read: [`PASTED_TEXT_ASK_WAIT`], and longer for a
     /// test's fixed key, so that a loaded test host does not leave its answer unknown.
     wait: Duration,
+    /// A test's hook run after each lookup of a held answer ([`Self::holds_on`]).
+    #[cfg(test)]
+    after_lookup: Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>,
 }
 
 /// The sources whose request answered on, at most [`PASTED_TEXT_HELD_ANSWERS`], the oldest
-/// forgotten first. A source leaves the record when its plan is published.
+/// forgotten first. A source leaves the record when its plan is published, when it is
+/// abandoned, and when its session is deleted.
 #[derive(Default)]
 struct HeldAnswers {
-    on: HashSet<(String, String)>,
-    order: VecDeque<(String, String)>,
+    /// Each source by capture project key and job id, with its session and the place it took
+    /// in `order`.
+    on: HashMap<(String, String), (String, u64)>,
+    /// The held sources by the order they were held in.
+    order: std::collections::BTreeMap<u64, (String, String)>,
+    next: u64,
+}
+
+impl HeldAnswers {
+    fn hold(&mut self, source: (String, String), session: &str) {
+        if self.on.contains_key(&source) {
+            return;
+        }
+        while self.on.len() >= PASTED_TEXT_HELD_ANSWERS {
+            let Some((_, oldest)) = self.order.pop_first() else {
+                break;
+            };
+            self.on.remove(&oldest);
+        }
+        let place = self.next;
+        self.next += 1;
+        self.order.insert(place, source.clone());
+        self.on.insert(source, (session.to_owned(), place));
+    }
+
+    fn forget(&mut self, source: &(String, String)) {
+        if let Some((_, place)) = self.on.remove(source) {
+            self.order.remove(&place);
+        }
+    }
+
+    fn forget_session(&mut self, session: &str) {
+        let order = &mut self.order;
+        self.on.retain(|_, (held_for, place)| {
+            let keep = held_for != session;
+            if !keep {
+                order.remove(place);
+            }
+            keep
+        });
+    }
 }
 
 /// Resolves the configuration base a daemon reads its user file under.
@@ -2439,6 +2481,8 @@ impl PastedTextKey {
             own_base: Arc::default(),
             held: Arc::default(),
             wait: PASTED_TEXT_ASK_WAIT,
+            #[cfg(test)]
+            after_lookup: Arc::default(),
         }
     }
 
@@ -2491,55 +2535,87 @@ impl PastedTextKey {
         }
     }
 
-    /// Holds `answer` for the source `job` of capture project `project`, which the request that
-    /// gave the answer queued; the caller holds no answer for a source the store already held.
-    /// The answer replaces one held before for the same source, as for a source queued again
-    /// after a session deletion swept it. Only an answer of on is kept, the oldest forgotten
-    /// past [`PASTED_TEXT_HELD_ANSWERS`].
-    pub(crate) fn hold_answer(&self, project: &str, job: &str, answer: bool) {
-        let source = (project.to_owned(), job.to_owned());
+    /// Holds `answer` for the source an enqueue of `session`'s message into capture project
+    /// `project` returned, when the store queued it as a new source: a source the store already
+    /// held (`replayed`) keeps the answer of the request that first queued it. The answer
+    /// replaces one held before for the same source, as for a source queued again after a
+    /// session deletion swept it. Only an answer of on is kept, the oldest forgotten past
+    /// [`PASTED_TEXT_HELD_ANSWERS`]. The caller holds the capture commit gate across the enqueue
+    /// and this call, so no freeze reads the new source before its answer is held.
+    pub(crate) fn hold_enqueued(
+        &self,
+        project: &str,
+        session: &str,
+        enqueued: &CaptureEnqueue,
+        answer: bool,
+    ) {
+        let CaptureEnqueue::Accepted {
+            job_id,
+            replayed: false,
+        } = enqueued
+        else {
+            return;
+        };
+        let source = (project.to_owned(), job_id.clone());
         let mut held = self
             .held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !answer {
-            if held.on.remove(&source) {
-                held.order.retain(|kept| kept != &source);
-            }
-            return;
+        if answer {
+            held.hold(source, session);
+        } else {
+            held.forget(&source);
         }
-        if held.on.contains(&source) {
-            return;
-        }
-        while held.order.len() >= PASTED_TEXT_HELD_ANSWERS {
-            if let Some(oldest) = held.order.pop_front() {
-                held.on.remove(&oldest);
-            }
-        }
-        held.on.insert(source.clone());
-        held.order.push_back(source);
     }
 
     /// Whether the source `job` of capture project `project` holds on: the request that queued
-    /// it answered on, on this daemon, and the answer is not yet forgotten.
+    /// it answered on, on this daemon, and the answer is not yet forgotten. The caller holds the
+    /// capture commit gate across this read and the freeze it decides.
     pub(crate) fn holds_on(&self, project: &str, job: &str) -> bool {
-        self.held
+        let on = self
+            .held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .on
-            .contains(&(project.to_owned(), job.to_owned()))
+            .contains_key(&(project.to_owned(), job.to_owned()));
+        #[cfg(test)]
+        if let Some(hook) = self
+            .after_lookup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            hook();
+        }
+        on
     }
 
-    /// Forgets the answer of the source `job` of `project` once its plan is published.
+    /// Forgets the answer of the source `job` of `project`: its plan was published, or the
+    /// source was abandoned.
     pub(crate) fn settle(&self, project: &str, job: &str) {
-        let source = (project.to_owned(), job.to_owned());
-        let mut held = self
-            .held
+        self.held
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if held.on.remove(&source) {
-            held.order.retain(|kept| kept != &source);
-        }
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .forget(&(project.to_owned(), job.to_owned()));
+    }
+
+    /// Forgets the answers of every source of `session`, which a session deletion swept from
+    /// the queue under the capture commit gate.
+    pub(crate) fn forget_session(&self, session: &str) {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .forget_session(session);
+    }
+
+    /// Runs `hook` after each lookup of a held answer, for a test that acts between the lookup
+    /// and the freeze it decides.
+    #[cfg(test)]
+    pub(crate) fn after_lookup_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .after_lookup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
 
     /// Reads `switch`, for a handler whose configuration a test fixes. The
@@ -2705,7 +2781,8 @@ impl CaptureWork {
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
         for job in jobs {
-            self.store
+            let abandoned = self
+                .store
                 .fail_memory_capture(
                     &job.project,
                     &job.job_id,
@@ -2715,6 +2792,10 @@ impl CaptureWork {
                     now,
                 )
                 .map_err(|_| "store_failed")?;
+            // An abandoned source is never frozen, so its pasted-text answer goes with it.
+            if abandoned {
+                self.pasted_text.settle(&job.project, &job.job_id);
+            }
         }
         Ok(())
     }
@@ -2841,6 +2922,7 @@ impl CaptureWork {
                     false,
                     now,
                 )
+                .map(drop)
                 .map_err(|_| "store_failed");
         };
         let retry_at = now.saturating_add(capture_retry_delay_ms(frozen.attempts));
@@ -2880,6 +2962,7 @@ impl CaptureWork {
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
             eprintln!("daemon: memory capture source abandoned: {code}");
+            self.pasted_text.settle(&job.project, &job.job_id);
         }
         Ok(())
     }
