@@ -523,10 +523,10 @@ interface SerialLaneWaiter {
 interface SerialLane {
     active: boolean;
     waiters: SerialLaneWaiter[];
-    /** Incremented by `closeSession`; a call that observes a change must not replay its body. */
+    /** A close advances the epoch to fence route preparation and requests from the old session. */
     closeEpoch: number;
-    /** Set while `prepareSession` holds the lane; that holder sends no body. */
-    preparing?: boolean;
+    /** The client on which the active call may have dispatched its body. */
+    requestClient?: HostClient;
 }
 
 interface OpeningRoute {
@@ -659,6 +659,11 @@ export class HostModuleTransport {
         }
     }
 
+    private sessionCloseFence(sessionId: string): () => boolean {
+        const epoch = this.sessionLanes.get(sessionId)?.closeEpoch ?? 0;
+        return () => (this.sessionLanes.get(sessionId)?.closeEpoch ?? 0) !== epoch;
+    }
+
     private cleanupLane(sessionId: string, lane: SerialLane): void {
         if (
             !lane.active &&
@@ -675,6 +680,7 @@ export class HostModuleTransport {
             if (released) return;
             released = true;
             lane.active = false;
+            delete lane.requestClient;
             this.dispatchNextLaneWaiter(sessionId, lane);
         };
     }
@@ -818,9 +824,7 @@ export class HostModuleTransport {
             else this.wrapupSessions.delete(args.sessionId);
         };
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
-        const closeEpoch = this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0;
-        const sessionClosedSinceStart = (): boolean =>
-            (this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0) !== closeEpoch;
+        const sessionClosedSinceStart = this.sessionCloseFence(args.sessionId);
         let releaseLane: (() => void) | undefined;
         try {
             releaseLane = await this.acquireCorrectnessLane(args.sessionId, args.signal, deadline);
@@ -831,6 +835,7 @@ export class HostModuleTransport {
         // A post-write abort creates a bounded cleanup ticket.
         // A post-write abort settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation on expiry.
         let cleanupTicket: Promise<void> | null = null;
+        const lane = this.sessionLanes.get(args.sessionId);
         try {
             // This layer uses the facade's replay-free routeOpen/request primitives and solely decides whether to resend a body.
             // This layer uses only the facade's replay-free `routeOpen`/`request` primitives, so it alone decides whether to resend a body.
@@ -879,6 +884,7 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
+                    if (lane) lane.requestClient = ensuredRoute.client;
                     const response = await this.beforeDeadline(
                         ensuredRoute.client.request(ensuredRoute.route, args.body, {
                             priority: Priority.Background,
@@ -925,6 +931,7 @@ export class HostModuleTransport {
                         isClosedClientRefusal(error) ||
                         (!requestInvoked && isConnectionFailure(error));
                     const replayEligible = unknownChannel || provenNotSent;
+                    if (replayEligible && lane) delete lane.requestClient;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
                     if (unknownChannel || isStaleRouteHandleFailure(error)) {
@@ -999,8 +1006,9 @@ export class HostModuleTransport {
 
     /**
      * `prepareSession` opens the session's route before its first call.
-     * Lane acquisition and route setup share one `requestTimeoutMs` deadline, and a `closeSession` or an abort of `signal` during either step invalidates the pending route.
-     * On a route-open refusal, `prepareSession` releases the session lane and propagates the error.
+     * One `requestTimeoutMs` deadline covers lane admission and route setup.
+     * Aborting this preparation fences any pending bind it started. An abort
+     * while joining another bind detaches this preparation's wait.
      */
     async prepareSession(
         sessionId: string,
@@ -1008,13 +1016,9 @@ export class HostModuleTransport {
         signal?: AbortSignal,
     ): Promise<void> {
         const deadline = Deadline.start(this.requestTimeoutMs);
-        const closeEpoch = this.sessionLanes.get(sessionId)?.closeEpoch ?? 0;
+        const sessionClosed = this.sessionCloseFence(sessionId);
         const releaseLane = await this.acquireCorrectnessLane(sessionId, signal, deadline);
-        const lane = this.sessionLanes.get(sessionId);
-        if (lane) lane.preparing = true;
         try {
-            const sessionClosed = (): boolean =>
-                (this.sessionLanes.get(sessionId)?.closeEpoch ?? 0) !== closeEpoch;
             await this.ensureRoute(
                 sessionId,
                 projectRoot,
@@ -1025,7 +1029,6 @@ export class HostModuleTransport {
                 false,
             );
         } finally {
-            if (lane) lane.preparing = false;
             releaseLane();
         }
     }
@@ -1062,8 +1065,7 @@ export class HostModuleTransport {
                 });
             }
         }
-        // A body-free preparation holding the lane is fenced by the close epoch, so the shared connection stays.
-        if (routes.length === 0 && !closedOpenings && lane?.active && !lane.preparing) {
+        if (routes.length === 0 && !closedOpenings && client && lane?.requestClient === client) {
             void this.invalidateConnection(client);
         }
     }
@@ -1079,6 +1081,8 @@ export class HostModuleTransport {
         /** `retryOpen` permits `ensureRoute` to retry a retryable route-open refusal within the shared deadline. */
         retryOpen = true,
     ): Promise<EnsuredRoute> {
+        if (sessionClosed()) throw this.sessionClosedError(sessionId);
+        signal?.throwIfAborted();
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         const projectRoot = this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
@@ -1086,12 +1090,10 @@ export class HostModuleTransport {
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const { client, expectedDaemonId } = await this.ensureConnected(deadline, signal);
         if (connected) connected.client = client;
+        if (sessionClosed()) throw this.sessionClosedError(sessionId);
+        signal?.throwIfAborted();
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
-        // `closeSession` fences a registered opening through `state.closed`; a close that landed before registration is observed here, so no replacement route is opened for a closed session.
-        if (sessionClosed()) {
-            throw this.sessionClosedError(sessionId);
-        }
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
         const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
         const generation = this.connectionGeneration;
@@ -1197,7 +1199,7 @@ export class HostModuleTransport {
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
-        // The opening outlives an aborted waiter: its settlement, not the waiter's, retires the map entry, so a late success is cached rather than duplicated by the next caller.
+        // An ordinary caller's opening can finish and cache its route after that caller detaches.
         void promise
             .catch(() => undefined)
             .finally(() => {
@@ -1205,7 +1207,19 @@ export class HostModuleTransport {
                     this.routeOpenings.delete(routeKey);
                 }
             });
-        return await untilAborted(routeOpening.promise, signal);
+        try {
+            return await untilAborted(routeOpening.promise, signal);
+        } catch (error) {
+            if (
+                !retryOpen &&
+                signal?.aborted &&
+                this.routeOpenings.get(routeKey) === routeOpening
+            ) {
+                state.closed = true;
+                this.routeOpenings.delete(routeKey);
+            }
+            throw error;
+        }
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */

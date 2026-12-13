@@ -64,6 +64,7 @@ type TransportInternals = {
         sessionClosed?: () => boolean,
     ): Promise<unknown>;
     call: HostModuleTransport["call"];
+    prepareSession: HostModuleTransport["prepareSession"];
     closeSession: HostModuleTransport["closeSession"];
 };
 
@@ -629,6 +630,8 @@ describe("route opening observes the caller's abort", () => {
             Deadline.start(10_000),
             controller.signal,
         );
+        await Bun.sleep(0);
+        expect(finishOpen).toBeDefined();
         controller.abort(reason);
         await expect(waiting).rejects.toBe(reason);
 
@@ -649,6 +652,7 @@ describe("route opening observes the caller's abort", () => {
 
         const controller = new AbortController();
         const first = transport.ensureRoute("s", "/tmp", Deadline.start(30_000), controller.signal);
+        await Bun.sleep(0);
         controller.abort(new Error("first gave up"));
         await first.catch(() => undefined);
 
@@ -711,6 +715,7 @@ describe("route opening observes the caller's abort", () => {
                 Deadline.start(10_000),
                 controller.signal,
             );
+            await Bun.sleep(0);
             controller.abort(new Error("first gave up"));
             await first.catch(() => undefined);
             expect(opens).toHaveLength(1);
@@ -1681,12 +1686,9 @@ describe("HostModuleTransport prepareSession", () => {
             closeRoute: async () => {},
         } as unknown as HostClient;
         transport.client = client;
-        let connect: () => void = () => {};
-        const connected = new Promise<void>((resolve) => {
-            connect = resolve;
-        });
+        const connected = Promise.withResolvers<void>();
         transport.ensureConnected = async () => {
-            await connected;
+            await connected.promise;
             return { client };
         };
         let invalidations = 0;
@@ -1694,14 +1696,11 @@ describe("HostModuleTransport prepareSession", () => {
             invalidations += 1;
         };
 
-        const preparation = (transport as unknown as HostModuleTransport).prepareSession(
-            "s",
-            "/tmp",
-        );
+        const preparation = transport.prepareSession("s", "/tmp");
         await Bun.sleep(0);
         transport.closeSession("s");
-        connect();
-        await expect(preparation).rejects.toBeDefined();
+        connected.resolve();
+        await expect(preparation).rejects.toMatchObject({ code: "session_closed" });
         expect(invalidations).toBe(0);
         expect(opens).toBe(0);
         expect(transport.routes.size).toBe(0);
@@ -1732,9 +1731,150 @@ describe("HostModuleTransport prepareSession", () => {
         const route = { channel: 6, epoch: 1 } as unknown as RouteHandle;
         finishOpen?.(route);
 
-        await expect(preparation).rejects.toBeDefined();
+        await expect(preparation).rejects.toMatchObject({ code: "ECONNRESET" });
         expect(transport.routes.size).toBe(0);
         expect(closed).toEqual([route]);
+    });
+
+    test("closing immediately after preparation takes the lane skips dialing", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const client = {} as HostClient;
+        transport.client = client;
+        let dials = 0;
+        let invalidations = 0;
+        transport.ensureConnected = async () => {
+            dials += 1;
+            return { client };
+        };
+        transport.invalidateConnection = async () => {
+            invalidations += 1;
+        };
+
+        const preparing = transport.prepareSession("s", "/tmp");
+        transport.closeSession("s");
+        await expect(preparing).rejects.toMatchObject({ code: "session_closed" });
+        expect(dials).toBe(0);
+        expect(invalidations).toBe(0);
+    });
+
+    test("closing a call still waiting to connect leaves the shared client open", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const connecting = Promise.withResolvers<void>();
+        const connected = Promise.withResolvers<{ client: HostClient }>();
+        const client = {} as HostClient;
+        transport.client = client;
+        let invalidations = 0;
+        transport.invalidateConnection = async () => {
+            invalidations += 1;
+        };
+        transport.ensureConnected = () => {
+            connecting.resolve();
+            return connected.promise;
+        };
+        const call = transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        await connecting.promise;
+        transport.closeSession("s");
+        connected.resolve({ client });
+        await expect(call).rejects.toMatchObject({ code: "session_closed" });
+        expect(invalidations).toBe(0);
+    });
+
+    test("aborting during a shared dial leaves the connection available to another session", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const shared = Promise.withResolvers<{ client: HostClient }>();
+        transport.connectionPromise = shared.promise;
+        const opened: string[] = [];
+        const client = {
+            routeOpen: async (_target: unknown, identity: { session: string }) => {
+                opened.push(identity.session);
+                return new RouteHandle(9, 1);
+            },
+            request: async () => ({ ok: true }),
+        } as unknown as HostClient;
+        const abort = new AbortController();
+        const reason = new Error("preparation replaced");
+        const preparing = transport.prepareSession("s", "/tmp", abort.signal);
+        await Bun.sleep(0);
+        abort.abort(reason);
+        await expect(preparing.catch((error: unknown) => error)).resolves.toBe(reason);
+        const request = transport.call({
+            sessionId: "other",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        transport.client = client;
+        shared.resolve({ client });
+        await expect(request).resolves.toEqual({ ok: true });
+        expect(opened).toEqual(["other"]);
+        expect(transport.connectionGeneration).toBe(0);
+    });
+
+    test.each([
+        "late success",
+        "retryable refusal",
+    ] as const)("an aborted preparation leaves its successor a fresh bind after %s", async (outcome) => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const abandoned = Promise.withResolvers<RouteHandle>();
+        const successor = Promise.withResolvers<void>();
+        const route = new RouteHandle(9, 1);
+        const late = new RouteHandle(7, 1);
+        const closed: RouteHandle[] = [];
+        let opens = 0;
+        let requests = 0;
+        const client = {
+            routeOpen: async () => {
+                opens += 1;
+                if (opens === 1) return abandoned.promise;
+                successor.resolve();
+                if (outcome === "retryable refusal" && opens === 2) {
+                    throw new HostCallError("terminal", "module reloading", "module_reloading");
+                }
+                return route;
+            },
+            closeRoute: async (handle: RouteHandle) => {
+                closed.push(handle);
+            },
+            request: async (handle: RouteHandle) => {
+                expect(handle).toBe(route);
+                requests += 1;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const controller = new AbortController();
+        const preparing = transport.prepareSession("s", "/tmp", controller.signal);
+        await Bun.sleep(0);
+        expect(opens).toBe(1);
+        const reason = new Error("preparation replaced");
+        controller.abort(reason);
+        await expect(preparing.catch((error: unknown) => error)).resolves.toBe(reason);
+        const request = transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        await Promise.race([
+            successor.promise,
+            Bun.sleep(100).then(() => {
+                throw new Error("the successor joined the abandoned bind");
+            }),
+        ]);
+        if (outcome === "late success") abandoned.resolve(late);
+        else
+            abandoned.reject(new HostCallError("terminal", "module reloading", "module_reloading"));
+        await expect(request).resolves.toEqual({ ok: true });
+        await Bun.sleep(0);
+        expect(requests).toBe(1);
+        expect(opens).toBe(outcome === "late success" ? 2 : 3);
+        expect(closed).toEqual(outcome === "late success" ? [late] : []);
+        expect([...transport.routes.values()].map((entry) => entry.route)).toEqual([route]);
     });
 });
 
