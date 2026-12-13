@@ -1481,12 +1481,12 @@ impl CaptureWork {
             // Each source freezes under the answer of the request that queued it, whatever the
             // client of this submission or this route's settings say; the submission asks
             // nothing, and the frozen plan carries the answer through its publication. The blocks
-            // are found before any gate is taken; each freeze attempt then looks the answer up
-            // and writes its plan under the capture commit gate, which an enqueue holds across
-            // its insert and the answer it holds and a session deletion across its sweep: the
-            // plan is frozen into the same queued source whose answer was read, and no source is
-            // read before its answer is held. The gate is released before the publication, which
-            // takes it again.
+            // and the memories are found before any gate is taken; the answer is then looked up
+            // and every freeze attempt writes under one hold of the capture commit gate, which an
+            // enqueue holds across its insert and the answer it holds and a session deletion
+            // across its sweep: the plan is frozen into the same queued source whose answer was
+            // read, and no source is read before its answer is held. The gate is released before
+            // the publication, which takes it again.
             let blocks = if states_whole {
                 pasted_text::memories(&job.text)
             } else {
@@ -1511,9 +1511,13 @@ impl CaptureWork {
             // plan, without the blocks. A plan holds its text JSON-escaped,
             // where the store's secret scan can read a pasted block as it did
             // not read the source, and the blocks add to the plan's size.
-            let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
+            let settle_set = |memories: Vec<CapturedMemory>| {
                 let memories = finish(memories);
                 let existing = referenced(&memories);
+                (memories, existing)
+            };
+            let freeze_with_blocks = |(memories, existing): (Vec<CapturedMemory>, Vec<_>),
+                                      consented: bool| {
                 let extracted = memories.len();
                 let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
                 let mut output = PreparedCapture {
@@ -1523,8 +1527,7 @@ impl CaptureWork {
                     memories,
                     head: head.clone(),
                 };
-                let _gate = self.commit_gate.lock().expect("capture publication mutex");
-                if !blocks.is_empty() && self.pasted_text.holds_on(&job.project, &job.job_id) {
+                if consented {
                     output.memories.extend(blocks.iter().take(room).cloned());
                 }
                 let prepared = freeze(&output)?;
@@ -1543,11 +1546,21 @@ impl CaptureWork {
             // the memories with their appended lines, with and then without
             // the pasted blocks; the quotations alone, with and then without
             // the pasted blocks. So an addition the store would take is
-            // dropped only where the other one is kept.
-            let mut prepared = freeze_with_blocks(memories)?;
-            if attached && refused(&prepared) {
-                prepared = freeze_with_blocks(quoted)?;
+            // dropped only where the other one is kept. Both sets are settled before the gate
+            // is taken; the lookup and every attempt then run under one guard, so every attempt
+            // writes into the queued source whose answer was read.
+            let first = settle_set(memories);
+            let fallback = attached.then(|| settle_set(quoted));
+            let gate = self.commit_gate.lock().expect("capture publication mutex");
+            let consented =
+                !blocks.is_empty() && self.pasted_text.holds_on(&job.project, &job.job_id);
+            let mut prepared = freeze_with_blocks(first, consented)?;
+            if let Some(fallback) = fallback
+                && refused(&prepared)
+            {
+                prepared = freeze_with_blocks(fallback, consented)?;
             }
+            drop(gate);
             let prepared = match prepared {
                 Ok(prepared) => prepared,
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {
