@@ -60,8 +60,11 @@ dumps. It writes nothing. `doctor --force` repairs configuration only, and what
 it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
-  OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc` and a
-  missing `eidnara.jsonc` are reported; run `setup` to write them.
+  OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
+  plugin entry by package name, and a missing `eidnara.jsonc` are reported;
+  run `setup` to write them. An OpenCode other than the release the harness
+  closure pins (README, Supported harnesses) fails, and `--force` then leaves
+  native compaction on.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a

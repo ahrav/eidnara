@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
     collectDiagnostics,
     collectHistorySummarizerDumps,
@@ -11,6 +12,9 @@ import {
 } from "./diagnostics-opencode";
 
 setDefaultTimeout(15_000);
+
+/** The repository's plugin package by its directory URL, the entry setup writes. */
+const PLUGIN_ENTRY = pathToFileURL(join(import.meta.dir, "..", "..", "..", "opencode-plugin")).href;
 
 const tempRoots: string[] = [];
 const ENV_KEYS = [
@@ -58,12 +62,12 @@ describe("collectDiagnostics plugin registration", () => {
         writeFileSync(
             join(configHome, "opencode", "opencode.json"),
             JSON.stringify({
-                plugin: [["@eidnara/opencode", { history_summarizer: { disable: true } }]],
+                plugin: [[PLUGIN_ENTRY, { history_summarizer: { disable: true } }]],
             }),
         );
         writeFileSync(
             join(configHome, "opencode", "tui.json"),
-            JSON.stringify({ plugin: ["@eidnara/opencode@0.18.0"] }),
+            JSON.stringify({ plugin: [PLUGIN_ENTRY] }),
         );
 
         const report = await collectDiagnostics(cwd);
@@ -128,7 +132,7 @@ describe("collectDiagnostics plugin registration", () => {
         const savedContent = process.env.OPENCODE_CONFIG_CONTENT;
         try {
             const custom = join(root, "custom.json");
-            writeFileSync(custom, JSON.stringify({ plugin: ["@eidnara/opencode"] }));
+            writeFileSync(custom, JSON.stringify({ plugin: [PLUGIN_ENTRY] }));
             process.env.OPENCODE_CONFIG = custom;
             delete process.env.OPENCODE_CONFIG_CONTENT;
 
@@ -142,7 +146,7 @@ describe("collectDiagnostics plugin registration", () => {
             );
 
             delete process.env.OPENCODE_CONFIG;
-            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: ["@eidnara/opencode"] });
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: [PLUGIN_ENTRY] });
             expect((await collectDiagnostics(cwd)).pluginRegisteredInLoadedLayers).toBe(true);
         } finally {
             if (savedConfig === undefined) delete process.env.OPENCODE_CONFIG;
@@ -157,7 +161,7 @@ describe("collectDiagnostics plugin registration", () => {
         writeFileSync(join(configHome, "opencode", "opencode.jsonc"), '{ "plugin": [] }');
         writeFileSync(
             join(configHome, "opencode", "opencode.json"),
-            JSON.stringify({ plugin: ["@eidnara/opencode"] }),
+            JSON.stringify({ plugin: [PLUGIN_ENTRY] }),
         );
 
         const report = await collectDiagnostics(cwd);
@@ -173,7 +177,7 @@ describe("collectDiagnostics plugin registration", () => {
         mkdirSync(join(cwd, ".opencode"), { recursive: true });
         writeFileSync(
             join(cwd, ".opencode", "opencode.jsonc"),
-            '// project\n{ "plugin": ["@eidnara/opencode"] }',
+            `// project\n{ "plugin": [${JSON.stringify(PLUGIN_ENTRY)}] }`,
         );
         writeFileSync(join(cwd, "opencode.json"), "{ broken");
 
@@ -195,10 +199,7 @@ describe("collectDiagnostics plugin registration", () => {
     it("reads a registration from a `.json` sibling of a project `.jsonc`, matching the host", async () => {
         const { cwd } = isolatedRoot();
         writeFileSync(join(cwd, "opencode.jsonc"), '{ "plugin": [] }');
-        writeFileSync(
-            join(cwd, "opencode.json"),
-            JSON.stringify({ plugin: ["@eidnara/opencode"] }),
-        );
+        writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin: [PLUGIN_ENTRY] }));
 
         const report = await collectDiagnostics(cwd);
 
@@ -211,16 +212,37 @@ describe("collectDiagnostics plugin registration", () => {
 
     it("reports no project registration when OpenCode disables project config", async () => {
         const { cwd } = isolatedRoot();
-        writeFileSync(
-            join(cwd, "opencode.json"),
-            JSON.stringify({ plugin: ["@eidnara/opencode"] }),
-        );
+        writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin: [PLUGIN_ENTRY] }));
         process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "true";
 
         const report = await collectDiagnostics(cwd);
 
         expect(report.projectOpencodeConfig.paths).toEqual([]);
         expect(report.projectOpencodeConfig.hasPlugin).toBe(false);
+    });
+
+    it("counts no package-name entry as a registration in any layer, since OpenCode fetches it from npm", async () => {
+        const { configHome, cwd } = isolatedRoot();
+        const savedContent = process.env.OPENCODE_CONFIG_CONTENT;
+        try {
+            const bare = JSON.stringify({
+                plugin: ["@eidnara/opencode", "@eidnara/opencode@latest"],
+            });
+            writeFileSync(join(configHome, "opencode", "opencode.json"), bare);
+            writeFileSync(join(configHome, "opencode", "tui.json"), bare);
+            writeFileSync(join(cwd, "opencode.json"), bare);
+            process.env.OPENCODE_CONFIG_CONTENT = bare;
+
+            const report = await collectDiagnostics(cwd);
+
+            expect(report.opencodeConfigHasPlugin).toBe(false);
+            expect(report.tuiConfigHasPlugin).toBe(false);
+            expect(report.projectOpencodeConfig.hasPlugin).toBe(false);
+            expect(report.pluginRegisteredInLoadedLayers).toBe(false);
+        } finally {
+            if (savedContent === undefined) delete process.env.OPENCODE_CONFIG_CONTENT;
+            else process.env.OPENCODE_CONFIG_CONTENT = savedContent;
+        }
     });
 
     it.if(process.platform !== "win32")(

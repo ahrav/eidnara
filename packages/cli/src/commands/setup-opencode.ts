@@ -30,6 +30,7 @@ import {
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     installedPluginEntry,
     isDevPathPluginEntry,
@@ -56,6 +57,8 @@ const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
 /** Mirrors the `@opencode-ai/plugin` peer dependency in `packages/opencode-plugin/package.json`. */
 export const OPENCODE_MINIMUM_VERSION = "1.15.0";
+/** The OpenCode release whose binary the daemon's harness closure pins. */
+export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
 
 /** With `enabled: false` the plugin skips every hook at startup, so native compaction must stay on. */
 function resolveWriterModes(
@@ -544,13 +547,25 @@ export async function runSetup(
     } else {
         const version = getOpenCodeVersion(detection.binary);
         s.stop(`OpenCode ${version ?? ""} detected`);
-        if (version && compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0) {
+        const belowMinimum =
+            version !== undefined &&
+            version !== null &&
+            compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0;
+        if (belowMinimum) {
             log.warn(
                 `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`,
             );
+        } else if (version && version !== QUALIFIED_OPENCODE_VERSION) {
+            log.warn(
+                `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; a managed daemon start that stages the closure from this binary fails with harness_unavailable. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm.`,
+            );
+        }
+        if (belowMinimum || (version && version !== QUALIFIED_OPENCODE_VERSION)) {
             const proceed = await confirm("Continue with setup anyway?", false);
             if (!proceed) {
-                io.outro("Setup cancelled — upgrade OpenCode and try again.");
+                io.outro(
+                    `Setup cancelled — install opencode-ai@${QUALIFIED_OPENCODE_VERSION} and try again.`,
+                );
                 return 1;
             }
         }

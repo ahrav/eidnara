@@ -15,7 +15,7 @@ import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { parse as parseJsonc } from "comment-json";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { proposeEidnaraConfig, runSetup } from "./setup-opencode";
+import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
 const ENV_KEYS = [
@@ -102,7 +102,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const fake = join(bin, "opencode");
         writeFileSync(
             fake,
-            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo 1.18.0; fi\n`,
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
         );
         chmodSync(fake, 0o755);
         const configHome = join(root, ".config");
@@ -146,6 +146,21 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(text).toContain("compaction.auto=true, compaction.prune left as found");
         expect(text).toContain("Written, restart required");
         expect(text).not.toContain("applied");
+    });
+
+    it("an OpenCode other than the pinned release warns, and declining writes nothing", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo 1.18.22; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(prompts.transcript()).toContain(
+            `warn:OpenCode 1.18.22 is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins`,
+        );
     });
 
     it("a dry run prints the same native proposal and writes nothing", async () => {

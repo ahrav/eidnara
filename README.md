@@ -95,8 +95,12 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
-For OpenCode, `eidnara setup --harness opencode` writes the plugin entry and the configuration and asks for the
-summarizer model. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what setup writes for
+For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
+with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
+writes the plugin entry, the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, and the
+configuration, and asks for the summarizer model. After upgrading the tarballs or OpenCode, run
+`eidnara daemon stop` and let the plugin start a fresh daemon; `eidnara daemon restart` reuses the running daemon's
+harness selection and reports `harness_unavailable` when the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what setup writes for
 each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
