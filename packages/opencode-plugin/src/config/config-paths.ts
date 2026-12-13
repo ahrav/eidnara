@@ -33,6 +33,17 @@ export function eidnaraUserConfigBasePath(): string | undefined {
     return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
 }
 
+/**
+ * The user configuration base this plugin reads its own user file under, as a capture request
+ * and a transform request name it (`user_config_base`); no field when there is no user tier.
+ * The daemon compares it with the base it reads under itself on each such request, since it
+ * cannot read the consent in another client's file.
+ */
+export function userConfigBaseField(): { user_config_base?: string } {
+    const base = eidnaraUserConfigBasePath();
+    return base === undefined ? {} : { user_config_base: base };
+}
+
 export function eidnaraProjectConfigBasePath(directory: string): string {
     return join(directory, ".eidnara", CONFIG_FILE_BASENAME);
 }

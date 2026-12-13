@@ -2876,6 +2876,9 @@ pub struct HandlerCore {
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
+    /// Held by a test to keep each read of `pasted_text` from returning.
+    #[cfg(test)]
+    pasted_text_hold: Arc<Mutex<()>>,
     reattaching_sessions: Arc<Mutex<HashMap<String, CancellationToken>>>,
     live_history_summarizer_sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     wrapup_sessions: Arc<Mutex<HashMap<String, LiveWrapupSession>>>,
@@ -4011,14 +4014,18 @@ impl Handler {
             config: Mutex::new(ConfigCache::default()),
             #[cfg(test)]
             fixed_config: None,
+            // The base variables as the bytes they hold, so that one that is no UTF-8 text
+            // names its directory and is not read as unset.
             pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
                 (
-                    std::env::var("XDG_CONFIG_HOME").ok(),
-                    std::env::var("HOME").ok(),
+                    std::env::var_os("XDG_CONFIG_HOME"),
+                    std::env::var_os("HOME"),
                 )
             }),
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
+            #[cfg(test)]
+            pasted_text_hold: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4564,6 +4571,7 @@ impl Handler {
         let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
             config.memory_pasted_text,
         ));
+        let pasted_text_hold = Arc::<Mutex<()>>::default();
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4601,8 +4609,12 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
             config: Mutex::new(ConfigCache::default()),
-            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            pasted_text: memory_capture::PastedTextKey::of_switch(
+                Arc::clone(&pasted_text_switch),
+                Arc::clone(&pasted_text_hold),
+            ),
             pasted_text_switch,
+            pasted_text_hold,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),

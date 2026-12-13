@@ -8,10 +8,11 @@
 #![allow(unsafe_code)]
 #![deny(clippy::undocumented_unsafe_blocks, unsafe_op_in_unsafe_fn)]
 
-use std::ffi::CString;
+use std::ffi::{CString, OsString};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -342,7 +343,7 @@ pub fn spawn_detached(
     // the data root in the lifecycle record. Only the two variables that name the user
     // configuration file pass through, because `daemon::config` resolves `eidnara.jsonc` from
     // them and nothing else.
-    let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var(name).ok())));
+    let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var_os(name))));
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());
@@ -506,16 +507,31 @@ pub fn glibc_version() -> Option<String> {
     None
 }
 
-/// The `NAME=value` entries the served daemon inherits: only the configured names, only when
-/// set to an absolute path, in the order given.
-fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
+/// The `NAME=value` entries the served daemon inherits: only the configured names, in the order
+/// given, when set to an absolute path, passed on as it is, or to a relative value that is no
+/// clean text (no UTF-8, or holding U+FFFD), passed on as the one character U+FFFD. A value is passed on as the bytes it holds, so that the daemon can tell a variable
+/// that is no clean text, which turns the pasted-text key off whichever variable the base would
+/// be taken from (`daemon::config::pasted_text_enabled`), from one that is not set. The daemon
+/// takes a base from an absolute value alone, so a relative value names no directory there.
+fn config_env(vars: [(&str, Option<OsString>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {
             let value = value?;
             let absolute = !value.is_empty() && Path::new(&value).is_absolute();
-            absolute
-                .then(|| CString::new(format!("{name}={value}")).ok())
-                .flatten()
+            let unclean = value
+                .to_str()
+                .is_none_or(|text| text.contains(char::REPLACEMENT_CHARACTER));
+            // A relative value names no base, so only its uncleanness matters to the daemon: it
+            // is passed on as the one character U+FFFD, which keeps a long value from taking
+            // the room of the child's environment.
+            let value = if absolute {
+                value.as_bytes()
+            } else if unclean {
+                "\u{fffd}".as_bytes()
+            } else {
+                return None;
+            };
+            CString::new([name.as_bytes(), b"=", value].concat()).ok()
         })
         .collect()
 }
@@ -527,8 +543,8 @@ mod tests {
     #[test]
     fn config_env_forwards_only_absolute_values_in_declared_order() {
         let forwarded = config_env([
-            ("XDG_CONFIG_HOME", Some("/etc/xdg".to_owned())),
-            ("HOME", Some("/home/user".to_owned())),
+            ("XDG_CONFIG_HOME", Some("/etc/xdg".into())),
+            ("HOME", Some("/home/user".into())),
         ]);
         assert_eq!(
             forwarded,
@@ -538,10 +554,38 @@ mod tests {
             ]
         );
         let dropped = config_env([
-            ("XDG_CONFIG_HOME", Some("relative/xdg".to_owned())),
-            ("HOME", Some(String::new())),
+            ("XDG_CONFIG_HOME", Some("relative/xdg".into())),
+            ("HOME", Some(OsString::new())),
         ]);
         assert!(dropped.is_empty());
+        // A relative value that is no clean text is passed on too, as the one character U+FFFD:
+        // the daemon reads the key off for it, and a dropped value would read to it as a
+        // variable that is not set.
+        let relative_no_text = std::os::unix::ffi::OsStringExt::from_vec(b"home\xff".to_vec());
+        assert_eq!(
+            config_env([
+                ("XDG_CONFIG_HOME", Some("/etc/xdg".into())),
+                ("HOME", Some(relative_no_text)),
+            ]),
+            [
+                CString::new("XDG_CONFIG_HOME=/etc/xdg").unwrap(),
+                CString::new("HOME=\u{fffd}").unwrap()
+            ]
+        );
+        assert_eq!(
+            config_env([
+                ("XDG_CONFIG_HOME", None),
+                ("HOME", Some("caf\u{fffd}".into()))
+            ]),
+            [CString::new("HOME=\u{fffd}").unwrap()]
+        );
+        // An absolute path that is no text is passed on byte for byte: dropped, it would
+        // read to the daemon as a variable that is not set.
+        let no_text = std::os::unix::ffi::OsStringExt::from_vec(b"/home/\xff".to_vec());
+        assert_eq!(
+            config_env([("XDG_CONFIG_HOME", Some(no_text)), ("HOME", None)]),
+            [CString::new(b"XDG_CONFIG_HOME=/home/\xff".to_vec()).unwrap()]
+        );
         assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None)]).is_empty());
         // The preparation-lead override reaches only fixture daemons, which inherit their parent's environment.
         assert!(!CONFIG_ENV_NAMES.contains(&daemon::boundary::PREPARE_LEAD_ENV));

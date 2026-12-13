@@ -565,8 +565,9 @@ fn the_key_is_read_from_the_users_configuration_file_at_each_call() {
             .unwrap();
     };
     let base = home.path().to_str().unwrap().to_owned();
-    let key =
-        crate::memory_capture::PastedTextKey::of_user_tier(move || (Some(base.clone()), None));
+    let key = crate::memory_capture::PastedTextKey::of_user_tier(move || {
+        (Some(base.clone().into()), None)
+    });
     assert_eq!(key.enabled(), DaemonConfig::default().memory_pasted_text);
     write("true", 50);
     assert!(key.enabled());
@@ -800,84 +801,148 @@ fn capture_waits(handler: &HandlerCore, plan_commit_budget: Duration) {
     );
 }
 
+/// A source keeps the answer of the request that queued it through its submission and its
+/// plan's publication, neither of which asks. A source queued with the key on freezes its
+/// pasted block though the user turns the key off before its extraction answer is submitted,
+/// and the plan stores the block though the key is off before it is published and while every
+/// read of the key is held, so neither step waits for a read. A source queued with the key off
+/// holds no block, and stores none though the key is on again when its plan is published.
 #[tokio::test]
-async fn a_plan_frozen_with_the_key_on_stores_no_pasted_block_once_the_key_is_off() {
+async fn a_frozen_plan_keeps_its_answer_when_the_user_file_changes_before_publication() {
     let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
-    // With no time to commit, the submission freezes its plans and
-    // publishes none.
-    capture_waits(&handler, Duration::ZERO);
-    capture_round(
+    enqueue(
         &handler,
         json!([
             {"id":"native-user-1","role":"user","text":PASTED_REPORT},
             {"id":"native-user-2","role":"user","text":RELAYED},
         ]),
-        relayed_memory,
     )
     .await;
+    // The user turns the key off before the extraction answer, and the key's reads do not
+    // return; with no time to commit, the submission freezes its plans and publishes none.
+    set_pasted_text(&handler, false);
+    let (release, holder) = hold_key_reads(&handler);
+    capture_waits(&handler, Duration::ZERO);
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        extraction_round(&handler, relayed_memory),
+    )
+    .await
+    .expect("the submission waits for no read");
+    release.send(()).unwrap();
+    holder.join().unwrap();
     let plans = frozen_plans(&store);
     assert_eq!(plans.len(), 2);
     assert!(plans[0].contains("PASTED_TEXT"), "{}", plans[0]);
     assert_eq!(searchable_memories(&handler, &project), []);
-    // The user turns the key off. The route stays bound as it was.
+    // The key stays off, and its reads are held again. The route stays bound as it was.
+    let (release, holder) = hold_key_reads(&handler);
     capture_waits(&handler, Duration::from_secs(3));
-    set_pasted_text(&handler, false);
-    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    let drained = tokio::time::timeout(Duration::from_secs(60), drain_plans(&handler, &store))
+        .await
+        .expect("the publication waits for no read");
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    assert_eq!(drained, "ready");
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!((status.completed, status.failed), (2, 0));
-    assert_eq!(
-        searchable_memories(&handler, &project),
-        [labeled_row(RELAYED)],
-        "the plan's pasted block is not written; its job completes"
-    );
+    let stored = [pasted_row(PASTED_REPORT), labeled_row(RELAYED)];
+    assert_eq!(searchable_memories(&handler, &project), stored);
+    // Frozen with the key off, published with it on.
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-3","role":"user","text":PASTED_REPORT}]),
+        relayed_memory,
+    )
+    .await;
+    let plans = frozen_plans(&store);
+    assert_eq!(plans.len(), 1);
+    assert!(!plans[0].contains("PASTED_TEXT"), "{}", plans[0]);
+    set_pasted_text(&handler, true);
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (3, 0));
+    assert_eq!(searchable_memories(&handler, &project), stored);
 }
 
-/// The key is asked again when a plan is published. A plan frozen while the
-/// key was on is published, after the user turned the key off, by a session
-/// whose saved settings still hold it on: the pasted block is not written,
-/// the job completes, and the extractor's memory has the id it has in a
-/// build without the key.
+/// A plan's pasted blocks are its last memories, so the extractor's memory of a plan that holds
+/// one has the id it has in a build with the key off.
 #[tokio::test]
-async fn a_plan_published_with_the_key_off_keeps_its_other_memories_and_their_ids() {
-    // The extractor keeps the report's own sentence, so one plan holds a
-    // memory of the extractor's and the pasted block.
-    let extractor = |message: &Value| {
-        if message["text"] == PASTED_REPORT {
-            json!([{"category":"CONSTRAINTS","content":"The staging import stops after the schema change.","quote":LEAD_IN,"speaker":"user","lifetime":"status"}])
-        } else {
-            json!([])
-        }
-    };
+async fn a_pasted_block_leaves_the_other_memories_of_its_plan_their_ids() {
     let source = || json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
     let shared = tempfile::tempdir().unwrap();
     let project = shared.path().join("project");
     std::fs::create_dir_all(&project).unwrap();
-    // A build with the key off throughout stores the extractor's memory
-    // under the id its place in the plan gives it.
     let (control, _state, _store, _dir, _) = pasted_text_handler(false).await;
     bind_project(&control, &project);
-    capture_round(&control, source(), extractor).await;
+    capture_round(&control, source(), report_sentence).await;
     let expected = searchable_rows(&control, &project);
     assert_eq!(expected.len(), 1);
     assert_eq!(expected[0].3, format!("User stated: {LEAD_IN}"));
-    // The plan is frozen with the key on and published with it off.
-    let (handler, _state, store, _dir, _) = pasted_text_handler(true).await;
-    bind_earlier_session(&handler, &project);
-    capture_waits(&handler, Duration::ZERO);
-    capture_round(&handler, source(), extractor).await;
-    let plans = frozen_plans(&store);
-    assert_eq!(plans.len(), 1);
-    assert!(
-        plans[0].contains("PASTED_TEXT") && plans[0].contains("CONSTRAINTS"),
-        "{}",
-        plans[0]
-    );
-    capture_waits(&handler, Duration::from_secs(3));
-    set_pasted_text(&handler, false);
-    assert_eq!(drain_plans_on(&handler, &store, EARLIER).await, "ready");
+    let (handler, _state, _store, _dir, _) = pasted_text_handler(true).await;
+    bind_project(&handler, &project);
+    capture_round(&handler, source(), report_sentence).await;
+    let (pasted, others): (Vec<_>, Vec<_>) = searchable_rows(&handler, &project)
+        .into_iter()
+        .partition(|row| row.1 == "PASTED_TEXT");
+    assert_eq!(pasted.len(), 1, "{pasted:?}");
+    assert_eq!(others, expected);
+}
+
+/// The extractor keeps the report's own sentence, so one plan holds a memory
+/// of the extractor's and the pasted block.
+fn report_sentence(message: &Value) -> Value {
+    if message["text"] == PASTED_REPORT {
+        json!([{"category":"CONSTRAINTS","content":"The staging import stops after the schema change.","quote":LEAD_IN,"speaker":"user","lifetime":"status"}])
+    } else {
+        json!([])
+    }
+}
+
+/// Keeps each read of the handler's key from returning until the returned
+/// sender is used or dropped.
+fn hold_key_reads(
+    handler: &HandlerCore,
+) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (holding, holds) = std::sync::mpsc::channel();
+    let hold = Arc::clone(&handler.pasted_text_hold);
+    let holder = std::thread::spawn(move || {
+        let _held = hold.lock().unwrap();
+        holding.send(()).unwrap();
+        let _ = released.recv();
+    });
+    holds.recv().unwrap();
+    (release, holder)
+}
+
+/// The ask of a request that queues a source waits for its read at most a tenth of a second.
+/// An answer that is not known by then holds off: the source's plan is frozen with its other
+/// memories and without its pasted block, which the publication then cannot add, and the round
+/// waits for no read past its cutoff.
+#[tokio::test]
+async fn a_request_whose_ask_does_not_answer_holds_off() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let (release, holder) = hold_key_reads(&handler);
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        capture_round(
+            &handler,
+            json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]),
+            report_sentence,
+        ),
+    )
+    .await
+    .expect("the request waits for no read past its cutoff");
+    release.send(()).unwrap();
+    holder.join().unwrap();
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!((status.completed, status.failed), (1, 0));
-    assert_eq!(searchable_rows(&handler, &project), expected);
+    let rows = searchable_rows(&handler, &project);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].3, format!("User stated: {LEAD_IN}"));
 }
 
 #[tokio::test]
@@ -1019,4 +1084,383 @@ async fn a_source_stores_its_pasted_block_when_its_extraction_answer_is_accepted
         searchable_memories(&handler, &project),
         [pasted_row(PASTED_REPORT)]
     );
+}
+
+/// The user configuration base the daemon of the client tests reads under.
+const DAEMON_BASE: &str = "/home/user/.config/eidnara/eidnara";
+
+/// A base another client resolved.
+const OTHER_BASE: &str = "/home/other/.config/eidnara/eidnara";
+
+/// Another pasted report, of another client.
+const OTHER_REPORT: &str = "The nightly export failed on the archive step, the job printed:\n\n```\n03:10:01 archive step started\n03:10:04 permission denied on /srv/archive\n```";
+
+/// Enqueues `messages` through `memory.capture` on `(route, session)`, naming `base` as the
+/// client's user configuration base (`user_config_base`), or naming none.
+async fn enqueue_naming(
+    handler: &HandlerCore,
+    (route, session): (u16, &str),
+    base: Option<&str>,
+    messages: Value,
+) {
+    let mut request = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":messages});
+    if let Some(base) = base {
+        request["user_config_base"] = json!(base);
+    }
+    assert_eq!(
+        tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &request)
+                .await
+        )["state"],
+        "accepted"
+    );
+}
+
+/// Binds `(route, session)` beside route 7 on the shared capture queue of `project`.
+fn bind_client(handler: &HandlerCore, project: &Path, (route, session): (u16, &str)) {
+    handler.bind_route(
+        test_route(route),
+        SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(project, "pi")
+        },
+    );
+}
+
+/// The daemon reads the key from the user file under its own configuration base and opens no
+/// path a client names. With the key on, a source queued by a request that names that base
+/// stores its pasted block. A source queued by a request that names another base, or none where
+/// the daemon has one, reads its consent from a file the daemon cannot see: it holds off, and
+/// freezes and stores no block, though a client of the daemon's base extracts it in the same
+/// batch; its other memories are stored and its job completes. The answer is the request's
+/// own, so the daemon's base answers on after them. A request that names the base as no
+/// nonempty string is refused.
+#[tokio::test]
+async fn a_request_that_names_another_base_holds_off_with_the_key_on() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
+    for base in [json!(null), json!(7), json!("")] {
+        let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"m","role":"user","text":"A fact."}],"user_config_base":base});
+        let answer = handler.handle_memory_capture(test_route(7), &request).await;
+        assert!(
+            matches!(answer, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+            "{base}: {answer:?}"
+        );
+    }
+    let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
+    enqueue_naming(
+        &handler,
+        ROUTE_7,
+        Some(OTHER_BASE),
+        report("native-user-1", OTHER_REPORT),
+    )
+    .await;
+    enqueue_naming(
+        &handler,
+        ROUTE_7,
+        None,
+        report("native-user-2", OTHER_REPORT),
+    )
+    .await;
+    enqueue_naming(
+        &handler,
+        ROUTE_7,
+        Some(DAEMON_BASE),
+        report("native-user-3", PASTED_REPORT),
+    )
+    .await;
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (3, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)],
+        "only the source of the daemon's base stores its block"
+    );
+}
+
+/// Two clients of one daemon with different bases share a capture queue, and their
+/// `memory.capture` requests interleave. Each source keeps its own request's answer whichever
+/// client extracts it: the client of the daemon's base stores its blocks, the other stores
+/// none, and the order of the requests changes nothing. A message the other client sends again
+/// under the same job, now naming the daemon's base, keeps the answer it was first queued with.
+#[tokio::test]
+async fn two_clients_of_one_daemon_with_different_bases_get_their_own_answers() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
+    const OTHER_CLIENT: (u16, &str) = (9, "other-client");
+    bind_client(&handler, &project, OTHER_CLIENT);
+    let own = |id: &str| json!([{"id":id,"role":"user","text":PASTED_REPORT}]);
+    let other = |id: &str| json!([{"id":id,"role":"user","text":OTHER_REPORT}]);
+    enqueue_naming(&handler, ROUTE_7, Some(DAEMON_BASE), own("own-1")).await;
+    enqueue_naming(&handler, OTHER_CLIENT, Some(OTHER_BASE), other("other-1")).await;
+    enqueue_naming(&handler, OTHER_CLIENT, Some(OTHER_BASE), other("other-2")).await;
+    enqueue_naming(&handler, ROUTE_7, Some(DAEMON_BASE), own("own-2")).await;
+    // A replay of the other client's first message, naming the daemon's base, grants nothing.
+    enqueue_naming(&handler, OTHER_CLIENT, Some(DAEMON_BASE), other("other-1")).await;
+    // The client of the other base extracts the whole queue.
+    extraction_round_on(&handler, OTHER_CLIENT, relayed_memory).await;
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (4, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT), pasted_row(PASTED_REPORT)],
+        "only the sources the client of the daemon's base queued store blocks"
+    );
+}
+
+/// On Pi the transform's capture checkpoint queues the turn's messages, and the transform
+/// request is the request whose answer they hold. A pass that names the daemon's base stores a
+/// pasted block; a pass that names another base, or none, stores none, and the plugin's later
+/// `memory.capture` of the same message, naming the daemon's base, is a replay that grants
+/// nothing.
+#[tokio::test]
+async fn a_transform_checkpoint_holds_the_answer_of_its_own_request() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
+    for (id, base) in [
+        ("native-user-1", Some(DAEMON_BASE)),
+        ("native-user-2", Some(OTHER_BASE)),
+        ("native-user-3", None),
+    ] {
+        let messages = [capture_ingress(id, "user", PASTED_REPORT, 1)];
+        let mut request = capture_transform_request(&messages);
+        request.user_config_base = base.map(str::to_owned);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(
+                    Arc::clone(&store),
+                    &capture_binding(&project, "pi"),
+                    &request,
+                    1,
+                )
+                .await,
+            1,
+            "{base:?}"
+        );
+    }
+    enqueue_naming(
+        &handler,
+        ROUTE_7,
+        Some(DAEMON_BASE),
+        json!([{"id":"native-user-2","role":"user","text":PASTED_REPORT}]),
+    )
+    .await;
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (3, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)],
+        "only the pass of the daemon's base stores its block"
+    );
+}
+
+/// A request's base matches the daemon's only as the same text, or as none where the daemon
+/// resolved none; a base the daemon cannot represent as text matches nothing. No answer
+/// outlives its request: a mismatch leaves the next match a match. A key whose clients are not
+/// checked matches every base.
+#[test]
+fn a_named_base_matches_only_the_same_text_or_none_where_the_daemon_has_none() {
+    use crate::config::ConfigBaseText;
+    let key = || {
+        crate::memory_capture::PastedTextKey::of_switch(
+            Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            Arc::default(),
+        )
+    };
+    let text = || ConfigBaseText::Text(DAEMON_BASE.into());
+    for (own, named, matches) in [
+        (text(), Some(DAEMON_BASE), true),
+        (text(), Some(OTHER_BASE), false),
+        (text(), None, false),
+        (ConfigBaseText::None, None, true),
+        (ConfigBaseText::None, Some(DAEMON_BASE), false),
+        (ConfigBaseText::Unrepresentable, None, false),
+        (ConfigBaseText::Unrepresentable, Some(DAEMON_BASE), false),
+    ] {
+        let checked = key();
+        checked.check_clients(own.clone());
+        assert_eq!(checked.names_own_base(named), matches, "{own:?} {named:?}");
+        assert!(!checked.names_own_base(Some("/elsewhere/eidnara/eidnara")));
+        assert_eq!(
+            checked.names_own_base(named),
+            matches,
+            "{own:?} {named:?} again"
+        );
+    }
+    for named in [Some(DAEMON_BASE), None] {
+        assert!(key().names_own_base(named), "{named:?}");
+    }
+}
+
+/// The key a daemon builds from its own `XDG_CONFIG_HOME` and `HOME`, with a user file there
+/// that says on: the key reads on, and a request that names that base,
+/// `<XDG_CONFIG_HOME>/eidnara/eidnara` as the plugins join it, matches it. A request that names
+/// another base or none answers off while the file says on. The daemon's base still matches
+/// after them, and the key still reads on.
+#[test]
+fn a_base_other_than_the_daemons_reads_off_with_a_user_file_that_says_on() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = home.path().join("eidnara");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("eidnara.jsonc"),
+        r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
+    )
+    .unwrap();
+    let base = home.path().to_str().unwrap().to_owned();
+    let named = format!("{base}/eidnara/eidnara");
+    let key = crate::memory_capture::PastedTextKey::of_user_tier(move || {
+        (Some(base.clone().into()), Some("/elsewhere".into()))
+    });
+    assert_eq!(
+        key.ask_until(Instant::now() + Duration::from_secs(5)),
+        Some(true)
+    );
+    assert!(key.names_own_base(Some(&named)));
+    assert!(!key.names_own_base(Some(OTHER_BASE)));
+    assert!(
+        !key.request_answer(Some(OTHER_BASE)),
+        "the file still says on"
+    );
+    assert!(!key.request_answer(None));
+    assert!(key.names_own_base(Some(&named)));
+    assert_eq!(
+        key.ask_until(Instant::now() + Duration::from_secs(5)),
+        Some(true)
+    );
+}
+
+/// A publication reads its plan's targets within its own deadline. With every Kernel reader
+/// taken, the publication of a plan that replaces a stored memory ends at its deadline and
+/// keeps the plan and its dispatch count as they were, with the capture commit gate free, while
+/// the readers are still taken. Once they are free, the next publication commits the
+/// replacement.
+#[tokio::test]
+async fn a_publication_reads_its_targets_within_its_deadline() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(false).await;
+    let rule = |text: &str| json!([{"category":"PROJECT_RULES","content":text,"quote":text,"speaker":"user","lifetime":"lasting"}]);
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-1","role":"user","text":"We deploy on Fridays."}]),
+        |_| rule("We deploy on Fridays."),
+    )
+    .await;
+    assert_eq!(
+        searchable_memories(&handler, &project).len(),
+        1,
+        "the first rule is stored"
+    );
+    // The correction replaces the stored rule, and with no time to commit its plan is frozen.
+    capture_waits(&handler, Duration::ZERO);
+    enqueue(
+        &handler,
+        json!([{"id":"native-user-2","role":"user","text":"We deploy on Thursdays now."}]),
+    )
+    .await;
+    let work = claim(&handler).await;
+    assert_eq!(work["state"], "work");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let stored = prompt["existing_memories"][0]["id"].clone();
+    assert!(stored.is_string(), "{prompt}");
+    let mut replacement = rule("We deploy on Thursdays now.");
+    replacement[0]["replaces"] = stored;
+    let decisions = json!([{"message_id":prompt["messages"][0]["id"],"memories":replacement}]);
+    assert_eq!(
+        submit(&handler, &work, json!({"version":1,"decisions":decisions})).await,
+        "processed"
+    );
+    let before = frozen_plans(&store);
+    assert_eq!(before.len(), 1);
+    assert!(before[0].contains("\"replaces\""), "{}", before[0]);
+    let attempts = || -> u32 {
+        store
+            .with_conn_for_test(|conn| {
+                conn.query_row(
+                    "SELECT attempts FROM memory_capture_jobs WHERE prepared_json IS NOT NULL",
+                    [],
+                    |row| row.get::<_, u32>(0),
+                )
+            })
+            .unwrap()
+    };
+    let dispatched = attempts();
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let held = Arc::new(std::sync::Barrier::new(2));
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let readers = {
+        let held = Arc::clone(&held);
+        std::thread::spawn(move || {
+            kernel.with_readers_held_for_test(|| {
+                held.wait();
+                let _ = released.recv_timeout(Duration::from_secs(30));
+            });
+        })
+    };
+    held.wait();
+    capture_waits(&handler, Duration::from_millis(300));
+    tokio::time::timeout(Duration::from_secs(10), drain_plans(&handler, &store))
+        .await
+        .expect("the publication ends at its deadline while the readers are taken");
+    assert_eq!(frozen_plans(&store), before, "the plan is kept as it was");
+    assert_eq!(attempts(), dispatched, "no dispatch drawn");
+    assert!(
+        handler.capture_commit_gate.try_lock().is_ok(),
+        "the gate is free while the readers are taken"
+    );
+    release.send(()).unwrap();
+    readers.join().unwrap();
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    assert_eq!(frozen_plans(&store), Vec::<String>::new());
+    let texts: Vec<String> = searchable_memories(&handler, &project)
+        .into_iter()
+        .map(|(_, _, text)| text)
+        .collect();
+    assert!(
+        texts.iter().any(|text| text.contains("Thursdays")),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|text| text.contains("Fridays")),
+        "the replaced rule is gone: {texts:?}"
+    );
+}
+
+/// A key holds the answers of the sources the requests queued, by capture project and job: an
+/// answer of off replaces an earlier on for the same source, as for a source queued again after
+/// a session deletion swept it; a published source's answer is settled; past the bound the
+/// oldest answer is forgotten and its source holds off.
+#[test]
+fn a_key_holds_each_sources_latest_answer_within_its_bound() {
+    let key = crate::memory_capture::PastedTextKey::of_switch(
+        Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        Arc::default(),
+    );
+    key.hold_answer("project", "job-1", true);
+    assert!(key.holds_on("project", "job-1"));
+    assert!(!key.holds_on("another-project", "job-1"));
+    key.hold_answer("project", "job-1", false);
+    assert!(
+        !key.holds_on("project", "job-1"),
+        "a fresh off replaces the on"
+    );
+    key.hold_answer("project", "job-1", true);
+    key.settle("project", "job-1");
+    assert!(!key.holds_on("project", "job-1"), "settled on publication");
+    let bound = crate::memory_capture::PASTED_TEXT_HELD_ANSWERS;
+    for job in 0..=bound {
+        key.hold_answer("project", &format!("job-{job}"), true);
+    }
+    assert!(!key.holds_on("project", "job-0"), "the oldest is forgotten");
+    assert!(key.holds_on("project", "job-1"));
+    assert!(key.holds_on("project", &format!("job-{bound}")));
 }

@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 
+import { userConfigBaseField } from "@eidnara/opencode/config/config-paths";
 import type { EidnaraConfig } from "@eidnara/opencode/config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "@eidnara/opencode/features/context/defaults";
 import {
@@ -110,7 +111,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
         65,
         { tokensConfig: config.execute_threshold_tokens, contextLimit: contextLimit ?? 128_000 },
     );
-    return transformPassFields({
+    const fields = transformPassFields({
         passInputs: {
             effective_execute_threshold: threshold,
             auto_search_enabled: config.memory?.auto_search?.enabled ?? true,
@@ -148,4 +149,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
         prevResponseCompletedAtMs: lastResponseCompletedAt(args),
         requestObservedAtMs: args.now,
     });
+    // The daemon's capture checkpoint queues this pass's messages, and decides their pasted-text
+    // answer on this request: it compares the base named here with its own.
+    return { ...fields, ...userConfigBaseField() };
 }

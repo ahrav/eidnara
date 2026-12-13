@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { userConfigBaseField } from "../config/config-paths";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -521,6 +522,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     method: "memory.capture",
                     session_id: input.sessionId,
                     project_root: input.projectRoot,
+                    ...userConfigBaseField(),
                     model: input.model,
                     messages: batch,
                 },

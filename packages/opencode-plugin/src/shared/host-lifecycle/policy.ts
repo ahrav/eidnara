@@ -357,15 +357,23 @@ export interface DemandStartOutcome {
 
 /**
  * The served daemon runs with an otherwise empty environment and resolves the user-tier
- * `eidnara.jsonc` only from these two variables, so the launcher forwards them (absolute
- * values only) or the daemon never sees user configuration such as the history summarizer model.
+ * `eidnara.jsonc` only from these two variables, so the launcher forwards them, or the daemon
+ * never sees user configuration such as the history summarizer model. An absolute value is
+ * forwarded as it is. A relative value names no base, and is forwarded only when it holds
+ * U+FFFD, which the runtime put in place of bytes that were no UTF-8, and then as that one
+ * character: the daemon reads the pasted-text key off for such a value whichever variable its
+ * base would come from, so it must see one rather than an unset variable, and the one character
+ * keeps a long value from taking the room of the launch environment.
  */
-function configLocationEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function configLocationEnv(env: Record<string, string | undefined>): Record<string, string> {
     const forwarded: Record<string, string> = {};
     for (const name of ["XDG_CONFIG_HOME", "HOME"] as const) {
         const value = env[name];
-        if (typeof value === "string" && value.length > 0 && value.startsWith("/")) {
+        if (typeof value !== "string" || value.length === 0) continue;
+        if (value.startsWith("/")) {
             forwarded[name] = value;
+        } else if (value.includes("\uFFFD")) {
+            forwarded[name] = "\uFFFD";
         }
     }
     return forwarded;

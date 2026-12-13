@@ -1932,6 +1932,10 @@ pub(crate) struct CaptureCheckpoint {
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
+    /// The key the transform's pasted-text answer is asked of, and the user configuration base
+    /// the transform request named: the sources this checkpoint queues take that request's
+    /// answer ([`PastedTextKey::request_answer`]).
+    pasted_text: (PastedTextKey, Option<String>),
 }
 
 impl CaptureCheckpoint {
@@ -1945,8 +1949,11 @@ impl CaptureCheckpoint {
             harness,
             pin,
             fragments,
+            pasted_text: (key, named),
         } = self;
         kernel_routes::blocking(move || {
+            // The transform's pasted-text answer, asked before the gate is taken.
+            let answer = key.request_answer(named.as_deref());
             let MemoPin {
                 memo,
                 session,
@@ -1977,7 +1984,12 @@ impl CaptureCheckpoint {
                     },
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
+                    Ok(CaptureEnqueue::Accepted { job_id, replayed }) => {
+                        if !replayed {
+                            key.hold_answer(&project, &job_id, answer);
+                        }
+                        accepted.push(fragment.digest);
+                    }
                     _ => {
                         eprintln!("daemon: memory capture source checkpoint refused");
                         // Earlier sources remain durable; a native harness drains them when connected.
@@ -2112,6 +2124,7 @@ impl HandlerCore {
                 epoch,
             },
             fragments,
+            pasted_text: (self.pasted_text.clone(), request.user_config_base.clone()),
         })
     }
 
@@ -2126,9 +2139,13 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model"],
+            &["messages", "model", USER_CONFIG_BASE_FIELD],
         ) {
             Ok(value) => value,
+            Err(error) => return error,
+        };
+        let named = match named_config_base(request) {
+            Ok(named) => named,
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
@@ -2159,9 +2176,12 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
+        let key = self.pasted_text.clone();
         // Session deletion sweeps under the same gate, so a batch lands whole
         // before the sweep or whole after it, never half-swept.
         kernel_routes::blocking(move || {
+            // This request's pasted-text answer, asked before the gate is taken.
+            let answer = key.request_answer(named.as_deref());
             let _gate = gate.lock().expect("capture publication mutex");
             let mut accepted = Vec::new();
             for message in messages {
@@ -2179,7 +2199,12 @@ impl HandlerCore {
                     },
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    Ok(CaptureEnqueue::Accepted { job_id, replayed }) => {
+                        if !replayed {
+                            key.hold_answer(&project, &job_id, answer);
+                        }
+                        accepted.push(job_id);
+                    }
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
@@ -2263,6 +2288,18 @@ impl HandlerCore {
     }
 }
 
+/// The user configuration base a `memory.capture` request names (`user_config_base`): a
+/// nonempty string when present, and `invalid_params` for any other value.
+fn named_config_base(request: &Value) -> Result<Option<String>, PreparedOutcome> {
+    match request.get(USER_CONFIG_BASE_FIELD) {
+        None => Ok(None),
+        Some(Value::String(base)) if !base.is_empty() => Ok(Some(base.clone())),
+        Some(_) => Err(invalid_params_error(
+            "memory capture user_config_base must be a nonempty string",
+        )),
+    }
+}
+
 struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
@@ -2283,47 +2320,296 @@ struct CaptureWork {
     pasted_text: PastedTextKey,
 }
 
-/// The user's `memory.pasted_text.enabled` as it stands when it is asked.
+/// The longest the ask of `memory.pasted_text.enabled` that a request queueing sources makes
+/// waits for its read, retries included. A read of a local configuration file of at most 1 MiB
+/// takes well under a millisecond; a read still running after a tenth of a second is a stalled
+/// or remote file system, and the request's sources hold off rather than hold up the request.
+pub(crate) const PASTED_TEXT_ASK_WAIT: Duration = Duration::from_millis(100);
+
+/// How long an ask waits before it asks again within its cutoff, when no read could start.
+const PASTED_TEXT_ASK_RETRY: Duration = Duration::from_millis(5);
+
+/// Reads of `memory.pasted_text.enabled` that may be outstanding at once,
+/// whatever request started them: two, so that one read in flight does
+/// not leave the next ask unknown. A stalled file system holds at most this
+/// many threads, and an ask made while this many reads are outstanding is
+/// not known.
+const PASTED_TEXT_READS_OUTSTANDING: usize = 2;
+
+/// The sources whose answer a key holds at once: twice the capture queue's limit of pending
+/// sources overall. Past it the oldest answer is forgotten, and a source whose answer is
+/// forgotten freezes no pasted block, so the record stays bounded and fails closed.
+pub(crate) const PASTED_TEXT_HELD_ANSWERS: usize = 16_384;
+
+/// The field of `memory.capture` and of a `transform` request that names the user
+/// configuration base the client resolved: the base its own user file is read under,
+/// `<dir>/eidnara/eidnara` without an extension.
+pub(crate) const USER_CONFIG_BASE_FIELD: &str = "user_config_base";
+
+/// The user's `memory.pasted_text.enabled`, as each request that queues sources answers it.
 ///
-/// Capture asks when it freezes the plans of a submission and again when it
-/// publishes a plan, and does not read the copy a route saved at its bind:
-/// the capture queue is shared by the sessions of a project and harness, so
-/// a route bound before the user turned the key off would otherwise store
-/// the pasted blocks of messages sent after it. The key is user-only, so
+/// Consent belongs to the request that queues a source: a `memory.capture` request, or the
+/// transform request whose capture checkpoint queues it. One daemon serves every client of its
+/// data root and reads the key from the user file under its own base; a client that resolved
+/// another base keeps its consent in another file, which the daemon does not open. So the
+/// request's answer ([`Self::request_answer`]) is on only when the request names the daemon's
+/// own base ([`Self::names_own_base`]) and one ask of the key on that request answers on
+/// ([`Self::ask_until`]); a request that names another base, or whose ask is off or not known,
+/// answers off. Each source the request queues holds that answer ([`Self::hold_answer`]), in
+/// memory and keyed by its capture project and job id; a source the store already held keeps
+/// the answer of the request that first queued it. A submission freezes a source's pasted
+/// blocks only when the source holds on ([`Self::holds_on`]), and asks nothing; the frozen plan
+/// carries the answer through its publication, which asks nothing either, whichever request or
+/// daemon publishes it and whatever the user file says by then. A source with no answer held,
+/// such as one queued before a restart, or one whose answer was forgotten past
+/// [`PASTED_TEXT_HELD_ANSWERS`], holds off. Nothing is kept beside the answers of sources: no
+/// answer outlives the source it was given for, and the next request of any client is compared
+/// anew.
+///
+/// Capture does not read the copy a route saved at its bind: the capture queue is shared by
+/// the sessions of a project and harness, so a route bound before the user turned the key off
+/// would otherwise store the pasted blocks of messages sent after it. The key is user-only, so
 /// the user tier alone decides it for every project.
 #[derive(Clone)]
-pub(crate) struct PastedTextKey(Arc<dyn Fn() -> bool + Send + Sync>);
+pub(crate) struct PastedTextKey {
+    read: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// The reads of asks that have not returned.
+    reading: Arc<std::sync::atomic::AtomicUsize>,
+    /// The daemon's own configuration base, resolved anew at each request; unset for a key
+    /// whose clients are not checked (a test's fixed key).
+    own_base: Arc<std::sync::OnceLock<OwnBase>>,
+    /// The sources, by capture project key and job id, whose request answered on.
+    held: Arc<Mutex<HeldAnswers>>,
+    /// How long a request's ask waits for its read: [`PASTED_TEXT_ASK_WAIT`], and longer for a
+    /// test's fixed key, so that a loaded test host does not leave its answer unknown.
+    wait: Duration,
+}
+
+/// The sources whose request answered on, at most [`PASTED_TEXT_HELD_ANSWERS`], the oldest
+/// forgotten first. A source leaves the record when its plan is published.
+#[derive(Default)]
+struct HeldAnswers {
+    on: HashSet<(String, String)>,
+    order: VecDeque<(String, String)>,
+}
+
+/// Resolves the configuration base a daemon reads its user file under.
+type OwnBase = Arc<dyn Fn() -> crate::config::ConfigBaseText + Send + Sync>;
 
 impl PastedTextKey {
-    /// Reads the user tier of the configuration under the base directories
-    /// `base` names (`XDG_CONFIG_HOME` and `HOME`), on each call
-    /// ([`crate::config::ConfigCache::pasted_text_enabled`]): the key's
-    /// default while there is no file, `false` for a file the daemon cannot
-    /// resolve, and a file status call and no read while the file is
-    /// unchanged.
+    /// Reads the user document of the configuration under the base
+    /// directories `base` names (`XDG_CONFIG_HOME` and `HOME`), anew on each
+    /// call ([`crate::config::pasted_text_enabled`], which lists what reads
+    /// as off): the key's default while there is no document or the
+    /// document holds no entry for the key, and `false` for a document the
+    /// daemon cannot open, read, parse, or admit.
+    ///
+    /// Its clients are checked: a request's answer is on only when it names the base the daemon
+    /// reads under ([`Self::names_own_base`]).
     pub(crate) fn of_user_tier(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        base: impl Fn() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>)
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
-        let config = Mutex::new(crate::config::ConfigCache::default());
-        Self(Arc::new(move || {
+        let base = Arc::new(base);
+        let own = Arc::clone(&base);
+        let key = Self::of_read(move || {
             let (xdg_config_home, home) = base();
-            config
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
-        }))
+            crate::config::pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+        });
+        let _ = key.own_base.set(Arc::new(move || {
+            let (xdg_config_home, home) = own();
+            crate::config::pasted_text_config_base(xdg_config_home.as_deref(), home.as_deref())
+        }));
+        key
     }
 
-    /// Reads `switch`, for a handler whose configuration a test fixes.
+    fn of_read(read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            read: Arc::new(read),
+            reading: Arc::default(),
+            own_base: Arc::default(),
+            held: Arc::default(),
+            wait: PASTED_TEXT_ASK_WAIT,
+        }
+    }
+
+    /// Checks this key's clients from now on against `own`, the base a test's daemon reads
+    /// under, for a key a test built unchecked.
     #[cfg(test)]
-    pub(crate) fn of_switch(switch: Arc<std::sync::atomic::AtomicBool>) -> Self {
-        Self(Arc::new(move || {
-            switch.load(std::sync::atomic::Ordering::SeqCst)
-        }))
+    pub(crate) fn check_clients(&self, own: crate::config::ConfigBaseText) {
+        let _ = self.own_base.set(Arc::new(move || own.clone()));
     }
 
+    /// Whether a request that names `named` (its `user_config_base`, `None` when it names
+    /// none) names the base the daemon reads the key under: the same text, or none where the
+    /// daemon resolved none. A base the daemon cannot represent as text matches nothing. A key
+    /// whose clients are not checked answers `true`.
+    pub(crate) fn names_own_base(&self, named: Option<&str>) -> bool {
+        use crate::config::ConfigBaseText;
+        let Some(own) = self.own_base.get() else {
+            return true;
+        };
+        match (own(), named) {
+            (ConfigBaseText::None, None) => true,
+            (ConfigBaseText::Text(own), Some(named)) => own == named,
+            _ => false,
+        }
+    }
+
+    /// The pasted-text answer of a request that queues sources and names `named`: on only when
+    /// it names the daemon's base and its ask answers on within the key's wait
+    /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). An ask
+    /// that is not known at once, because no read could start, is made again within the same
+    /// cutoff; an answer still not known at the cutoff is off, and the daemon log says so. A
+    /// request that names another base reads nothing.
+    pub(crate) fn request_answer(&self, named: Option<&str>) -> bool {
+        if !self.names_own_base(named) {
+            return false;
+        }
+        let until = Instant::now() + self.wait;
+        loop {
+            if let Some(enabled) = self.ask_until(until) {
+                return enabled;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                eprintln!(
+                    "daemon: memory capture pasted_text consent not known in time; the request's sources store no pasted block"
+                );
+                return false;
+            }
+            std::thread::sleep(left.min(PASTED_TEXT_ASK_RETRY));
+        }
+    }
+
+    /// Holds `answer` for the source `job` of capture project `project`, which the request that
+    /// gave the answer queued; the caller holds no answer for a source the store already held.
+    /// The answer replaces one held before for the same source, as for a source queued again
+    /// after a session deletion swept it. Only an answer of on is kept, the oldest forgotten
+    /// past [`PASTED_TEXT_HELD_ANSWERS`].
+    pub(crate) fn hold_answer(&self, project: &str, job: &str, answer: bool) {
+        let source = (project.to_owned(), job.to_owned());
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !answer {
+            if held.on.remove(&source) {
+                held.order.retain(|kept| kept != &source);
+            }
+            return;
+        }
+        if held.on.contains(&source) {
+            return;
+        }
+        while held.order.len() >= PASTED_TEXT_HELD_ANSWERS {
+            if let Some(oldest) = held.order.pop_front() {
+                held.on.remove(&oldest);
+            }
+        }
+        held.on.insert(source.clone());
+        held.order.push_back(source);
+    }
+
+    /// Whether the source `job` of capture project `project` holds on: the request that queued
+    /// it answered on, on this daemon, and the answer is not yet forgotten.
+    pub(crate) fn holds_on(&self, project: &str, job: &str) -> bool {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .on
+            .contains(&(project.to_owned(), job.to_owned()))
+    }
+
+    /// Forgets the answer of the source `job` of `project` once its plan is published.
+    pub(crate) fn settle(&self, project: &str, job: &str) {
+        let source = (project.to_owned(), job.to_owned());
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if held.on.remove(&source) {
+            held.order.retain(|kept| kept != &source);
+        }
+    }
+
+    /// Reads `switch`, for a handler whose configuration a test fixes. The
+    /// read takes `hold` first, so a test that holds it keeps the read from
+    /// returning. A request's ask waits two seconds for it.
+    #[cfg(test)]
+    pub(crate) fn of_switch(
+        switch: Arc<std::sync::atomic::AtomicBool>,
+        hold: Arc<Mutex<()>>,
+    ) -> Self {
+        Self {
+            wait: Duration::from_secs(2),
+            ..Self::of_read(move || {
+                drop(
+                    hold.lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                );
+                switch.load(std::sync::atomic::Ordering::SeqCst)
+            })
+        }
+    }
+
+    /// The key as one read answers it, waiting for the read as long as it
+    /// takes, for a test that reads the key as capture's asks do.
+    #[cfg(test)]
     pub(crate) fn enabled(&self) -> bool {
-        (self.0)()
+        (self.read)()
+    }
+
+    /// The key as one read answers it by `until`: `Some` of the read's answer, and `None` when it
+    /// is not known by then. The read runs on a thread of its own, so the caller's wait ends at
+    /// `until` even when the file system's does not; the wait is for the answer, and the
+    /// scheduler can still deliver it late. A read that ends after `until` is not known, whenever
+    /// its answer is received, so a late read decides nothing. No read is started for an
+    /// `until` that has passed, nor while [`PASTED_TEXT_READS_OUTSTANDING`] reads have not
+    /// returned, and a read that panics or a thread that cannot start is not known either.
+    pub(crate) fn ask_until(&self, until: Instant) -> Option<bool> {
+        use std::sync::atomic::Ordering;
+        /// Counts one read as outstanding until it ends, by a panic too, so
+        /// a read that failed does not keep later asks unknown.
+        struct Outstanding(Arc<std::sync::atomic::AtomicUsize>);
+        impl Drop for Outstanding {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+        if Instant::now() >= until
+            || self
+                .reading
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |reads| {
+                    (reads < PASTED_TEXT_READS_OUTSTANDING).then_some(reads + 1)
+                })
+                .is_err()
+        {
+            return None;
+        }
+        let outstanding = Outstanding(Arc::clone(&self.reading));
+        let (answer, answered) = std::sync::mpsc::sync_channel(1);
+        let read = Arc::clone(&self.read);
+        let started = std::thread::Builder::new()
+            .name("pasted-text-key".into())
+            .spawn(move || {
+                let enabled = (Instant::now() < until)
+                    .then(|| read())
+                    .filter(|_| Instant::now() < until);
+                drop(outstanding);
+                // The ask may have stopped waiting; its answer is then unknown.
+                let _ = answer.send(enabled);
+            });
+        if started.is_err() {
+            // The closure, and the count with it, is dropped with the error.
+            return None;
+        }
+        answered
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+            .ok()
+            .flatten()
     }
 }
 
@@ -2490,7 +2776,6 @@ impl CaptureWork {
             &output,
             prepared,
             settlement,
-            self.pasted_text.enabled(),
             deadline,
             &mut reasons,
         ) {
@@ -2513,6 +2798,8 @@ impl CaptureWork {
             .lock()
             .expect("native capture leases mutex")
             .forget_reading(&job.job_id);
+        // The answer too, so a plan released back to extraction freezes under the same one.
+        self.pasted_text.settle(&job.project, &job.job_id);
         Ok(())
     }
 
@@ -5412,11 +5699,9 @@ fn publish_captured_memories(
     output: &PreparedCapture,
     frozen: &str,
     settlement: SettlementOutcome,
-    pasted_text: bool,
     deadline: Instant,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
-    use sha2::{Digest, Sha256};
     // A contest, a replacement, and a restatement read the earlier row's
     // rationale. A live row's payload never changes, and the commit checks
     // each target is still the row the plan named, so reading before the
@@ -5437,10 +5722,14 @@ fn publish_captured_memories(
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
     // A plan of another version writes nothing, so it reads no target.
     if !targets.is_empty() && output.version == CAPTURE_PLAN_VERSION {
-        let tip = kernel.tip()?;
+        // The reads wait for a pooled reader no later than the publication's deadline, as the
+        // commit does, so busy readers end the publication with `Deadline` and the plan is
+        // retained instead of the capture gate being held past it.
+        let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
+        let tip = kernel.tip_within_budget(&budget)?;
         let rows = |ids: &[String]| {
             kernel
-                .decisions_for_objects_as_of(ids, tip)
+                .decisions_for_objects_as_of_within_budget(ids, tip, &budget)
                 .map(|decisions| {
                     decisions
                         .into_iter()
@@ -5465,21 +5754,12 @@ fn publish_captured_memories(
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
-        let intent = kernel::CommitIntent {
-            producer: "memory_capture".into(),
-            operation_key: project
-                .operation_key("memory_capture", &job.job_id)
-                .ok_or(kernel::KernelError::InvalidInput)?,
-            request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
-            actor: "agent:memory_capture".into(),
-            cause: "automatic project memory capture".into(),
-        };
+        let intent = capture_intent(project, job, frozen)?;
         let plan = Publication {
             project,
             job,
             output,
             settlement,
-            pasted_text,
             stated: &stated,
             approval,
             approval_refused: &approval_refused,
@@ -5501,6 +5781,25 @@ fn publish_captured_memories(
     }
 }
 
+/// The Kernel intent of the commit that publishes `job`'s frozen plan `frozen`: a repeat of it
+/// replays the commit's receipt instead of writing again.
+fn capture_intent(
+    project: &ProjectBinding,
+    job: &CaptureJob,
+    frozen: &str,
+) -> Result<kernel::CommitIntent, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
+    Ok(kernel::CommitIntent {
+        producer: "memory_capture".into(),
+        operation_key: project
+            .operation_key("memory_capture", &job.job_id)
+            .ok_or(kernel::KernelError::InvalidInput)?,
+        request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
+        actor: "agent:memory_capture".into(),
+        cause: "automatic project memory capture".into(),
+    })
+}
+
 /// How a commit admits the plan's user-attributed memories.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Approval {
@@ -5516,9 +5815,6 @@ struct Publication<'a> {
     job: &'a CaptureJob,
     output: &'a PreparedCapture,
     settlement: SettlementOutcome,
-    /// Whether the publishing route's settings store pasted blocks
-    /// (`memory.pasted_text.enabled`).
-    pasted_text: bool,
     /// What each memory of the plan, by index, holds of the user's own words.
     stated: &'a [Statement],
     approval: Approval,
@@ -5544,7 +5840,6 @@ fn write_captured_memories(
         job,
         output,
         settlement,
-        pasted_text,
         stated,
         approval,
         approval_refused,
@@ -5586,15 +5881,10 @@ fn write_captured_memories(
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
         }
-        // The key that stores pasted blocks is read where the memory is
-        // written as well as where the plan is frozen: a plan frozen while
-        // the key was on writes none of its pasted blocks once the
-        // publishing route's settings have the key off. They are the plan's
-        // last memories, so the others keep their indexes and ids.
+        // A pasted block is in the plan only when the request that queued its source answered
+        // on (`PastedTextKey`), so the commit writes every memory the plan holds and asks
+        // nothing.
         let pasted_block = memory.category == PASTED_TEXT_CATEGORY;
-        if pasted_block && !pasted_text {
-            continue;
-        }
         let Statement { whole, stated } = stated[index];
         // Approval requires the Kernel to accept the statement record and
         // the admission that rests on it.
@@ -5978,10 +6268,138 @@ mod tests {
             output,
             frozen,
             settlement,
-            false,
             Instant::now() + COMMIT_WAIT,
             reasons,
         )
+    }
+
+    /// A key whose read counts itself in `reads` and does not return while
+    /// `hold` is held.
+    fn counted_key(
+        reads: &Arc<std::sync::atomic::AtomicUsize>,
+        hold: &Arc<Mutex<()>>,
+    ) -> PastedTextKey {
+        let (reads, hold) = (Arc::clone(reads), Arc::clone(hold));
+        PastedTextKey::of_read(move || {
+            drop(hold.lock().unwrap());
+            reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        })
+    }
+
+    /// Holds `hold` on a thread of its own until the returned sender is
+    /// used or dropped, once the thread holds it.
+    fn held(hold: &Arc<Mutex<()>>) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (holding, holds) = std::sync::mpsc::channel();
+        let hold = Arc::clone(hold);
+        let holder = std::thread::spawn(move || {
+            let _held = hold.lock().unwrap();
+            holding.send(()).unwrap();
+            let _ = released.recv();
+        });
+        holds.recv().unwrap();
+        (release, holder)
+    }
+
+    /// Waits until `key` has no read outstanding.
+    fn settled(key: &PastedTextKey) {
+        let until = Instant::now() + Duration::from_secs(60);
+        while key.reading.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            assert!(Instant::now() < until, "the reads return");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A bounded ask is not known when its read has not answered by its
+    /// cutoff, starts no read past [`PASTED_TEXT_READS_OUTSTANDING`]
+    /// outstanding ones nor for a cutoff that has passed, and answers as the
+    /// read does once the reads have returned.
+    #[test]
+    fn a_bounded_ask_of_the_pasted_text_key_waits_no_longer_than_its_cutoff() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let (reads, hold) = (Arc::new(AtomicUsize::new(0)), Arc::default());
+        let key = counted_key(&reads, &hold);
+        let within = |wait: Duration| key.ask_until(Instant::now() + wait);
+        assert!(
+            key.ask_until(Instant::now()).is_none(),
+            "a cutoff that has passed"
+        );
+        settled(&key);
+        assert_eq!(reads.load(SeqCst), 0, "starts no read");
+        let (release, holder) = held(&hold);
+        // Each ask's thread starts its read well inside the cutoff, and the
+        // read then waits on the hold past it.
+        for _ in 0..PASTED_TEXT_READS_OUTSTANDING {
+            assert_eq!(within(Duration::from_secs(5)), None);
+        }
+        let started = Instant::now();
+        assert!(
+            within(Duration::from_secs(600)).is_none(),
+            "an ask while every read is outstanding"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(300),
+            "it does not wait"
+        );
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        settled(&key);
+        assert_eq!(
+            reads.load(SeqCst),
+            PASTED_TEXT_READS_OUTSTANDING,
+            "one read for each ask that started one, its answer dropped"
+        );
+        assert_eq!(within(Duration::from_secs(60)), Some(true));
+        assert_eq!(reads.load(SeqCst), PASTED_TEXT_READS_OUTSTANDING + 1);
+    }
+
+    /// A read that ends after the cutoff is not known, though its answer is
+    /// there to be received; one that ends before it answers as it reads.
+    #[test]
+    fn a_read_that_ends_after_its_cutoff_is_not_known() {
+        let slow = PastedTextKey::of_read(|| {
+            std::thread::sleep(Duration::from_millis(200));
+            true
+        });
+        assert_eq!(
+            slow.ask_until(Instant::now() + Duration::from_millis(20)),
+            None
+        );
+        assert_eq!(
+            slow.ask_until(Instant::now() + Duration::from_secs(60)),
+            Some(true)
+        );
+        let off = PastedTextKey::of_read(|| false);
+        assert_eq!(
+            off.ask_until(Instant::now() + Duration::from_secs(60)),
+            Some(false)
+        );
+    }
+
+    /// A read that panics is not known and leaves no count: the next ask
+    /// reads again.
+    #[test]
+    fn a_bounded_ask_whose_read_panics_is_not_known_and_the_next_reads_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let reads = Arc::new(AtomicUsize::new(0));
+        let key = {
+            let reads = Arc::clone(&reads);
+            PastedTextKey::of_read(move || {
+                assert_ne!(reads.fetch_add(1, SeqCst), 0, "the first read fails");
+                true
+            })
+        };
+        assert_eq!(
+            key.ask_until(Instant::now() + Duration::from_secs(60)),
+            None
+        );
+        settled(&key);
+        assert_eq!(
+            key.ask_until(Instant::now() + Duration::from_secs(60)),
+            Some(true)
+        );
+        assert_eq!(reads.load(SeqCst), 2);
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {

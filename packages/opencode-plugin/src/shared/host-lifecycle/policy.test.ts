@@ -10,11 +10,35 @@ import { buildManagedCredentialEnvelope, managedStartupDefaults } from "./manage
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
+    configLocationEnv,
     HostLifecyclePolicy,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
     type WaiterDetachedError,
 } from "./policy";
+
+describe("configLocationEnv", () => {
+    test("passes on absolute values and values holding U+FFFD, and nothing else", () => {
+        expect(
+            configLocationEnv({ XDG_CONFIG_HOME: "/etc/xdg", HOME: "/home/user", PATH: "/bin" }),
+        ).toEqual({ XDG_CONFIG_HOME: "/etc/xdg", HOME: "/home/user" });
+        expect(configLocationEnv({ XDG_CONFIG_HOME: "relative", HOME: "" })).toEqual({});
+        // A runtime puts U+FFFD in place of bytes that are no UTF-8; the daemon reads the
+        // pasted-text key off for such a value, relative or not, so it must see one; a relative value
+        // names no base and goes on as the one character.
+        expect(configLocationEnv({ XDG_CONFIG_HOME: "/etc/xdg", HOME: "caf\uFFFD" })).toEqual({
+            XDG_CONFIG_HOME: "/etc/xdg",
+            HOME: "\uFFFD",
+        });
+        // A long relative value is passed on as the one character.
+        expect(configLocationEnv({ HOME: `${"x".repeat(100_000)}\uFFFD` })).toEqual({
+            HOME: "\uFFFD",
+        });
+        expect(configLocationEnv({ XDG_CONFIG_HOME: "/x/caf\uFFFD" })).toEqual({
+            XDG_CONFIG_HOME: "/x/caf\uFFFD",
+        });
+    });
+});
 
 function tempDir(prefix: string): string {
     return mkdtempSync(path.join(os.tmpdir(), prefix));

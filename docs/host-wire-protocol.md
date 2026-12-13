@@ -907,6 +907,15 @@ is `user` or `assistant`. A transform of another serializer profile, one that
 carries no native rows, and one whose native rows and messages differ in
 number each yield no source. The native role names the kind of Pi entry; it
 does not show who composed the text of a `user` entry.
+Optional `user_config_base` on `memory.capture` and on a `transform`
+request (Section 7.10.3) names the user configuration base the client reads
+its own user file under: `<directory>/eidnara/eidnara` without an extension,
+the directory an absolute `XDG_CONFIG_HOME` names, else `HOME/.config`, as
+Node's `path.join` folds it. A client with no such base omits the field. On
+`memory.capture` a value that is no nonempty string is `invalid_params`. The
+daemon compares it with its own base on that request and opens no path a
+client names (pasted blocks, below); `memory.capture.next` and
+`memory.capture.submit` take no such field.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
@@ -1496,36 +1505,153 @@ The canonical plan freezes before publication, and replay uses its exact
 intent. A kernel receipt completes the source and clears source/plan payloads
 while retaining replay identity.
 
-With the user-only `memory.pasted_text.enabled` (default false; the daemon
+With the user-only `memory.pasted_text.enabled` (default true; the daemon
 ignores a project-tier value with a warning, and each plugin strips it from
 the project tier), a submission also freezes memories for fenced blocks of a
 source, at most four a source, in source order. The key acts inside a capture
 submission, so it also needs `memory.enabled`, `memory.auto_promote`, and
-`memory.auto_capture`. The key is the user's, and capture asks for it as the
-user's configuration stands at two moments: once for each submission of an
-extraction answer, before that submission's plans are frozen, and once more
-each time a plan is published. It does not read the copy a route saved when
-it was bound, and it does not record what the key was when a message was
-queued. The capture queue is shared by the sessions of a project and harness
-and any of their routes may extract and publish a queued source, so one
-value decides for every route: after the user turns the key off, no route
-freezes a pasted block, and a plan frozen while the key was on is published
-without its pasted blocks, its other memories written under the ids they have
-without them. A message queued while the key was off stores its block when
-the key is on at the time its extraction answer is submitted. The two
-moments are samples: a commit already under way when the file changes is not
-undone, and turning the key off erases nothing. A plan the Kernel already
-committed stays as committed, and a stored pasted block stays stored. The
-value is read from the user tier alone (the user's `eidnara.jsonc`): no user
-file gives the default; a user file the daemon cannot read or parse, or one
-it rejects, gives off, and not the value of the last file it admitted. The
-daemon memoizes the tier by the identity of its file, so asking costs file
-status calls while the file is unchanged, and the file is read again, under
-the bound of every configuration read, only after it changed. A plan that holds these
-memories is a plan of version 3 like any other (below), and a build from
-before the key writes every memory of such a plan, so the publication check
-holds only for this build and later ones: an earlier binary is not run
-against a store a newer release has written (the rollback rule of
+`memory.auto_capture`. The key is the user's, and its consent belongs to the
+request that queues a source: a `memory.capture` request, or the `transform`
+request whose capture checkpoint queues the source on Pi. That request asks
+for the key once, as the user's configuration stands then, and each source it
+queues holds the request's answer. A source the store already held, as a
+`memory.capture` of a message the checkpoint queued is, keeps the answer of
+the request that first queued it, and the later request grants nothing. The
+daemon holds the answers in memory, keyed by the source's capture project and
+job, at most 16,384 at once (the oldest is forgotten past it); a source whose
+answer is not held, one queued before the daemon started or one forgotten,
+holds off. It does not read the copy a route saved when it was bound. The
+capture queue is shared by the sessions of a project and harness and any of
+their routes may extract and publish a queued source; a submission freezes a
+source's pasted blocks only when the source holds on, whichever client
+extracts it, and asks nothing itself. After the user turns the key off, no
+request that queues a source answers on; a message queued while the key was
+on still stores its block. A frozen plan carries the answer through its
+publication, which asks nothing either, whichever request publishes it and
+whatever the user's file says by then, a later daemon's publication of it
+included: a plan frozen with its pasted blocks writes them even when the user
+turns the key off before it is published, and a plan frozen without them
+writes none when the key is on again. The pasted blocks are a plan's last
+memories, so its other memories have the ids they have without them. Turning
+the key off erases nothing: a plan the Kernel already committed stays as
+committed, and a stored pasted block stays stored. The value is read from the user document alone (the user's `eidnara.jsonc`, and
+`eidnara.json` only when the first name is not found), anew at each ask, with
+no cache of a configuration load, so a file replaced or rewritten under the
+modification time and length it had is read as the file it is. The key is on
+only after a clean read, and off on every doubt, never the value of a
+document the daemon admitted before:
+
+- The daemon reads the document under its own base, the one its
+  `XDG_CONFIG_HOME` and `HOME` give, and one daemon serves every client of
+  its data root. A client that resolved another base reads its consent from
+  another file, which the daemon does not open, so the daemon compares the
+  `user_config_base` each request that queues a source names with its own
+  base, folded as the plugins fold it, on that request. A request that names
+  another base, or names none where the daemon has one, answers off and reads
+  no file, so its sources hold off; a base the daemon cannot write as text
+  matches no request. Nothing but the answers its sources hold outlives the
+  request, so the next request of any client is compared anew, and two
+  clients of one daemon with different bases each get their own answer,
+  whichever of them extracts the other's sources from the shared queue.
+
+- No user document gives the default, and so does a document without the
+  key, unless a rule below gives off. A name whose open reports that it is
+  not found is no document, for whatever reason the open gives that answer:
+  a configuration directory that is a link to a place that is not there
+  reads as no document, as it does for every other setting. A failure of
+  the read after the open, a not-found one included, is a file that cannot
+  be read. An answer of on from `eidnara.json`, or from neither name, stands
+  only while a status call after it still finds no `eidnara.jsonc`, so an
+  opt-out renamed from the second name to the first between the two
+  lookups reads off. That call is a sample as well: a moment in which
+  neither name is there, as an editor that moves the file aside before it
+  writes it again leaves, reads as no document.
+- A name that cannot be opened for another reason gives off: a link at the
+  name, a path that cannot be looked up, a file that cannot be read. So do a
+  file that is no regular file or is larger than 1 MiB, and one whose stamp
+  (device, inode, length, modification and change times) after the read
+  differs from the stamp before it: a rewrite in place during the read can
+  join the start of one version to the end of another. The stamps are
+  samples, and a rewrite that keeps every field, as two writes of one length
+  within one tick of a coarse clock can, is not seen.
+- A document that is no JSONC, or that the user tier's authority checks
+  reject, gives off; a key at the top of the file written as an `{env:}` or
+  `{file:}` reference is one such document.
+- From the document: `memory` or `memory.pasted_text` as anything but an
+  object gives off; so does the key with a value that is no boolean, and a
+  member of `memory.pasted_text` other than `enabled`, a misspelled `enable`
+  among them. So does a key of `memory` written as an `{env:}` or `{file:}`
+  reference: the plugins expand such a key before they parse, and the daemon
+  reads it as written. So does `memory.enabled`, `memory.auto_capture`, or
+  `memory.auto_promote` with any value but `true`: capture reads these
+  switches from the settings a route saved when it was bound, where a value
+  of the wrong type reads as on, so the user document's own value withdraws
+  the consent for every route. So does a member of `memory` that neither
+  the plugins' schema nor a setting of the daemon names: the plugins refuse
+  such a file. So does, anywhere in the document (objects and arrays at
+  every depth), a key written as an `{env:}` or `{file:}` reference, which
+  the plugins expand and the daemon cannot read, and a key one of whose
+  parts, the name split at each `/` and `.`, is `pastedtext` whole when it is
+  put in lower case with `-` and `_` left out, at any place but
+  `memory.pasted_text` itself: a misplaced or misspelled opt-out, such as a
+  `pasted_text` at the top, inside `memory.auto_inject` or inside `pi`, a
+  `pastedText` under `memory`, or a key spelled `memory/pasted_text/enabled`.
+  A name that holds the word among other words in one part, such as a
+  command `my-pasted-text-helper` or a flat `pasted_text_enabled` at the top,
+  is another name and is no opt-out; the opt-out is
+  `{"memory":{"pasted_text":{"enabled":false}}}`.
+  So does a key holding U+E000, the character the plugins' substitution
+  marks its placeholders with. So does a member written twice in one object, at any depth: the parse
+  keeps the last value, which would hide an opt-out or a reference key in
+  the first. A user who keeps a key spelled as a reference anywhere reads off. A
+  misspelling that is no such part, such as `pasted_txt` or
+  `pasted_text_enabled` outside `memory`, is not seen by this rule, and the
+  default then applies unless another rule reads off, as a member of
+  `memory` that no setting names does.
+- The base is taken from `XDG_CONFIG_HOME` when it is an absolute path, judged
+  on its first byte, and from `HOME` otherwise, as the plugins take it; the
+  variable not taken is not looked at. The taken variable set to a value that
+  is no clean text gives off: a value that is no UTF-8, which every other
+  setting takes for unset, and a value that holds U+FFFD, which the plugins'
+  Node or Bun hands on in place of bytes that are no UTF-8 and which may name
+  another directory than the user's. The launcher passes
+  an absolute value on as the bytes it holds, and a relative one that is no
+  clean text as the one character U+FFFD, so the daemon sees such a
+  value. A path that holds U+FFFD for itself reads off as well.
+- A user configuration base that holds a `..` names two places: the one the
+  plugins read, with the `..` folded with the name before it and never above
+  the root as their `path.join` folds it, and the one the file system
+  resolves, following a link before the `..` or failing on a missing name
+  before it, where every other setting is read. This key reads both and is
+  on only when both readings give on; the folded place is read once more
+  after the other, so an opt-out moved from the second place to the first
+  during the ask is not missed. Each read is a sample, and repeated moves
+  between the places are not seen.
+
+One ask costs an open and a bounded read of `eidnara.jsonc`, a parse of the
+document, and a status call of the name after the read; where that name is
+not found, the same for `eidnara.json` and one more status call of
+`eidnara.jsonc`; a base that holds `..` costs this three times, for the
+folded place, the place as written, and the folded place again. The read runs on a thread of its
+own, and an ask waits for its answer at most 100 milliseconds. The answer is
+on, off, or not known. A document that cannot be opened, read or admitted
+gives a known off when its read answers in time. An ask is not known when
+its read has not answered by then, ends after it, panics, or cannot start,
+because two reads are outstanding already, whatever request started them,
+or because no thread starts; an ask that is not known at once because no
+read could start is made again within the same 100 milliseconds. Only a
+known on is on: a request whose answer is off or not known queues its
+sources holding off, and their plans are frozen with their other memories
+and without their pasted blocks, which are then never stored for those
+sources, so a slow file costs those blocks and holds up no other memory; the
+daemon log records each request whose answer was not known. The
+ask runs before the request takes the capture commit gate, so a slow file
+holds no gate. A document rewritten in place is empty or cut off between its
+truncation and its write, and an ask in that moment reads off: that
+request's sources hold off, and the next request reads the document again. A plan that holds these
+memories is a plan of version 3 like any other (below), and every build
+writes every memory such a plan holds, as this one does; an earlier binary
+is not run against a store a newer release has written (the rollback rule of
 `docs/memory-reviewer-operations.md`). No additional model call is made for
 these memories: the source goes through the ordinary extraction request like
 every source, and the daemon selects and copies the text itself. They are
@@ -3286,6 +3412,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
+| `user_config_base` | optional; `pi` sends it when it resolves a user configuration base | string: the user configuration base the client reads its own user file under, the value `memory.capture` names (Section 7.9); the pass's capture checkpoint compares it with the daemon's own base on this request, and the sources it queues take this request's pasted-text answer; a request without the field, or with any value but a nonempty string, names no base, and the pass is served as the same body without it |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |

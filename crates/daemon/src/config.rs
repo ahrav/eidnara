@@ -235,7 +235,7 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
-    /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. Each request that queues a source (a `memory.capture` request, or the transform request whose capture checkpoint queues it) reads the key from the user document anew (`pasted_text_enabled`, which says what reads as off) once, waiting for its read a bounded time, and its sources hold on only when it names the configuration base the daemon reads under and the read answers on (`memory_capture::PastedTextKey`): the capture queue is shared by the sessions and clients of a project and harness, so each source keeps its own request's answer, whichever client extracts it and whenever a route was bound. A submission freezes a source's pasted blocks only when the source holds on, and the frozen plan carries that answer through its publication; neither asks. After the user turns the key off no request that queues a source answers on, and a source queued before still stores its blocks; a message queued while the key was off stores none. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
@@ -304,7 +304,7 @@ impl Default for DaemonConfig {
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
-            memory_pasted_text: false,
+            memory_pasted_text: true,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             verifier_enabled: false,
@@ -719,28 +719,6 @@ impl ConfigCache {
         self.effective_from_sources(user, Path::new("/")).0
     }
 
-    /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
-    /// which asks when it freezes plans and when it publishes one
-    /// (`memory_capture::PastedTextKey`). No user file gives the key's default. A user tier the
-    /// merge cannot resolve, such as a file that cannot be read or parsed or one it rejects,
-    /// gives `false`: the merge keeps the last admitted document in effect for such a tier, and
-    /// consent to store verbatim text is not carried over from a file the daemon can no longer
-    /// read. The merge memoizes the tier by the identity of its file (path, inode, length, and
-    /// change times), so a call costs file status calls while the file is unchanged and reads
-    /// the file, bounded as every configuration read, only after it changed.
-    pub fn pasted_text_enabled(
-        &mut self,
-        xdg_config_home: Option<&str>,
-        home: Option<&str>,
-    ) -> bool {
-        const _: () = assert!(matches!(
-            ConfigKey::MemoryPastedTextEnabled.tier_class(),
-            TierClass::UserOnly
-        ));
-        let effective = self.user_tier(xdg_config_home, home);
-        effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
-    }
-
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
     /// default. A project tier cannot set the key, so the merge names the filesystem root as its
     /// project and its result holds for every project. Tier warnings are left to the routes'
@@ -921,12 +899,306 @@ impl ConfigCache {
     }
 }
 
-/// A CWD-relative fallback would let the untrusted project tree supply user-tier-only keys, so empty and relative values yield no user tier.
-fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    fn absolute(value: Option<&str>) -> Option<&Path> {
+/// The user's `memory.pasted_text.enabled`, for capture, which asks when it freezes plans and
+/// when it publishes one (`memory_capture::PastedTextKey`). On only after a clean read of the
+/// user document, and off on every doubt.
+///
+/// The document is read anew at each call: `eidnara.jsonc` under the user configuration base
+/// (folded as the plugins fold a `..`, [`fold_config_base`]; a base that holds one is read
+/// where the file system resolves it as well, where every other setting is read, and on needs
+/// both),
+/// and `eidnara.json` only when the first name is not found; an answer of on from there stands
+/// only while `eidnara.jsonc` is still not found after it. No cache and no merge memo is
+/// asked, so a file rewritten or replaced under the stamp the cache keys on (path and
+/// modification time) is read as the file it is. No project tier is read.
+///
+/// - No user document, and a document without the key, give the key's default. So does an
+///   environment that names no absolute configuration base.
+/// - The base variable taken (an absolute `XDG_CONFIG_HOME`, else an absolute `HOME`, as the
+///   plugins take it) gives `false` when it is no clean text: no UTF-8, or holding U+FFFD, which
+///   Node and Bun put in place of such bytes. The variable not taken is not looked at. The
+///   launcher passes an absolute value on as the bytes it holds, so the daemon sees such a
+///   value.
+/// - A name that cannot be opened for another reason than that it is not found gives `false`:
+///   a link at the name, a path that cannot be looked up, a file that cannot be read. So do a
+///   file that is no regular file or is over the read bound, and one whose stamp after the
+///   read differs from the stamp before it, which a rewrite during the read leaves
+///   ([`consent_in`]).
+/// - So does a document that is no JSONC or that the user tier's authority checks reject,
+///   a reference key at the top of the file among them ([`consent_of`]).
+/// - So does a document that holds `memory` or `memory.pasted_text` as anything but an object;
+///   the key with a value that is no boolean; a member of `memory.pasted_text` other than
+///   `enabled`; a key of `memory` written as an `{env:}` or `{file:}` reference, or one that
+///   neither the plugins' schema nor a setting of the daemon names; and
+///   `memory.enabled`, `memory.auto_capture`, or `memory.auto_promote` with any value but
+///   `true`.
+///
+/// Each read is a sample: a document changed after it is read at the next call. A name that is
+/// not found is absent, whatever the reason the open gives it: a configuration directory that
+/// is a link to a place that is not there reads as no document, as it does for every other
+/// setting.
+pub fn pasted_text_enabled(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> bool {
+    pasted_text_enabled_observing(xdg_config_home, home, || (), |_| ())
+}
+
+/// [`pasted_text_enabled`], with `between` called after `eidnara.jsonc` is found missing and
+/// before `eidnara.json` is opened, and `before_place` with the place's index before each place
+/// after the first is read, for a test that moves the files there.
+fn pasted_text_enabled_observing(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+    between: impl FnOnce(),
+    mut before_place: impl FnMut(usize),
+) -> bool {
+    const _: () = assert!(matches!(
+        ConfigKey::MemoryPastedTextEnabled.tier_class(),
+        TierClass::UserOnly
+    ));
+    let default = DaemonConfig::default().memory_pasted_text;
+    // The base is taken as the plugins take it: `XDG_CONFIG_HOME` when it is an absolute path,
+    // judged on its first byte, which a lossy decoding keeps, and `HOME` otherwise; the variable
+    // not taken is not looked at. The taken variable must be clean text. A value that is no
+    // UTF-8 names a directory every other setting takes for unset; and the plugins start the
+    // launcher from Node or Bun, which hand on such a value with U+FFFD in place of the bytes
+    // they could not read, so a value that holds U+FFFD may name another directory than the
+    // user's. Neither is a place where the absence of a document is the user's word, so either
+    // gives off. A path that holds the character for itself reads off too.
+    fn absolute(value: Option<&std::ffi::OsStr>) -> Option<&std::ffi::OsStr> {
+        use std::os::unix::ffi::OsStrExt;
+        value.filter(|value| value.as_bytes().first() == Some(&b'/'))
+    }
+    let taken = absolute(xdg_config_home).or(absolute(home));
+    if taken.is_some_and(|value| {
         value
-            .filter(|v| !v.is_empty() && Path::new(v).is_absolute())
-            .map(Path::new)
+            .to_str()
+            .is_none_or(|text| text.contains(char::REPLACEMENT_CHARACTER))
+    }) {
+        return false;
+    }
+    let Some(written) = user_config_base_from(xdg_config_home, home) else {
+        return default;
+    };
+    // A base that holds `..` names two places: folded as the plugins fold it, and as the file
+    // system resolves it, where the daemon reads every other setting. An opt-out at either
+    // holds. They are read one after the other, so an opt-out moved from the second place to
+    // the first between the two reads would be missed by both: the first is read again before
+    // on is answered. Those reads are samples too, and repeated moves are not seen.
+    let folded = fold_config_base(&written);
+    let mut places = vec![folded];
+    if !places.contains(&written) {
+        places.push(written);
+    }
+    if !consent_under(&places[0], default, between) {
+        return false;
+    }
+    if places.len() == 1 {
+        return true;
+    }
+    // Every place but the last is read again after the last, so an opt-out moved once from a
+    // later place to an earlier one during the pass is found where it went.
+    places.iter().enumerate().skip(1).all(|(index, place)| {
+        before_place(index);
+        consent_under(place, default, || ())
+    }) && places[..places.len() - 1]
+        .iter()
+        .all(|place| consent_under(place, default, || ()))
+}
+
+/// The key as the user document under `base`, the document's path less its extension, gives
+/// it: `eidnara.jsonc`, and `eidnara.json` only when the first name is not found.
+fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> bool {
+    let mut jsonc = base.as_os_str().to_owned();
+    jsonc.push(".jsonc");
+    let jsonc = PathBuf::from(jsonc);
+    if let Some(enabled) = consent_in(&jsonc, default) {
+        return enabled;
+    }
+    between();
+    let enabled = consent_in(&jsonc.with_extension("json"), default).unwrap_or(default);
+    // The two names were looked up one after the other. An `eidnara.json` renamed to
+    // `eidnara.jsonc` between them was missed by both, so an answer of on stands only while
+    // `eidnara.jsonc` is still not found. The check is a sample too: it does not see both
+    // names absent at once, as an editor that moves the file aside before it writes it again
+    // leaves them, and that moment reads as no document.
+    enabled
+        && fs::symlink_metadata(&jsonc).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+/// What the user document at `path` says of `memory.pasted_text.enabled`: `None` when its open
+/// reports that it is not found, and otherwise the document's answer ([`consent_of`]), `false`
+/// for a name that cannot be opened or read.
+///
+/// The read is the bounded read of every configuration file, which refuses a link at the
+/// name, a FIFO, and anything else that is no regular file. The stamp of the entry at the
+/// path after the read (device, inode, length, modification and change times) must be the
+/// stamp of the file the read opened: a rewrite in place during the read can join the start
+/// of one version to the end of another, and such a read gives `false`, as does a stamp that
+/// cannot be taken. Both stamps are samples, and a rewrite that keeps every field, as two
+/// writes of one length within one tick of a coarse clock can, is not seen.
+fn consent_in(path: &Path, default: bool) -> Option<bool> {
+    consent_in_observing(path, default, read_opened_file, || ())
+}
+
+/// [`consent_in`], reading the opened file with `read`, and with `after_read` called between
+/// the read and the second stamp, for a test that fails the read or rewrites the file there.
+/// Only the open's not-found is absence: a failure of the read after the open, a not-found
+/// one included, is a file that cannot be read.
+fn consent_in_observing(
+    path: &Path,
+    default: bool,
+    read: impl FnOnce(&fs::File, u64) -> io::Result<(Vec<u8>, FileStamp)>,
+    after_read: impl FnOnce(),
+) -> Option<bool> {
+    let file = match open_config_file(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(_) => return Some(false),
+    };
+    let read = read(&file, MAX_CONFIG_TIER_BYTES).and_then(|(bytes, before)| {
+        after_read();
+        if FileStamp::of(&fs::symlink_metadata(path)?) == before {
+            Ok(bytes)
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the document changed while it was read",
+            ))
+        }
+    });
+    Some(consent_of(read, default))
+}
+
+/// The key as the bytes read from a user document give it: `default` for a document without
+/// the key, and `false` for a read that failed and for every document [`pasted_text_enabled`]
+/// reads as off.
+fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> bool {
+    let Ok(Ok(raw)) = read.map(String::from_utf8) else {
+        return false;
+    };
+    let stripped = strip_jsonc(&raw);
+    // A member written twice in one object leaves only its last value in the parsed document, so
+    // an opt-out or a reference key in the first would not be seen: such a document reads as off.
+    if serde_json::from_str::<NoDuplicateMembers>(&stripped).is_err() {
+        return false;
+    }
+    let Ok(user) = serde_json::from_str::<Value>(&stripped) else {
+        return false;
+    };
+    let mut rejections = Vec::new();
+    authority_rejections(&user, true, &mut rejections);
+    if !rejections.is_empty() {
+        return false;
+    }
+    // A reference key anywhere, and the key written anywhere but in its own place, may hold the
+    // opt-out the user meant ([`holds_a_misplaced_key`]).
+    if holds_a_misplaced_key(&user, &mut Vec::new()) {
+        return false;
+    }
+    // `memory`, then `pasted_text`, then `enabled`: an entry on the way that is absent leaves
+    // the default, and one that is present and is no object gives off.
+    let Some(memory) = user.get("memory") else {
+        return default;
+    };
+    let Some(memory) = memory.as_object() else {
+        return false;
+    };
+    // The three switches capture needs (`memory_capture::capture_enabled`). Capture reads them
+    // from the settings a route saved when it was bound, where a value of another type than a
+    // boolean reads as the default, on. A value in the user's document that is not `true`
+    // withdraws the consent this key rests on, also for a route bound before it was written.
+    if ["enabled", "auto_capture", "auto_promote"]
+        .iter()
+        .any(|switch| {
+            memory
+                .get(*switch)
+                .is_some_and(|value| value.as_bool() != Some(true))
+        })
+    {
+        return false;
+    }
+    // A member of `memory` that neither the plugins' schema nor a setting names may be a
+    // misspelled switch or key; the plugins refuse such a file.
+    if memory.keys().any(|key| !known_memory_member(key)) {
+        return false;
+    }
+    let Some(entry) = memory.get("pasted_text") else {
+        return default;
+    };
+    let Some(entry) = entry.as_object() else {
+        return false;
+    };
+    // `enabled` is the block's one member. Another one is a reference the plugins expand, a
+    // misspelled `enabled`, or a member this build does not know, and none of them is read as
+    // the user's consent.
+    if entry.keys().any(|key| key != "enabled") {
+        return false;
+    }
+    match entry.get("enabled") {
+        None => default,
+        Some(value) => value.as_bool() == Some(true),
+    }
+}
+
+/// The user configuration base [`pasted_text_enabled`] reads, as text a plugin can name it in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ConfigBaseText {
+    /// No variable gives a base: the key takes its default.
+    None,
+    /// The base holds bytes that are no UTF-8 text, which no plugin can name.
+    Unrepresentable,
+    /// The base folded as the plugins fold it (`fold_config_base`), as a plugin names it.
+    Text(String),
+}
+
+/// The base [`pasted_text_enabled`] reads under `XDG_CONFIG_HOME` and `HOME`, folded as the
+/// plugins fold the base they read (`eidnaraUserConfigBasePath`), so that a plugin that resolves
+/// the same file names it in the same text.
+pub(crate) fn pasted_text_config_base(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> ConfigBaseText {
+    match user_config_base_from(xdg_config_home, home) {
+        None => ConfigBaseText::None,
+        Some(written) => match fold_config_base(&written).into_os_string().into_string() {
+            Ok(text) => ConfigBaseText::Text(text),
+            Err(_) => ConfigBaseText::Unrepresentable,
+        },
+    }
+}
+
+/// `base` folded as the plugins' `path.join` folds it, by the text alone: a `.` is dropped and
+/// a `..` removes the name before it, never above the root. It names the file the plugins read,
+/// also where the file system would follow a link before the `..` or fail on a missing name
+/// before it.
+fn fold_config_base(base: &Path) -> PathBuf {
+    let mut folded = PathBuf::new();
+    for component in base.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                folded.pop();
+            }
+            std::path::Component::CurDir => {}
+            named => folded.push(named),
+        }
+    }
+    folded
+}
+
+/// A CWD-relative fallback would let the untrusted project tree supply user-tier-only keys, so empty and relative values yield no user tier.
+///
+/// The values are taken as the bytes they hold: a value that is no UTF-8 text names its
+/// directory like any other.
+fn user_config_base_from<V: AsRef<std::ffi::OsStr> + ?Sized>(
+    xdg_config_home: Option<&V>,
+    home: Option<&V>,
+) -> Option<PathBuf> {
+    fn absolute<V: AsRef<std::ffi::OsStr> + ?Sized>(value: Option<&V>) -> Option<&Path> {
+        value
+            .map(|value| Path::new(value.as_ref()))
+            .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
     }
     if let Some(xdg) = absolute(xdg_config_home) {
         return Some(xdg.join("eidnara/eidnara"));
@@ -968,13 +1240,16 @@ fn read_bounded_config(path: &Path) -> io::Result<(String, FileStamp)> {
 /// bytes read, not on a size sampled beforehand, so a file growing under the
 /// read cannot exceed it.
 fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)> {
-    use std::io::Read;
+    read_opened_file(&open_config_file(path)?, limit)
+}
 
+/// Opens `path` for a bounded read, without following a link at it.
+fn open_config_file(path: &Path) -> io::Result<fs::File> {
     // A FIFO or device at a project-controlled path would block the open or
     // the read while the config mutex is held; `NONBLOCK` keeps the open from
     // waiting on a writer and the descriptor's own type settles what was
     // reached before any byte is read.
-    let file: fs::File = rustix::fs::open(
+    Ok(rustix::fs::open(
         path,
         rustix::fs::OFlags::RDONLY
             | rustix::fs::OFlags::NOFOLLOW
@@ -983,7 +1258,13 @@ fn read_bounded_file(path: &Path, limit: u64) -> io::Result<(Vec<u8>, FileStamp)
         rustix::fs::Mode::empty(),
     )
     .map_err(io::Error::from)?
-    .into();
+    .into())
+}
+
+/// The bounded read of [`read_bounded_file`] on the file [`open_config_file`] opened.
+fn read_opened_file(file: &fs::File, limit: u64) -> io::Result<(Vec<u8>, FileStamp)> {
+    use std::io::Read;
+
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(io::Error::new(
@@ -1883,16 +2164,149 @@ fn without_authority_blocks(tier: &Value) -> Option<Value> {
 
 const PLUGIN_CONFIG_SCHEMA: &str = include_str!("../../../assets/eidnara.schema.json");
 
-fn known_block_key(block: &str, key: &str) -> bool {
+/// The plugins' configuration schema, parsed once.
+fn plugin_config_schema() -> &'static Value {
     static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let schema = SCHEMA.get_or_init(|| {
+    SCHEMA.get_or_init(|| {
         serde_json::from_str(PLUGIN_CONFIG_SCHEMA).expect("the plugin config schema asset parses")
-    });
-    schema
+    })
+}
+
+fn known_block_key(block: &str, key: &str) -> bool {
+    plugin_config_schema()
         .get("properties")
         .and_then(|properties| properties.get(block))
         .and_then(|block| block.get("properties"))
         .is_some_and(|properties| properties.get(key).is_some())
+}
+
+/// A JSON document in which no object holds a member twice. Deserializing a document that does
+/// fails, at any depth of objects and arrays; nothing of the document is kept.
+struct NoDuplicateMembers;
+
+impl<'de> serde::Deserialize<'de> for NoDuplicateMembers {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(NoDuplicateMembersVisitor)
+    }
+}
+
+struct NoDuplicateMembersVisitor;
+
+impl<'de> serde::de::Visitor<'de> for NoDuplicateMembersVisitor {
+    type Value = NoDuplicateMembers;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON value with no member written twice in one object")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+        self,
+        mut items: A,
+    ) -> Result<Self::Value, A::Error> {
+        while items.next_element::<NoDuplicateMembers>()?.is_some() {}
+        Ok(NoDuplicateMembers)
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(
+        self,
+        mut members: A,
+    ) -> Result<Self::Value, A::Error> {
+        let mut seen = std::collections::HashSet::new();
+        while let Some(name) = members.next_key::<String>()? {
+            if !seen.insert(name) {
+                return Err(serde::de::Error::custom("a member written twice"));
+            }
+            members.next_value::<NoDuplicateMembers>()?;
+        }
+        Ok(NoDuplicateMembers)
+    }
+}
+
+/// Whether `value`, a user document or a part of one at `path`, holds the key that stores pasted
+/// blocks written where the daemon does not read it, or a key it cannot read, at any depth of
+/// objects and arrays alike:
+///
+/// - a key written as an `{env:}` or `{file:}` reference: the plugins expand it before they
+///   check it, and the daemon cannot tell what it names;
+/// - a key holding U+E000, the private-use character the plugins' substitution marks its
+///   placeholders with, which they would restore into another name;
+/// - a key one of whose parts between `/` and `.`, folded to lower case with `-` and `_` left
+///   out, is `pastedtext`, at any place but `memory.pasted_text` itself: a misplaced or
+///   misspelled opt-out, such as `pastedText` under `memory`, a `pasted_text` at the top or
+///   inside another block, or a key spelled as the pointer `memory/pasted_text/enabled`. A name
+///   that only holds the word among others, such as `my-pasted-text-helper`, is another name.
+///
+/// The walk does not model the plugins' schema, so it reads every place alike. A misspelling
+/// that does not hold the name, such as `pasted_txt`, is not seen.
+fn holds_a_misplaced_key(value: &Value, path: &mut Vec<String>) -> bool {
+    match value {
+        Value::Object(entries) => entries.iter().any(|(name, member)| {
+            // Each part of the name between `/` and `.`, folded, is compared whole, so a pointer
+            // or a dotted path spelled as one key is read by its parts, and a custom name that
+            // only holds the word, such as a command `my-pasted-text-helper`, is left alone.
+            let names_the_key = name.split(['/', '.']).any(|part| {
+                part.chars()
+                    .filter(|character| !matches!(character, '-' | '_'))
+                    .flat_map(char::to_lowercase)
+                    .eq("pastedtext".chars())
+            });
+            let at_the_key = path.len() == 1 && path[0] == "memory" && name == "pasted_text";
+            if has_variable_reference(name)
+                || name.contains('\u{e000}')
+                || (names_the_key && !at_the_key)
+            {
+                return true;
+            }
+            path.push(name.clone());
+            let held = holds_a_misplaced_key(member, path);
+            path.pop();
+            held
+        }),
+        Value::Array(items) => items.iter().any(|item| holds_a_misplaced_key(item, path)),
+        _ => false,
+    }
+}
+
+/// Whether `name` is a member of `memory` that the plugins' schema or a setting the daemon
+/// reads names.
+fn known_memory_member(name: &str) -> bool {
+    // The pointer prefix of the members of `memory`, taken from a classified key so that the
+    // pointers this file spells are the classified ones alone.
+    let memory = ConfigKey::MemoryEnabled
+        .pointer()
+        .strip_suffix("enabled")
+        .expect("memory.enabled is a member of memory");
+    known_block_key("memory", name)
+        || ConfigKey::ALL.iter().any(|key| {
+            key.pointer()
+                .strip_prefix(memory)
+                .and_then(|below| below.split('/').next())
+                == Some(name)
+        })
 }
 
 fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<String>) {
@@ -3058,7 +3472,7 @@ mod tests {
                 "auto_promote": true,
                 "auto_capture": true,
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
-                "pasted_text": { "enabled": true }
+                "pasted_text": { "enabled": false }
             },
             "terse_text_compression": { "enabled": true, "min_chars": 999 },
             "source_capture": { "enabled": true },
@@ -3103,8 +3517,8 @@ mod tests {
             "project tier cannot enable unattended capture"
         );
         assert!(
-            !cfg.memory_pasted_text,
-            "project tier cannot enable the storing of pasted blocks"
+            cfg.memory_pasted_text,
+            "project tier cannot turn off the storing of pasted blocks"
         );
         assert!(
             cfg.memory_auto_inject,
@@ -3275,14 +3689,606 @@ mod tests {
         );
     }
 
+    /// A user configuration base holding `document` as its `eidnara.jsonc`, and the base's path.
+    fn consent_home(document: &str) -> (tempfile::TempDir, String, PathBuf) {
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join("eidnara");
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("eidnara.jsonc");
+        std::fs::write(&file, document).unwrap();
+        let base = home.path().to_str().unwrap().to_owned();
+        (home, base, file)
+    }
+
+    /// The base a capture client names is the one the plugins' `path.join` gives: folded, so
+    /// a trailing slash, a doubled slash, `.` and `..` read as the plugins read them, and `None`
+    /// with no absolute variable.
+    #[test]
+    fn the_configuration_base_is_named_as_the_plugins_name_it() {
+        use std::ffi::OsStr;
+        let base = |xdg: Option<&str>, home: Option<&str>| {
+            pasted_text_config_base(xdg.map(OsStr::new), home.map(OsStr::new))
+        };
+        let text = |path: &str| ConfigBaseText::Text(path.to_owned());
+        assert_eq!(
+            base(Some("/h/.config"), None),
+            text("/h/.config/eidnara/eidnara")
+        );
+        assert_eq!(
+            base(Some("/h/.config/"), None),
+            text("/h/.config/eidnara/eidnara")
+        );
+        assert_eq!(
+            base(Some("//h/./c/../.config"), None),
+            text("/h/.config/eidnara/eidnara")
+        );
+        assert_eq!(base(None, Some("/h")), text("/h/.config/eidnara/eidnara"));
+        assert_eq!(
+            base(Some("relative"), Some("/h")),
+            text("/h/.config/eidnara/eidnara")
+        );
+        assert_eq!(base(Some("relative"), None), ConfigBaseText::None);
+        assert_eq!(base(None, None), ConfigBaseText::None);
+        use std::os::unix::ffi::OsStrExt;
+        assert_eq!(
+            pasted_text_config_base(Some(OsStr::from_bytes(b"/h/\xff")), None),
+            ConfigBaseText::Unrepresentable
+        );
+    }
+
+    /// The plugins' schema and the daemon state one default for the key: a schema that read off
+    /// while the daemon reads on, or the reverse, would tell users the other answer.
+    #[test]
+    fn the_pasted_text_default_is_the_same_in_the_daemon_and_the_plugins_schema() {
+        let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA).unwrap();
+        let default = schema
+            .pointer("/properties/memory/properties/pasted_text/properties/enabled/default")
+            .and_then(Value::as_bool);
+        assert_eq!(default, Some(DaemonConfig::default().memory_pasted_text));
+    }
+
+    /// The e2e host harness measures a build with its own default: it starts the daemon with
+    /// `XDG_CONFIG_HOME` at `<data directory>/fixture-config`, a directory of mode
+    /// 0700 holding `eidnara/eidnara.jsonc` alone, written whole as strict JSON of mode 0600 by
+    /// `packages/e2e-tests/src/rust-runner/hermetic-host.ts` (`startHost`), with no
+    /// `eidnara.json` and no link on the way, and `HOME` the runner's own home. None of the
+    /// documents the harness writes for its suites names the key, so each must read as on; a
+    /// reader that read one of them as off would measure the key off against its default.
+    #[test]
+    fn the_pasted_text_key_reads_on_from_each_document_the_e2e_harness_writes() {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(DaemonConfig::default().memory_pasted_text);
+        let home = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let base = data.path().join("fixture-config");
+        let directory = base.join("eidnara");
+        std::fs::create_dir_all(&directory).unwrap();
+        for dir in [&base, &directory] {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let file = directory.join("eidnara.jsonc");
+        for document in [
+            // The long-project suites at the default budget.
+            r#"{}"#,
+            // The long-project suites at a small budget, also as their block reads rewrite it.
+            r#"{"memory":{"injection_budget_tokens":1200}}"#,
+            // The capture suites.
+            r#"{"memory":{"enabled":true,"auto_capture":true,"auto_promote":true}}"#,
+            // The rules and documents suites, and the harness's own default document.
+            r#"{"history_summarizer":{"module_model":"fixture/deterministic"}}"#,
+        ] {
+            std::fs::write(&file, document).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(
+                pasted_text_enabled(Some(base.as_os_str()), Some(home.path().as_os_str())),
+                "{document}"
+            );
+        }
+        // The same documents with no XDG_CONFIG_HOME, read from `HOME/.config`.
+        std::fs::remove_file(&file).unwrap();
+        let fallback = home.path().join(".config").join("eidnara");
+        std::fs::create_dir_all(&fallback).unwrap();
+        std::fs::write(fallback.join("eidnara.jsonc"), r#"{}"#).unwrap();
+        assert!(pasted_text_enabled(None, Some(home.path().as_os_str())));
+        assert!(
+            pasted_text_enabled(Some(base.as_os_str()), Some(home.path().as_os_str())),
+            "no file at the base"
+        );
+    }
+
+    /// The key that stores pasted blocks is on by default, so a document on which its reader
+    /// fell back to the default would store against an opt-out. Each document is written to a
+    /// file of its own and read through the reader capture asks: on only for a document that
+    /// says so or holds no entry on the way to the key, and off for the wrong type of any entry
+    /// on the way, for a capture switch that is not `true`, for a reference key, and for a
+    /// member of `memory.pasted_text` other than `enabled`.
+    #[test]
+    fn the_pasted_text_key_is_on_only_for_a_document_that_reads_cleanly() {
+        assert!(DaemonConfig::default().memory_pasted_text);
+        let ask = |document: &str| {
+            let (_home, base, _file) = consent_home(document);
+            pasted_text_enabled(Some(base.as_ref()), None)
+        };
+        let empty = tempfile::tempdir().unwrap();
+        assert!(
+            pasted_text_enabled(Some(empty.path().as_os_str()), None),
+            "no user document"
+        );
+        assert!(pasted_text_enabled(None, None), "no configuration base");
+        for on in [
+            r#"{}"#,
+            r#"// a comment
+            { "memory": {} }"#,
+            r#"{ "memory": { "injection_budget_tokens": 4000 } }"#,
+            r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": true } }"#,
+            r#"{ "memory": { "pasted_text": {} } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
+            // Closed blocks holding the members the plugins' schema names, and blocks a daemon
+            // setting names.
+            r#"{ "memory": { "auto_search": { "enabled": false, "score_threshold": 0.5 } } }"#,
+            r#"{ "memory_reviewer": { "enabled": false, "stage1_model": "a/b" } }"#,
+            r#"{ "memory_classifier": { "inject_docs": true } }"#,
+            // Capture's statement reading, a block of `memory` this build names.
+            r#"{ "memory": { "statement_reading": { "enabled": true } } }"#,
+            r#"{ "memory": { "statement_reading": { "enabled": true, "model": "a/b", "changes": true } } }"#,
+            r#"{ "command": { "deploy": { "template": "go" } } }"#,
+            // A custom name that holds the word among others is another name.
+            r#"{ "command": { "my-pasted-text-helper": { "template": "go" } } }"#,
+            // Members of `memory` only the plugins' schema names, which no daemon setting reads.
+            r#"{ "memory": { "git_commit_indexing": { "enabled": true } } }"#,
+            r#"{ "memory": { "retrieval_count_promotion_threshold": 3 } }"#,
+            // A flat key that holds the word with another in one part is no opt-out, as the
+            // wire document and the schemas say: the default stands.
+            r#"{ "pasted_text_enabled": false }"#,
+            // Blocks only a daemon setting names, with the members a setting names.
+            r#"{ "memory_classifier": { "inject_docs": true }, "user_memories": { "enabled": true } }"#,
+            // Members at the top that the plugins' schema names or drop.
+            r#"{ "$schema": "https://example.invalid/eidnara.schema.json", "toast_duration_ms": 3000 }"#,
+            r#"{ "transform_mode": "rust", "language": "en" }"#,
+            // Members of `memory` that the plugins' schema or a daemon setting names.
+            r#"{ "memory": { "budget_tokens": 900, "user_profile_budget_tokens": 300 } }"#,
+            r#"{ "memory": { "auto_search": { "enabled": false }, "auto_inject": { "enabled": true } } }"#,
+        ] {
+            assert!(ask(on), "{on}");
+        }
+        for off in [
+            r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": "false" } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": null } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": 0 } } }"#,
+            r#"{ "memory": { "pasted_text": false } }"#,
+            r#"{ "memory": { "pasted_text": null } }"#,
+            r#"{ "memory": false }"#,
+            r#"{ "memory": "off" }"#,
+            // A member of `memory.pasted_text` other than `enabled`.
+            r#"{ "memory": { "pasted_text": { "enable": false } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": true, "extra": 1 } } }"#,
+            r#"{ "memory": { "pasted_text": { "{env:KEY}": false } } }"#,
+            // A capture switch with any value but `true`.
+            r#"{ "memory": { "enabled": false } }"#,
+            r#"{ "memory": { "auto_capture": false } }"#,
+            r#"{ "memory": { "auto_promote": false } }"#,
+            r#"{ "memory": { "enabled": "false" } }"#,
+            r#"{ "memory": { "auto_capture": 0 } }"#,
+            r#"{ "memory": { "auto_promote": null } }"#,
+            r#"{ "memory": { "auto_capture": "{env:CAPTURE}" } }"#,
+            // `pasted_text` or `memory` inside a closed block where nothing names it, an entry
+            // of a map of closed entries among them.
+            r#"{ "command": { "deploy": { "template": "go", "memory": { "pasted_text": { "enabled": false } } } } }"#,
+            // A member written twice in one object, at any depth: the parse keeps the last value,
+            // which would hide an opt-out or a reference key in the first.
+            r#"{ "memory": { "pasted_text": { "enabled": false }, "pasted_text": { "enabled": true } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": false } }, "memory": { "pasted_text": { "enabled": true } } }"#,
+            r#"{ "memory": { "{env:K}": false }, "memory": {} }"#,
+            r#"{ "command": { "a": { "template": "x", "template": "y" } } }"#,
+            // A key holding the plugins' placeholder character U+E000.
+            "{ \"memory\": { \"pasted\u{e000}text\": { \"enabled\": false } } }",
+            "{ \"\u{e000}eidnara0:0\u{e000}\": { \"pasted_text\": { \"enabled\": true } } }",
+            // A reference key anywhere: the daemon cannot tell what it names.
+            r#"{ "pi": { "{env:K}": [] }, "memory": { "pasted_text": { "enabled": true } } }"#,
+            r#"{ "command": { "{env:K}": { "memory": { "pasted_text": { "enabled": false } } } } }"#,
+            // The key misplaced in a value a schema walk would not model: a union, an array, an
+            // open map.
+            r#"{ "cache_ttl": { "pasted_text": { "enabled": false } } }"#,
+            r#"{ "disabled_hooks": [{ "pasted_text": false }] }"#,
+            r#"{ "history_summarizer": { "permission": { "pasted_text": "deny" } } }"#,
+            r#"{ "memory": { "auto_inject": { "{env:K}": false } } }"#,
+            // The key inside a block only a daemon setting names.
+            r#"{ "memory_classifier": { "inject_docs": true, "pasted_text": { "enabled": false } } }"#,
+            r#"{ "user_memories": { "memory": { "pasted_text": { "enabled": false } } } }"#,
+            // The key inside a value of another shape than the schema names.
+            r#"{ "pi": [{ "memory": { "pasted_text": { "enabled": false } } }] }"#,
+            r#"{ "memory": { "auto_inject": [{ "pasted_text": false }] } }"#,
+            r#"{ "memory": { "injection_budget_tokens": { "pasted_text": false } } }"#,
+            // A member spelled as a pointer names no setting.
+            r#"{ "memory/pasted_text/enabled": false }"#,
+            r#"{ "memory": { "pasted_text/enabled": false } }"#,
+            r#"{ "memory": { "auto_inject": { "pasted_text": { "enabled": false } } } }"#,
+            r#"{ "memory": { "auto_search": { "enabled": true, "pasted_text": false } } }"#,
+            r#"{ "terse_text_compression": { "memory": { "pasted_text": { "enabled": false } } } }"#,
+            r#"{ "pi": { "memory": { "pasted_text": { "enabled": false } } } }"#,
+            // A member at the top that nothing names: a misspelled `memory`, `pasted_text` one
+            // level too high, beside `memory` or alone.
+            r#"{ "memroy": { "pasted_text": { "enabled": false } } }"#,
+            r#"{ "pasted_text": { "enabled": false } }"#,
+            r#"{ "memory": {}, "pasted_text": { "enabled": false } }"#,
+            // A member of `memory` that nothing names, a misspelled opt-out among them.
+            r#"{ "memory": { "pasted-text": { "enabled": false } } }"#,
+            r#"{ "memory": { "pastedText": { "enabled": false } } }"#,
+            r#"{ "memory": { "pasted_text": { "enabled": true }, "pastedText": { "enabled": false } } }"#,
+            // Rows that one rule alone decides: a member of `memory` that nothing names and that
+            // does not fold to the key's name; U+E000 in a key outside `memory` that names no
+            // pasted text; a misplaced name in another case, with `-`, and split at a `.`.
+            r#"{ "memory": { "autoCapture": false } }"#,
+            "{ \"command\": { \"x\u{e000}y\": { \"template\": \"go\" } } }",
+            r#"{ "command": { "deploy": { "template": "go" } }, "PASTED-TEXT": false }"#,
+            r#"{ "command": { "memory.pasted_text": { "template": "go" } } }"#,
+            // A key written as a reference, at the top, under `memory`.
+            r#"{ "{env:MEMORY}": { "pasted_text": { "enabled": false } } }"#,
+            r#"{ "memory": { "{file:./name}": { "enabled": false } } }"#,
+            r#"{ "memory": { "{env:SWITCH}": false } }"#,
+            // A document the daemon does not take.
+            r#"{ "memory": "#,
+            r#"[]"#,
+            r#"{ "compaction": { "enabled": "yes" } }"#,
+        ] {
+            assert!(!ask(off), "{off}");
+        }
+    }
+
+    /// The user document is read at each call and nothing of an earlier call is kept. A file put
+    /// in place under the modification time and length of the file it replaces, as a copy that
+    /// keeps times or a restore does, is read as the file it is, and so is a file rewritten in
+    /// place under the time and length it had.
+    #[test]
+    fn the_pasted_text_key_is_read_from_a_file_rewritten_under_a_kept_modification_time() {
+        // `true` and a space, so that the opt-out has the length of the opt-in.
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true  } } }"#;
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        assert_eq!(on.len(), off.len());
+        for in_place in [false, true] {
+            let (home, base, file) = consent_home(on);
+            assert!(pasted_text_enabled(Some(base.as_ref()), None));
+            let before = std::fs::metadata(&file).unwrap();
+            if in_place {
+                std::fs::write(&file, off).unwrap();
+            } else {
+                let staged = home.path().join("staged");
+                std::fs::write(&staged, off).unwrap();
+                std::fs::rename(&staged, &file).unwrap();
+            }
+            filetime::set_file_mtime(
+                &file,
+                filetime::FileTime::from_last_modification_time(&before),
+            )
+            .unwrap();
+            let after = std::fs::metadata(&file).unwrap();
+            assert_eq!(after.modified().unwrap(), before.modified().unwrap());
+            assert_eq!(after.len(), before.len());
+            assert!(
+                !pasted_text_enabled(Some(base.as_ref()), None),
+                "{in_place}"
+            );
+        }
+    }
+
+    /// A document rewritten in place while it is read is a file that cannot be read: the bytes
+    /// read can join the start of one version to the end of another. The rewrite here falls
+    /// after the bytes, which read as on, and before the second stamp; the answer is off. With
+    /// no rewrite the bytes decide.
+    #[test]
+    fn a_document_rewritten_in_place_while_it_is_read_reads_off() {
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let (_home, _base, file) = consent_home(on);
+        assert_eq!(consent_in(&file, false), Some(true));
+        // Each replacement differs in length from the bytes read, so the stamps differ on a
+        // clock of any tick.
+        let spaced = format!("{on} ");
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        for replacement in [off, spaced.as_str()] {
+            std::fs::write(&file, on).unwrap();
+            let inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&file).unwrap());
+            let rewrite = || std::fs::write(&file, replacement).unwrap();
+            assert_eq!(
+                consent_in_observing(&file, true, read_opened_file, rewrite),
+                Some(false)
+            );
+            let after = std::fs::metadata(&file).unwrap();
+            assert_eq!(
+                std::os::unix::fs::MetadataExt::ino(&after),
+                inode,
+                "in place"
+            );
+        }
+        assert_eq!(consent_in(&file, false), Some(true), "spaced");
+    }
+
+    /// The plugins name the user document with `path.join`, which folds a `..` with the name
+    /// before it. The daemon folds the base the same way and reads the document the plugins
+    /// read, where the file system would have failed on a missing name or followed a link
+    /// first; it also reads the document the file system finds at the base as written, and an
+    /// opt-out at either place holds. Both variables, with the document off and then on.
+    #[test]
+    fn the_pasted_text_key_is_read_where_the_plugins_fold_a_parent_segment() {
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        let folded = |xdg_config_home: Option<&str>, home: Option<&str>| {
+            user_config_base_from(xdg_config_home, home).map(|base| fold_config_base(&base))
+        };
+        assert_eq!(
+            folded(Some("/a/./b/../c//"), None),
+            Some(PathBuf::from("/a/c/eidnara/eidnara"))
+        );
+        assert_eq!(
+            folded(Some("/../.."), None),
+            Some(PathBuf::from("/eidnara/eidnara"))
+        );
+        assert_eq!(
+            folded(None, Some("/home/u/x/..")),
+            Some(PathBuf::from("/home/u/.config/eidnara/eidnara"))
+        );
+        assert_eq!(folded(Some("relative/.."), Some("")), None);
+        // Every other setting is read from the base as written.
+        assert_eq!(
+            user_config_base_from(Some("/a/b/../c"), None),
+            Some(PathBuf::from("/a/b/../c/eidnara/eidnara"))
+        );
+        let root = tempfile::tempdir().unwrap();
+        // The file system resolves `link/..` to `elsewhere`, the parent of the link's target.
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("inner")).unwrap();
+        for (below, home_is_taken) in [("eidnara", false), (".config/eidnara", true)] {
+            let directory = root.path().join(below.replace('/', "-"));
+            std::fs::create_dir_all(directory.join(below)).unwrap();
+            std::os::unix::fs::symlink(elsewhere.join("inner"), directory.join("link")).unwrap();
+            let ask = |written: &str| {
+                let value = format!("{}/{written}", directory.display());
+                if home_is_taken {
+                    pasted_text_enabled(None, Some(value.as_ref()))
+                } else {
+                    pasted_text_enabled(Some(value.as_ref()), None)
+                }
+            };
+            let folded = directory.join(below).join("eidnara.jsonc");
+            let resolved = elsewhere.join(below).join("eidnara.jsonc");
+            for document in [off, on] {
+                std::fs::write(&folded, document).unwrap();
+                for written in ["", "missing/..", "link/.."] {
+                    assert_eq!(ask(written), document == on, "{below} {written} {document}");
+                }
+            }
+            // An opt-out where the file system resolves `link/..` holds beside an opt-in at
+            // the folded place; an opt-in there leaves the folded place's answer.
+            std::fs::create_dir_all(resolved.parent().unwrap()).unwrap();
+            std::fs::write(&resolved, off).unwrap();
+            assert!(!ask("link/.."), "{below}");
+            assert!(ask("missing/.."), "{below}");
+            std::fs::write(&resolved, on).unwrap();
+            assert!(ask("link/.."), "{below}");
+            std::fs::write(&folded, off).unwrap();
+            assert!(!ask("link/.."), "{below}");
+            std::fs::remove_file(&resolved).unwrap();
+        }
+    }
+
+    /// An opt-out moved from the place the file system resolves a `link/..` base to the place
+    /// the plugins fold it to, between the reads of the two places, is missed by both reads:
+    /// the folded place is read again before on is answered, and the ask reads off before the
+    /// move, during it, and after it. Two empty places give the default.
+    #[test]
+    fn an_opt_out_moved_between_the_two_bases_during_the_ask_reads_off() {
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        let root = tempfile::tempdir().unwrap();
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("inner")).unwrap();
+        let directory = root.path().join("xdg");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("inner"), directory.join("link")).unwrap();
+        let base = format!("{}/link/..", directory.display());
+        let folded = directory.join("eidnara");
+        let resolved = elsewhere.join("eidnara");
+        std::fs::create_dir_all(&folded).unwrap();
+        std::fs::create_dir_all(&resolved).unwrap();
+        let ask = |between_bases: &dyn Fn()| {
+            pasted_text_enabled_observing(Some(base.as_ref()), None, || (), |_| between_bases())
+        };
+        assert!(ask(&|| ()), "two empty places");
+        for name in ["eidnara.jsonc", "eidnara.json"] {
+            std::fs::write(resolved.join(name), off).unwrap();
+            assert!(!ask(&|| ()), "before the move: {name}");
+            let move_it = || std::fs::rename(resolved.join(name), folded.join(name)).unwrap();
+            assert!(!ask(&move_it), "during the move: {name}");
+            assert!(!ask(&|| ()), "after the move: {name}");
+            std::fs::remove_file(folded.join(name)).unwrap();
+        }
+        assert!(ask(&|| ()));
+    }
+
+    /// Every setting but the key that stores pasted blocks is read from the user configuration
+    /// base as written, where the file system resolves a `link/..`: an opt-out of capture there
+    /// holds, and a file at the folded place is not read for it.
+    #[test]
+    fn other_settings_are_read_from_the_base_as_the_file_system_resolves_it() {
+        let root = tempfile::tempdir().unwrap();
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("inner")).unwrap();
+        let directory = root.path().join("xdg");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("inner"), directory.join("link")).unwrap();
+        let resolved = elsewhere.join("eidnara");
+        std::fs::create_dir_all(&resolved).unwrap();
+        std::fs::write(
+            resolved.join("eidnara.jsonc"),
+            r#"{ "memory": { "auto_capture": false } }"#,
+        )
+        .unwrap();
+        let base = format!("{}/link/..", directory.display());
+        let effective = ConfigCache::default().user_tier(Some(&base), None);
+        assert!(!effective.memory_auto_capture);
+    }
+
+    /// The variable the base is taken from (an absolute `XDG_CONFIG_HOME`, else an absolute
+    /// `HOME`) gives off when it is no clean text: a value that is no UTF-8, and the value a
+    /// JavaScript runtime hands on for one, with U+FFFD in place of the bytes. It does so though a
+    /// document that opts in lies where each value points and under the other variable. The
+    /// variable not taken is not looked at: an unclean `HOME` beside an absolute clean
+    /// `XDG_CONFIG_HOME`, and a relative unclean `XDG_CONFIG_HOME` beside a clean `HOME`
+    /// (among them the one character U+FFFD the launcher hands on for it), leave the taken
+    /// variable's document to decide, which opts out and then in.
+    #[test]
+    fn the_base_variable_taken_must_be_clean_text() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let root = tempfile::tempdir().unwrap();
+        let named = |name: &[u8]| {
+            let mut path = root.path().as_os_str().as_bytes().to_vec();
+            path.extend_from_slice(name);
+            std::ffi::OsString::from_vec(path)
+        };
+        let plain = named(b"/plain");
+        let no_text = named(b"/caf\xe9");
+        let handed_on = named("/caf\u{fffd}".as_bytes());
+        for base in [&plain, &no_text, &handed_on] {
+            for below in ["eidnara", ".config/eidnara"] {
+                let directory = Path::new(base).join(below);
+                std::fs::create_dir_all(&directory).unwrap();
+                std::fs::write(directory.join("eidnara.jsonc"), on).unwrap();
+            }
+        }
+        assert!(
+            pasted_text_enabled(Some(&plain), Some(&plain)),
+            "clean text"
+        );
+        assert!(pasted_text_enabled(None, Some(&plain)), "HOME alone");
+        for unclean in [&no_text, &handed_on] {
+            assert!(
+                !pasted_text_enabled(Some(unclean), Some(&plain)),
+                "XDG_CONFIG_HOME"
+            );
+            assert!(!pasted_text_enabled(None, Some(unclean)), "HOME");
+        }
+        let relative_no_text = std::ffi::OsString::from_vec(b"caf\xe9".to_vec());
+        let marker = std::ffi::OsString::from("\u{fffd}");
+        for (document, expected) in [
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
+                false,
+            ),
+            (on, true),
+        ] {
+            for below in ["eidnara", ".config/eidnara"] {
+                std::fs::write(
+                    Path::new(&plain).join(below).join("eidnara.jsonc"),
+                    document,
+                )
+                .unwrap();
+            }
+            for unclean in [&no_text, &handed_on] {
+                assert_eq!(
+                    pasted_text_enabled(Some(&plain), Some(unclean)),
+                    expected,
+                    "a HOME that the absolute XDG_CONFIG_HOME passes over"
+                );
+            }
+            for relative in [&relative_no_text, &marker] {
+                assert_eq!(
+                    pasted_text_enabled(Some(relative), Some(&plain)),
+                    expected,
+                    "a relative XDG_CONFIG_HOME, which HOME passes over"
+                );
+            }
+        }
+    }
+
+    /// Only the open's not-found is absence. A read that fails after the open, with not-found
+    /// too, is a file that cannot be read: `false`, and `eidnara.json` is not read in place of
+    /// `eidnara.jsonc`, nor the default given for `eidnara.json`.
+    #[test]
+    fn a_not_found_after_the_open_is_no_absence() {
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let (_home, _base, jsonc) = consent_home(on);
+        let json = jsonc.with_extension("json");
+        std::fs::write(&json, on).unwrap();
+        let not_found = |_: &fs::File, _: u64| -> io::Result<(Vec<u8>, FileStamp)> {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        };
+        for name in [&jsonc, &json] {
+            assert_eq!(consent_in(name, true), Some(true), "the control");
+            assert_eq!(
+                consent_in_observing(name, true, not_found, || ()),
+                Some(false),
+                "{}",
+                name.display()
+            );
+        }
+    }
+
+    /// `eidnara.json` is read only when `eidnara.jsonc` is not found, and its answer of on, or
+    /// the default, stands only while `eidnara.jsonc` is still not found: an opt-out renamed
+    /// from the second name to the first between the two lookups, which both miss, gives off.
+    #[test]
+    fn an_opt_out_renamed_between_the_two_lookups_reads_off() {
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let (_home, base, jsonc) = consent_home(off);
+        let json = jsonc.with_extension("json");
+        std::fs::remove_file(&jsonc).unwrap();
+        let ask = |between: &dyn Fn()| {
+            pasted_text_enabled_observing(Some(base.as_ref()), None, between, |_| ())
+        };
+        assert!(ask(&|| ()), "neither name: the default");
+        for (document, expected) in [(off, false), (on, true)] {
+            std::fs::write(&json, document).unwrap();
+            assert_eq!(ask(&|| ()), expected, "eidnara.json alone: {document}");
+        }
+        std::fs::write(&json, off).unwrap();
+        let rename = || std::fs::rename(&json, &jsonc).unwrap();
+        assert!(!ask(&rename), "renamed between the lookups");
+        assert!(!ask(&|| ()), "eidnara.jsonc decides");
+    }
+
+    /// A name whose open fails for another reason than that it is not found gives off, and the
+    /// other name is not read in its place: a link at the name, a directory, a FIFO, a file
+    /// over the read bound. A name that is not found gives way to `eidnara.json`.
+    #[test]
+    fn the_pasted_text_key_is_off_for_a_name_that_cannot_be_read() {
+        let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
+        let (home, base, jsonc) = consent_home(on);
+        let json = jsonc.with_extension("json");
+        std::fs::rename(&jsonc, &json).unwrap();
+        let ask = || pasted_text_enabled(Some(base.as_ref()), None);
+        assert!(ask(), "eidnara.json when eidnara.jsonc is not found");
+        let target = home.path().join("target.jsonc");
+        std::fs::write(&target, on).unwrap();
+        std::os::unix::fs::symlink(&target, &jsonc).unwrap();
+        assert!(!ask(), "a link at the name");
+        std::fs::remove_file(&jsonc).unwrap();
+        std::fs::create_dir(&jsonc).unwrap();
+        assert!(!ask(), "a directory at the name");
+        std::fs::remove_dir(&jsonc).unwrap();
+        rustix::fs::mkfifoat(
+            rustix::fs::CWD,
+            &jsonc,
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+        )
+        .unwrap();
+        assert!(!ask(), "a FIFO at the name, without waiting for a writer");
+        std::fs::remove_file(&jsonc).unwrap();
+        let oversized = format!("{on}{}", " ".repeat(MAX_CONFIG_TIER_BYTES as usize));
+        std::fs::write(&jsonc, oversized).unwrap();
+        assert!(!ask(), "a file over the read bound");
+        std::fs::remove_file(&jsonc).unwrap();
+        assert!(ask());
+    }
+
     #[test]
     fn pasted_text_follows_the_user_tier_and_ignores_the_project_tier() {
-        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
-        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": true } } });
-        assert!(!merge_tiers(None, None).memory_pasted_text);
-        assert!(merge_tiers(Some(&user), None).memory_pasted_text);
+        let user = serde_json::json!({ "memory": { "pasted_text": { "enabled": false } } });
+        let project = serde_json::json!({ "memory": { "pasted_text": { "enabled": false } } });
+        assert!(merge_tiers(None, None).memory_pasted_text);
+        assert!(!merge_tiers(Some(&user), None).memory_pasted_text);
         let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
-        assert!(!cfg.memory_pasted_text);
+        assert!(cfg.memory_pasted_text);
         assert!(
             warnings
                 .iter()
@@ -4803,6 +5809,14 @@ mod tier_cache_consent {
         std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
     }
 
+    /// The user tier's `memory.pasted_text.enabled` as the cache's merge admits it. Capture
+    /// reads the key through [`pasted_text_enabled`], which opens the file anew and keeps no
+    /// cache; the key is the probe here because a rewrite of equal length can flip it.
+    fn cached_pasted_text(cache: &mut ConfigCache, home: &Path) -> bool {
+        let effective = cache.user_tier(home.to_str(), None);
+        effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
+    }
+
     /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
     /// the length and the mtime: the ctime alone tells the cache the bytes changed.
     #[test]
@@ -4816,13 +5830,13 @@ mod tier_cache_consent {
         std::fs::write(&user, on).unwrap();
         settle();
         let mut cache = ConfigCache::default();
-        assert!(cache.pasted_text_enabled(home.path().to_str(), None));
+        assert!(cached_pasted_text(&mut cache, home.path()));
         assert!(cache.user.settled);
 
         let mtime = std::fs::metadata(&user).unwrap().modified().unwrap();
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
-        assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+        assert!(!cached_pasted_text(&mut cache, home.path()));
     }
 
     /// Whether a read may serve later lookups is decided when the bytes are read: a file

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+    createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     flushMemoryCapture,
     type MemoryCaptureScope,
@@ -19,6 +20,53 @@ const work = {
 };
 
 describe("native capture exchange", () => {
+    it("names the user configuration base this plugin reads under on memory.capture alone", async () => {
+        const saved = { xdg: process.env.XDG_CONFIG_HOME, home: process.env.HOME };
+        const bodies: Array<Record<string, unknown>> = [];
+        const replies = [work, { state: "processed" }, { state: "ready" }];
+        const client = {
+            call: async ({ body }: { body: unknown }) => {
+                bodies.push(body as Record<string, unknown>);
+                return replies.shift() ?? { state: "accepted" };
+            },
+        };
+        try {
+            process.env.XDG_CONFIG_HOME = "/x/config";
+            await flushMemoryCapture(client, scope, async (request) => ({
+                model: request.model,
+                text: '{"version":1}',
+            }));
+            await createMemoryCaptureCheckpoint(client)({
+                ...scope,
+                messages: [{ id: "m1", role: "user", text: "A fact." }],
+            });
+            // The request that queues a source carries its consent; the drain names none.
+            expect(bodies.map((body) => [body.method, body.user_config_base])).toEqual([
+                ["memory.capture.next", undefined],
+                ["memory.capture.submit", undefined],
+                ["memory.capture.next", undefined],
+                ["memory.capture", "/x/config/eidnara/eidnara"],
+            ]);
+            // With no absolute base the plugin reads no user file and names none.
+            bodies.length = 0;
+            delete process.env.XDG_CONFIG_HOME;
+            process.env.HOME = "relative";
+            await createMemoryCaptureCheckpoint(client)({
+                ...scope,
+                messages: [{ id: "m2", role: "user", text: "Another fact." }],
+            });
+            expect(bodies.map((body) => "user_config_base" in body)).toEqual([false]);
+        } finally {
+            for (const [name, value] of [
+                ["XDG_CONFIG_HOME", saved.xdg],
+                ["HOME", saved.home],
+            ] as const) {
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+            }
+        }
+    });
+
     it("reaches the extraction of a full window in the flush that reads its sources", async () => {
         // 32 sources, each with a statement reading and a change reading issued twice, then
         // their one extraction.

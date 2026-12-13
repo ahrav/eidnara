@@ -169,6 +169,43 @@ describe("Pi pass working directory", () => {
     });
 });
 
+describe("Pi pass user_config_base", () => {
+    it("names the user configuration base this plugin reads under, and none without a user tier", () => {
+        const args = {
+            config,
+            promptSurface,
+            geometry,
+            providerId: "faux",
+            modelKey: "faux/faux-model",
+            systemPromptHash: "",
+            reduceRegistered: true,
+            todowriteRegistered: false,
+            messages: [{ role: "user", content: "a", timestamp: 900 }],
+            completedAtMs: () => undefined,
+            now: 2_000,
+        };
+        const saved = { xdg: process.env.XDG_CONFIG_HOME, home: process.env.HOME };
+        try {
+            process.env.XDG_CONFIG_HOME = "/x/config";
+            expect(piPassFields(args).user_config_base).toBe("/x/config/eidnara/eidnara");
+            delete process.env.XDG_CONFIG_HOME;
+            process.env.HOME = "/home/u";
+            expect(piPassFields(args).user_config_base).toBe("/home/u/.config/eidnara/eidnara");
+            // With no absolute base the plugin reads no user file and names none.
+            process.env.HOME = "relative";
+            expect("user_config_base" in piPassFields(args)).toBe(false);
+        } finally {
+            for (const [name, value] of [
+                ["XDG_CONFIG_HOME", saved.xdg],
+                ["HOME", saved.home],
+            ] as const) {
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+            }
+        }
+    });
+});
+
 describe("Pi pass capability fields", () => {
     it.each([
         [true, true],

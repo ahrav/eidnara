@@ -775,6 +775,12 @@ pub struct TransformRequest {
     /// `pi` sends it; the named-file records are taken for a session whose value is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_directory: Option<String>,
+    /// The user configuration base the client reads its own user file under, as a
+    /// `memory.capture` request names it (`user_config_base`); `None` when the body names none.
+    /// The pass's capture checkpoint compares it with the daemon's own base on this request,
+    /// so the pasted-text answer of the sources it queues is this request's own.
+    #[serde(skip)]
+    pub user_config_base: Option<String>,
     #[serde(default)]
     pub prompt_surface_preset: PromptSurfacePreset,
     /// `prompt_surface_model_key` shares `model_key`'s provider/model key but routes independently of opaque provider model identity.
@@ -939,6 +945,10 @@ struct TransformRequestWire {
     todo_tool_present: Option<bool>,
     #[serde(default)]
     working_directory: Option<String>,
+    /// Any value but a nonempty string reads as naming no base, which reads pasted text off
+    /// for the pass's sources and leaves the pass itself as it is.
+    #[serde(default)]
+    user_config_base: Option<Value>,
     #[serde(default)]
     prompt_surface_preset: PromptSurfacePreset,
     #[serde(default)]
@@ -1043,6 +1053,12 @@ impl<'de> Deserialize<'de> for TransformRequest {
             tool_present: wire.tool_present,
             todo_tool_present: wire.todo_tool_present,
             working_directory: wire.working_directory,
+            user_config_base: wire
+                .user_config_base
+                .as_ref()
+                .and_then(Value::as_str)
+                .filter(|base| !base.is_empty())
+                .map(str::to_owned),
             prompt_surface_preset: wire.prompt_surface_preset,
             prompt_surface_model_key: wire.prompt_surface_model_key,
             prompt_surface_config_identity: wire.prompt_surface_config_identity,
@@ -13338,6 +13354,45 @@ pub(crate) mod tests {
         (absent, explicit)
     }
 
+    #[test]
+    fn a_transform_request_carries_the_user_config_base_it_names_and_none_otherwise() {
+        let base = serde_json::to_value(req("s", "cfg0", vec![item("a", 1, "one")])).unwrap();
+        let with = |value: Option<Value>| {
+            let mut body = base.clone();
+            let object = body.as_object_mut().unwrap();
+            object.remove("user_config_base");
+            if let Some(value) = value {
+                object.insert("user_config_base".to_string(), value);
+            }
+            serde_json::from_value::<TransformRequest>(body)
+                .unwrap()
+                .user_config_base
+        };
+        assert_eq!(
+            with(Some(json!("/home/u/.config/eidnara/eidnara"))).as_deref(),
+            Some("/home/u/.config/eidnara/eidnara")
+        );
+        assert_eq!(with(None), None, "a body that names no base");
+        // Any other value names no base, and the pass itself is still served.
+        for other in [json!(""), json!(7), json!(null), json!({ "base": "/x" })] {
+            assert_eq!(with(Some(other.clone())), None, "{other}");
+        }
+        // The field is the client's word on this request alone: the daemon's own copy of a
+        // request does not carry it.
+        let mut named = base.clone();
+        named
+            .as_object_mut()
+            .unwrap()
+            .insert("user_config_base".to_string(), json!("/x/eidnara/eidnara"));
+        let parsed: TransformRequest = serde_json::from_value(named).unwrap();
+        assert!(
+            serde_json::to_value(&parsed)
+                .unwrap()
+                .get("user_config_base")
+                .is_none()
+        );
+    }
+
     /// Builds the message through wire deserialization, the shape plugin ingress takes.
     pub(crate) fn wire_item(role: &str, id: &str, ordinal: u64, texts: &[&str]) -> IngressMessage {
         let content: Vec<Value> = texts
@@ -13911,6 +13966,7 @@ pub(crate) mod tests {
             tool_present: false,
             todo_tool_present: Some(true),
             working_directory: None,
+            user_config_base: None,
             prompt_surface_preset: PromptSurfacePreset::Full,
             prompt_surface_model_key: None,
             prompt_surface_config_identity: String::new(),

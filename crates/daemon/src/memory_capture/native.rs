@@ -1370,10 +1370,6 @@ impl CaptureWork {
         }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
-        // The user's setting as it stands at this submission decides for
-        // every plan it freezes, whichever session sent the source and
-        // whatever this route's settings held when it was bound.
-        let pasted_text = self.pasted_text.enabled();
         let budget = Instant::now() + self.plan_commit_budget;
         // The rows the plans frozen so far replace or retire, in the order
         // they commit. Publication supersedes such a row, so a later
@@ -1483,7 +1479,10 @@ impl CaptureWork {
             // memories. A fragment of a long message is no whole message
             // and stores none; a whole message is bounded by the route
             // that takes it (`validate_capture_messages`).
-            let blocks = if pasted_text && states_whole {
+            // Each source freezes under the answer of the request that queued it, whatever the
+            // client of this submission or this route's settings say; the submission asks
+            // nothing, and the frozen plan carries the answer through its publication.
+            let blocks = if states_whole && self.pasted_text.holds_on(&job.project, &job.job_id) {
                 pasted_text::memories(&job.text)
             } else {
                 Vec::new()
