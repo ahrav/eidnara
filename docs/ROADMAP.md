@@ -36,8 +36,11 @@ these hold on `main`:
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on. It reads the key as on
-   only after a clean read of the user's configuration, which is the condition of D16.
+2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
+   supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and found
+   high-severity findings in each, all in how a daemon shared by several clients answers each client's opt-out; the
+   last design compares the client's configuration directory with the daemon's on each capture request and freezes
+   that answer into the request's plan. Its next attempt starts from that design and the rounds' findings.
 3. Take the first item of the list below.
 
 ## After the MVP
@@ -49,12 +52,18 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
 
 1. Standing statements after a long pasted block: a first message of 1,700 to 2,600 characters whose two rules
    follow a pasted issue had them followed later in 0 to 12 of 44 cells, against 33 to 44 of 44 when the message is
-   shorter or the rules come first. Claude Code followed them in 37 to 44 of 44.
+   shorter or the rules come first. Claude Code followed them in 37 to 44 of 44. The rules are captured and then
+   refused at approval: in `crates/daemon/src/memory_capture.rs`, `prose_paragraphs` refuses every block of a message
+   after a line that ends in a colon, and `bounds_sentences` refuses a quote that starts after the first colon of
+   its own paragraph. The same reads gate the replacement of an older statement.
 2. Remarks about one piece of work stored as standing rules: over 48 sessions the block grew from about 5,400 to
    12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
 3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
    4.09 s against 2.63 s on Opus. Some first passes on a cold daemon decline with a module-transport deadline and
-   carry no block.
+   carry no block. Each turn's first `memory.capture.next` holds the session's serial lane in the module transport
+   while the daemon publishes frozen capture plans, and the pass's discovery read waits behind it inside its
+   1,000 ms budget. A separate lane for capture calls removes the wait but can deliver a statement published on that
+   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is.
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
    cells, against 53 for Claude Code. A statement carries no speaker scope.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
