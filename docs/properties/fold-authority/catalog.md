@@ -2322,7 +2322,7 @@ native authority and every cold native pass reaches `coldHead`.
 Status: invalidated
 Invalidated: #1069 supplies Pi's `measure` only when the session's project
 lets Eidnara fold ([index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L571), [index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L586),
-`packages/pi-plugin/src/transform/pi-transform.ts:268-275`); #1070 supplies
+[Pi transform sizing](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/transform/pi-transform.ts#L268-L275)); #1070 supplies
 OpenCode's only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
 Without the hook, `coldHead` clears any head an earlier folding pass pinned
@@ -2470,7 +2470,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass carries the field
-(`packages/pi-plugin/src/index.ts:597`).
+([Pi transform request](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L597)).
 Status: active
 Exercised: yes - #1069, as KD-E04 records.
 Guarantee: Every Pi pass reports `tool_present` equal to whether
@@ -2634,7 +2634,7 @@ OpenCode no host message is omitted, and the invocation refusal leaves the
 array as it was.
 Check: `always` - at return, Pi's array equals its array at entry, because
 the Pi source sets `failOpen: false`
-(`packages/pi-plugin/src/transform/pi-transform.ts:300`); OpenCode's
+([Pi publication adapter](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/transform/pi-transform.ts#L300)); OpenCode's
 fallback publishes only over the retained basis
 ([transform-session-client.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1181-L1183)).
 Falsifier: a refusal publishes retained m0 and m1 on Pi.

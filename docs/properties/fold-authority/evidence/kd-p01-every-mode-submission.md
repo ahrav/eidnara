@@ -11,10 +11,10 @@ The original references below describe `07ea883b5`, the head of #1071,
 which holds #1068 to #1071. The current rule and its tests follow them.
 
 - The transform is built and the handler registered unconditionally
-  (`packages/pi-plugin/src/index.ts:565-566`). One return precedes
-  `piTransform.run` (`:578`): a compaction-off event for a session with no
+  ([Pi context registration](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L565-L566)). One return precedes
+  [the historical transform call](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L578): a compaction-off event for a session with no
   admitted project identity (`!eidnaraFolds && !deps.projectIdentity`,
-  `:572`), added by #1069 for the home directory without
+  [the identity guard](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L572)), added by #1069 for the home directory without
   `allow_home_project`; every other event with a session id reaches the
   pipeline.
 - Witnesses: `packages/pi-plugin/src/transform/pi-delivery.test.ts:184` (three

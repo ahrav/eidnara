@@ -1923,7 +1923,10 @@ describe("HostModuleTransport prepareSession", () => {
         expect(transport.connectionGeneration).toBe(0);
     });
 
-    test("a genuine bind failure retires its client even after a session close", async () => {
+    test.each([
+        "request",
+        "preparation",
+    ] as const)("a failed %s bind retires its client after session close", async (purpose) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bound = Promise.withResolvers<RouteHandle>();
         const started = Promise.withResolvers<void>();
@@ -1941,14 +1944,13 @@ describe("HostModuleTransport prepareSession", () => {
         transport.invalidateConnection = async (failed) => {
             retired.push(failed);
         };
-        const a = transport
-            .call({
-                sessionId: "s",
-                projectRoot: "/tmp",
-                method: "session.status",
-                body: { method: "session.status" },
-            })
-            .catch((error: unknown) => error);
+        const opening = purpose === "preparation" ? transport.prepareSession("s", "/tmp") : transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+        const a = opening.catch((error: unknown) => error);
         await started.promise;
         transport.closeSession("s");
         bound.reject(new SocketClosedError("bind socket failed"));
