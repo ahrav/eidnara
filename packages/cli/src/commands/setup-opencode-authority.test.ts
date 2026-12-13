@@ -229,9 +229,26 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             `warn:The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}`,
         );
         expect(prompts.transcript()).not.toContain("OpenCode 1.14.9 build");
+        expect(prompts.transcript()).toContain("--version` print its version on a line of its own");
         expect(existsSync(opencodeConfig)).toBe(false);
         expect(existsSync(eidnaraConfig)).toBe(false);
         expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+    });
+
+    it("accepting the unreadable-version prompt continues setup with native folds", async () => {
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else exit 1; fi\n`,
+        );
+        const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(
+            prompts.confirmDefaults.filter(
+                ([message]) => message === "Continue with setup anyway?",
+            ),
+        ).toEqual([["Continue with setup anyway?", false]]);
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
     });
 
     it("a release below the minimum warns about the minimum alone and asks once", async () => {

@@ -20,7 +20,7 @@ describe("compareVersionStrings", () => {
         expect(compareVersionStrings("1.15.1-beta.1", "1.15.0")).toBe(1);
     });
 
-    it("treats an unparsable side as equal so it never blocks", () => {
+    it("returns 0 when either side has no version triple", () => {
         expect(compareVersionStrings("dev", "1.15.0")).toBe(0);
         expect(compareVersionStrings("1.15.0", "")).toBe(0);
     });

@@ -569,7 +569,9 @@ export async function runSetup(
             const proceed = await confirm("Continue with setup anyway?", false);
             if (!proceed) {
                 io.outro(
-                    `Setup cancelled — install opencode-ai@${QUALIFIED_OPENCODE_VERSION} and try again.`,
+                    version === null
+                        ? `Setup cancelled — make \`${detection.binary} --version\` print its version on a line of its own, or put opencode-ai@${QUALIFIED_OPENCODE_VERSION} first on PATH, and try again.`
+                        : `Setup cancelled — install opencode-ai@${QUALIFIED_OPENCODE_VERSION} and try again.`,
                 );
                 return 1;
             }
