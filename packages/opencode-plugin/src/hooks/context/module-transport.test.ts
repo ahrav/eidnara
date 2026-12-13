@@ -489,6 +489,55 @@ describe("a local close wins over recovery", () => {
         expect(requests).toBe(1);
     });
 
+    test("a failed dispatch keeps the lane fenced by teardown after a route close", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const broken = Promise.withResolvers<never>();
+        const started = Promise.withResolvers<void>();
+        const teardown = Promise.withResolvers<void>();
+        const route = new RouteHandle(9, 1);
+        const closed: RouteHandle[] = [];
+        let sent = 0;
+        const client = {
+            closeRoute: async (handle: RouteHandle) => {
+                closed.push(handle);
+            },
+            request: () => {
+                if (++sent > 1) return Promise.resolve({ ok: true });
+                started.resolve();
+                return broken.promise;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const routeKey = "s\0" + transport.canonicalRoot("/tmp");
+        transport.routes.set(routeKey, { route, generation: 0 });
+        transport.ensureRoute = async () => ({ client, route, routeKey, generation: 0 });
+        let retired: HostClient | null | undefined;
+        transport.invalidateConnection = (failed) => {
+            retired = failed;
+            return teardown.promise;
+        };
+        const call = () =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        const first = call().catch((error: unknown) => error);
+        await started.promise;
+        transport.closeSession("s");
+        expect(closed).toEqual([route]);
+        broken.reject(new HostCallError("outcome_unknown", "connection lost", "ECONNRESET"));
+        expect(await first).toMatchObject({ code: "session_closed" });
+        expect(retired).toBe(client);
+        const next = call();
+        await Bun.sleep(0);
+        expect(sent).toBe(1);
+        teardown.resolve();
+        await expect(next).resolves.toEqual({ ok: true });
+        expect(sent).toBe(2);
+    });
+
     test("a call started after closeSession can use the lane after active work settles", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;
@@ -1824,7 +1873,7 @@ describe("HostModuleTransport prepareSession", () => {
         const b = call("other");
         await Bun.sleep(0);
         expect(opened).toEqual(["s", "other"]);
-        transport.routes.delete("s\0/tmp");
+        expect(transport.routes.delete(`s\0${transport.canonicalRoot("/tmp")}`)).toBe(true);
         const queued = transport.prepareSession("s", "/tmp").catch((error: unknown) => error);
         const dispatch = transport.dispatchNextLaneWaiter.bind(transport);
         let promoted = false;

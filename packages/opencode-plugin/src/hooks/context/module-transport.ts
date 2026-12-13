@@ -932,7 +932,9 @@ export class HostModuleTransport {
                         (!requestInvoked && isConnectionFailure(error));
                     const replayEligible = unknownChannel || provenNotSent;
                     if (replayEligible && lane) delete lane.requestClient;
-                    if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
+                    if (!requestInvoked && sessionClosedSinceStart()) {
+                        throw this.sessionClosedError(args.sessionId);
+                    }
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
                     if (unknownChannel || isStaleRouteHandleFailure(error)) {
@@ -961,6 +963,7 @@ export class HostModuleTransport {
                         // A body that may have reached the daemon has no cleanup ticket of its own, so the superseded connection's teardown fences the lane until the daemon has seen the connection go.
                         if (!provenNotSent) cleanupTicket = teardown;
                     }
+                    if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
                     if (replayEligible && args.generationSensitive && !callerAborted) {
                         // Recovery does not cross a route or connection generation.
                         if (turnedOver || previousGeneration !== this.connectionGeneration) {
