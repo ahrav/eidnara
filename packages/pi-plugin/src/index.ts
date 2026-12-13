@@ -593,17 +593,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     pi.on("session_start", (_event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId || !moduleClient.prepareSession) return;
+        releaseRoutePreparation(sessionId);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             if (!isCompactionEnabled(deps.config) && !deps.projectIdentity) return;
-            releaseRoutePreparation(sessionId);
             const abort = new AbortController();
             const preparation: RoutePreparation = {
                 settled: moduleClient
                     .prepareSession(sessionId, deps.projectDir, abort.signal)
                     .catch((error: unknown) => info(`session route not prepared: ${String(error)}`))
                     .finally(() => {
-                        if (routePreparations.get(sessionId) === preparation) {
+                        if (
+                            !preparation.waited &&
+                            routePreparations.get(sessionId) === preparation
+                        ) {
                             routePreparations.delete(sessionId);
                         }
                     }),
@@ -646,22 +649,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
             const preparation = routePreparations.get(sessionId);
             if (preparation && !preparation.waited) {
                 preparation.waited = true;
-                const opened = await withTimeout(
-                    preparation.settled.then(() => true),
+                const deadline = performance.now() + FIRST_PASS_ROUTE_WAIT_MS;
+                const settledOnTime = await withTimeout(
+                    preparation.settled.then(() => performance.now() < deadline),
                     FIRST_PASS_ROUTE_WAIT_MS,
                     "session route preparation",
                 ).catch((error: unknown) => {
                     if (error instanceof TimeoutError) return false;
                     throw error;
                 });
-                if (preparation.abort.signal.aborted) return undefined;
-                if (!opened) {
+                if (routePreparations.get(sessionId) !== preparation) return undefined;
+                if (!settledOnTime) {
+                    void preparation.settled.then(() => {
+                        if (routePreparations.get(sessionId) === preparation) {
+                            routePreparations.delete(sessionId);
+                        }
+                    });
                     piTransform.declinePass(sessionId);
                     info(
                         `first context pass serves the host's messages: the session route is still opening after ${FIRST_PASS_ROUTE_WAIT_MS} ms`,
                     );
                     return undefined;
                 }
+                routePreparations.delete(sessionId);
             }
             const forced = runPromptModes.get(reader) === true;
             const systemPromptHash = observePiSystemPrompt(
@@ -1131,6 +1141,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        const closing = sessionIdFromContext(ctx);
+        if (closing) releaseRoutePreparation(closing);
         // The transport disconnects below, so no drain starts here.
         await checkpointMemory(ctx);
         // Closing cancels the batch in flight and releases its lease on the still-connected

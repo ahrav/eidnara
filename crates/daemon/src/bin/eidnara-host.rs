@@ -2230,6 +2230,19 @@ mod tests {
             generation_staged_from(&store, &"e".repeat(64), &expected),
             Err("native_payload_invalid")
         );
+        let manifest = store_root
+            .path()
+            .join("eidnara/lifecycle/generations")
+            .join(&digest)
+            .join(host_runtime::generation::GENERATION_MANIFEST_NAME);
+        let original = std::fs::read_to_string(&manifest).expect("read manifest");
+        let altered = original.replacen(&"b".repeat(64), &"9".repeat(64), 1);
+        assert_ne!(original, altered);
+        std::fs::write(&manifest, altered).expect("replace input lock digest");
+        assert_eq!(
+            generation_staged_from(&store, &digest, &expected),
+            Err("native_payload_invalid")
+        );
     }
 
     #[test]

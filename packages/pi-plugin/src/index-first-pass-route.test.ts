@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { createCountingPi, userMessage } from "./__tests__/test-utils";
@@ -174,6 +174,80 @@ describe("a session's first context pass and the route its start prepares", () =
         }
     });
 
+    it("declines when the bind settles past the monotonic deadline before the timer fires", async () => {
+        const completed = Promise.withResolvers<void>();
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockReturnValue(
+            completed.promise,
+        );
+        const call = spyOn(HostModuleTransport.prototype, "call").mockRejectedValue(
+            new Error("no daemon in this test"),
+        );
+        const now = performance.now.bind(performance);
+        let elapsed = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now() + elapsed);
+        try {
+            const { all, context } = await handlers();
+            const ctx = sessionContext("late-bind");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            const pass = context({ messages: [userMessage("hello")] }, ctx);
+            elapsed = FIRST_PASS_ROUTE_WAIT_MS + 1;
+            completed.resolve();
+            expect(await pass).toBeUndefined();
+            expect(call).not.toHaveBeenCalled();
+        } finally {
+            clock.mockRestore();
+            prepare.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("withdraws an old bind when the same session starts in an excluded root", async () => {
+        const prepared: Array<AbortSignal | undefined> = [];
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
+            (_session, _root, signal) => {
+                prepared.push(signal);
+                return new Promise(() => {});
+            },
+        );
+        try {
+            const { all } = await handlers();
+            const ctx = sessionContext("same-session");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            expect(prepared).toHaveLength(1);
+            expect(prepared[0]?.aborted).toBe(false);
+            for (const start of all("session_start")) {
+                await start({ reason: "startup" }, { ...ctx, cwd: homedir() });
+            }
+            expect(prepared).toHaveLength(1);
+            expect(prepared[0]?.aborted).toBe(true);
+        } finally {
+            prepare.mockRestore();
+        }
+    });
+
+    it("withdraws the bind before shutdown awaits the checkpoint", async () => {
+        let signal: AbortSignal | undefined;
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
+            (_session, _root, abort) => {
+                signal = abort;
+                return new Promise(() => {});
+            },
+        );
+        try {
+            const { all } = await handlers();
+            const ctx = sessionContext("shutdown-during-bind");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            expect(signal?.aborted).toBe(false);
+            const done = all("session_shutdown").map((shutdown) =>
+                shutdown({ reason: "quit" }, ctx),
+            );
+            expect(signal?.aborted).toBe(true);
+            await Promise.all(done);
+        } finally {
+            prepare.mockRestore();
+        }
+    });
+
     it("starts the transform at once after a rejected preparation", async () => {
         const prepared: string[] = [];
         const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
@@ -204,7 +278,10 @@ describe("a session's first context pass and the route its start prepares", () =
         }
     });
 
-    it("starts no transform for a pass whose session was released during the wait", async () => {
+    it.each([
+        "before",
+        "after",
+    ] as const)("starts no transform after release %s bind settlement", async (when) => {
         let finish: (() => void) | undefined;
         let signal: AbortSignal | undefined;
         const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
@@ -227,10 +304,14 @@ describe("a session's first context pass and the route its start prepares", () =
             const ctx = sessionContext("first-pass-released");
             for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
             const pass = context({ messages: [userMessage("hello")] }, ctx);
-            await Bun.sleep(20);
+            if (when === "after") {
+                finish?.();
+                await Promise.resolve();
+                await Promise.resolve();
+            }
             for (const release of all("session_before_switch")) await release({}, ctx);
             expect(signal?.aborted).toBe(true);
-            finish?.();
+            if (when === "before") finish?.();
             expect(await pass).toBeUndefined();
             expect(methods).not.toContain("transform.boundary");
 

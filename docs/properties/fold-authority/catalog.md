@@ -2397,7 +2397,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the handler is registered in every mode
-(`packages/pi-plugin/src/index.ts:565-566`).
+(`packages/pi-plugin/src/index.ts:630`).
 Status: active
 Exercised: yes - #1069: "serves m0, m1, then every Pi message on each
 context event" under an empty chain and under `compaction.enabled: false`
@@ -2406,26 +2406,25 @@ configuration is unresolved"; the unresolved-configuration case in
 `pi-context-handler.test.ts`; "submits no pass for a home-directory session
 without allow_home_project" under both compaction-off modes (zero
 transforms over two turns).
-Guarantee: Pi attempts a pass for every `context` event with a session id
-whose project identity is admitted or whose configuration lets Eidnara
-fold, in compaction-on, explicit compaction-off, and empty-chain modes; a
-compaction-off event for a session with no admitted project identity
-returns before the pipeline.
-Check: `always` - at context handling, an event with a session id enters the
-pass pipeline (`piTransform.run`, `index.ts:578`) unless
-`!eidnaraFolds && !deps.projectIdentity` (`index.ts:572`), the one return
-before it. Falsifier: an off-mode event with an admitted project identity
-returns before the pipeline. Legal witness: the pipeline runs and the
-budget declines; a home-directory session without `allow_home_project`
-submits no pass.
-Fault/timing angle: Admission refusal before the client; a session whose
-project identity is withheld.
-Required faults and enabling state: The full runtime in each mode; an
-admission refusal; a home-directory cwd without `allow_home_project`.
+Guarantee: Pi attempts a pass for each `context` event whose session has an
+admitted project identity or can fold, once any first-pass route wait has
+settled in time and the session still owns the wait.
+Check: `always` - eligible events enter `piTransform.run`
+(`packages/pi-plugin/src/index.ts:691`). The first event may decline while
+waiting for session-start route preparation. At the wait deadline it preserves
+Pi's input and hands threshold compaction back to Pi. Session release ends the
+old event without transforming. Falsifier: an eligible, live event skips the
+pipeline despite timely route settlement or the absence of a preparation.
+Fault/timing angle: Route preparation exceeds the first-pass wait, release
+races route settlement, or project identity is withheld before admission.
+Required faults and enabling state: The full runtime in each mode; admission
+refusal; a held route preparation; session release; a home-directory cwd
+without `allow_home_project`.
 Confidence: high - [evidence](evidence/kd-p01-every-mode-submission.md).
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:184`,
 `:217`, `:422`; `packages/pi-plugin/src/transform/pi-context-handler.test.ts:247`;
-`packages/pi-plugin/src/index-env-guard.test.ts:54`.
+`packages/pi-plugin/src/index-env-guard.test.ts:54`;
+`packages/pi-plugin/src/index-first-pass-route.test.ts:141`.
 Impact: High. A skipped event withholds every delivered block.
 Open questions: None.
 
