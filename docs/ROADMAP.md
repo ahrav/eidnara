@@ -38,8 +38,8 @@ these hold on `main`:
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
 2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
    supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and found
-   high-severity findings in each, all in how a daemon shared by several clients answers each client's opt-out; the
-   last design compares the client's configuration directory with the daemon's on each capture request and freezes
+   high-severity findings in each, 13 of its 18 in how a daemon shared by several clients answers each client's
+   opt-out; the last design compares the client's configuration directory with the daemon's on each capture request and freezes
    that answer into the request's plan. Its next attempt starts from that design and the rounds' findings.
 3. Take the first item of the list below.
 
