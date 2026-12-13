@@ -216,17 +216,22 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     it.each([
         ["a failing version probe", "exit 1"],
         ["a version probe with no standalone version line", 'echo "OpenCode 1.14.9 build"'],
-    ])("%s raises no version prompt and setup continues", async (_label, probe) => {
+    ])("%s warns once with a default-no prompt, and declining writes nothing", async (_label, probe) => {
         writeFileSync(
             join(root, "bin", "opencode"),
             `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${MODEL}; else ${probe}; fi\n`,
         );
-        const prompts = new ScriptedPrompts([false, false], ["remove"]);
-        expect(await runSetup(false, { io: prompts })).toBe(0);
-        expect(prompts.confirmDefaults.map(([message]) => message)).not.toContain(
-            "Continue with setup anyway?",
+        const prompts = new ScriptedPrompts([false], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults).toEqual([["Continue with setup anyway?", false]]);
+        expect(prompts.transcript()).toContain(
+            `warn:The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}`,
         );
         expect(prompts.transcript()).not.toContain("OpenCode 1.14.9 build");
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
     });
 
     it("a release below the minimum warns about the minimum alone and asks once", async () => {

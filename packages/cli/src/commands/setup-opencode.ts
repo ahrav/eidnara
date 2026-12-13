@@ -551,7 +551,6 @@ export async function runSetup(
         );
     } else {
         const version = getOpenCodeVersion(detection.binary);
-        // An unreadable version is no evidence of a mismatch, so setup asks nothing; doctor fails it.
         s.stop(
             version === null
                 ? "OpenCode detected (its version could not be read)"
@@ -559,7 +558,7 @@ export async function runSetup(
         );
         const versionWarning =
             version === null
-                ? undefined
+                ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
                 : compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0
                   ? `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`
                   : version !== QUALIFIED_OPENCODE_VERSION
