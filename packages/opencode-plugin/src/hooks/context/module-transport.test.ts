@@ -180,17 +180,32 @@ describe("HostModuleTransport shared connection wait", () => {
         } as unknown as HostClient;
         let demands = 0;
         let transport: TransportInternals;
-        transport = internals(new HostModuleTransport({
-            demandStart: async () => {
-                if (++demands === 1) return { ok: true, storage: "starting", reason: "starting" };
-                transport.client = client;
-                return { ok: true, storage: "ready", reason: "healthy", authenticatedDaemonId: daemonId };
-            },
-        }));
-        await expect(transport.prepareSession("s", "/tmp")).rejects.toMatchObject({ code: "storage_starting" });
-        await expect(transport.call({
-            sessionId: "s", projectRoot: "/tmp", method: "session.status", body: { method: "session.status" },
-        })).resolves.toEqual({ ok: true });
+        transport = internals(
+            new HostModuleTransport({
+                demandStart: async () => {
+                    if (++demands === 1)
+                        return { ok: true, storage: "starting", reason: "starting" };
+                    transport.client = client;
+                    return {
+                        ok: true,
+                        storage: "ready",
+                        reason: "healthy",
+                        authenticatedDaemonId: daemonId,
+                    };
+                },
+            }),
+        );
+        await expect(transport.prepareSession("s", "/tmp")).rejects.toMatchObject({
+            code: "storage_starting",
+        });
+        await expect(
+            transport.call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            }),
+        ).resolves.toEqual({ ok: true });
         expect(demands).toBe(2);
     });
 
@@ -1926,7 +1941,8 @@ describe("HostModuleTransport prepareSession", () => {
     test.each([
         "request",
         "preparation",
-    ] as const)("a failed %s bind retires its client after session close", async (purpose) => {
+        "aborted preparation",
+    ] as const)("a failed %s bind retires its client after withdrawal", async (purpose) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bound = Promise.withResolvers<RouteHandle>();
         const started = Promise.withResolvers<void>();
@@ -1944,17 +1960,25 @@ describe("HostModuleTransport prepareSession", () => {
         transport.invalidateConnection = async (failed) => {
             retired.push(failed);
         };
-        const opening = purpose === "preparation" ? transport.prepareSession("s", "/tmp") : transport.call({
-            sessionId: "s",
-            projectRoot: "/tmp",
-            method: "session.status",
-            body: { method: "session.status" },
-        });
+        const abort = new AbortController();
+        const opening =
+            purpose !== "request"
+                ? transport.prepareSession("s", "/tmp", abort.signal)
+                : transport.call({
+                      sessionId: "s",
+                      projectRoot: "/tmp",
+                      method: "session.status",
+                      body: { method: "session.status" },
+                  });
         const a = opening.catch((error: unknown) => error);
         await started.promise;
-        transport.closeSession("s");
+        const reason = new Error("preparation withdrawn");
+        if (purpose === "aborted preparation") abort.abort(reason);
+        else transport.closeSession("s");
         bound.reject(new SocketClosedError("bind socket failed"));
-        expect(await a).toMatchObject({ code: "session_closed" });
+        if (purpose === "aborted preparation") expect(await a).toBe(reason);
+        else expect(await a).toMatchObject({ code: "session_closed" });
+        await Bun.sleep(0);
         expect(retired).toEqual([client]);
     });
 

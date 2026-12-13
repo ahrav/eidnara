@@ -1035,7 +1035,6 @@ export class HostModuleTransport {
         const deadline = Deadline.start(this.requestTimeoutMs);
         const sessionClosed = this.sessionCloseFence(sessionId);
         const releaseLane = await this.acquireCorrectnessLane(sessionId, signal, deadline);
-        const connected: { client?: HostClient } = {};
         try {
             await this.ensureRoute(
                 sessionId,
@@ -1043,13 +1042,10 @@ export class HostModuleTransport {
                 deadline,
                 signal,
                 sessionClosed,
-                connected,
+                undefined,
                 "preparation",
             );
         } catch (error) {
-            if (connected.client && !signal?.aborted && isConnectionFailure(error)) {
-                void this.invalidateConnection(connected.client);
-            }
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
             throw error;
         } finally {
@@ -1177,6 +1173,9 @@ export class HostModuleTransport {
                         (late) => void client.closeRoute(late).catch(() => undefined),
                         () => undefined,
                     );
+                    if (preparing && isConnectionFailure(error)) {
+                        void this.invalidateConnection(client);
+                    }
                     const retryable =
                         isHostCallError(error) &&
                         error.kind === "terminal" &&
@@ -1228,11 +1227,7 @@ export class HostModuleTransport {
         try {
             return await untilAborted(routeOpening.promise, signal);
         } catch (error) {
-            if (
-                preparing &&
-                signal?.aborted &&
-                this.routeOpenings.get(routeKey) === routeOpening
-            ) {
+            if (preparing && signal?.aborted && this.routeOpenings.get(routeKey) === routeOpening) {
                 state.closed = true;
                 this.routeOpenings.delete(routeKey);
             }
