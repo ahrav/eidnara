@@ -227,8 +227,8 @@ export function describeProbeText(text: string): string {
 
 /** Without a resolvable user config directory (no home), only the layers that can be located count. */
 /**
- * Whether any config layer the host loads — both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files — registers the plugin by a local entry.
+ * Whether any config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
+ * `OPENCODE_CONFIG_CONTENT`, and the project files) registers the plugin by a local entry.
  */
 export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     let entries: unknown[];
