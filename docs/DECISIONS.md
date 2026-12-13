@@ -203,6 +203,16 @@ repository, on the evaluation host.
   0.877 against 0.694 at a reduced budget, a gain in every replicate; delivered statements and cost differed by no
   more than run-to-run variation. This is the largest held-out gain the campaign measured. The default stays off by
   this entry's reason: the gain waits on an opt-out that fails closed in the four cases above.
+- Evidence, 2026-12-12: the grader read the key on against off on a second held-out long-project set, three
+  replicates, the third measured with the evaluator's bounded terminal capture retry. The key on answered 0.809
+  against 0.665 at the default context budget and 0.785 against 0.631 at a reduced budget, a gain in every replicate;
+  the first two replicates alone, on the evaluator's original path, give the same call on every row. Delivered
+  statements read within run-to-run variation. With the key on, capture rejected its model's output for a missing
+  source message 1.6 to 2.0 times per 1,000 capture calls, against 0.4 to 1.3 for the reference build and 1.0 to 1.5
+  with the key off; every source it omitted was an assistant message.
+- Attempt, 2026-12-12: a port of the campaign's strict reader to `main`, with the key's default on, took five review
+  rounds and found high-severity findings in each, all in how a daemon shared by several clients reads each client's
+  configuration. The default stays off; the port is the roadmap's first item.
 
 ### D17. The numbered memory block's default is off until a form shows no loss
 
@@ -235,6 +245,12 @@ repository, on the evaluation host.
   replicate; cost per session read 0.892 and 0.887 of the reference's, cheaper in every replicate. A separate grade
   of compact capture references on their own head, on the two smaller held-out capture sets, read capture cost at
   0.823 and 0.857 of the reference's, a gain in every replicate.
+- Evidence, 2026-12-13: the grader read the campaign's tree with the shipped defaults (pasted-text storage off, the
+  numbered block off, compact capture references on, the documents listing on) against the reference build on the
+  four smaller held-out sets, three replicates each. Instructions followed read 0.736 against 0.587 on the held-out
+  documents set, a gain in every replicate, and 0.678 against 0.678 on the held-out rules set. On the two held-out
+  capture sets, delivered statements, false admissions and calls per turn read within run-to-run variation, and cost
+  read 0.819 and 0.845 of the reference's, a gain in every replicate. No row read a loss.
 - Limits: the campaign measured on Pi 0.80.2, while `main` requires Pi 1.8 (#1270). The grader's sign test was
   corrected on 2026-12-11 to stay finite past 1,023 discordant items; every earlier grade read the same value under
   both forms.
