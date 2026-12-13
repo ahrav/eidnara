@@ -93,7 +93,9 @@ import { createPiTransform, type PiEviction } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
 /**
- * A session's first context pass waits up to this long for the route preparation its `session_start` recorded, and serves the host's messages unchanged when the route is still opening.
+ * The first context event allows up to 1,000 ms for route preparation.
+ * Discovery then has its own 1,000 ms allowance. These budgets cover the two
+ * waits; transform work and event-loop scheduling have separate costs.
  */
 export const FIRST_PASS_ROUTE_WAIT_MS = 1_000;
 
@@ -574,14 +576,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         return branch;
     }
     const piTransform = createPiTransform({ moduleClient, branchOf });
-    // If `session_start` records a route preparation, the session's first context pass waits
-    // for it at most `FIRST_PASS_ROUTE_WAIT_MS`. The record stays until the preparation settles
-    // or the session is released, so a release aborts a preparation that outlived the wait, and
-    // a pass that waited on an aborted preparation serves the host's messages.
     interface RoutePreparation {
-        settled: Promise<void>;
+        root: string;
+        pending?: Promise<void>;
         abort: AbortController;
-        waited: boolean;
     }
     const routePreparations = new Map<string, RoutePreparation>();
     function releaseRoutePreparation(sessionId: string): void {
@@ -598,21 +596,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
             const deps = resolveCurrentProjectDeps(ctx);
             if (!isCompactionEnabled(deps.config) && !deps.projectIdentity) return;
             const abort = new AbortController();
-            const preparation: RoutePreparation = {
-                settled: moduleClient
-                    .prepareSession(sessionId, deps.projectDir, abort.signal)
-                    .catch((error: unknown) => info(`session route not prepared: ${String(error)}`))
-                    .finally(() => {
-                        if (
-                            !preparation.waited &&
-                            routePreparations.get(sessionId) === preparation
-                        ) {
-                            routePreparations.delete(sessionId);
-                        }
-                    }),
-                abort,
-                waited: false,
-            };
+            const preparation: RoutePreparation = { root: deps.projectDir, abort };
+            preparation.pending = moduleClient
+                .prepareSession(sessionId, deps.projectDir, abort.signal)
+                .catch((error: unknown) => info(`session route not prepared: ${String(error)}`))
+                .finally(() => {
+                    delete preparation.pending;
+                });
             routePreparations.set(sessionId, preparation);
         } catch (error) {
             info(`session route not prepared: ${String(error)}`);
@@ -647,31 +637,31 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
             );
             const reader = ctx.sessionManager;
             const preparation = routePreparations.get(sessionId);
-            if (preparation && !preparation.waited) {
-                preparation.waited = true;
-                const deadline = performance.now() + FIRST_PASS_ROUTE_WAIT_MS;
+            const turn = ctx.signal;
+            if (preparation && preparation.root !== deps.projectDir) {
+                releaseRoutePreparation(sessionId);
+            } else if (preparation?.pending) {
+                const pending = preparation.pending;
+                delete preparation.pending;
+                const started = performance.now();
+                const deadline = started + FIRST_PASS_ROUTE_WAIT_MS;
                 const settledOnTime = await withTimeout(
-                    preparation.settled.then(() => performance.now() < deadline),
+                    pending.then(() => performance.now() < deadline),
                     FIRST_PASS_ROUTE_WAIT_MS,
                     "session route preparation",
                 ).catch((error: unknown) => {
                     if (error instanceof TimeoutError) return false;
                     throw error;
                 });
-                if (routePreparations.get(sessionId) !== preparation) return undefined;
+                if (routePreparations.get(sessionId) !== preparation || turn?.aborted)
+                    return undefined;
                 if (!settledOnTime) {
-                    void preparation.settled.then(() => {
-                        if (routePreparations.get(sessionId) === preparation) {
-                            routePreparations.delete(sessionId);
-                        }
-                    });
                     piTransform.declinePass(sessionId);
                     info(
-                        `first context pass serves the host's messages: the session route is still opening after ${FIRST_PASS_ROUTE_WAIT_MS} ms`,
+                        `first context pass serves the host's messages: route_wait_timeout session=${sessionId} wait_ms=${Math.round(performance.now() - started)}`,
                     );
                     return undefined;
                 }
-                routePreparations.delete(sessionId);
             }
             const forced = runPromptModes.get(reader) === true;
             const systemPromptHash = observePiSystemPrompt(

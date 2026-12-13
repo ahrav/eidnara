@@ -2214,8 +2214,6 @@ mod tests {
             .join("eidnara/lifecycle/generations")
             .join(&digest)
             .join("payload/model/model.onnx");
-        std::fs::set_permissions(&staged, std::os::unix::fs::PermissionsExt::from_mode(0o600))
-            .expect("chmod");
         std::fs::write(&staged, b"model-v2").expect("mutate staged file");
         assert!(
             store.validate(&digest).is_err(),

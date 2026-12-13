@@ -366,6 +366,7 @@ const LOCAL_NOT_SENT_CODES = new Set([
     "control_body_too_large",
     "frame_body_too_large",
     "invalid_max_stream_items",
+    "route_open_withdrawn",
 ]);
 
 function isConnectionFailure(error: unknown): boolean {
@@ -525,8 +526,8 @@ interface SerialLane {
     waiters: SerialLaneWaiter[];
     /** A close advances the epoch to fence route preparation and requests from the old session. */
     closeEpoch: number;
-    /** The client on which the active call may have dispatched its body. */
-    requestClient?: HostClient;
+    /** The route on which the active call may have dispatched its body. */
+    dispatch?: EnsuredRoute;
 }
 
 interface OpeningRoute {
@@ -620,6 +621,14 @@ export class HostModuleTransport {
         return error;
     }
 
+    private routeOpeningWithdrawn(): HostCallError {
+        return new HostCallError(
+            "not_sent",
+            "module route opening was withdrawn",
+            "route_open_withdrawn",
+        );
+    }
+
     private sessionClosedError(sessionId: string): Error & { code?: string } {
         const error = new Error(
             `module transport session ${sessionId} was closed while the call was in flight`,
@@ -680,7 +689,7 @@ export class HostModuleTransport {
             if (released) return;
             released = true;
             lane.active = false;
-            delete lane.requestClient;
+            delete lane.dispatch;
             this.dispatchNextLaneWaiter(sessionId, lane);
         };
     }
@@ -884,7 +893,7 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
-                    if (lane) lane.requestClient = ensuredRoute.client;
+                    if (lane) lane.dispatch = ensuredRoute;
                     const response = await this.beforeDeadline(
                         ensuredRoute.client.request(ensuredRoute.route, args.body, {
                             priority: Priority.Background,
@@ -931,10 +940,7 @@ export class HostModuleTransport {
                         isClosedClientRefusal(error) ||
                         (!requestInvoked && isConnectionFailure(error));
                     const replayEligible = unknownChannel || provenNotSent;
-                    if (replayEligible && lane) delete lane.requestClient;
-                    if (!requestInvoked && sessionClosedSinceStart()) {
-                        throw this.sessionClosedError(args.sessionId);
-                    }
+                    if (replayEligible && lane) delete lane.dispatch;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
                     if (unknownChannel || isStaleRouteHandleFailure(error)) {
@@ -963,7 +969,18 @@ export class HostModuleTransport {
                         // A body that may have reached the daemon has no cleanup ticket of its own, so the superseded connection's teardown fences the lane until the daemon has seen the connection go.
                         if (!provenNotSent) cleanupTicket = teardown;
                     }
-                    if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
+                    if (sessionClosedSinceStart()) {
+                        const closed = this.sessionClosedError(args.sessionId);
+                        if (requestInvoked && !replayEligible && kind !== "terminal") {
+                            throw new HostCallError(
+                                "outcome_unknown",
+                                closed.message,
+                                closed.code,
+                                error,
+                            );
+                        }
+                        throw closed;
+                    }
                     if (replayEligible && args.generationSensitive && !callerAborted) {
                         // Recovery does not cross a route or connection generation.
                         if (turnedOver || previousGeneration !== this.connectionGeneration) {
@@ -1026,8 +1043,11 @@ export class HostModuleTransport {
                 signal,
                 sessionClosed,
                 undefined,
-                false,
+                "preparation",
             );
+        } catch (error) {
+            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+            throw error;
         } finally {
             releaseLane();
         }
@@ -1047,25 +1067,18 @@ export class HostModuleTransport {
         const lane = this.sessionLanes.get(sessionId);
         if (lane) lane.closeEpoch += 1;
         // Closing the session fences in-flight opens so a late `route.open` success cannot repopulate the cache.
-        let closedOpenings = false;
         for (const [key, opening] of [...this.routeOpenings.entries()]) {
             if (!key.startsWith(prefix)) continue;
             opening.state.closed = true;
             this.routeOpenings.delete(key);
-            closedOpenings = true;
         }
         const routes = [...this.routes.entries()].filter(([key]) => key.startsWith(prefix));
         for (const [key, cachedRoute] of routes) {
             this.routes.delete(key);
-            if (client) {
-                void client.closeRoute(cachedRoute.route).catch((error: unknown) => {
-                    if (this.client === client && isConnectionFailure(error)) {
-                        void this.invalidateConnection(client);
-                    }
-                });
-            }
+            if (client) this.closeCachedRoute(sessionId, client, cachedRoute.route);
         }
-        if (routes.length === 0 && !closedOpenings && client && lane?.requestClient === client) {
+        if (client && lane?.dispatch?.client === client) {
+            delete lane.dispatch;
             void this.invalidateConnection(client);
         }
     }
@@ -1078,17 +1091,17 @@ export class HostModuleTransport {
         sessionClosed: () => boolean = () => false,
         /** Receives the client the route is opened on, so a caller whose opening fails knows which client failed. */
         connected?: { client?: HostClient },
-        /** `retryOpen` permits `ensureRoute` to retry a retryable route-open refusal within the shared deadline. */
-        retryOpen = true,
+        purpose: "request" | "preparation" = "request",
     ): Promise<EnsuredRoute> {
         if (sessionClosed()) throw this.sessionClosedError(sessionId);
         signal?.throwIfAborted();
+        const preparing = purpose === "preparation";
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         const projectRoot = this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
-        const { client, expectedDaemonId } = await this.ensureConnected(deadline, signal);
+        const { client, expectedDaemonId } = await this.ensureConnected(deadline, signal, purpose);
         if (connected) connected.client = client;
         if (sessionClosed()) throw this.sessionClosedError(sessionId);
         signal?.throwIfAborted();
@@ -1164,7 +1177,7 @@ export class HostModuleTransport {
                         isHostCallError(error) &&
                         error.kind === "terminal" &&
                         isRetryableRouteOpenCode(error.code);
-                    if (!retryable || !retryOpen || state.closed || this.client !== client)
+                    if (!retryable || preparing || state.closed || this.client !== client)
                         throw error;
                     await new Promise<void>((resolve) =>
                         setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
@@ -1172,11 +1185,8 @@ export class HostModuleTransport {
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
                     if (deadline.isExpired()) throw error;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
-                    if (
-                        state.closed ||
-                        this.client !== client ||
-                        generation !== this.connectionGeneration
-                    ) {
+                    if (state.closed) throw this.routeOpeningWithdrawn();
+                    if (this.client !== client || generation !== this.connectionGeneration) {
                         throw this.connectionChangedError(
                             "daemon connection changed while opening module route",
                         );
@@ -1185,12 +1195,15 @@ export class HostModuleTransport {
             }
             if (
                 state.closed ||
-                (!retryOpen && signal?.aborted) ||
+                (preparing && signal?.aborted) ||
                 this.client !== client ||
                 generation !== this.connectionGeneration
             ) {
                 // `closeRoute` flushes under the facade's shutdown deadline; the error is returned without waiting on it.
                 void client.closeRoute(route).catch(() => undefined);
+                if (state.closed || (preparing && signal?.aborted)) {
+                    throw this.routeOpeningWithdrawn();
+                }
                 throw this.connectionChangedError(
                     "daemon connection changed while opening module route",
                 );
@@ -1212,7 +1225,7 @@ export class HostModuleTransport {
             return await untilAborted(routeOpening.promise, signal);
         } catch (error) {
             if (
-                !retryOpen &&
+                preparing &&
                 signal?.aborted &&
                 this.routeOpenings.get(routeKey) === routeOpening
             ) {
@@ -1257,11 +1270,23 @@ export class HostModuleTransport {
         this.routeOpenings.delete(routeKey);
         const client = this.client;
         if (!existing || !client) return;
+        this.closeCachedRoute(sessionId, client, existing.route);
+    }
+
+    private closeCachedRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
         const closeRoute = (client as Partial<HostClient>).closeRoute;
         if (typeof closeRoute !== "function") return;
-        void closeRoute.call(client, existing.route).catch((error: unknown) => {
-            if (this.client === client && isConnectionFailure(error)) {
-                this.invalidateConnection(client);
+        const lane = this.sessionLanes.get(sessionId);
+        if (lane?.dispatch?.client === client && lane.dispatch.route === route) {
+            delete lane.dispatch;
+        }
+        void closeRoute.call(client, route).catch((error: unknown) => {
+            if (
+                this.client === client &&
+                !isStaleRouteHandleFailure(error) &&
+                isConnectionFailure(error)
+            ) {
+                void this.invalidateConnection(client);
             }
         });
     }
@@ -1385,6 +1410,7 @@ export class HostModuleTransport {
     private async ensureConnected(
         deadline?: Deadline,
         signal?: AbortSignal,
+        purpose: "request" | "preparation" = "request",
     ): Promise<CertifiedConnection> {
         const cached = this.client;
         if (cached) {
@@ -1419,7 +1445,7 @@ export class HostModuleTransport {
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
-            if (!(error instanceof WaiterDetachedError)) {
+            if (purpose === "request" && !(error instanceof WaiterDetachedError)) {
                 this.nextProbeMs = performance.now() + this.backoffMs;
                 this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
             }

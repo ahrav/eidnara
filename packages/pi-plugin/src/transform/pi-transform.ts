@@ -253,7 +253,6 @@ function latestCompaction(
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
-    /** Sessions whose latest admitted pass returned no replacement array. */
     const declined = new Set<string>();
     const acknowledged = new Map<string, Acknowledged>();
 
@@ -433,7 +432,6 @@ export function createPiTransform(options: PiTransformOptions) {
         folds(sessionId: string): boolean {
             return !declined.has(sessionId);
         },
-        /** A declined context pass serves Pi's original message array. */
         declinePass(sessionId: string): void {
             declined.add(sessionId);
         },

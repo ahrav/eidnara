@@ -480,7 +480,7 @@ export class KernelClient {
                 if (isHostCallError(error)) {
                     if (error.kind === "not_sent") return absent();
                     if (error.kind === "outcome_unknown") {
-                        if (options.reissuable && !reissued) {
+                        if (options.reissuable && !reissued && error.code !== "session_closed") {
                             reissued = true;
                             continue;
                         }

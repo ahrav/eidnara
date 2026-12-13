@@ -123,7 +123,10 @@ describe("a session's first context pass and the route its start prepares", () =
             for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
 
             const startedAt = performance.now();
-            const result = await context({ messages: [userMessage("hello")] }, ctx);
+            const event = { messages: [userMessage("first"), userMessage("second")] };
+            const original = structuredClone(event.messages);
+            const result = await context(event, ctx);
+            expect(event.messages).toEqual(original);
             const waitedMs = performance.now() - startedAt;
             expect(result).toBeUndefined();
             expect(methods).toEqual([]);
@@ -162,7 +165,10 @@ describe("a session's first context pass and the route its start prepares", () =
             const threshold = { reason: "threshold", preparation: { tokensBefore: 1_000 } };
             expect(await compact(threshold, ctx)).toEqual({ cancel: true });
 
-            expect(await context({ messages: [userMessage("hello")] }, ctx)).toBeUndefined();
+            const event = { messages: [userMessage("first"), userMessage("second")] };
+            const original = structuredClone(event.messages);
+            expect(await context(event, ctx)).toBeUndefined();
+            expect(event.messages).toEqual(original);
             expect(methods.filter((method) => method.startsWith("transform"))).toEqual([]);
             expect(await compact(threshold, ctx)).toBeUndefined();
             expect(signal?.aborted).toBe(false);
@@ -245,6 +251,72 @@ describe("a session's first context pass and the route its start prepares", () =
             await Promise.all(done);
         } finally {
             prepare.mockRestore();
+        }
+    });
+
+    it("keeps a replacement preparation when the old bind settles", async () => {
+        const first = Promise.withResolvers<void>();
+        const second = Promise.withResolvers<void>();
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession")
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockRejectedValue(
+            new Error("no daemon in this test"),
+        );
+        try {
+            const { all, context } = await handlers();
+            const ctx = sessionContext("replacement");
+            const start = async () => {
+                for (const hook of all("session_start")) await hook({ reason: "startup" }, ctx);
+            };
+            await start();
+            const old = context({ messages: [userMessage("old")] }, ctx);
+            await start();
+            first.resolve();
+            expect(await old).toBeUndefined();
+            const current = context({ messages: [userMessage("current")] }, ctx);
+            await Promise.resolve();
+            expect(call).not.toHaveBeenCalled();
+            second.resolve();
+            await current;
+            expect(call.mock.calls.map(([input]) => input.method)).toContain("transform.boundary");
+        } finally {
+            prepare.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("a cancelled first turn leaves the prepared route available to the next turn", async () => {
+        const route = Promise.withResolvers<void>();
+        let prep: AbortSignal | undefined;
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
+            (_id, _root, signal) => {
+                prep = signal;
+                return route.promise;
+            },
+        );
+        const call = spyOn(HostModuleTransport.prototype, "call").mockRejectedValue(
+            new Error("no daemon in this test"),
+        );
+        try {
+            const { all, context } = await handlers();
+            const ctx = sessionContext("cancel-turn");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            const turn = new AbortController();
+            const event = { messages: [userMessage("first"), userMessage("second")] };
+            const original = structuredClone(event.messages);
+            const pass = context(event, { ...ctx, signal: turn.signal });
+            turn.abort();
+            route.resolve();
+            expect(await pass).toBeUndefined();
+            expect(event.messages).toEqual(original);
+            expect(call).not.toHaveBeenCalled();
+            expect(prep?.aborted).toBe(false);
+            await context(event, ctx);
+            expect(call.mock.calls.map(([input]) => input.method)).toContain("transform.boundary");
+        } finally {
+            prepare.mockRestore();
+            call.mockRestore();
         }
     });
 

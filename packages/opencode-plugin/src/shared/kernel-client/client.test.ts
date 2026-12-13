@@ -210,6 +210,31 @@ describe("KernelClient gating", () => {
         expect(transport.calls).toHaveLength(1);
     });
 
+    test.each([
+        false,
+        true,
+    ])("an unknown write on a closed session stays unknown without reissue (aborted=%s)", async (abort) => {
+        const transport = new FakeTransport();
+        const controller = new AbortController();
+        transport.queue(
+            () => {
+                if (abort) controller.abort();
+                throw new HostCallError(
+                    "outcome_unknown",
+                    "session closed after send",
+                    "session_closed",
+                );
+            },
+            commitReply(5, true, "decision-object-1"),
+        );
+        const result = await client(transport).create(spec, {
+            ...intent,
+            signal: controller.signal,
+        });
+        expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+        expect(transport.bodies("kernel.commit")).toHaveLength(1);
+    });
+
     test("an outcome_unknown racing an abort keeps its classification instead of cancelled", async () => {
         const transport = new FakeTransport();
         const controller = new AbortController();
