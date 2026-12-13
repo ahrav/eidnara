@@ -211,8 +211,9 @@ repository, on the evaluation host.
   source message 1.6 to 2.0 times per 1,000 capture calls, against 0.4 to 1.3 for the reference build and 1.0 to 1.5
   with the key off; every source it omitted was an assistant message.
 - Attempt, 2026-12-12: a port of the campaign's strict reader to `main`, with the key's default on, took five review
-  rounds and found high-severity findings in each, all in how a daemon shared by several clients reads each client's
-  configuration. The default stays off; the port is the roadmap's first item.
+  rounds and found high-severity findings in each, 18 in all; 13 sit in how a daemon shared by several clients
+  answers each client's opt-out, and 5 in consent reads, publication waits and an upgrade's handling of older plans.
+  The default stays off; the port is the roadmap's first item.
 
 ### D17. The numbered memory block's default is off until a form shows no loss
 
