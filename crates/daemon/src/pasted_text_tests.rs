@@ -1231,7 +1231,9 @@ async fn a_transform_checkpoint_holds_the_answer_of_its_own_request() {
     ] {
         let messages = [capture_ingress(id, "user", PASTED_REPORT, 1)];
         let mut request = capture_transform_request(&messages);
-        request.user_config_base = base.map(str::to_owned);
+        request.user_config_base = base.map_or(crate::transform::NamedConfigBase::Absent, |base| {
+            crate::transform::NamedConfigBase::Named(base.to_owned())
+        });
         assert_eq!(
             handler
                 .checkpoint_transform_sources(
@@ -1521,7 +1523,10 @@ async fn a_transform_pass_keeps_no_named_base_past_the_request() {
         TransformSnapshotLookup::Ready(lease) => lease,
         _ => panic!("the accepted pass must publish a ready snapshot"),
     };
-    assert_eq!(lease.request.user_config_base, None);
+    assert_eq!(
+        lease.request.user_config_base,
+        crate::transform::NamedConfigBase::Absent
+    );
     assert!(
         lease._charge.retained_bytes < 64 * 1024,
         "{}",
@@ -1783,6 +1788,60 @@ async fn a_transform_body_naming_the_daemons_base_stores_its_block_through_the_r
         searchable_memories(&handler, &project),
         [pasted_row(PASTED_REPORT)],
         "only the pass that named the daemon's base stores its block"
+    );
+}
+
+/// A transform body whose `user_config_base` is present and is no nonempty string, `null`
+/// included, matches no base of the daemon's, so its sources hold off: on a daemon that resolved
+/// no base, where a body that omits the field names none and stores its block, a malformed
+/// field stores none, though the key is on and each pass is served.
+#[tokio::test]
+async fn a_malformed_transform_base_matches_no_daemon_base() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::None);
+    let key = capture_key(&project);
+    let mut window = Vec::new();
+    let named = [
+        None,
+        Some(json!(null)),
+        Some(json!("")),
+        Some(json!(7)),
+        Some(json!({ "base": DAEMON_BASE })),
+    ];
+    for (ordinal, base) in named.into_iter().enumerate() {
+        let text = if ordinal == 0 {
+            PASTED_REPORT
+        } else {
+            OTHER_REPORT
+        };
+        window.push(capture_ingress(
+            &format!("native-user-{ordinal}"),
+            "user",
+            text,
+            ordinal as u64 + 1,
+        ));
+        let mut body = serde_json::to_value(capture_transform_request(&window)).unwrap();
+        assert!(body.get("user_config_base").is_none());
+        if let Some(base) = base {
+            body["user_config_base"] = base;
+        }
+        let answer = call_transform_request(&handler, body).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let until = Instant::now() + Duration::from_secs(30);
+        while store.memory_capture_status(&key).unwrap().pending < ordinal as i64 + 1 {
+            assert!(Instant::now() < until, "the checkpoint runs");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.completed, status.failed), (5, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)],
+        "only the pass that omitted the field stores its block"
     );
 }
 

@@ -9488,7 +9488,7 @@ impl HandlerCore {
         }
         // The checkpoint took what it needs of the base the client named, whether it matched,
         // so no snapshot or lease made of the request carries the client's string.
-        parsed.user_config_base = None;
+        parsed.user_config_base = transform::NamedConfigBase::Absent;
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {

@@ -691,6 +691,20 @@ pub struct TransformGeometry {
     pub derivation: String,
 }
 
+/// The user configuration base a `transform` request names in `user_config_base`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum NamedConfigBase {
+    /// The body omits the field: the client names no base, as a client with no user tier does.
+    #[default]
+    Absent,
+    /// The field is a nonempty string.
+    Named(String),
+    /// The field is present and is no nonempty string (`null`, `""`, a number, an array or an
+    /// object). It matches no base the daemon has, so the pass's sources hold off; the pass
+    /// itself is served as the same body without the field.
+    Malformed,
+}
+
 /// `boundary_present` is computed from durable state, not supplied by callers.
 /// The module computes `boundary_present` to select replay-frozen or reconcile behavior.
 /// Allowing caller-supplied `boundary_present` permits incorrect replay or reconciliation.
@@ -776,11 +790,11 @@ pub struct TransformRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_directory: Option<String>,
     /// The user configuration base the client reads its own user file under, as a
-    /// `memory.capture` request names it (`user_config_base`); `None` when the body names none.
-    /// The pass's capture checkpoint compares it with the daemon's own base on this request,
-    /// so the pasted-text answer of the sources it queues is this request's own.
+    /// `memory.capture` request names it (`user_config_base`). The pass's capture checkpoint
+    /// compares it with the daemon's own base on this request, so the pasted-text answer of the
+    /// sources it queues is this request's own ([`NamedConfigBase`]).
     #[serde(skip)]
-    pub user_config_base: Option<String>,
+    pub user_config_base: NamedConfigBase,
     #[serde(default)]
     pub prompt_surface_preset: PromptSurfacePreset,
     /// `prompt_surface_model_key` shares `model_key`'s provider/model key but routes independently of opaque provider model identity.
@@ -945,10 +959,11 @@ struct TransformRequestWire {
     todo_tool_present: Option<bool>,
     #[serde(default)]
     working_directory: Option<String>,
-    /// Any value but a nonempty string reads as naming no base, which reads pasted text off
-    /// for the pass's sources and leaves the pass itself as it is.
-    #[serde(default)]
-    user_config_base: Option<Value>,
+    /// `None` when the body omits the field and `Some(None)` for `null`, so that a field that is
+    /// present and is no nonempty string, `null` included, stays apart from an omitted one
+    /// ([`NamedConfigBase::Malformed`]).
+    #[serde(default, deserialize_with = "crate::deserialize_nullable")]
+    user_config_base: Option<Option<Value>>,
     #[serde(default)]
     prompt_surface_preset: PromptSurfacePreset,
     #[serde(default)]
@@ -1054,8 +1069,9 @@ impl<'de> Deserialize<'de> for TransformRequest {
             todo_tool_present: wire.todo_tool_present,
             working_directory: wire.working_directory,
             user_config_base: match wire.user_config_base {
-                Some(Value::String(base)) if !base.is_empty() => Some(base),
-                _ => None,
+                None => NamedConfigBase::Absent,
+                Some(Some(Value::String(base))) if !base.is_empty() => NamedConfigBase::Named(base),
+                Some(_) => NamedConfigBase::Malformed,
             },
             prompt_surface_preset: wire.prompt_surface_preset,
             prompt_surface_model_key: wire.prompt_surface_model_key,
@@ -13353,7 +13369,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_transform_request_carries_the_user_config_base_it_names_and_none_otherwise() {
+    fn a_transform_request_keeps_a_malformed_user_config_base_apart_from_an_omitted_one() {
         let base = serde_json::to_value(req("s", "cfg0", vec![item("a", 1, "one")])).unwrap();
         let with = |value: Option<Value>| {
             let mut body = base.clone();
@@ -13367,13 +13383,28 @@ pub(crate) mod tests {
                 .user_config_base
         };
         assert_eq!(
-            with(Some(json!("/home/u/.config/eidnara/eidnara"))).as_deref(),
-            Some("/home/u/.config/eidnara/eidnara")
+            with(Some(json!("/home/u/.config/eidnara/eidnara"))),
+            NamedConfigBase::Named("/home/u/.config/eidnara/eidnara".into())
         );
-        assert_eq!(with(None), None, "a body that names no base");
-        // Any other value names no base, and the pass itself is still served.
-        for other in [json!(""), json!(7), json!(null), json!({ "base": "/x" })] {
-            assert_eq!(with(Some(other.clone())), None, "{other}");
+        assert_eq!(
+            with(None),
+            NamedConfigBase::Absent,
+            "a body that names no base"
+        );
+        // Any other value, `null` included, is malformed and stays apart from an omitted field;
+        // the pass itself is still served.
+        for other in [
+            json!(""),
+            json!(7),
+            json!(null),
+            json!([]),
+            json!({ "base": "/x" }),
+        ] {
+            assert_eq!(
+                with(Some(other.clone())),
+                NamedConfigBase::Malformed,
+                "{other}"
+            );
         }
         // The field is the client's word on this request alone: the daemon's own copy of a
         // request does not carry it.
@@ -13964,7 +13995,7 @@ pub(crate) mod tests {
             tool_present: false,
             todo_tool_present: Some(true),
             working_directory: None,
-            user_config_base: None,
+            user_config_base: NamedConfigBase::Absent,
             prompt_surface_preset: PromptSurfacePreset::Full,
             prompt_surface_model_key: None,
             prompt_surface_config_identity: String::new(),

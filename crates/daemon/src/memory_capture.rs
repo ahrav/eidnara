@@ -2139,7 +2139,7 @@ impl HandlerCore {
             pasted_text: (
                 self.pasted_text.clone(),
                 self.pasted_text
-                    .names_own_base(request.user_config_base.as_deref()),
+                    .names_transform_base(&request.user_config_base),
             ),
         })
     }
@@ -2565,6 +2565,18 @@ impl PastedTextKey {
             (ConfigBaseText::None, None) => true,
             (ConfigBaseText::Text(own), Some(named)) => own == named,
             _ => false,
+        }
+    }
+
+    /// Whether a transform request's `user_config_base` names the daemon's own base
+    /// ([`Self::names_own_base`]): an omitted field names none, and a malformed one, `null`
+    /// included, matches no base, so its sources hold off whatever base the daemon has.
+    pub(crate) fn names_transform_base(&self, named: &crate::transform::NamedConfigBase) -> bool {
+        use crate::transform::NamedConfigBase;
+        match named {
+            NamedConfigBase::Absent => self.names_own_base(None),
+            NamedConfigBase::Named(base) => self.names_own_base(Some(base)),
+            NamedConfigBase::Malformed => false,
         }
     }
 
