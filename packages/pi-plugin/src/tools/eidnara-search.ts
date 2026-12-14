@@ -30,6 +30,18 @@ const ParamsSchema = Type.Object(
 
 type EidnaraSearchParams = Static<typeof ParamsSchema>;
 
+/**
+ * Pi's tool reads project memory only. Pi may keep the conversations themselves in its
+ * session files, though a session run without one (`--no-session`) leaves none and a file
+ * can be removed. This sentence says so, conditionally, so an agent asked what it said in
+ * an earlier session is not told that memory is the whole record.
+ */
+export const PI_SESSION_RECORD_SENTENCE =
+    "This tool does not search conversation transcripts. If Pi saved an earlier session in this working directory, that session's file may hold what was said there, your own replies included.";
+
+/** The Pi description: the shared one, then {@link PI_SESSION_RECORD_SENTENCE}. */
+export const PI_EIDNARA_SEARCH_DESCRIPTION = `${EIDNARA_SEARCH_DESCRIPTION}\n\n${PI_SESSION_RECORD_SENTENCE}`;
+
 export type { EidnaraSearchToolDeps };
 
 export function createEidnaraSearchTool(
@@ -38,7 +50,7 @@ export function createEidnaraSearchTool(
     return {
         name: "eidnara_search",
         label: "Eidnara: Search",
-        description: EIDNARA_SEARCH_DESCRIPTION,
+        description: PI_EIDNARA_SEARCH_DESCRIPTION,
         parameters: ParamsSchema,
         async execute(_toolCallId, params: EidnaraSearchParams, signal, _onUpdate, ctx) {
             params = normalizeEidnaraSearchArgs(params);

@@ -2,7 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { EIDNARA_SEARCH_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-search/constants";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { createEidnaraSearchTool } from "./eidnara-search";
+import {
+    createEidnaraSearchTool,
+    PI_EIDNARA_SEARCH_DESCRIPTION,
+    PI_SESSION_RECORD_SENTENCE,
+} from "./eidnara-search";
 
 const OBJECT_A = `mem_${"a".repeat(32)}`;
 const OBJECT_B = `mem_${"b".repeat(32)}`;
@@ -32,7 +36,16 @@ function textOf(result: ExecuteResult): string {
 describe("createEidnaraSearchTool", () => {
     it("describes the memory-only tool and exposes only the memory source", () => {
         const { tool } = harness();
-        expect(tool.description).toBe(EIDNARA_SEARCH_DESCRIPTION);
+        expect(tool.description).toBe(PI_EIDNARA_SEARCH_DESCRIPTION);
+        expect(tool.description.startsWith(`${EIDNARA_SEARCH_DESCRIPTION}\n\n`)).toBe(true);
+        expect(tool.description.endsWith(PI_SESSION_RECORD_SENTENCE)).toBe(true);
+        // What the added paragraph must say, checked against literals rather than the constant.
+        const added = tool.description.slice(EIDNARA_SEARCH_DESCRIPTION.length);
+        expect(added).toContain("does not search conversation transcripts");
+        expect(added).toContain("If Pi saved an earlier session");
+        expect(added).toContain("session's file may hold");
+        expect(added).toContain("your own replies");
+        expect(EIDNARA_SEARCH_DESCRIPTION).not.toContain("session's file");
         const sources = (
             tool.parameters as {
                 properties: { sources: { items: { anyOf: Array<{ const: string }> } } };

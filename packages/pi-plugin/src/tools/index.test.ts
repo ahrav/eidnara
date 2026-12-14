@@ -10,6 +10,7 @@ import {
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { fakeKernelResolver } from "../__tests__/test-utils";
+import { PI_SESSION_RECORD_SENTENCE } from "./eidnara-search";
 import { registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
@@ -251,8 +252,19 @@ describe("registerEidnaraTools — prompt-surface registration", () => {
         expect(implicitIds.sort()).toEqual(Object.keys(golden).sort());
         expect(explicitIds.sort()).toEqual(Object.keys(golden).sort());
         for (const [toolId, expected] of Object.entries(golden)) {
-            expect(implicit.get(toolId)?.description).toBe(expected.description);
-            expect(explicit.get(toolId)?.description).toBe(expected.description);
+            // Pi's search description is the shared golden text plus the sentence that
+            // names Pi's session files; every other tool reads the golden as it stands.
+            const description =
+                toolId === "eidnara_search"
+                    ? `${expected.description}\n\n${PI_SESSION_RECORD_SENTENCE}`
+                    : expected.description;
+            expect(implicit.get(toolId)?.description).toBe(description);
+            expect(explicit.get(toolId)?.description).toBe(description);
+            if (toolId === "eidnara_search") {
+                expect(implicit.get(toolId)?.description).toContain(
+                    "does not search conversation transcripts",
+                );
+            }
             expect(explicit.get(toolId)?.parameters).toEqual(implicit.get(toolId)?.parameters);
             expect(Object.keys(implicit.get(toolId)?.parameters.properties ?? {}).sort()).toEqual(
                 Object.keys(expected.parameters).sort(),

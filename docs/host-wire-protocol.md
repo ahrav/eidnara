@@ -2086,7 +2086,7 @@ ids, or whose artifact names the domain or the source kind
 projection publishes none of the records, and a `kernel.read` page returns
 them with `domain_id` `block-order`. A block's
 last line, before its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the
-project's sessions, that they hold what was said or recorded there, and that
+project's sessions and not a transcript of them, that they hold what memory kept of what was said or recorded there, and that
 conventions kept in the repository's files stay in those files. The sentence
 is charged to the budget with the block's tags. The summarizer's prompt
 carries a block of the facts its read selected (below) and no such line. A

@@ -427,12 +427,12 @@ fn render_block_of(
 
 /// The sentence a delivered `<project-memory>` block ends with, on the line
 /// before its closing tag.
-pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
+pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions, not a transcript: they hold what memory kept of what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions, not a transcript: they hold what memory kept of what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -993,6 +993,23 @@ mod tests {
         );
     }
 
+    /// The note tells the agent that the block holds what memory kept, not the
+    /// sessions' transcript. The plain note still ends on the sentence that sends
+    /// the agent to the repository's files; the numbered note keeps its id
+    /// sentence after it, as before.
+    #[test]
+    fn the_note_says_the_block_is_no_transcript_and_ends_on_the_files_clause() {
+        for note in [PROJECT_MEMORY_NOTE, NUMBERED_PROJECT_MEMORY_NOTE] {
+            assert!(note.contains("not a transcript"), "{note}");
+            assert!(note.contains("what memory kept"), "{note}");
+        }
+        assert!(
+            PROJECT_MEMORY_NOTE
+                .ends_with("conventions kept in the repository's files stay in those files."),
+            "{PROJECT_MEMORY_NOTE}"
+        );
+    }
+
     /// The delivered block holds the rows' elements, then the note on the
     /// line before the closing tag, and its bytes are the frame's and the
     /// elements'. The block rendered for the summarizer holds no note, and
@@ -1004,9 +1021,9 @@ mod tests {
             category: "PROJECT_RULES".to_string(),
             content: "a project rule".to_string(),
         }];
-        let note = "The lines above are a partial record of this project's sessions: \
-                    they hold what was said or recorded there, and conventions kept in the \
-                    repository's files stay in those files.";
+        let note = "The lines above are a partial record of this project's sessions, \
+                    not a transcript: they hold what memory kept of what was said or recorded \
+                    there, and conventions kept in the repository's files stay in those files.";
         let delivered = render_delivered_memory_block(&rows);
         assert_eq!(
             delivered,
