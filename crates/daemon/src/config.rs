@@ -4055,7 +4055,7 @@ mod tests {
         let reaches = |pointer: &str| {
             let mut node = plugin_config_schema();
             for part in pointer.trim_start_matches('/').split('/') {
-                let alternatives = std::iter::once(node).chain(
+                let mut alternatives = std::iter::once(node).chain(
                     node.get("anyOf")
                         .and_then(Value::as_array)
                         .into_iter()
