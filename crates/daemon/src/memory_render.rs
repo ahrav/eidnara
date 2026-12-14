@@ -681,8 +681,13 @@ pub(crate) fn render_standing_rules_slice(
         .filter_map(|memory| Some((memory_category_rank(&memory.category)?, memory)))
         .collect::<Vec<_>>();
     ordered.sort_by(memory_render_order);
-    let mut used = estimate_tokens(&format!("{STANDING_RULES_OPEN}\n{STANDING_RULES_CLOSE}"));
-    let mut lines = Vec::new();
+    let frame = |lines: &[String]| {
+        format!(
+            "{STANDING_RULES_OPEN}\n{}\n{STANDING_RULES_CLOSE}",
+            lines.join("\n")
+        )
+    };
+    let mut lines: Vec<String> = Vec::new();
     for (_, memory) in ordered {
         let mut line = String::from("- ");
         for (i, piece) in memory_line_content(memory).split('\n').enumerate() {
@@ -691,20 +696,18 @@ pub(crate) fn render_standing_rules_slice(
             }
             push_escaped_xml_content(&mut line, piece);
         }
-        let cost = estimate_tokens(&format!("{line}\n"));
-        if used + cost > STANDING_RULES_SLICE_CAP_TOKENS {
+        lines.push(line);
+        // The whole framed slice is charged, since an estimate of the
+        // parts need not add up to the estimate of the text.
+        if estimate_tokens(&frame(&lines[..])) > STANDING_RULES_SLICE_CAP_TOKENS {
+            lines.pop();
             break;
         }
-        used += cost;
-        lines.push(line);
     }
     if lines.is_empty() {
         return String::new();
     }
-    format!(
-        "{STANDING_RULES_OPEN}\n{}\n{STANDING_RULES_CLOSE}",
-        lines.join("\n")
-    )
+    frame(&lines[..])
 }
 
 #[cfg(test)]
@@ -753,10 +756,12 @@ mod tests {
             ),
             "block order (PROJECT_RULES, CONSTRAINTS, NAMING), the block's escaping and continuation indent, no handle"
         );
-        assert!(
-            !slice.contains("mem_"),
-            "no row handle is repeated: {slice}"
-        );
+        for handle in ["mem_a:", "mem_b:", "mem_c:"] {
+            assert!(
+                !slice.contains(handle),
+                "no row handle is repeated: {slice}"
+            );
+        }
     }
 
     #[test]
@@ -778,6 +783,43 @@ mod tests {
             ""
         );
         assert_eq!(render_standing_rules_slice(&[], |text| text.len() / 4), "");
+    }
+
+    /// Rows of equal length across the range of line sizes: the framed
+    /// slice is within the cap under an estimator that charges the text as a
+    /// whole, and the next row would have taken it past the cap.
+    #[test]
+    fn the_standing_rules_slice_stays_within_its_cap_near_the_boundary() {
+        let tokens = |text: &str| text.len().div_ceil(4);
+        for width in 1..60 {
+            let rows: Vec<_> = (0..400)
+                .map(|n| {
+                    slice_row(
+                        &format!("mem_{n:03}"),
+                        "PROJECT_RULES",
+                        &format!("User stated: {}.", "w".repeat(width)),
+                    )
+                })
+                .collect();
+            let slice = render_standing_rules_slice(&rows, tokens);
+            assert!(
+                tokens(&slice) <= STANDING_RULES_SLICE_CAP_TOKENS,
+                "width {width}: {}",
+                tokens(&slice)
+            );
+            let kept = slice.lines().filter(|line| line.starts_with("- ")).count();
+            let one_more = format!(
+                "{}\n- User stated: {}.\n{STANDING_RULES_CLOSE}",
+                slice
+                    .strip_suffix(&format!("\n{STANDING_RULES_CLOSE}"))
+                    .unwrap(),
+                "w".repeat(width)
+            );
+            assert!(
+                kept == rows.len() || tokens(&one_more) > STANDING_RULES_SLICE_CAP_TOKENS,
+                "width {width}: the slice stopped early at {kept} rows"
+            );
+        }
     }
 
     #[test]

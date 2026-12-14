@@ -318,6 +318,14 @@ async fn a_delivered_user_statement_is_repeated_once_before_the_latest_user_mess
         );
     }
     assert_eq!(
+        first["action"], "HARD",
+        "the first pass composes m0 and its slice: {first}"
+    );
+    assert_eq!(
+        second["action"], "SOFT+",
+        "the second pass replays the frozen set without composing: {second}"
+    );
+    assert_eq!(
         served_texts(&first),
         served_texts(&second),
         "a second pass serves the same slice in the same place"
