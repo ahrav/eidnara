@@ -43,6 +43,10 @@ pub struct M0Composition {
     pub docs_hash: String,
     /// The legacy sequences this composition read, to persist in `ModuleMeta`.
     pub legacy_history_segment_seqs: Vec<i64>,
+    /// The standing-rules slice of the same rows the block renders
+    /// ([`crate::memory_render::render_standing_rules_slice`]); empty when no
+    /// row holds a user statement or memory is not injected.
+    pub standing_rules: String,
 }
 
 /// Frozen inputs for one deterministic m0 composition.
@@ -552,8 +556,13 @@ pub fn compose_m0(
         m0_bytes.push_str(&project_memory);
     }
 
+    let standing_rules = crate::memory_render::render_standing_rules_slice(
+        selected_memories,
+        crate::token_cache::cached_estimate_tokens,
+    );
     Ok(M0Composition {
         m0_bytes,
+        standing_rules,
         boundary_id,
         coverage_ordinal,
         first_covered_ordinal,

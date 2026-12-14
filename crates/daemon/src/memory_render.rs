@@ -648,9 +648,165 @@ pub fn render_new_history_segments(
     )
 }
 
+/// The attribution that opens the content of a row holding the user's own
+/// statement, as capture stores it.
+const USER_STATED_PREFIX: &str = "User stated: ";
+
+/// The token cap of the standing-rules slice, its framing included: one
+/// eighth of the default 4,000-token block budget, the share the block gives
+/// one listed file. A slice that would pass it drops whole rows from its end.
+pub(crate) const STANDING_RULES_SLICE_CAP_TOKENS: usize = 500;
+
+const STANDING_RULES_OPEN: &str = "<standing-rules note=\"The user's standing statements from the project memory above, repeated for this request.\">";
+const STANDING_RULES_CLOSE: &str = "</standing-rules>";
+
+/// The standing-rules slice of a block of `memories` (B20 experiment): the
+/// rows that hold the user's own statement in a positive category, in the
+/// block's render order, each rendered as its block line with no handle, so
+/// contest and date text and indented continuation lines are kept as the
+/// block writes them. Rows are taken whole while the slice, its framing
+/// included, stays within [`STANDING_RULES_SLICE_CAP_TOKENS`] under
+/// `estimate_tokens`; the first row that does not fit ends the slice. The
+/// slice is an empty string when no row qualifies.
+pub(crate) fn render_standing_rules_slice(
+    memories: &[CanonicalMemory],
+    estimate_tokens: impl Fn(&str) -> usize,
+) -> String {
+    let mut ordered = memories
+        .iter()
+        .filter(|memory| {
+            is_positive_memory_category(&memory.category)
+                && memory.content.starts_with(USER_STATED_PREFIX)
+        })
+        .filter_map(|memory| Some((memory_category_rank(&memory.category)?, memory)))
+        .collect::<Vec<_>>();
+    ordered.sort_by(memory_render_order);
+    let mut used = estimate_tokens(&format!("{STANDING_RULES_OPEN}\n{STANDING_RULES_CLOSE}"));
+    let mut lines = Vec::new();
+    for (_, memory) in ordered {
+        let mut line = String::from("- ");
+        for (i, piece) in memory_line_content(memory).split('\n').enumerate() {
+            if i > 0 {
+                line.push_str("\n  ");
+            }
+            push_escaped_xml_content(&mut line, piece);
+        }
+        let cost = estimate_tokens(&format!("{line}\n"));
+        if used + cost > STANDING_RULES_SLICE_CAP_TOKENS {
+            break;
+        }
+        used += cost;
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "{STANDING_RULES_OPEN}\n{}\n{STANDING_RULES_CLOSE}",
+        lines.join("\n")
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn slice_row(id: &str, category: &str, content: &str) -> CanonicalMemory {
+        CanonicalMemory {
+            object_id: id.to_string(),
+            category: category.to_string(),
+            content: content.to_string(),
+        }
+    }
+
+    #[test]
+    fn the_standing_rules_slice_holds_the_users_statements_in_block_order() {
+        let rows = [
+            slice_row(
+                "mem_b",
+                "PROJECT_RULES",
+                "User stated: Use pnpm for installs.",
+            ),
+            slice_row(
+                "mem_w",
+                CURRENT_WORK_SECTION,
+                "User stated: Finish the upload retry.",
+            ),
+            slice_row(
+                "mem_r",
+                "PROJECT_RULES",
+                "Assistant reported: The suite takes four minutes.",
+            ),
+            slice_row(
+                "mem_a",
+                "NAMING",
+                "User stated: Name tests <unit>_test.\nContests mem_old (2026-03-01).",
+            ),
+            slice_row("mem_c", "CONSTRAINTS", "User stated: Never push to main."),
+            slice_row("nfu_x", NAMED_FILES_SECTION, "docs/guide.md (used once)"),
+        ];
+        let slice = render_standing_rules_slice(&rows, |text| text.len() / 4);
+        assert_eq!(
+            slice,
+            format!(
+                "{STANDING_RULES_OPEN}\n- User stated: Use pnpm for installs.\n- User stated: Never push to main.\n- User stated: Name tests &lt;unit&gt;_test.\n  Contests mem_old (2026-03-01).\n{STANDING_RULES_CLOSE}"
+            ),
+            "block order (PROJECT_RULES, CONSTRAINTS, NAMING), the block's escaping and continuation indent, no handle"
+        );
+        assert!(
+            !slice.contains("mem_"),
+            "no row handle is repeated: {slice}"
+        );
+    }
+
+    #[test]
+    fn the_standing_rules_slice_is_empty_without_a_user_statement() {
+        let rows = [
+            slice_row(
+                "mem_w",
+                CURRENT_WORK_SECTION,
+                "User stated: Finish the upload retry.",
+            ),
+            slice_row(
+                "mem_r",
+                "PROJECT_RULES",
+                "Assistant reported: The suite takes four minutes.",
+            ),
+        ];
+        assert_eq!(
+            render_standing_rules_slice(&rows, |text| text.len() / 4),
+            ""
+        );
+        assert_eq!(render_standing_rules_slice(&[], |text| text.len() / 4), "");
+    }
+
+    #[test]
+    fn the_standing_rules_slice_drops_whole_rows_past_its_cap() {
+        let rule = |n: usize| {
+            slice_row(
+                &format!("mem_{n:03}"),
+                "PROJECT_RULES",
+                &format!("User stated: Rule {n} {}.", "word ".repeat(20)),
+            )
+        };
+        let rows: Vec<_> = (0..200).map(rule).collect();
+        let tokens = |text: &str| text.len() / 4;
+        let slice = render_standing_rules_slice(&rows, tokens);
+        assert!(
+            tokens(&slice) <= STANDING_RULES_SLICE_CAP_TOKENS,
+            "{}",
+            tokens(&slice)
+        );
+        let kept = slice.lines().filter(|line| line.starts_with("- ")).count();
+        assert!(kept > 0 && kept < rows.len(), "{kept}");
+        for line in slice.lines().filter(|line| line.starts_with("- ")) {
+            assert!(line.ends_with('.'), "a row is never cut: {line}");
+        }
+        assert!(
+            slice.contains("Rule 0 "),
+            "the slice keeps the block's first rows"
+        );
+    }
 
     /// `render_memory_block` and `render_memory_line` as they read before the single-buffer
     /// rewrite: replace chains, a `Vec<String>` of lines, and a stable sort that scans the

@@ -244,6 +244,86 @@ pub(super) async fn reviewer_rig_block(
     project_memory_block(&serve(handler, channel, session).await)
 }
 
+/// The text of each served message of `response`, with its synthetic flag.
+fn served_texts(response: &Value) -> Vec<(String, bool)> {
+    response["messages"]
+        .as_array()
+        .expect("served messages")
+        .iter()
+        .map(|message| {
+            (
+                message["content"][0]["kind"]["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                message["meta"]["synthetic"] == json!(true),
+            )
+        })
+        .collect()
+}
+
+/// B20: a later session's served array repeats the user's delivered
+/// statement once, in a synthetic message directly before the latest real
+/// user message; m0 stays first, a second pass serves the same bytes, and a
+/// session served no block gets no slice.
+#[tokio::test]
+async fn a_delivered_user_statement_is_repeated_once_before_the_latest_user_message() {
+    let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[(
+            "m1",
+            "user",
+            &format!("{PNPM} Can you look at the flaky upload test?"),
+        )],
+        |_, _| vec![fact(PNPM)],
+    )
+    .await;
+
+    let own = serve(&handler, FIRST, "s1").await;
+    assert!(
+        served_texts(&own)
+            .iter()
+            .all(|(text, _)| !text.starts_with("<standing-rules")),
+        "a session served no block gets no slice: {own}"
+    );
+
+    let first = serve(&handler, THIRD, "s3").await;
+    let second = serve(&handler, THIRD, "s3").await;
+    for response in [&first, &second] {
+        let texts = served_texts(response);
+        assert!(
+            texts[0].0.contains("<project-memory>"),
+            "m0 stays first: {response}"
+        );
+        let slices: Vec<usize> = texts
+            .iter()
+            .enumerate()
+            .filter(|(_, (text, _))| text.starts_with("<standing-rules"))
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(slices.len(), 1, "one slice: {response}");
+        let at = slices[0];
+        assert!(texts[at].1, "the slice is synthetic");
+        assert!(
+            texts[at].0.contains(&format!("- {}", stated(PNPM))),
+            "{}",
+            texts[at].0
+        );
+        assert_eq!(
+            texts[at + 1],
+            ("Please tidy the README headings.".to_owned(), false)
+        );
+    }
+    assert_eq!(
+        served_texts(&first),
+        served_texts(&second),
+        "a second pass serves the same slice in the same place"
+    );
+}
+
 fn ids_containing(existing: &[Value], needle: &str) -> Vec<String> {
     existing
         .iter()

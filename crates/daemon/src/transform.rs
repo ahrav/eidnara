@@ -2858,6 +2858,68 @@ fn todo_synthesis_verdict(req: &TransformRequest) -> Option<bool> {
 
 struct AdditiveM0Composition {
     m0_bytes: String,
+    /// The standing-rules slice of the rows the block renders.
+    standing_rules: String,
+}
+
+/// The frozen-unit key of the standing-rules slice (B20 experiment): the
+/// user's own statements of the block, frozen beside `m0` at the HARD that
+/// composed it and served once, directly before the latest real user message.
+const STANDING_RULES_KEY: &str = "m0r";
+
+/// The frozen unit of a composition's standing-rules slice; none when the
+/// slice is empty.
+fn standing_rules_unit(slice: String) -> Option<FrozenUnit> {
+    (!slice.is_empty()).then(|| synth_region(STANDING_RULES_KEY, slice))
+}
+
+/// The index of the latest real user message of `messages`: a user-role,
+/// non-synthetic message that holds text and no tool result. The slice goes
+/// directly before it, so no tool call is parted from its result and no
+/// transcript entry is rewritten.
+fn latest_real_user_index(messages: &[&WireMessage]) -> Option<usize> {
+    messages.iter().rposition(|message| {
+        message.role == "user"
+            && !message.meta.synthetic
+            && message
+                .content()
+                .iter()
+                .any(|block| matches!(block.kind(), wire::BlockKind::Text { .. }))
+            && !message
+                .content()
+                .iter()
+                .any(|block| matches!(block.kind(), wire::BlockKind::ToolResult { .. }))
+    })
+}
+
+/// Serves the frozen standing-rules slice of `core` once, directly before the
+/// latest real user message of `messages`. A subagent request, a set with no
+/// slice unit, or a request with no real user message is left as it is.
+fn insert_standing_rules_slice(
+    core: &CoreState,
+    is_subagent: bool,
+    messages: &mut Vec<ServedMessage>,
+) {
+    if is_subagent {
+        return;
+    }
+    let Some(slice) = core
+        .frozen_units
+        .iter()
+        .find(|unit| unit.key == STANDING_RULES_KEY)
+        .map(|unit| unit.frozen_payload.clone())
+        .filter(|slice| !slice.is_empty())
+    else {
+        return;
+    };
+    let views: Vec<&WireMessage> = messages.iter().map(|message| &**message).collect();
+    let Some(at) = latest_real_user_index(&views) else {
+        return;
+    };
+    messages.insert(
+        at,
+        ServedMessage::from_message(WireMessage::synthetic_user_text(slice)),
+    );
 }
 
 fn compose_additive_m0(
@@ -2898,7 +2960,14 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition { m0_bytes })
+    let standing_rules = crate::memory_render::render_standing_rules_slice(
+        selected_memories,
+        crate::token_cache::cached_estimate_tokens,
+    );
+    Ok(AdditiveM0Composition {
+        m0_bytes,
+        standing_rules,
+    })
 }
 
 fn apply_additive_only(
@@ -3094,7 +3163,7 @@ fn apply_additive_only(
             .core
             .frozen_units
             .iter()
-            .all(|unit| matches!(unit.key.as_str(), "m0" | "m1"));
+            .all(|unit| matches!(unit.key.as_str(), "m0" | "m1" | STANDING_RULES_KEY));
     if !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard) && !additive_shape_clean {
         return Err(TransformError::UnknownShape(
             "compaction-off frozen set contains historical mutation units",
@@ -3141,6 +3210,7 @@ fn apply_additive_only(
             };
             let mut rendered_units = vec![synth_region("m0", composition.m0_bytes)];
             rendered_units.push(m1_unit);
+            rendered_units.extend(standing_rules_unit(composition.standing_rules));
             core.frozen_units.clear();
             core.pending_changes.clear();
             core.step(PassInput {
@@ -3287,6 +3357,7 @@ fn apply_additive_only(
             Some(blocks.as_slice()),
         ));
     }
+    insert_standing_rules_slice(&core, req.is_subagent, &mut messages);
     timings.build_output = elapsed_ms(build_started_at);
     timings.tail_messages_emitted = req.messages.len();
     timings.frozen_units = core.frozen_units.len();
@@ -4775,6 +4846,7 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
+                rendered.extend(standing_rules_unit(comp.standing_rules));
                 rendered.extend(survivors);
                 rendered.extend(strip_survivors);
                 rendered.extend(terse_text_compression_survivors);
@@ -4949,6 +5021,7 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
+                    rendered.extend(standing_rules_unit(comp.standing_rules));
                     rendered.extend(survivors);
                     rendered.extend(strip_survivors);
                     rendered.extend(terse_text_compression_survivors);
@@ -6234,6 +6307,7 @@ fn cached_m1_missing(core: &CoreState) -> bool {
     let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
     let rest_ok = core.frozen_units.iter().all(|u| {
         u.key == "m0"
+            || u.key == STANDING_RULES_KEY
             || u.key.starts_with(RED_KEY_PREFIX)
             || u.key.starts_with("strip:")
             || u.key.starts_with(CAV_KEY_PREFIX)
@@ -6251,6 +6325,7 @@ fn valid_m0m1_shape(core: &CoreState) -> bool {
     let rest_ok = core.frozen_units.iter().all(|u| {
         u.key == "m0"
             || u.key == "m1"
+            || u.key == STANDING_RULES_KEY
             || u.key.starts_with(RED_KEY_PREFIX)
             || u.key.starts_with("strip:")
             || u.key.starts_with(CAV_KEY_PREFIX)
@@ -12202,7 +12277,8 @@ fn build_output_with_tags(
     // A rendered message gets its canonical bytes after the belt, so one the belt removes gets none.
     let out = enforce_unique_tool_use_ids(out, &req.session_id);
     // Each served message's canonical bytes and block fingerprints depend on that message alone.
-    let out = crate::parallel_map::map_with(out, |(), slot| slot.into_served());
+    let mut out = crate::parallel_map::map_with(out, |(), slot| slot.into_served());
+    insert_standing_rules_slice(core, req.is_subagent, &mut out);
     build_timings.tail_loop = elapsed_ms(tail_loop_started_at);
     if serializer_profile == Some(SerializerProfile::ClaudeCodeAnthropic) {
         let first_tail = out
@@ -31246,6 +31322,137 @@ pub(crate) mod tests {
             work.tokenized_bytes as u64,
             after.tokenized_bytes - before.tokenized_bytes,
             "tag_mint_tokenized_bytes must equal the bytes the tokenizer received"
+        );
+    }
+
+    fn slice_test_message(role: &str, blocks: Vec<WireBlock>, synthetic: bool) -> WireMessage {
+        WireMessage::from_parts(
+            role,
+            blocks,
+            None,
+            wire::ProviderExtras::new(),
+            wire::HarnessMeta {
+                synthetic,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn slice_test_text(text: &str) -> WireBlock {
+        WireBlock::bare(BlockKind::Text { text: text.into() })
+    }
+
+    /// B20: the standing-rules slice goes directly before the latest real user
+    /// message, never between a tool call and its result, never before a
+    /// synthetic message, and nowhere when no real user message is served.
+    #[test]
+    fn the_standing_rules_slice_goes_before_the_latest_real_user_message() {
+        let m0 = slice_test_message(
+            "user",
+            vec![slice_test_text("<project-memory>m0</project-memory>")],
+            true,
+        );
+        let m1 = slice_test_message("user", vec![slice_test_text("m1")], true);
+        let first = slice_test_message("user", vec![slice_test_text("first")], false);
+        let reply = slice_test_message("assistant", vec![slice_test_text("ok")], false);
+        let task = slice_test_message("user", vec![slice_test_text("write the parser")], false);
+        let call = slice_test_message(
+            "assistant",
+            vec![WireBlock::bare(BlockKind::ToolCall {
+                id: "call_1".into(),
+                name: "read".into(),
+                input: json!({"path": "a.py"}),
+                provider_executed: false,
+            })],
+            false,
+        );
+        let result = slice_test_message(
+            "user",
+            vec![WireBlock::bare(BlockKind::ToolResult {
+                id: "call_1".into(),
+                tool_name: "read".into(),
+                output: ToolOutput::bare(OutputKind::Text {
+                    text: "print(1)".into(),
+                }),
+                provider_executed: false,
+            })],
+            false,
+        );
+        let served = [&m0, &m1, &first, &reply, &task, &call, &result];
+        assert_eq!(
+            latest_real_user_index(&served),
+            Some(4),
+            "the task, not the tool result after it"
+        );
+        assert_eq!(
+            latest_real_user_index(&[&m0, &m1]),
+            None,
+            "synthetic messages only"
+        );
+        assert_eq!(latest_real_user_index(&[&m0, &m1, &first]), Some(2));
+
+        let mut core = CoreState {
+            version: 0,
+            boundary_id: String::new(),
+            frozen_units: Vec::new(),
+            pending_changes: Vec::new(),
+            reconcile_pending: false,
+        };
+        core.frozen_units.push(synth_region(
+            "m0",
+            "<project-memory>m0</project-memory>".into(),
+        ));
+        core.frozen_units.push(synth_region("m1", "m1".into()));
+        let serve = |core: &CoreState, is_subagent: bool| {
+            let mut out: Vec<ServedMessage> = served
+                .iter()
+                .map(|message| ServedMessage::from_message((*message).clone()))
+                .collect();
+            insert_standing_rules_slice(core, is_subagent, &mut out);
+            out.iter()
+                .map(|message| match message.content()[0].kind() {
+                    BlockKind::Text { text } => text.clone(),
+                    _ => String::from("<non-text>"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(serve(&core, false).len(), served.len(), "no unit, no slice");
+        core.frozen_units.push(synth_region(
+            STANDING_RULES_KEY,
+            "<standing-rules>- rule</standing-rules>".into(),
+        ));
+        let with_slice = serve(&core, false);
+        assert_eq!(with_slice.len(), served.len() + 1);
+        assert_eq!(
+            with_slice[0], "<project-memory>m0</project-memory>",
+            "m0 stays first"
+        );
+        assert_eq!(with_slice[4], "<standing-rules>- rule</standing-rules>");
+        assert_eq!(with_slice[5], "write the parser");
+        assert_eq!(
+            with_slice[6], "<non-text>",
+            "the tool call follows the task unchanged"
+        );
+        assert_eq!(
+            with_slice
+                .iter()
+                .filter(|text| text.starts_with("<standing-rules"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            serve(&core, false),
+            with_slice,
+            "a second pass serves the same bytes"
+        );
+        assert_eq!(
+            serve(&core, true).len(),
+            served.len(),
+            "a subagent request gets no slice"
+        );
+        assert!(
+            valid_m0m1_shape(&core),
+            "the slice unit keeps the frozen set valid"
         );
     }
 }
