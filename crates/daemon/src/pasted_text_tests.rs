@@ -1020,3 +1020,57 @@ async fn a_source_stores_its_pasted_block_when_its_extraction_answer_is_accepted
         [pasted_row(PASTED_REPORT)]
     );
 }
+
+/// A run of machine output pasted without a fence takes nothing from the message's ordinary
+/// capture. This fixture checks search-row parity for one layout: the key-off rows and the
+/// key-on rows other than the pasted-text row match by id, visibility and text, and the pasted
+/// row does not hold the rule. It does not show the rule was approved. The traceback's
+/// introduction ends in a colon and the frames are indented, which ordinary statement reading
+/// can refuse, so a visible rule needs a different message.
+#[tokio::test]
+async fn a_rule_beside_an_unfenced_paste_is_captured_as_with_the_key_off() {
+    const RULE: &str = "From now on, run the billing tests before every push.";
+    let message = format!(
+        "The nightly settle job died again this morning.\nTraceback (most recent call last):\n  File \"/srv/app/billing.py\", line 88, in settle\n    total = invoice.lines[0].amount\nIndexError: list index out of range\n{RULE}"
+    );
+    let extractor = |message: &Value| {
+        if message["text"]
+            .as_str()
+            .is_some_and(|text| text.ends_with(RULE))
+        {
+            json!([{"category":"PROJECT_RULES","content":"Run the billing tests before every push.","quote":RULE,"speaker":"user","lifetime":"lasting"}])
+        } else {
+            json!([])
+        }
+    };
+    let source = || json!([{"id":"native-user-1","role":"user","text":message}]);
+    let shared = tempfile::tempdir().unwrap();
+    let project = shared.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let (control, _state, _store, _dir, _) = pasted_text_handler(false).await;
+    bind_project(&control, &project);
+    capture_round(&control, source(), extractor).await;
+    let expected = searchable_rows(&control, &project);
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    assert_eq!(expected[0].3, format!("User stated: {RULE}"));
+    let (handler, _state, _store, _dir, _) = pasted_text_handler(true).await;
+    bind_project(&handler, &project);
+    capture_round(&handler, source(), extractor).await;
+    let (pasted, others): (Vec<_>, Vec<_>) = searchable_rows(&handler, &project)
+        .into_iter()
+        .partition(|row| row.1 == "PASTED_TEXT");
+    assert_eq!(others, expected, "the rule is captured as with the key off");
+    let [(_, _, visibility, text)] = pasted.as_slice() else {
+        panic!("one pasted-text row: {pasted:?}");
+    };
+    assert_eq!(visibility, &kernel::SurfaceVisibility::Labeled);
+    assert!(
+        text.contains("IndexError: list index out of range"),
+        "{text}"
+    );
+    assert!(
+        text.starts_with("From a user message: The nightly settle job"),
+        "{text}"
+    );
+    assert!(!text.contains(RULE), "{text}");
+}
