@@ -3958,13 +3958,14 @@ mod tests {
         assert_eq!(default, Some(DaemonConfig::default().memory_pasted_text));
     }
 
-    /// The e2e host harness measures a build with its own default: it starts the daemon with
-    /// `XDG_CONFIG_HOME` at `<data directory>/fixture-config`, a directory of mode
-    /// 0700 holding `eidnara/eidnara.jsonc` alone, written whole as strict JSON of mode 0600 by
-    /// `packages/e2e-tests/src/rust-runner/hermetic-host.ts` (`startHost`), with no
-    /// `eidnara.json` and no link on the way, and `HOME` the runner's own home. None of the
-    /// documents the harness writes for its suites names the key, so each must read as on; a
-    /// reader that read one of them as off would measure the key off against its default.
+    /// The documents the e2e host harness writes read as on for the daemon's own read: it
+    /// starts the daemon with `XDG_CONFIG_HOME` at `<data directory>/fixture-config`, a
+    /// directory of mode 0700 holding `eidnara/eidnara.jsonc` alone, written whole as strict
+    /// JSON of mode 0600 by `packages/e2e-tests/src/rust-runner/hermetic-host.ts`
+    /// (`startHost`), with no `eidnara.json` and no link on the way, and `HOME` the runner's own
+    /// home. None of these documents names the key, so each must read as on. This pins the
+    /// daemon's read alone: the harness's plugin resolves another base than the daemon's, so its
+    /// requests answer off, and no harness run measures the key's default.
     #[test]
     fn the_pasted_text_key_reads_on_from_each_document_the_e2e_harness_writes() {
         use std::os::unix::fs::PermissionsExt;

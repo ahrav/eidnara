@@ -414,7 +414,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     }
     if (isPlainObject(memory) && stripLeafBlock(memory, "pasted_text", "enabled")) {
         warnings.push(
-            "Ignoring memory.pasted_text from project config (security: storing the blocks a user pastes into a conversation requires user-level consent).",
+            "Ignoring memory.pasted_text from project config (security: whether the blocks a user pastes into a conversation are stored is the user's choice; a repository cannot turn it on or off).",
         );
     }
     if (isPlainObject(memory) && stripLeafBlock(memory, "auto_inject", "enabled")) {

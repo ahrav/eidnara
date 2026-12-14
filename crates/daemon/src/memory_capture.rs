@@ -2455,7 +2455,7 @@ pub(crate) struct ClientMatch {
 /// of the key, made with the daemon's rules ([`PASTED_TEXT_READING_FIELD`]), and its answer
 /// ([`Self::request_answer`]) is on only when the request names the daemon's own base
 /// ([`Self::names_own_base`]), the client's reading is on, and one ask of the key on that
-/// request answers on ([`Self::ask_until`]); any other request answers off. Each source the
+/// request answers on; any other request answers off. Each source the
 /// request queues holds that answer ([`Self::hold_enqueued`]), in memory and keyed by its
 /// capture project and job id; a source the store already held keeps the answer of the request
 /// that first queued it. A submission freezes a source's pasted blocks only when the source

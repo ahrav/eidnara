@@ -1699,13 +1699,15 @@ known on is on: a request whose answer is off or not known queues its
 sources holding off, and their plans are frozen with their other memories
 and without their pasted blocks, which are then never stored for those
 sources, so a slow file costs those blocks and holds up no other memory; the
-daemon log records each request whose answer was not known. The
+daemon log records requests whose answer was not known, at most one line a
+minute with the count of the requests since the last line. The
 ask runs before the request takes the capture commit gate, so a slow file
 holds no gate. A document rewritten in place is empty or cut off between its
 truncation and its write, and an ask in that moment reads off: that
 request's sources hold off, and the next request reads the document again. A plan that holds these
 memories is a plan of version 4 like any other (below), and its commit writes
-every memory it holds; a plan of version 3, frozen by an earlier build that
+its pasted blocks while its source holds on, under the rules of every other
+memory it holds; a plan of version 3, frozen by an earlier build that
 asked the key again when it published, is written without its pasted blocks
 (below). An earlier binary refuses a plan of version 4, and it is not run
 against a store a newer release has written (the rollback rule of
