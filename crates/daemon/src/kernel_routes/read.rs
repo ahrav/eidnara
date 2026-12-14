@@ -408,12 +408,26 @@ pub(crate) fn domain_decisions_in_serving_order(
     as_of: i64,
     domain_id: &str,
 ) -> Result<(i64, i64, Vec<VisibleRow>), KernelError> {
-    let visible = store.visible_domain_decisions_as_of_in_scope(
-        surface,
-        as_of,
-        domain_id,
-        Some(project.scope_term()),
-    )?;
+    domain_decisions_in_serving_order_within(store, project, surface, as_of, domain_id, None)
+}
+
+/// [`domain_decisions_in_serving_order`] whose wait for a pooled reader ends at `budget`'s
+/// deadline when one is given, with [`KernelError::Deadline`].
+pub(crate) fn domain_decisions_in_serving_order_within(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    surface: Surface,
+    as_of: i64,
+    domain_id: &str,
+    budget: Option<&kernel::applicability::EvalBudget>,
+) -> Result<(i64, i64, Vec<VisibleRow>), KernelError> {
+    let scope = Some(project.scope_term());
+    let visible = match budget {
+        Some(budget) => store.visible_domain_decisions_as_of_in_scope_within_budget(
+            surface, as_of, domain_id, scope, budget,
+        )?,
+        None => store.visible_domain_decisions_as_of_in_scope(surface, as_of, domain_id, scope)?,
+    };
     let selection = RowSelection::DomainDecisions(domain_id);
     let mut filter = ScopeFilter::new(project);
     let mut terms = stored_terms(store);

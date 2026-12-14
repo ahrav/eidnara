@@ -3516,7 +3516,10 @@ const PURGE_PAGE: usize = 256;
 ///
 /// The caller holds the capture commit gate, which every capture publication writes under, so
 /// no block is published between the read and the commit; a decision another writer retired in
-/// between is passed over.
+/// between is passed over. The reads wait for a Kernel reader and the commit for the writer no
+/// later than one [`COMMIT_WAIT`] from the start, as a publication does, so the gate is held no
+/// longer than that; a purge that ends there retires nothing and runs again at the next
+/// opt-out.
 pub(crate) fn purge_pasted_text(
     coordinator: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -3528,21 +3531,26 @@ pub(crate) fn purge_pasted_text(
     let kernel = coordinator
         .kernel_store()
         .map_err(|_| "kernel_unavailable")?;
+    // The reads wait for a pooled reader, and the commit for the writer, no later than one
+    // commit wait from now, so the gate the caller holds is held no longer than that.
+    let deadline = Instant::now() + COMMIT_WAIT;
+    let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
     let unavailable = |_| "kernel_unavailable";
-    let tip = kernel.tip().map_err(unavailable)?;
-    let (_, _, rows) = kernel_routes::read::domain_decisions_in_serving_order(
+    let tip = kernel.tip_within_budget(&budget).map_err(unavailable)?;
+    let (_, _, rows) = kernel_routes::read::domain_decisions_in_serving_order_within(
         &kernel,
         project,
         kernel::Surface::ExplicitSearch,
         tip,
         "memory",
+        Some(&budget),
     )
     .map_err(unavailable)?;
     let ids: Vec<String> = rows.into_iter().map(|row| row.object.object_id).collect();
     let mut pasted = Vec::new();
     for page in ids.chunks(PURGE_PAGE) {
         let decisions = kernel
-            .decisions_for_objects_as_of(page, tip)
+            .decisions_for_objects_as_of_within_budget(page, tip, &budget)
             .map_err(unavailable)?;
         pasted.extend(
             decisions
@@ -3565,7 +3573,7 @@ pub(crate) fn purge_pasted_text(
         cause: "the user turned memory.pasted_text.enabled off".into(),
     };
     let receipt = kernel
-        .commit_before(Instant::now() + COMMIT_WAIT, intent, |envelope| {
+        .commit_before(deadline, intent, |envelope| {
             let mut retired = 0usize;
             for id in &pasted {
                 let live = envelope
