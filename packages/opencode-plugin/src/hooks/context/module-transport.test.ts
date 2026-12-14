@@ -41,6 +41,8 @@ import {
 } from "./module-transport";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
+/** A connection file path the transports below are built with and never read. */
+const UNUSED_CONNECTION_FILE = join(tmpdir(), "unused-eidnara-host.json");
 
 type TransportInternals = {
     client: HostClient | null;
@@ -87,7 +89,7 @@ function closeRouteOnlyClient(closeRoute: (handle: RouteHandle) => Promise<void>
 
 describe("HostModuleTransport forgetRoute", () => {
     test("closes the cached route on the host as it evicts the handle, without waiting on the close", () => {
-        const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(transport);
         const closed: RouteHandle[] = [];
         state.client = closeRouteOnlyClient((handle) => {
@@ -104,7 +106,7 @@ describe("HostModuleTransport forgetRoute", () => {
     });
 
     test("a route absent from the cache sends no close", () => {
-        const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(transport);
         const closed: RouteHandle[] = [];
         state.client = closeRouteOnlyClient(async (handle) => {
@@ -119,7 +121,7 @@ describe("HostModuleTransport forgetRoute", () => {
 
 describe("HostModuleTransport shared connection wait", () => {
     test("each caller stops waiting at its own deadline without cancelling the shared flight", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const shared = new Promise<never>(() => {});
         transport.connectionPromise = shared;
 
@@ -133,7 +135,7 @@ describe("HostModuleTransport shared connection wait", () => {
     });
 
     test("each caller aborts its own wait without cancelling the shared flight", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const shared = new Promise<never>(() => {});
         transport.connectionPromise = shared;
         const controller = new AbortController();
@@ -276,7 +278,7 @@ describe("module identity and send deadline", () => {
     test("a caller-supplied timeout shortens but never lifts the five-second transform cap", async () => {
         expect(__moduleTransportTest.TRANSFORM_SEND_TIMEOUT_MS).toBe(5_000);
         const observed = new Map<string, number>();
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         transport.ensureRoute = async (sessionId, _projectRoot, deadline) => {
             observed.set(sessionId, deadline.remainingMs());
             throw new Error("stop before dialing");
@@ -313,7 +315,7 @@ describe("route keys follow the filesystem", () => {
             mkdirSync(projectA);
             mkdirSync(projectB);
             symlinkSync(projectA, current);
-            const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+            const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
             expect(transport.canonicalRoot(current)).toBe(realpathSync.native(projectA));
 
             unlinkSync(current);
@@ -333,7 +335,7 @@ describe("route keys follow the filesystem", () => {
 
 describe("transient route-open rejections retry inside the deadline", () => {
     test("an allowlisted terminal code is retried and a later success is returned", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 4, epoch: 1 } as unknown as RouteHandle;
         let attempts = 0;
         const client = {
@@ -354,7 +356,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
     });
 
     test("a non-allowlisted terminal code is not retried", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let attempts = 0;
         const client = {
             routeOpen: async () => {
@@ -374,7 +376,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
 
 describe("a local close wins over recovery", () => {
     test("a body is not replayed after closeSession fenced the in-flight opening", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let opens = 0;
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const client = {
@@ -405,7 +407,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("a close during connection setup opens no replacement route", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let opens = 0;
         const client = {
             routeOpen: async () => {
@@ -440,7 +442,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("a close during connection setup stops the body before it is written", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let requests = 0;
         const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
         const client = {
@@ -473,7 +475,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("reports a cached route for one session only", () => {
-        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const transport = internals(instance);
         const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
         transport.routes.set("s\0/tmp", {
@@ -486,7 +488,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("a call queued behind the lane when the session closes does not send", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let requests = 0;
         let finishFirst: ((value: unknown) => void) | undefined;
         const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
@@ -535,7 +537,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("a failed dispatch keeps the lane fenced by teardown after a route close", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const broken = Promise.withResolvers<never>();
         const started = Promise.withResolvers<void>();
         const teardown = Promise.withResolvers<void>();
@@ -594,7 +596,7 @@ describe("a local close wins over recovery", () => {
     });
 
     test("a call started after closeSession can use the lane after active work settles", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let requests = 0;
         let finishFirst: ((value: unknown) => void) | undefined;
         const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
@@ -643,7 +645,7 @@ describe("a local close wins over recovery", () => {
 
 describe("credential rotation during a route bind", () => {
     test("the route binds and is cached under one credential snapshot even if the environment moves mid-bind", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const credentialName = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
         const previous = process.env[credentialName];
         const sources: Array<Record<string, string | undefined> | undefined> = [];
@@ -688,7 +690,7 @@ describe("credential rotation during a route bind", () => {
 
 describe("route opening observes the caller's abort", () => {
     test("a route that binds after the transport deadline is closed, not stranded", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const closed: RouteHandle[] = [];
         const client = {
@@ -715,7 +717,7 @@ describe("route opening observes the caller's abort", () => {
     });
 
     test("an abort while routeOpen is pending settles the caller and lets the open finish into the cache", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const route = { channel: 3, epoch: 1 } as unknown as RouteHandle;
         const client = {
@@ -748,7 +750,7 @@ describe("route opening observes the caller's abort", () => {
     });
 
     test("a joiner of a shared opening times out on its own deadline", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const client = {
             routeOpen: () => new Promise<RouteHandle>(() => {}),
         } as unknown as HostClient;
@@ -772,7 +774,7 @@ describe("route opening observes the caller's abort", () => {
     });
 
     test("a close during route-open backoff stops the next bind attempt", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let attempts = 0;
         const client = {
             routeOpen: async () => {
@@ -796,7 +798,7 @@ describe("route opening observes the caller's abort", () => {
     });
 
     test("an opening bound under older credentials is fenced, not joined", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const opens: Array<(route: RouteHandle) => void> = [];
         const closed: RouteHandle[] = [];
         const client = {
@@ -846,7 +848,7 @@ describe("route opening observes the caller's abort", () => {
 
 describe("possibly sent bodies fence the session lane", () => {
     test("an expired budget is refused before the body reaches the facade", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let requests = 0;
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         const client = {
@@ -875,7 +877,7 @@ describe("possibly sent bodies fence the session lane", () => {
     });
 
     test("the lane stays held until the superseded connection's teardown settles", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let releaseTeardown: (() => void) | undefined;
         const teardown = new Promise<void>((resolve) => {
             releaseTeardown = resolve;
@@ -926,7 +928,7 @@ describe("possibly sent bodies fence the session lane", () => {
     });
 
     test("the lane stays held until a client that a generation read retired has closed", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let finishClose: (() => void) | undefined;
         const closing = new Promise<void>((resolve) => {
             finishClose = resolve;
@@ -994,7 +996,7 @@ describe("possibly sent bodies fence the session lane", () => {
 
 describe("call policy is keyed off the body it forwards", () => {
     test("accepts the eidnara_note facade body and normal method-discriminated bodies", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bodies: unknown[] = [];
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         const client = {
@@ -1033,7 +1035,7 @@ describe("call policy is keyed off the body it forwards", () => {
     });
 
     test("rejects malformed eidnara_note facade bodies before route resolution", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let ensured = 0;
         transport.ensureRoute = async () => {
             ensured += 1;
@@ -1062,7 +1064,7 @@ describe("call policy is keyed off the body it forwards", () => {
     });
 
     test("a body naming a different method is rejected before any deadline is chosen", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let ensured = 0;
         transport.ensureRoute = async () => {
             ensured += 1;
@@ -1085,7 +1087,7 @@ describe("call policy is keyed off the body it forwards", () => {
 
 describe("connection backoff is not a connection failure", () => {
     test("one expired connection-file snapshot deadline leaves the next dial unthrottled, two in a row back off", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const expired = Object.assign(new Error("connection file snapshot deadline expired"), {
             name: "ConnectionFileError",
             code: "deadline_expired",
@@ -1108,7 +1110,7 @@ describe("connection backoff is not a connection failure", () => {
     });
 
     test("an active backoff propagates without a generation change", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         transport.nextProbeMs = performance.now() + 60_000;
         const before = transport.connectionGeneration;
         await expect(
@@ -1139,7 +1141,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     }
 
     test("a pre-send refusal without route or connection turnover propagates", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const refusal = new HostCallError("not_sent", "admission refused", "memory_cap");
         fakeRoute(transport, () => Promise.reject(refusal));
 
@@ -1155,7 +1157,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("an over-limit body refusal propagates without route or connection turnover", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const refusal = new HostCallError(
             "not_sent",
             "frame body length 67108865 exceeds max 67108864",
@@ -1190,7 +1192,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a stale route handle reports a generation change", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let route: RouteHandle | undefined;
         fakeRoute(transport, () => Promise.reject(new StaleRouteHandleError(route as RouteHandle)));
         route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
@@ -1207,7 +1209,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a request the facade refuses on a closed client reports a generation change", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         fakeRoute(transport, () =>
             Promise.reject(new HostClientError("client closed", "client_closed")),
         );
@@ -1229,7 +1231,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a failure before the route of a connection another holder retired keeps its replacement open", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const retired = { isClosed: true } as unknown as HostClient;
         const replacement = { isClosed: false } as unknown as HostClient;
         transport.client = retired;
@@ -1258,7 +1260,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a connection that fails while its route opens is retired after the attempt retired an earlier one", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const rotated = {} as unknown as HostClient;
         const dialed = {
             routeOpen: () =>
@@ -1294,7 +1296,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a route opening that fails on a client another holder retired keeps the replacement open", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const replacement = {} as unknown as HostClient;
         const retired = {
             routeOpen: async () => {
@@ -1326,7 +1328,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a route the host closes while it opens is opened again on the same connection", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         let opens = 0;
         const client = {
@@ -1359,7 +1361,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a request the facade refuses on a closed client is sent once on the next connection", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         const closed = {
             request: () => Promise.reject(new HostClientError("client closed", "client_closed")),
@@ -1395,7 +1397,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("an answer that arrives after the transport retired its connection is an unknown outcome", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         fakeRoute(transport, async () => {
             // Another caller retires the connection while the daemon is answering.
             await transport.invalidateConnection();
@@ -1414,7 +1416,7 @@ describe("generation-sensitive not-sent outcomes", () => {
     });
 
     test("a body built under an older generation is not sent once the route settles on a newer one", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let sent = 0;
         fakeRoute(transport, async () => {
             sent += 1;
@@ -1668,7 +1670,7 @@ describe("managed startup envelope harness closures", () => {
 
 describe("HostModuleTransport prepareSession", () => {
     test("opens the session's route so the session's first call sends on it without a second open", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 5, epoch: 1 } as unknown as RouteHandle;
         let opens = 0;
         const sent: unknown[] = [];
@@ -1702,7 +1704,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a refused route open is tried once, and the session's first call opens the route with its own retries", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         let opens = 0;
         const sent: string[] = [];
@@ -1740,7 +1742,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("an abort of the preparation's signal while it waits for the lane ends it with no route open", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let answer: () => void = () => {};
         const answered = new Promise<void>((resolve) => {
             answer = resolve;
@@ -1781,7 +1783,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a close while the preparation connects fences the session and keeps the shared connection", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let opens = 0;
         const client = {
             routeOpen: async () => {
@@ -1812,7 +1814,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a close while the preparation opens the route leaves no route cached", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const closed: RouteHandle[] = [];
         const client = {
@@ -1842,7 +1844,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("closing immediately after preparation takes the lane skips dialing", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const client = {} as HostClient;
         transport.client = client;
         let dials = 0;
@@ -1863,7 +1865,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("closing a call still waiting to connect leaves the shared client open", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bothConnecting = Promise.withResolvers<void>();
         const connected = Promise.withResolvers<{ client: HostClient }>();
         const opened: string[] = [];
@@ -1906,7 +1908,7 @@ describe("HostModuleTransport prepareSession", () => {
         "deadline",
         "route gone",
     ] as const)("a preparation's %s leaves its peer live", async (end) => {
-        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json", "context", 80);
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE, "context", 80);
         const transport = internals(instance);
         const bind = Promise.withResolvers<RouteHandle>();
         const started = Promise.withResolvers<void>();
@@ -1955,7 +1957,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a route selected before connection retirement cannot dispatch on the old client", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         let sent = 0;
         const client = {
             routeOpen: async () => new RouteHandle(9, 1),
@@ -1986,7 +1988,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a socket-shaped abort from a pre-send waiter keeps the connection live", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bind = Promise.withResolvers<RouteHandle>();
         const entered = Promise.withResolvers<void>();
         let sent = 0;
@@ -2024,7 +2026,7 @@ describe("HostModuleTransport prepareSession", () => {
         "route_closed",
         "route_gone",
     ])("a terminal handler reply %s preserves the route without replay", async (code) => {
-        const state = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const state = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = new RouteHandle(9, 1);
         const terminal = new HostCallError("terminal", "handler refused", code);
         const sent: RouteHandle[] = [];
@@ -2062,7 +2064,7 @@ describe("HostModuleTransport prepareSession", () => {
         "backoff",
         "forgotten",
     ] as const)("a longer-lived %s joiner handles the shared bind deadline", async (purpose) => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bind = Promise.withResolvers<RouteHandle>();
         const entered = Promise.withResolvers<void>();
         const fresh = new RouteHandle(10, 1);
@@ -2148,7 +2150,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a route-only Goodbye preserves an unknown send while another session completes", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const a = new RouteHandle(8, 1);
         const b = new RouteHandle(9, 1);
         const gone = Promise.withResolvers<never>();
@@ -2184,7 +2186,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("forgetting a selected route fences dispatch before a session close", async () => {
-        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const transport = internals(instance);
         const route = new RouteHandle(9, 1);
         const closed: RouteHandle[] = [];
@@ -2222,7 +2224,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("a preparation closed at FIFO promotion leaves another session's request live", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const requestA = Promise.withResolvers<{ ok: true }>();
         const requestB = Promise.withResolvers<{ ok: true }>();
         const opened: string[] = [];
@@ -2273,7 +2275,7 @@ describe("HostModuleTransport prepareSession", () => {
         "preparation",
         "aborted preparation",
     ] as const)("a failed %s bind retires its client after withdrawal", async (purpose) => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bound = Promise.withResolvers<RouteHandle>();
         const started = Promise.withResolvers<void>();
         const client = {
@@ -2318,7 +2320,7 @@ describe("HostModuleTransport prepareSession", () => {
         "close",
         "forget",
     ] as const)("%s accounts for a stale route before a duplicate session close", async (operation) => {
-        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const transport = internals(instance);
         const aRoute = new RouteHandle(9, 1);
         const bRoute = new RouteHandle(10, 1);
@@ -2367,7 +2369,7 @@ describe("HostModuleTransport prepareSession", () => {
         "close",
         "forget",
     ] as const)("a bind withdrawn by %s leaves the shared client live", async (operation) => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const bound = Promise.withResolvers<RouteHandle>();
         const late = new RouteHandle(9, 1);
         const closed: RouteHandle[] = [];
@@ -2404,7 +2406,7 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test("aborting during a shared dial leaves the connection available to another session", async () => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const shared = Promise.withResolvers<{ client: HostClient }>();
         transport.connectionPromise = shared.promise;
         const opened: string[] = [];
@@ -2447,7 +2449,7 @@ describe("HostModuleTransport prepareSession", () => {
         "late success",
         "retryable refusal",
     ] as const)("an aborted preparation leaves its successor a fresh bind after %s", async (outcome) => {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const abandoned = Promise.withResolvers<RouteHandle>();
         const successor = Promise.withResolvers<void>();
         const route = new RouteHandle(9, 1);
@@ -2508,7 +2510,7 @@ describe("HostModuleTransport prepareSession", () => {
 
 describe("HostModuleTransport session lane behind a capture call", () => {
     function laneTransport(captureAnswered: Promise<void>) {
-        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
         const sent: string[] = [];
         const client = {
