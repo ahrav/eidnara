@@ -2282,8 +2282,8 @@ async fn a_clients_own_reading_can_only_restrict_the_daemons() {
 /// comes from a doubt retires nothing. A block is stored with both readings on. A client that
 /// reads off, one that sends no reading, and the daemon's own key read off (here the test
 /// key, whose off is no clean `false`) each leave it stored. A client that reads an opt-out
-/// retires it, as a deletion retires a memory, and its own source holds off. A later request
-/// that reads on again stores its block anew.
+/// retires it, as a deletion retires a memory, with the capture commit gate released, and its
+/// own source holds off. A later request that reads on again stores its block anew.
 #[tokio::test]
 async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_on_stores_anew() {
     let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
@@ -2325,12 +2325,24 @@ async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_o
         .map(|(id, ..)| id)
         .collect();
     assert_eq!(ids.len(), 1);
+    // The purge runs once the capture commit gate is released.
+    let purges_with_the_gate_free = Arc::new(Mutex::new(Vec::new()));
+    {
+        let (gate, seen) = (
+            Arc::clone(&handler.capture_commit_gate),
+            Arc::clone(&purges_with_the_gate_free),
+        );
+        handler.pasted_text.before_purge_for_test(move || {
+            seen.lock().unwrap().push(gate.try_lock().is_ok());
+        });
+    }
     enqueue_reading(
         &handler,
         Some("opted_out"),
         report("opted-out", OTHER_REPORT),
     )
     .await;
+    assert_eq!(*purges_with_the_gate_free.lock().unwrap(), [true]);
     assert_eq!(pasted_rows(&handler, &project), Vec::<String>::new());
     let kernel = handler.kernel.kernel_store().unwrap();
     let live = kernel

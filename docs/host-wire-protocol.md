@@ -1564,11 +1564,13 @@ An opt-out is the user's affirmative `false`: a request that names the
 daemon's base and whose client sends `"opted_out"`, or whose daemon read
 finds the key `false` in its own place in a document it reads cleanly; a
 client of another base answers off whatever it sends, and retires nothing.
-Such a request answers off, and, under the capture commit gate, the daemon
-forgets the answer every source of the project holds and retires every
-`PASTED_TEXT` memory the project serves on explicit search, in one Kernel
-commit that retires each such decision as the host memory tool's deletion
-does, under capture's actor with the opt-out as its cause. The purge is per
+Such a request answers off. Before it queues its own sources, the daemon
+forgets, under the capture commit gate, the answer every source of the
+project holds, so none publishes a pasted block from then on; then, with the
+gate released, it retires every `PASTED_TEXT` memory the project serves on
+explicit search, in one Kernel commit that retires each such decision as the
+host memory tool's deletion does, under capture's actor with the opt-out as
+its cause. One purge of a project runs at a time. The purge is per
 capture project, at that project's next queueing request: a project that
 queues no message after the opt-out keeps its blocks until it does. Its
 reads and its commit wait for the Kernel no longer than five seconds; a

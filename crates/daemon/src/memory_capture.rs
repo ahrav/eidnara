@@ -1986,10 +1986,10 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().expect("capture publication mutex");
             if answer == PastedTextConsent::OptedOut {
-                key.opted_out(&project, || purge_pasted_text(&kernel, &kernel_project));
+                key.act_on_opt_out(&commit_gate, &project, &kernel, &kernel_project);
             }
+            let _gate = commit_gate.lock().expect("capture publication mutex");
             if !memo
                 .lock()
                 .expect("capture memo mutex")
@@ -2233,10 +2233,10 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // This request's pasted-text answer, asked before the gate is taken.
             let answer = key.request_answer(client);
-            let _gate = gate.lock().expect("capture publication mutex");
             if answer == PastedTextConsent::OptedOut {
-                key.opted_out(&project, || purge_pasted_text(&kernel, &kernel_project));
+                key.act_on_opt_out(&gate, &project, &kernel, &kernel_project);
             }
+            let _gate = gate.lock().expect("capture publication mutex");
             let mut accepted = Vec::new();
             for message in messages {
                 match store.enqueue_memory_capture(
@@ -2493,6 +2493,10 @@ pub(crate) struct PastedTextKey {
     /// A test's hook run before each settle of a held answer ([`Self::settle`]).
     #[cfg(test)]
     before_settle: Arc<Mutex<Option<LookupHook>>>,
+    /// A test's hook run before each purge, once the capture commit gate is released
+    /// ([`Self::act_on_opt_out`]).
+    #[cfg(test)]
+    before_purge: Arc<Mutex<Option<LookupHook>>>,
     /// The asks of [`Self::request_answer`] that started no read and were made again.
     #[cfg(test)]
     not_started: Arc<std::sync::atomic::AtomicUsize>,
@@ -2515,6 +2519,19 @@ struct HeldAnswers {
     /// The capture projects whose last purge failed, with the time before which no opt-out
     /// purges again and the failures in a row ([`PURGE_RETRY`]).
     purge_failures: HashMap<String, (Instant, u32)>,
+    /// The capture projects whose purge is running, so a second opt-out starts none beside it.
+    purging: HashSet<String>,
+    /// How many times a source of each capture project has been held on, so a purge that ends
+    /// marks its project purged only when none was held on while it ran.
+    holds: HashMap<String, u64>,
+}
+
+/// A purge an opt-out started ([`PastedTextKey::opted_out`]), to end with its outcome
+/// ([`PastedTextKey::purge_ended`]).
+pub(crate) struct PurgeTicket {
+    project: String,
+    /// The project's hold count when the purge started.
+    holds: u64,
 }
 
 /// How long an opt-out waits to purge a project again after its purge failed, doubled for each
@@ -2529,6 +2546,7 @@ const PURGE_RETRY_CAP: Duration = Duration::from_secs(15 * 60);
 impl HeldAnswers {
     fn hold(&mut self, source: (String, String), session: &str) {
         self.purged.remove(&source.0);
+        *self.holds.entry(source.0.clone()).or_default() += 1;
         if self.on.contains_key(&source) {
             return;
         }
@@ -2654,6 +2672,8 @@ impl PastedTextKey {
             after_lookup: Arc::default(),
             #[cfg(test)]
             before_settle: Arc::default(),
+            #[cfg(test)]
+            before_purge: Arc::default(),
             #[cfg(test)]
             not_started: Arc::default(),
         }
@@ -2831,61 +2851,98 @@ impl PastedTextKey {
     }
 
     /// Acts on the user's affirmative opt-out, which a request that queues sources of capture
-    /// project `project` saw ([`Self::request_answer`] gave [`PastedTextConsent::OptedOut`]):
-    /// forgets the answer every source of the project holds, so none freezes or publishes a
-    /// pasted block from now on, and runs `purge`, which retires the pasted blocks the
-    /// project's memory holds ([`purge_pasted_text`]). The caller holds the capture commit
-    /// gate, which every enqueue, publication and freeze of a source with blocks takes, so a
-    /// source queued with on before the opt-out cannot publish its block after the purge. A
-    /// purge that ran is not repeated until a source of the project holds on again, since a
-    /// block is stored only from a source that holds on. A purge that ended in an error runs
-    /// again at the first opt-out after a back-off ([`PURGE_RETRY`]), so one that keeps failing
-    /// holds the gate once a back-off and not on every request. Returns how many blocks the
-    /// purge retired, `None` when it did not run or failed.
-    pub(crate) fn opted_out(
+    /// project `project` saw ([`Self::request_answer`] gave [`PastedTextConsent::OptedOut`]),
+    /// before the request queues its own sources. Under the capture commit gate, which every
+    /// enqueue, publication and freeze of a source with blocks takes, it forgets the answer every
+    /// source of the project holds, so none freezes or publishes a pasted block from now on.
+    /// With the gate released it runs [`purge_pasted_text`], which retires the pasted blocks the
+    /// project's memory holds: every block published before the forget is there to read, and
+    /// one published after it comes from a source a later request held on. A purge that ran is
+    /// not repeated until a source of the project holds on again, since a block is stored only
+    /// from a source that holds on; one that ended in an error runs again at the first opt-out
+    /// after a back-off ([`PURGE_RETRY`]); and a purge already running starts no second one.
+    pub(crate) fn act_on_opt_out(
         &self,
+        gate: &Mutex<()>,
         project: &str,
-        purge: impl FnOnce() -> Result<usize, &'static str>,
+        kernel: &KernelOpenCoordinator,
+        kernel_project: &ProjectBinding,
     ) -> Option<usize> {
-        let held = || {
-            self.held
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
+        let ticket = {
+            let _gate = gate.lock().expect("capture publication mutex");
+            self.opted_out(project)
+        }?;
+        #[cfg(test)]
+        if let Some(hook) = self
+            .before_purge
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
         {
-            let mut held = held();
-            // A purged project holds no answer: holding one ends its purged state.
-            if held.purged.contains(project) {
-                return None;
-            }
-            held.forget_project(project);
-            if held
-                .purge_failures
-                .get(project)
-                .is_some_and(|(retry_at, _)| Instant::now() < *retry_at)
-            {
-                return None;
-            }
+            hook();
         }
-        match purge() {
+        self.purge_ended(ticket, purge_pasted_text(kernel, kernel_project))
+    }
+
+    /// The part of [`Self::act_on_opt_out`] that runs under the capture commit gate: forgets the
+    /// answers the project's sources hold, and returns the purge to run, `None` when the project
+    /// is purged, its purge runs, or its last purge failed within the back-off.
+    pub(crate) fn opted_out(&self, project: &str) -> Option<PurgeTicket> {
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A purged project holds no answer: holding one ends its purged state.
+        if held.purged.contains(project) {
+            return None;
+        }
+        held.forget_project(project);
+        let backing_off = held
+            .purge_failures
+            .get(project)
+            .is_some_and(|(retry_at, _)| Instant::now() < *retry_at);
+        if backing_off || !held.purging.insert(project.to_owned()) {
+            return None;
+        }
+        Some(PurgeTicket {
+            project: project.to_owned(),
+            holds: held.holds.get(project).copied().unwrap_or(0),
+        })
+    }
+
+    /// Ends the purge `ticket` started with its outcome: a purge that retired the blocks marks
+    /// its project purged unless a source of it was held on while it ran, and one that failed
+    /// starts the project's back-off. Returns how many blocks it retired.
+    pub(crate) fn purge_ended(
+        &self,
+        ticket: PurgeTicket,
+        outcome: Result<usize, &'static str>,
+    ) -> Option<usize> {
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let PurgeTicket { project, holds } = ticket;
+        held.purging.remove(&project);
+        match outcome {
             Ok(retired) => {
-                let mut held = held();
-                held.purge_failures.remove(project);
-                held.purged.insert(project.to_owned());
+                held.purge_failures.remove(&project);
+                if held.holds.get(&project).copied().unwrap_or(0) == holds {
+                    held.purged.insert(project);
+                }
                 Some(retired)
             }
             Err(error) => {
                 eprintln!("daemon: pasted-text purge failed: {error}");
-                let mut held = held();
                 let failures = held
                     .purge_failures
-                    .get(project)
+                    .get(&project)
                     .map_or(0, |(_, failures)| *failures);
                 let back_off = PURGE_RETRY
                     .saturating_mul(1 << failures.min(5))
                     .min(PURGE_RETRY_CAP);
                 held.purge_failures.insert(
-                    project.to_owned(),
+                    project,
                     (Instant::now() + back_off, failures.saturating_add(1)),
                 );
                 None
@@ -2953,6 +3010,15 @@ impl PastedTextKey {
     pub(crate) fn after_lookup_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
         *self
             .after_lookup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Runs `hook` before each purge an opt-out starts, once the capture commit gate is released.
+    #[cfg(test)]
+    pub(crate) fn before_purge_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .before_purge
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
@@ -3568,12 +3634,12 @@ const PURGE_PAGE: usize = 256;
 /// (`retire_decision`), under capture's actor with the user's opt-out as its cause, and the
 /// commit is the record of the deletion. Returns how many it retired.
 ///
-/// The caller holds the capture commit gate, which every capture publication writes under, so
-/// no block is published between the read and the commit; a decision another writer retired in
-/// between is passed over. The reads wait for a Kernel reader and the commit for the writer no
-/// later than one [`COMMIT_WAIT`] from the start, as a publication does, so the gate is held no
-/// longer than that; a purge that ends there retires nothing and runs again at the next
-/// opt-out.
+/// It runs with the capture commit gate released, after the opt-out forgot the project's held
+/// answers under it ([`PastedTextKey::act_on_opt_out`]), so no source of the project publishes
+/// a block from then on until a later request holds one on; a decision another writer retired
+/// in between is passed over. The reads wait for a Kernel reader and the commit for the writer
+/// no later than one [`COMMIT_WAIT`] from the start, as a publication does; a purge that ends
+/// there retires nothing and runs again after a back-off.
 pub(crate) fn purge_pasted_text(
     coordinator: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -7210,11 +7276,12 @@ mod tests {
         assert_eq!(answer(named.as_str(), On), Off);
     }
 
-    /// An opt-out forgets every answer its project's sources hold, and runs the purge once: a
-    /// further opt-out runs none until a source of the project holds on again, since only such a
-    /// source can store a block. A purge that failed runs again only after its back-off, so an
-    /// opt-out inside the back-off takes no purge, and still forgets the project's answers.
-    /// Another project's answers stay held.
+    /// An opt-out forgets every answer its project's sources hold, and starts the purge once: a
+    /// further opt-out starts none while it runs, nor after it until a source of the project
+    /// holds on again, since only such a source can store a block. A source held on while the
+    /// purge ran leaves the project unpurged. A purge that failed starts again only after its
+    /// back-off, and an opt-out inside the back-off still forgets the project's answers. Another
+    /// project's answers stay held.
     #[test]
     fn an_opt_out_forgets_its_projects_answers_and_purges_once_per_on() {
         let key = PastedTextKey::of_read(|| true);
@@ -7224,37 +7291,40 @@ mod tests {
         };
         key.hold_enqueued("project", "ses", &queued("job-1"), true);
         key.hold_enqueued("other", "ses", &queued("job-2"), true);
-        let count = std::cell::Cell::new(0);
-        let runs = &count;
-        let purge = |result: Result<usize, &'static str>| {
-            move || {
-                runs.set(runs.get() + 1);
-                result
-            }
-        };
-        assert_eq!(
-            key.opted_out("project", purge(Err("kernel_unavailable"))),
-            None
-        );
+        let ticket = key.opted_out("project").expect("the first opt-out purges");
         assert!(!key.holds_on("project", "job-1"));
         assert!(key.holds_on("other", "job-2"));
+        assert!(key.opted_out("project").is_none(), "one purge at a time");
+        assert_eq!(key.purge_ended(ticket, Err("kernel_unavailable")), None);
         // Inside the failed purge's back-off: no purge, and the answers are forgotten still.
         key.hold_enqueued("project", "ses", &queued("job-4"), true);
-        assert_eq!(key.opted_out("project", purge(Ok(5))), None);
+        assert!(
+            key.opted_out("project").is_none(),
+            "no purge inside the back-off"
+        );
         assert!(!key.holds_on("project", "job-4"));
-        assert_eq!(runs.get(), 1, "no purge inside the back-off");
         key.end_purge_back_off_for_test("project");
-        assert_eq!(key.opted_out("project", purge(Ok(2))), Some(2));
-        assert_eq!(key.opted_out("project", purge(Ok(0))), None);
-        assert_eq!(
-            runs.get(),
-            2,
-            "the failed purge and the one after its back-off ran"
+        let ticket = key
+            .opted_out("project")
+            .expect("a purge after the back-off");
+        // A source held on while the purge runs leaves the project unpurged.
+        key.hold_enqueued("project", "ses", &queued("job-5"), true);
+        assert_eq!(key.purge_ended(ticket, Ok(2)), Some(2));
+        let ticket = key
+            .opted_out("project")
+            .expect("a source held on during the purge needs another");
+        assert!(!key.holds_on("project", "job-5"));
+        assert_eq!(key.purge_ended(ticket, Ok(0)), Some(0));
+        assert!(
+            key.opted_out("project").is_none(),
+            "purged: nothing to retire"
         );
         key.hold_enqueued("project", "ses", &queued("job-3"), true);
-        assert_eq!(key.opted_out("project", purge(Ok(1))), Some(1));
+        let ticket = key
+            .opted_out("project")
+            .expect("a hold ends the purged state");
         assert!(!key.holds_on("project", "job-3"));
-        assert_eq!(runs.get(), 3);
+        assert_eq!(key.purge_ended(ticket, Ok(1)), Some(1));
     }
 
     /// A daemon's key is checked from its construction: with no absolute base variable it
