@@ -2872,16 +2872,36 @@ impl PastedTextKey {
             let _gate = gate.lock().expect("capture publication mutex");
             self.opted_out(project)
         }?;
-        #[cfg(test)]
-        if let Some(hook) = self
-            .before_purge
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            hook();
+        self.run_purge(ticket, || purge_pasted_text(kernel, kernel_project))
+    }
+
+    /// Runs `purge` for `ticket` and ends the ticket with its outcome ([`Self::purge_ended`]). A
+    /// panic of the purge ends the ticket as a failure, which starts the back-off, before it goes
+    /// on, so the project is not left marked as purging for the daemon's lifetime.
+    fn run_purge(
+        &self,
+        ticket: PurgeTicket,
+        purge: impl FnOnce() -> Result<usize, &'static str>,
+    ) -> Option<usize> {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            #[cfg(test)]
+            if let Some(hook) = self
+                .before_purge
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref()
+            {
+                hook();
+            }
+            purge()
+        }));
+        match outcome {
+            Ok(outcome) => self.purge_ended(ticket, outcome),
+            Err(panic) => {
+                self.purge_ended(ticket, Err("purge_panicked"));
+                std::panic::resume_unwind(panic)
+            }
         }
-        self.purge_ended(ticket, purge_pasted_text(kernel, kernel_project))
     }
 
     /// The part of [`Self::act_on_opt_out`] that runs under the capture commit gate: forgets the
@@ -7325,6 +7345,22 @@ mod tests {
             .expect("a hold ends the purged state");
         assert!(!key.holds_on("project", "job-3"));
         assert_eq!(key.purge_ended(ticket, Ok(1)), Some(1));
+    }
+
+    /// A purge that panics ends its ticket as a failure before the panic goes on: the project is
+    /// not left marked as purging, and after the back-off an opt-out purges it again.
+    #[test]
+    fn a_purge_that_panics_leaves_its_project_purgeable() {
+        let key = PastedTextKey::of_read(|| true);
+        let ticket = key.opted_out("project").expect("the first opt-out purges");
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            key.run_purge(ticket, || panic!("an injected failure of the purge"))
+        }));
+        assert!(panicked.is_err());
+        assert!(key.opted_out("project").is_none(), "the back-off");
+        key.end_purge_back_off_for_test("project");
+        let ticket = key.opted_out("project").expect("no purge is left running");
+        assert_eq!(key.run_purge(ticket, || Ok(0)), Some(0));
     }
 
     /// A daemon's key is checked from its construction: with no absolute base variable it
