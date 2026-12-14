@@ -907,6 +907,12 @@ is `user` or `assistant`. A transform of another serializer profile, one that
 carries no native rows, and one whose native rows and messages differ in
 number each yield no source. The native role names the kind of Pi entry; it
 does not show who composed the text of a `user` entry.
+Such a source may hold its transform's pasted-text answer (pasted blocks,
+below) only when its native row carries `type: "message"`, which the Pi
+plugin sets only when the row's message is its stored session entry's: a
+row without it, such as text another context handler changed or a row the
+plugin could not compare, holds off for pasted blocks whatever the request
+answered, and its ordinary extraction is the same either way.
 Optional `user_config_base` on `memory.capture` and on a `transform`
 request (Section 7.10.3) names the user configuration base the client reads
 its own user file under: `<directory>/eidnara/eidnara` without an extension,

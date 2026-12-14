@@ -689,7 +689,7 @@ async fn a_message_the_transform_checkpoint_enqueues_stores_its_pasted_block() {
             .checkpoint_transform_sources(
                 Arc::clone(&store),
                 &capture_binding(&project, "pi"),
-                &capture_transform_request(&messages),
+                &typed_capture_transform_request(&messages),
                 1,
             )
             .await,
@@ -1230,7 +1230,7 @@ async fn a_transform_checkpoint_holds_the_answer_of_its_own_request() {
         ("native-user-3", None),
     ] {
         let messages = [capture_ingress(id, "user", PASTED_REPORT, 1)];
-        let mut request = capture_transform_request(&messages);
+        let mut request = typed_capture_transform_request(&messages);
         request.user_config_base = base.map_or(crate::transform::NamedConfigBase::Absent, |base| {
             crate::transform::NamedConfigBase::Named(base.to_owned())
         });
@@ -1768,7 +1768,7 @@ async fn a_transform_body_naming_the_daemons_base_stores_its_block_through_the_r
             text,
             ordinal as u64 + 1,
         ));
-        let mut body = serde_json::to_value(capture_transform_request(&window)).unwrap();
+        let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
         assert!(body.get("user_config_base").is_none());
         if let Some(base) = base {
             body["user_config_base"] = json!(base);
@@ -1822,7 +1822,7 @@ async fn a_malformed_transform_base_matches_no_daemon_base() {
             text,
             ordinal as u64 + 1,
         ));
-        let mut body = serde_json::to_value(capture_transform_request(&window)).unwrap();
+        let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
         assert!(body.get("user_config_base").is_none());
         if let Some(base) = base {
             body["user_config_base"] = base;
@@ -1842,6 +1842,55 @@ async fn a_malformed_transform_base_matches_no_daemon_base() {
         searchable_memories(&handler, &project),
         [pasted_row(PASTED_REPORT)],
         "only the pass that omitted the field stores its block"
+    );
+}
+
+/// A Pi transform row holds its request's pasted-text answer only when the plugin typed it as
+/// the stored session entry's message (`type: "message"`). In one pass that names the daemon's
+/// base with the key on, the typed row's report stores its block and a bare row's report, text
+/// a context handler may have changed, stores none; the bare row's ordinary extraction runs as
+/// the typed row's does. A later pass that sends the same window with both rows typed grants
+/// the bare row's source nothing: it is queued already and keeps its off answer.
+#[tokio::test]
+async fn a_bare_pi_transform_row_holds_off_and_a_typed_one_holds_its_requests_answer() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    handler
+        .pasted_text
+        .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
+    let key = capture_key(&project);
+    let window = [
+        capture_ingress("native-user-typed", "user", PASTED_REPORT, 1),
+        capture_ingress("native-user-bare", "user", OTHER_REPORT, 2),
+    ];
+    let mut request = typed_capture_transform_request(&window);
+    let rows = request.native_messages.as_mut().unwrap();
+    let mut bare = (*rows[1]).clone();
+    let bare_row = bare.as_object_mut().unwrap();
+    bare_row.remove("type");
+    bare_row.remove("parentId");
+    rows[1] = Arc::new(bare);
+    let mut body = serde_json::to_value(&request).unwrap();
+    body["user_config_base"] = json!(DAEMON_BASE);
+    let answer = call_transform_request(&handler, body).await;
+    assert_eq!(answer["status"], "ok", "{answer}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while store.memory_capture_status(&key).unwrap().pending < 2 {
+        assert!(Instant::now() < until, "the checkpoint runs");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // The next pass sends the same window with both rows typed: the bare row's source is
+    // queued already and keeps its off answer.
+    let mut again = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
+    again["user_config_base"] = json!(DAEMON_BASE);
+    let answer = call_transform_request(&handler, again).await;
+    assert_eq!(answer["status"], "ok", "{answer}");
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.completed, status.failed), (2, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)],
+        "only the typed row stores its block"
     );
 }
 

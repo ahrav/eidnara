@@ -1874,6 +1874,12 @@ struct PendingFragment {
     role: String,
     text: String,
     digest: FragmentDigest,
+    /// Whether the fragment's native row carries `type: "message"`: the Pi plugin sets an
+    /// entry's type on a row only when the row's message is the stored session entry's message
+    /// (`entryRow`), so a row without it may hold text a context handler changed, or text the
+    /// plugin could not compare. Only a verified fragment may hold its request's on answer for
+    /// pasted blocks; its ordinary extraction is the same either way.
+    verified: bool,
     // Dropped with the fragment, after the store owns its bytes.
     _charge: ByteCharge,
 }
@@ -1999,7 +2005,14 @@ impl CaptureCheckpoint {
                     now_ms(),
                 ) {
                     Ok(enqueued @ CaptureEnqueue::Accepted { .. }) => {
-                        key.hold_enqueued(&project, &session, &enqueued, answer);
+                        // A row the plugin did not verify as the stored entry's message holds
+                        // off, whatever the request answered; a replay keeps its first answer.
+                        key.hold_enqueued(
+                            &project,
+                            &session,
+                            &enqueued,
+                            answer && fragment.verified,
+                        );
                         accepted.push(fragment.digest);
                     }
                     _ => {
@@ -2089,6 +2102,7 @@ impl HandlerCore {
                     continue;
                 }
                 let role = message.ck.role.as_str();
+                let verified = native[index].get("type").and_then(Value::as_str) == Some("message");
                 refused |= native_capture_fragments(message, |id, text| {
                     if text.trim().is_empty() {
                         return Ok(());
@@ -2105,6 +2119,7 @@ impl HandlerCore {
                         role: role.to_owned(),
                         text: text.to_owned(),
                         digest,
+                        verified,
                         _charge: charge,
                     });
                     Ok(())

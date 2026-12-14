@@ -26877,6 +26877,24 @@ mod tests {
         .unwrap()
     }
 
+    /// [`capture_transform_request`] with each native row typed as the Pi plugin types a row
+    /// whose message is its stored session entry's (`type: "message"` and the entry's
+    /// `parentId`), the rows a capture checkpoint may hold a pasted-text answer for.
+    fn typed_capture_transform_request(messages: &[IngressMessage]) -> TransformRequest {
+        let mut request = capture_transform_request(messages);
+        request.native_messages = request.native_messages.map(|rows| {
+            rows.into_iter()
+                .map(|row| {
+                    let mut row = (*row).clone();
+                    row["type"] = json!("message");
+                    row["parentId"] = Value::Null;
+                    Arc::new(row)
+                })
+                .collect()
+        });
+        request
+    }
+
     impl HandlerCore {
         async fn checkpoint_transform_sources(
             &self,
