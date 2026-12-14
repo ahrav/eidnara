@@ -930,10 +930,10 @@ impl ConfigCache {
 ///   a reference key at the top of the file among them ([`consent_of`]).
 /// - So does a document that holds `memory` or `memory.pasted_text` as anything but an object;
 ///   the key with a value that is no boolean; a member of `memory.pasted_text` other than
-///   `enabled`; a key of `memory` written as an `{env:}` or `{file:}` reference, or one that
-///   neither the plugins' schema nor a setting of the daemon names; and
-///   `memory.enabled`, `memory.auto_capture`, or `memory.auto_promote` with any value but
-///   `true`.
+///   `enabled`; a key of `memory` written as an `{env:}` or `{file:}` reference; a member that
+///   neither the plugins' schema nor a setting of the daemon names where the members are fixed,
+///   at the top or inside a block ([`holds_an_unknown_member`]); and `memory.enabled`,
+///   `memory.auto_capture`, or `memory.auto_promote` with any value but `true`.
 ///
 /// Each read is a sample: a document changed after it is read at the next call. A name that is
 /// not found is absent, whatever the reason the open gives it: a configuration directory that
@@ -1116,6 +1116,12 @@ fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> bool {
     if holds_a_misplaced_key(&user, &mut Vec::new()) {
         return false;
     }
+    // A member that nothing names where the members are fixed may be a misspelled or misplaced
+    // switch or key, such as a flat `pasted_text_enabled`, a `memroy` block or a `pasted_txt`
+    // inside `memory.auto_search`; the plugins refuse such a file ([`holds_an_unknown_member`]).
+    if holds_an_unknown_member(&user, Some(plugin_config_schema()), &mut Vec::new()) {
+        return false;
+    }
     // `memory`, then `pasted_text`, then `enabled`: an entry on the way that is absent leaves
     // the default, and one that is present and is no object gives off.
     let Some(memory) = user.get("memory") else {
@@ -1136,11 +1142,6 @@ fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> bool {
                 .is_some_and(|value| value.as_bool() != Some(true))
         })
     {
-        return false;
-    }
-    // A member of `memory` that neither the plugins' schema nor a setting names may be a
-    // misspelled switch or key; the plugins refuse such a file.
-    if memory.keys().any(|key| !known_memory_member(key)) {
         return false;
     }
     let Some(entry) = memory.get("pasted_text") else {
@@ -2310,22 +2311,110 @@ fn holds_a_misplaced_key(value: &Value, path: &mut Vec<String>) -> bool {
     }
 }
 
-/// Whether `name` is a member of `memory` that the plugins' schema or a setting the daemon
-/// reads names.
-fn known_memory_member(name: &str) -> bool {
-    // The pointer prefix of the members of `memory`, taken from a classified key so that the
-    // pointers this file spells are the classified ones alone.
-    let memory = ConfigKey::MemoryEnabled
-        .pointer()
-        .strip_suffix("enabled")
-        .expect("memory.enabled is a member of memory");
-    known_block_key("memory", name)
-        || ConfigKey::ALL.iter().any(|key| {
-            key.pointer()
-                .strip_prefix(memory)
-                .and_then(|below| below.split('/').next())
-                == Some(name)
-        })
+/// The members of the top of a user document that the plugins drop with a warning instead of
+/// refusing the file (`REMOVED_CONFIG_KEYS` of the plugins' schema).
+const REMOVED_CONFIG_KEYS: &[&str] = &["transform_mode"];
+
+/// Whether `value`, a part of a user document at `path`, holds a member that nothing names at a
+/// place where the members are fixed: an object of the plugins' schema (`schema`) that admits no
+/// other member, or a block only a daemon setting names (`schema` is `None`), where a member is
+/// known when the schema names it, a setting's pointer runs through it ([`ConfigKey::ALL`]), or,
+/// at the top, the plugins drop it ([`REMOVED_CONFIG_KEYS`]). A map of names the user chooses,
+/// such as `command`, admits every name, and each entry is checked against the schema the map
+/// gives it. The members of a free-form object, and a value of a schema that reads no object,
+/// are not looked at. A step into a map entry or an array item is written `*` in `path`, so no
+/// setting's pointer runs through it.
+fn holds_an_unknown_member(value: &Value, schema: Option<&Value>, path: &mut Vec<String>) -> bool {
+    let within = |member: &Value, schema: Option<&Value>, step: &str, path: &mut Vec<String>| {
+        path.push(step.to_owned());
+        let held = holds_an_unknown_member(member, schema, path);
+        path.pop();
+        held
+    };
+    match value {
+        Value::Object(entries) => match schema.map(object_schema) {
+            // A block only a daemon setting names: its members are the settings' own.
+            None => entries.iter().any(|(name, member)| {
+                path.push(name.clone());
+                let unknown = !names_a_setting(path) || holds_an_unknown_member(member, None, path);
+                path.pop();
+                unknown
+            }),
+            Some(Some(ObjectSchema::Fixed(properties))) => entries.iter().any(|(name, member)| {
+                let named = properties.get(name);
+                path.push(name.clone());
+                let by_setting = names_a_setting(path);
+                let removed = path.len() == 1 && REMOVED_CONFIG_KEYS.contains(&name.as_str());
+                let unknown = !(named.is_some() || by_setting || removed)
+                    || (!removed && holds_an_unknown_member(member, named, path));
+                path.pop();
+                unknown
+            }),
+            Some(Some(ObjectSchema::Map { properties, entry })) => {
+                entries.iter().any(|(name, member)| {
+                    match properties.and_then(|properties| properties.get(name)) {
+                        Some(named) => within(member, Some(named), name, path),
+                        None => within(member, Some(entry), "*", path),
+                    }
+                })
+            }
+            Some(Some(ObjectSchema::FreeForm) | None) => false,
+        },
+        Value::Array(items) => match schema.and_then(|schema| schema.get("items")) {
+            Some(item) => items
+                .iter()
+                .any(|member| within(member, Some(item), "*", path)),
+            None => false,
+        },
+        _ => false,
+    }
+}
+
+/// How a schema node reads an object.
+enum ObjectSchema<'a> {
+    /// The members the node names, and no other.
+    Fixed(&'a serde_json::Map<String, Value>),
+    /// The members the node names, each with its own schema, and names the user chooses, each
+    /// read against `entry`.
+    Map {
+        properties: Option<&'a serde_json::Map<String, Value>>,
+        entry: &'a Value,
+    },
+    /// Any member: the node holds no list of members.
+    FreeForm,
+}
+
+/// How `schema` reads an object value, `None` when it reads no object. Of the alternatives of an
+/// `anyOf`, the first that reads an object decides.
+fn object_schema(schema: &Value) -> Option<ObjectSchema<'_>> {
+    static NO_MEMBERS: std::sync::OnceLock<serde_json::Map<String, Value>> =
+        std::sync::OnceLock::new();
+    if let Some(alternatives) = schema.get("anyOf").and_then(Value::as_array) {
+        return alternatives.iter().find_map(object_schema);
+    }
+    let properties = schema.get("properties").and_then(Value::as_object);
+    let reads_an_object =
+        schema.get("type").and_then(Value::as_str) == Some("object") || properties.is_some();
+    if !reads_an_object {
+        return None;
+    }
+    match schema.get("additionalProperties") {
+        Some(Value::Bool(false)) => {
+            Some(ObjectSchema::Fixed(properties.unwrap_or_else(|| {
+                NO_MEMBERS.get_or_init(serde_json::Map::new)
+            })))
+        }
+        Some(entry @ Value::Object(_)) => Some(ObjectSchema::Map { properties, entry }),
+        _ => Some(ObjectSchema::FreeForm),
+    }
+}
+
+/// Whether a setting the daemon reads has its pointer at or below the member at `path`.
+fn names_a_setting(path: &[String]) -> bool {
+    ConfigKey::ALL.iter().any(|key| {
+        let mut parts = key.pointer().trim_start_matches('/').split('/');
+        path.iter().all(|step| parts.next() == Some(step.as_str()))
+    })
 }
 
 fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<String>) {
@@ -3859,6 +3948,27 @@ mod tests {
         );
     }
 
+    /// The members the plugins drop at the top of a user document instead of refusing the file
+    /// are the daemon's [`REMOVED_CONFIG_KEYS`], read from the plugins' own list, so the two lists
+    /// cannot drift apart.
+    #[test]
+    fn the_removed_keys_are_the_plugins_own_list() {
+        const SCHEMA: &str =
+            include_str!("../../../packages/opencode-plugin/src/config/schema/eidnara.ts");
+        let start = SCHEMA
+            .find("export const REMOVED_CONFIG_KEYS")
+            .expect("the plugins' schema declares its removed keys");
+        let list = &SCHEMA[start..];
+        let list = &list
+            [list.find('{').expect("the list opens")..list.find("};").expect("the list closes")];
+        let names = regex::Regex::new(r"(?m)^\s+([A-Za-z_][A-Za-z0-9_]*):")
+            .unwrap()
+            .captures_iter(list)
+            .map(|name| name[1].to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(names, REMOVED_CONFIG_KEYS);
+    }
+
     /// The key that stores pasted blocks is on by default, so a document on which its reader
     /// fell back to the default would store against an opt-out. Each document is written to a
     /// file of its own and read through the reader capture asks: on only for a document that
@@ -3900,9 +4010,6 @@ mod tests {
             // Members of `memory` only the plugins' schema names, which no daemon setting reads.
             r#"{ "memory": { "git_commit_indexing": { "enabled": true } } }"#,
             r#"{ "memory": { "retrieval_count_promotion_threshold": 3 } }"#,
-            // A flat key that holds the word with another in one part is no opt-out, as the
-            // wire document and the schemas say: the default stands.
-            r#"{ "pasted_text_enabled": false }"#,
             // Blocks only a daemon setting names, with the members a setting names.
             r#"{ "memory_classifier": { "inject_docs": true }, "user_memories": { "enabled": true } }"#,
             // Members at the top that the plugins' schema names or drop.
@@ -3935,6 +4042,18 @@ mod tests {
             r#"{ "memory": { "auto_capture": 0 } }"#,
             r#"{ "memory": { "auto_promote": null } }"#,
             r#"{ "memory": { "auto_capture": "{env:CAPTURE}" } }"#,
+            // A member that nothing names where the members are fixed: a flat or dotted key at
+            // the top, a misspelled block holding a capture switch, a misspelled key inside a
+            // closed block of `memory`, and a closed field of a map entry.
+            r#"{ "pasted_text_enabled": false }"#,
+            r#"{ "memory.auto_capture": false }"#,
+            r#"{ "memory.pasted_txt.enabled": false }"#,
+            r#"{ "memroy": { "auto_capture": false } }"#,
+            r#"{ "memory": { "pasted_txt": { "enabled": false } } }"#,
+            r#"{ "memory": { "auto_search": { "enabled": true, "pasted_txt": false } } }"#,
+            r#"{ "memory": { "auto_inject": { "enabled": true, "pasted_txt": false } } }"#,
+            r#"{ "command": { "deploy": { "template": "go", "pasted_txt": false } } }"#,
+            r#"{ "memory_classifier": { "inject_docs": true, "pasted_txt": false } }"#,
             // `pasted_text` or `memory` inside a closed block where nothing names it, an entry
             // of a map of closed entries among them.
             r#"{ "command": { "deploy": { "template": "go", "memory": { "pasted_text": { "enabled": false } } } } }"#,

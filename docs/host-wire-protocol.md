@@ -1591,9 +1591,17 @@ document the daemon admitted before:
   `memory.auto_promote` with any value but `true`: capture reads these
   switches from the settings a route saved when it was bound, where a value
   of the wrong type reads as on, so the user document's own value withdraws
-  the consent for every route. So does a member of `memory` that neither
-  the plugins' schema nor a setting of the daemon names: the plugins refuse
-  such a file. So does, anywhere in the document (objects and arrays at
+  the consent for every route. So does a member that nothing names at a
+  place where the members are fixed: at the top of the document, or inside
+  a block the plugins' schema closes or only a setting of the daemon names,
+  a member is named when the plugins' schema names it, a setting of the
+  daemon is read through it, or, at the top, the plugins drop it
+  (`transform_mode`); a flat `pasted_text_enabled`, a dotted
+  `memory.auto_capture`, a misspelled `memroy` block, or a `pasted_txt`
+  inside `memory` or `memory.auto_search` reads off. A name inside a map of
+  names the user chooses, such as a command's name, is the user's own, and
+  the fixed members of its entry are checked. The plugins refuse such a
+  file. So does, anywhere in the document (objects and arrays at
   every depth), a key written as an `{env:}` or `{file:}` reference, which
   the plugins expand and the daemon cannot read, and a key one of whose
   parts, the name split at each `/` and `.`, is `pastedtext` whole when it is
@@ -1601,18 +1609,16 @@ document the daemon admitted before:
   `memory.pasted_text` itself: a misplaced or misspelled opt-out, such as a
   `pasted_text` at the top, inside `memory.auto_inject` or inside `pi`, a
   `pastedText` under `memory`, or a key spelled `memory/pasted_text/enabled`.
-  A name that holds the word among other words in one part, such as a
-  command `my-pasted-text-helper` or a flat `pasted_text_enabled` at the top,
-  is another name and is no opt-out; the opt-out is
-  `{"memory":{"pasted_text":{"enabled":false}}}`.
+  A name the user chooses that holds the word among other words in one part,
+  such as a command `my-pasted-text-helper`, is another name and is no
+  opt-out; the opt-out is `{"memory":{"pasted_text":{"enabled":false}}}`.
   So does a key holding U+E000, the character the plugins' substitution
   marks its placeholders with. So does a member written twice in one object, at any depth: the parse
   keeps the last value, which would hide an opt-out or a reference key in
   the first. A user who keeps a key spelled as a reference anywhere reads off. A
-  misspelling that is no such part, such as `pasted_txt` or
-  `pasted_text_enabled` outside `memory`, is not seen by this rule, and the
-  default then applies unless another rule reads off, as a member of
-  `memory` that no setting names does.
+  misspelling that is no such part, such as `pasted_txt`, is not seen by
+  this rule; at a place where the members are fixed it reads off as a member
+  nothing names, and inside a name the user chooses it is not seen.
 - The base is taken from `XDG_CONFIG_HOME` when it is an absolute path, judged
   on its first byte, and from `HOME` when that is an absolute path otherwise,
   as the plugins take it; the variable not taken is not looked at, and with
