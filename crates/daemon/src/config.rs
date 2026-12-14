@@ -1031,7 +1031,10 @@ fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> bool {
 
 /// What the user document at `path` says of `memory.pasted_text.enabled`: `None` when its open
 /// reports that it is not found, and otherwise the document's answer ([`consent_of`]), `false`
-/// for a name that cannot be opened or read.
+/// for a name that cannot be opened or read. A name that is not found under a directory that
+/// cannot be reached, a link on the way to it whose target is not there or whose state cannot
+/// be taken, reads `false` ([`unreachable_ancestor`]): the document may be there for the user
+/// and not for this read.
 ///
 /// The read is the bounded read of every configuration file, which refuses a link at the
 /// name, a FIFO, and anything else that is no regular file. The stamp of the entry at the
@@ -1042,6 +1045,18 @@ fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> bool {
 /// writes of one length within one tick of a coarse clock can, is not seen.
 fn consent_in(path: &Path, default: bool) -> Option<bool> {
     consent_in_observing(path, default, read_opened_file, || ())
+}
+
+/// Whether a directory on the way to `path` cannot be reached: a link whose target is not
+/// there, or an entry whose state cannot be taken for another reason than that it is not
+/// found. A directory that is simply missing can be reached, and its document is absent.
+fn unreachable_ancestor(path: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .any(|dir| match fs::symlink_metadata(dir) {
+            Ok(meta) => meta.file_type().is_symlink() && fs::metadata(dir).is_err(),
+            Err(error) => error.kind() != io::ErrorKind::NotFound,
+        })
 }
 
 /// [`consent_in`], reading the opened file with `read`, and with `after_read` called between
@@ -1056,7 +1071,9 @@ fn consent_in_observing(
 ) -> Option<bool> {
     let file = match open_config_file(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return unreachable_ancestor(path).then_some(false);
+        }
         Err(_) => return Some(false),
     };
     let read = read(&file, MAX_CONFIG_TIER_BYTES).and_then(|(bytes, before)| {
@@ -3700,6 +3717,50 @@ mod tests {
         std::fs::write(&file, document).unwrap();
         let base = home.path().to_str().unwrap().to_owned();
         (home, base, file)
+    }
+
+    /// A document that is not found under a directory the read cannot reach reads off: the
+    /// opt-out may be at the link's target, out of this read's reach for now. A link at the
+    /// `eidnara` directory and a link at the configuration directory itself, each with its
+    /// target removed, read off; while their targets are there the document is read through
+    /// them, a document that leaves the key alone reading on. A directory that is simply
+    /// missing, with no link on the way, holds no document and reads the default.
+    #[test]
+    fn a_document_behind_a_link_whose_target_is_gone_reads_off() {
+        let off = r#"{ "memory": { "pasted_text": { "enabled": false } } }"#;
+        let root = tempfile::tempdir().unwrap();
+        let ask = |xdg: &Path| pasted_text_enabled(Some(xdg.as_os_str()), None);
+        // A link at the eidnara directory.
+        let target = root.path().join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("eidnara.jsonc"), "{}").unwrap();
+        let xdg = root.path().join("xdg");
+        std::fs::create_dir_all(&xdg).unwrap();
+        std::os::unix::fs::symlink(&target, xdg.join("eidnara")).unwrap();
+        assert!(ask(&xdg), "a document read through the link");
+        std::fs::write(target.join("eidnara.jsonc"), off).unwrap();
+        assert!(!ask(&xdg), "the opt-out at the link's target");
+        std::fs::remove_dir_all(&target).unwrap();
+        assert!(!ask(&xdg), "the link's target is gone");
+        // A link at the configuration directory.
+        let real = root.path().join("real-xdg");
+        std::fs::create_dir_all(real.join("eidnara")).unwrap();
+        std::fs::write(real.join("eidnara").join("eidnara.json"), "{}").unwrap();
+        let linked = root.path().join("linked-xdg");
+        std::os::unix::fs::symlink(&real, &linked).unwrap();
+        assert!(ask(&linked), "a document read through the link");
+        std::fs::write(real.join("eidnara").join("eidnara.json"), off).unwrap();
+        assert!(!ask(&linked), "the opt-out through the link");
+        std::fs::remove_dir_all(&real).unwrap();
+        assert!(
+            !ask(&linked),
+            "the configuration directory's target is gone"
+        );
+        // A missing directory with no link on the way holds no document.
+        assert!(ask(&root.path().join("missing")), "the default");
+        let empty = root.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(ask(&empty), "no eidnara directory: the default");
     }
 
     /// The base a capture client names is the one the plugins' `path.join` gives: folded, so
