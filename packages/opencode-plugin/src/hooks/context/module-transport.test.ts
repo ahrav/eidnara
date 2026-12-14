@@ -53,6 +53,12 @@ type TransportInternals = {
     clientOptions(deadline?: Deadline): HostClientOptions;
     canonicalRoot(root: string): string;
     dispatchNextLaneWaiter(sessionId: string, lane: unknown): void;
+    beforeDeadline<T>(
+        operation: Promise<T>,
+        deadline: Deadline,
+        detail: string,
+        makeError?: () => Error,
+    ): Promise<T>;
     invalidateConnection(client?: HostClient | null): Promise<void>;
     ensureConnected(
         deadline: Deadline,
@@ -2053,7 +2059,9 @@ describe("HostModuleTransport prepareSession", () => {
         "request",
         "generation sensitive",
         "preparation",
-    ] as const)("a longer-lived %s joiner can reopen after the shared bind deadline", async (purpose) => {
+        "backoff",
+        "forgotten",
+    ] as const)("a longer-lived %s joiner handles the shared bind deadline", async (purpose) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bind = Promise.withResolvers<RouteHandle>();
         const entered = Promise.withResolvers<void>();
@@ -2083,20 +2091,57 @@ describe("HostModuleTransport prepareSession", () => {
                 signal,
                 generationSensitive,
             });
-        const owner = call(80, abort.signal).catch((error: unknown) => error);
+        const ownerExpired = Promise.withResolvers<never>();
+        const joined = Promise.withResolvers<void>();
+        const actual = transport.beforeDeadline.bind(transport);
+        let bindWaits = 0;
+        transport.beforeDeadline = <T>(
+            operation: Promise<T>,
+            deadline: Deadline,
+            detail: string,
+            makeError?: () => Error,
+        ) => {
+            if (detail === "opening the module route") {
+                bindWaits += 1;
+                if (bindWaits === 1 && purpose !== "backoff")
+                    return Promise.race([operation, ownerExpired.promise]);
+                if (bindWaits === 2) joined.resolve();
+            }
+            return actual(operation, deadline, detail, makeError);
+        };
+        const owner = call(purpose === "backoff" ? 80 : 1_000, abort.signal).catch(
+            (error: unknown) => error,
+        );
         await entered.promise;
         abort.abort(new Error("owner detached"));
         expect(await owner).toBe(abort.signal.reason);
+        const successor =
+            purpose === "preparation"
+                ? transport.prepareSession("s", "/tmp")
+                : call(2_000, undefined, purpose !== "request");
+        await joined.promise;
+        expect(opens).toBe(1);
+        if (purpose === "forgotten")
+            (transport as unknown as HostModuleTransport).forgetRoute("s", "/tmp");
+        if (purpose === "backoff")
+            bind.reject(new HostCallError("terminal", "reloading", "module_reloading"));
+        else ownerExpired.reject(new WaiterDetachedError("deadline"));
+        if (purpose === "forgotten") {
+            await expect(successor).rejects.toMatchObject({ code: "route_open_withdrawn" });
+            bind.resolve(new RouteHandle(9, 1));
+            expect(opens).toBe(1);
+            expect(sent).toEqual([]);
+            expect(transport.connectionGeneration).toBe(0);
+            return;
+        }
         if (purpose === "preparation") {
-            await expect(transport.prepareSession("s", "/tmp")).resolves.toBeUndefined();
+            await expect(successor).resolves.toBeUndefined();
             expect(sent).toEqual([]);
             await expect(call(1_000)).resolves.toEqual({ ok: true });
         } else {
-            await expect(
-                call(1_000, undefined, purpose === "generation sensitive"),
-            ).resolves.toEqual({ ok: true });
+            await expect(successor).resolves.toEqual({ ok: true });
         }
-        bind.resolve(new RouteHandle(9, 1));
+        if (purpose !== "backoff") bind.resolve(new RouteHandle(9, 1));
         expect(sent).toEqual([fresh]);
         expect(opens).toBe(2);
         expect(transport.connectionGeneration).toBe(0);

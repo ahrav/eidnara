@@ -958,7 +958,9 @@ export class HostModuleTransport {
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
                     // The code treats a facade `not_sent`, a stale handle rejected before write, a request refused by a closed client, or a failure before `request()` as proven pre-send.
-                    const staleHandle = kind !== "terminal" && isStaleRouteHandleFailure(error);
+                    const staleHandle =
+                        (!requestInvoked || kind !== "terminal") &&
+                        isStaleRouteHandleFailure(error);
                     const provenNotSent =
                         kind === "not_sent" ||
                         staleHandle ||
@@ -1189,6 +1191,7 @@ export class HostModuleTransport {
                 signal?.throwIfAborted();
                 if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
                 if (typeof joined !== "symbol") return joined;
+                if (opening.state.closed) throw this.routeOpeningWithdrawn();
                 if (this.client !== client || this.connectionGeneration !== generation) {
                     throw this.connectionChangedError(
                         "daemon connection changed while joining a module route",
