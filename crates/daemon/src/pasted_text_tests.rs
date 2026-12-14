@@ -2293,10 +2293,25 @@ async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_o
     let stored = pasted_row(PASTED_REPORT).2;
     assert_eq!(pasted_rows(&handler, &project), [stored.clone()]);
     // Doubts.
-    enqueue_reading(&handler, Some("off"), report("doubt-1", RELAYED)).await;
-    enqueue_reading(&handler, None, report("doubt-2", RELAYED)).await;
+    enqueue_reading(
+        &handler,
+        Some("off"),
+        report("doubt-1", "The first doubt holds no block."),
+    )
+    .await;
+    enqueue_reading(
+        &handler,
+        None,
+        report("doubt-2", "The second doubt holds no block."),
+    )
+    .await;
     set_pasted_text(&handler, false);
-    enqueue_reading(&handler, Some("on"), report("doubt-3", RELAYED)).await;
+    enqueue_reading(
+        &handler,
+        Some("on"),
+        report("doubt-3", "The third doubt holds no block."),
+    )
+    .await;
     set_pasted_text(&handler, true);
     assert_eq!(
         pasted_rows(&handler, &project),
@@ -2368,12 +2383,10 @@ async fn a_plan_frozen_before_an_opt_out_and_published_after_it_writes_no_block(
         report("opted-out", OTHER_REPORT),
     )
     .await;
+    // The next claim publishes the frozen plans, then hands out the opting-out request's source.
     capture_waits(&handler, Duration::from_secs(3));
-    drain_plans(&handler, &store).await;
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
-        .unwrap();
     extraction_round(&handler, relayed_memory).await;
+    assert_eq!(frozen_plans(&store), Vec::<String>::new());
     assert_eq!(
         searchable_memories(&handler, &project),
         [labeled_row(RELAYED)],
