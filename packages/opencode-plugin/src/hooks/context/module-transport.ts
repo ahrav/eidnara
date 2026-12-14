@@ -360,6 +360,7 @@ function isStaleOrDeadRouteFailure(error: unknown): boolean {
 const LOCAL_NOT_SENT_CODES = new Set([
     "memory_cap",
     "ring_full",
+    "pending_capacity",
     "deadline_expired",
     "aborted",
     "control_body_too_large",
@@ -893,6 +894,16 @@ export class HostModuleTransport {
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    if (
+                        this.client !== ensuredRoute.client ||
+                        this.connectionGeneration !== ensuredRoute.generation
+                    ) {
+                        throw new HostCallError(
+                            "not_sent",
+                            "connection changed before dispatch",
+                            DAEMON_GENERATION_CHANGED_CODE,
+                        );
+                    }
                     if (this.closedRoutes.has(ensuredRoute.route)) {
                         throw this.routeOpeningWithdrawn();
                     }
@@ -931,6 +942,15 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    if (
+                        !requestInvoked &&
+                        args.signal?.aborted &&
+                        Object.is(error, args.signal.reason)
+                    ) {
+                        if (sessionClosedSinceStart())
+                            throw this.sessionClosedError(args.sessionId);
+                        throw error;
+                    }
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
                     const callerAborted = args.signal?.aborted === true;
@@ -947,11 +967,13 @@ export class HostModuleTransport {
                     if (replayEligible && lane) delete lane.dispatch;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
-                    if (
-                        unknownChannel ||
-                        isStaleRouteHandleFailure(error) ||
-                        errorCodeOf(error) === "route_gone"
-                    ) {
+                    const goodbye =
+                        errorCodeOf(error) === "route_gone" &&
+                        (kind === "not_sent" || kind === "outcome_unknown");
+                    if (unknownChannel || isStaleRouteHandleFailure(error) || goodbye) {
+                        if (goodbye && !provenNotSent && ensuredRoute) {
+                            cleanupTicket ??= this.teardowns.get(ensuredRoute.client) ?? null;
+                        }
                         // Route-level proof evicts the dead route while retaining the connection; the facade reconnects internally when its generation retires.
                         if (ensuredRoute) {
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
@@ -1142,7 +1164,15 @@ export class HostModuleTransport {
             if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
                 // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
                 return await this.beforeDeadline(
-                    untilAborted(opening.promise, signal),
+                    untilAborted(
+                        opening.promise.catch((error: unknown) => {
+                            if (error instanceof WaiterDetachedError && !deadline.isExpired()) {
+                                throw this.routeOpeningWithdrawn();
+                            }
+                            throw error;
+                        }),
+                        signal,
+                    ),
                     deadline,
                     "opening the module route",
                     () => new WaiterDetachedError("deadline"),
@@ -1171,6 +1201,7 @@ export class HostModuleTransport {
                 const credentialSource = snapshotCredentialSource(process.env);
                 bindVersion = managedCredentialSourceVersion(credentialSource);
                 routeOpening.credentialSourceVersion = bindVersion;
+                if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
                 const open = client.routeOpen(target, identity, {
                     ...fence,
                     credentialSource,
@@ -1188,6 +1219,7 @@ export class HostModuleTransport {
                         "opening the module route",
                         () => new WaiterDetachedError("deadline"),
                     );
+                    if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
                     break;
                 } catch (error) {
                     // The facade's own route-open deadline outlives this wait; a bind that succeeds after it would install a handle nobody owns.

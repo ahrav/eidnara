@@ -1948,6 +1948,112 @@ describe("HostModuleTransport prepareSession", () => {
         expect(instance.hasSessionRoute("s")).toBe(false);
     });
 
+    test("a route selected before connection retirement cannot dispatch on the old client", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        let sent = 0;
+        const client = {
+            routeOpen: async () => new RouteHandle(9, 1),
+            request: async () => {
+                sent += 1;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const ensure = transport.ensureRoute.bind(transport);
+        transport.ensureRoute = async (...args) => {
+            const route = await ensure(...args);
+            void transport.invalidateConnection(client);
+            return route;
+        };
+        const result = await transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+            generationSensitive: true,
+        });
+        expect(result).toEqual({
+            transport_status: "connection_generation_changed",
+            previous_generation: 0,
+            current_generation: 1,
+        });
+        expect(sent).toBe(0);
+    });
+
+    test("a socket-shaped abort from a pre-send waiter keeps the connection live", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const bind = Promise.withResolvers<RouteHandle>();
+        const entered = Promise.withResolvers<void>();
+        let sent = 0;
+        const client = {
+            routeOpen: () => {
+                entered.resolve();
+                return bind.promise;
+            },
+            request: async () => {
+                sent += 1;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const abort = new AbortController();
+        const pending = transport
+            .call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+                signal: abort.signal,
+            })
+            .catch((error: unknown) => error);
+        await entered.promise;
+        const reason = Object.assign(new Error("caller deadline"), { code: "ETIMEDOUT" });
+        abort.abort(reason);
+        expect(await pending).toBe(reason);
+        bind.resolve(new RouteHandle(9, 1));
+        expect(sent).toBe(0);
+        expect(transport.connectionGeneration).toBe(0);
+    });
+
+    test("a longer-lived joiner can reopen after the shared bind deadline", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const bind = Promise.withResolvers<RouteHandle>();
+        const entered = Promise.withResolvers<void>();
+        const fresh = new RouteHandle(10, 1);
+        let opens = 0;
+        const sent: RouteHandle[] = [];
+        transport.client = {
+            routeOpen: () => {
+                if (++opens > 1) return Promise.resolve(fresh);
+                entered.resolve();
+                return bind.promise;
+            },
+            request: async (route: RouteHandle) => {
+                sent.push(route);
+                return { ok: true };
+            },
+            closeRoute: async () => {},
+        } as unknown as HostClient;
+        const abort = new AbortController();
+        const call = (timeoutMs: number, signal?: AbortSignal) =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+                timeoutMs,
+                signal,
+            });
+        const owner = call(80, abort.signal).catch((error: unknown) => error);
+        await entered.promise;
+        abort.abort(new Error("owner detached"));
+        expect(await owner).toBe(abort.signal.reason);
+        const successor = call(1_000);
+        await expect(successor).resolves.toEqual({ ok: true });
+        bind.resolve(new RouteHandle(9, 1));
+        expect(sent).toEqual([fresh]);
+        expect(opens).toBe(2);
+        expect(transport.connectionGeneration).toBe(0);
+    });
+
     test("a route-only Goodbye preserves an unknown send while another session completes", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const a = new RouteHandle(8, 1);
@@ -1957,15 +2063,20 @@ describe("HostModuleTransport prepareSession", () => {
         const entered = Promise.withResolvers<void>();
         let sent = 0;
         transport.client = {
-            routeOpen: async (_target: unknown, identity: { session: string }) => identity.session === "a" ? a : b,
+            routeOpen: async (_target: unknown, identity: { session: string }) =>
+                identity.session === "a" ? a : b,
             request: (route: RouteHandle) => {
                 if (++sent === 2) entered.resolve();
                 return route === a ? gone.promise : peer.promise;
             },
         } as unknown as HostClient;
-        const call = (sessionId: string) => transport.call({
-            sessionId, projectRoot: "/tmp", method: "session.status", body: { method: "session.status" },
-        });
+        const call = (sessionId: string) =>
+            transport.call({
+                sessionId,
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
         const failed = call("a").catch((error: unknown) => error);
         const other = call("b");
         await entered.promise;
