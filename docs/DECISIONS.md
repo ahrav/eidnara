@@ -214,6 +214,16 @@ repository, on the evaluation host.
   rounds and found high-severity findings in each, 18 in all; 13 sit in how a daemon shared by several clients
   answers each client's opt-out, and 5 in consent reads, publication waits and an upgrade's handling of older plans.
   The default stays off; the port is the roadmap's first item.
+- Attempt, 2026-12-14 (#1291): the strict reader again, with the daemon answering each queueing request on its own
+  read and on the client's own reading of the key, which can only restrict, and the default on. Three review rounds
+  ran on it. The first confirmed one critical and four high-severity findings; the second confirmed two critical and
+  sixteen high, eleven of them in a purge of stored blocks on an explicit opt-out, which was withdrawn; the third
+  confirmed six high, four on lines the change adds. The four: an array written at a daemon-only setting hides a
+  misplaced opt-out from both readers; the plugin derives its two spellings of one base from two environment reads;
+  a doubled slash before a parent segment skips a dangling link in the plugin's walk; the plugin's reader has no
+  nesting limit. The pull request closed under its rule fixed before that round. The default stays off. The
+  findings of every round fall in three classes: an opt-out the schema walk does not see, the folded and written
+  spellings of one base, and drift between the Rust and TypeScript readers.
 
 ### D17. The numbered memory block's default is off until a form shows no loss
 
