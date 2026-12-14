@@ -35,6 +35,7 @@ use memory_store::{MemoryStore, MemoryStoreError};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::config::PastedTextConsent;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
@@ -1951,11 +1952,14 @@ pub(crate) struct CaptureCheckpoint {
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
-    /// The key the transform's pasted-text answer is asked of, and whether the transform
-    /// request named the daemon's configuration base: the sources this checkpoint queues take
-    /// that request's answer ([`PastedTextKey::request_answer`]). The base the request named
-    /// is compared when the checkpoint is built and goes no further.
-    pasted_text: (PastedTextKey, bool),
+    /// The key the transform's pasted-text answer is asked of, and what the transform request
+    /// said of its client: the sources this checkpoint queues take that request's answer
+    /// ([`PastedTextKey::request_answer`]). The base the request named is compared when the
+    /// checkpoint is built and goes no further.
+    pasted_text: (PastedTextKey, ClientMatch),
+    /// Where an opt-out the request sees retires the project's pasted blocks
+    /// ([`purge_pasted_text`]).
+    kernel: (Arc<KernelOpenCoordinator>, ProjectBinding),
 }
 
 impl CaptureCheckpoint {
@@ -1969,11 +1973,12 @@ impl CaptureCheckpoint {
             harness,
             pin,
             fragments,
-            pasted_text: (key, names_own_base),
+            pasted_text: (key, client),
+            kernel: (kernel, kernel_project),
         } = self;
         kernel_routes::blocking(move || {
             // The transform's pasted-text answer, asked before the gate is taken.
-            let answer = key.request_answer(names_own_base);
+            let answer = key.request_answer(client);
             let MemoPin {
                 memo,
                 session,
@@ -1982,6 +1987,9 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let _gate = commit_gate.lock().expect("capture publication mutex");
+            if answer == PastedTextConsent::OptedOut {
+                key.opted_out(&project, || purge_pasted_text(&kernel, &kernel_project));
+            }
             if !memo
                 .lock()
                 .expect("capture memo mutex")
@@ -2011,7 +2019,7 @@ impl CaptureCheckpoint {
                             &project,
                             &session,
                             &enqueued,
-                            answer && fragment.verified,
+                            answer == PastedTextConsent::On && fragment.verified,
                         );
                         accepted.push(fragment.digest);
                     }
@@ -2153,9 +2161,9 @@ impl HandlerCore {
             fragments,
             pasted_text: (
                 self.pasted_text.clone(),
-                self.pasted_text
-                    .names_transform_base(&request.user_config_base),
+                self.pasted_text.transform_match(request),
             ),
+            kernel: (Arc::clone(&self.kernel), binding.kernel_project.clone()),
         })
     }
 
@@ -2170,13 +2178,22 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model", USER_CONFIG_BASE_FIELD],
+            &[
+                "messages",
+                "model",
+                USER_CONFIG_BASE_FIELD,
+                PASTED_TEXT_READING_FIELD,
+            ],
         ) {
             Ok(value) => value,
             Err(error) => return error,
         };
         let named = match named_config_base(request) {
             Ok(named) => named,
+            Err(error) => return error,
+        };
+        let reading = match named_pasted_text_reading(request) {
+            Ok(reading) => reading,
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
@@ -2209,13 +2226,17 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let key = self.pasted_text.clone();
         // The named base is compared here, on the request, and only the match goes on.
-        let names_own_base = key.names_own_base(named);
+        let client = key.client_match(named, reading);
+        let (kernel, kernel_project) = (Arc::clone(&self.kernel), binding.kernel_project.clone());
         // Session deletion sweeps under the same gate, so a batch lands whole
         // before the sweep or whole after it, never half-swept.
         kernel_routes::blocking(move || {
             // This request's pasted-text answer, asked before the gate is taken.
-            let answer = key.request_answer(names_own_base);
+            let answer = key.request_answer(client);
             let _gate = gate.lock().expect("capture publication mutex");
+            if answer == PastedTextConsent::OptedOut {
+                key.opted_out(&project, || purge_pasted_text(&kernel, &kernel_project));
+            }
             let mut accepted = Vec::new();
             for message in messages {
                 match store.enqueue_memory_capture(
@@ -2233,7 +2254,12 @@ impl HandlerCore {
                     now_ms(),
                 ) {
                     Ok(enqueued @ CaptureEnqueue::Accepted { .. }) => {
-                        key.hold_enqueued(&project, &session, &enqueued, answer);
+                        key.hold_enqueued(
+                            &project,
+                            &session,
+                            &enqueued,
+                            answer == PastedTextConsent::On,
+                        );
                         if let CaptureEnqueue::Accepted { job_id, .. } = enqueued {
                             accepted.push(job_id);
                         }
@@ -2321,6 +2347,19 @@ impl HandlerCore {
     }
 }
 
+/// The client's reading a `memory.capture` request sends (`pasted_text_reading`): off when the
+/// request sends none, and `invalid_params` for a value that is none of the three readings.
+fn named_pasted_text_reading(request: &Value) -> Result<PastedTextConsent, PreparedOutcome> {
+    match request.get(PASTED_TEXT_READING_FIELD) {
+        None => Ok(PastedTextConsent::Off),
+        Some(value) => value.as_str().and_then(client_reading).ok_or_else(|| {
+            invalid_params_error(
+                "memory capture pasted_text_reading must be \"on\", \"opted_out\" or \"off\"",
+            )
+        }),
+    }
+}
+
 /// The user configuration base a `memory.capture` request names (`user_config_base`): a
 /// nonempty string when present, and `invalid_params` for any other value.
 fn named_config_base(request: &Value) -> Result<Option<&str>, PreparedOutcome> {
@@ -2380,25 +2419,57 @@ pub(crate) const PASTED_TEXT_HELD_ANSWERS: usize =
 /// `<dir>/eidnara/eidnara` without an extension.
 pub(crate) const USER_CONFIG_BASE_FIELD: &str = "user_config_base";
 
+/// The field of `memory.capture` and of a `transform` request that carries the client's own
+/// reading of `memory.pasted_text.enabled`, made in its own view with the daemon's rules:
+/// `on`, `opted_out` or `off` ([`client_reading`]).
+pub(crate) const PASTED_TEXT_READING_FIELD: &str = "pasted_text_reading";
+
+/// A client's reading of the key as the wire names it: `on` for a clean read that leaves the
+/// key on, `opted_out` for a clean read of `false`, and `off` for any doubt; `None` for any
+/// other text.
+pub(crate) fn client_reading(text: &str) -> Option<PastedTextConsent> {
+    match text {
+        "on" => Some(PastedTextConsent::On),
+        "opted_out" => Some(PastedTextConsent::OptedOut),
+        "off" => Some(PastedTextConsent::Off),
+        _ => None,
+    }
+}
+
+/// What a request that queues sources says of its client, compared on the request and kept
+/// no further: whether it named the daemon's own configuration base, and the client's own
+/// reading of the key ([`PASTED_TEXT_READING_FIELD`]), off when it sent none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClientMatch {
+    pub(crate) base: bool,
+    pub(crate) reading: PastedTextConsent,
+}
+
 /// The user's `memory.pasted_text.enabled`, as each request that queues sources answers it.
 ///
 /// Consent belongs to the request that queues a source: a `memory.capture` request, or the
 /// transform request whose capture checkpoint queues it. One daemon serves every client of its
-/// data root and reads the key from the user file under its own base; a client that resolved
-/// another base keeps its consent in another file, which the daemon does not open. So the
-/// request's answer ([`Self::request_answer`]) is on only when the request names the daemon's
-/// own base ([`Self::names_own_base`]) and one ask of the key on that request answers on
-/// ([`Self::ask_until`]); a request that names another base, or whose ask is off or not known,
-/// answers off. Each source the request queues holds that answer ([`Self::hold_enqueued`]), in
-/// memory and keyed by its capture project and job id; a source the store already held keeps
-/// the answer of the request that first queued it. A submission freezes a source's pasted
-/// blocks only when the source holds on ([`Self::holds_on`]), and asks nothing; the frozen plan
-/// carries the answer through its publication, which asks nothing either, whichever request or
-/// daemon publishes it and whatever the user file says by then. A source with no answer held,
-/// such as one queued before a restart, or one whose answer was forgotten past
-/// [`PASTED_TEXT_HELD_ANSWERS`], holds off. Nothing is kept beside the answers of sources: no
-/// answer outlives the source it was given for, and the next request of any client is compared
-/// anew.
+/// data root and reads the key from the user file under its own base; a client keeps its
+/// consent in the file it reads in its own view, which may be another file under the same
+/// text, and which the daemon does not open. So the request carries the client's own reading
+/// of the key, made with the daemon's rules ([`PASTED_TEXT_READING_FIELD`]), and its answer
+/// ([`Self::request_answer`]) is on only when the request names the daemon's own base
+/// ([`Self::names_own_base`]), the client's reading is on, and one ask of the key on that
+/// request answers on ([`Self::ask_until`]); any other request answers off. Each source the
+/// request queues holds that answer ([`Self::hold_enqueued`]), in memory and keyed by its
+/// capture project and job id; a source the store already held keeps the answer of the request
+/// that first queued it. A submission freezes a source's pasted blocks only when the source
+/// holds on ([`Self::holds_on`]), and asks nothing; the publication writes them while the
+/// source still holds on ([`Self::still_holds_on`]), and asks nothing either, whatever the user
+/// file says by then. A source with no answer held, such as one queued before a restart, or one
+/// whose answer was forgotten past [`PASTED_TEXT_HELD_ANSWERS`], holds off. Nothing is kept
+/// beside the answers of sources but the projects an opt-out purged: no answer outlives the
+/// source it was given for, and the next request of any client is compared anew.
+///
+/// An answer of opted out, the user's affirmative `false` that the daemon or the client read
+/// cleanly, is off and also retires the pasted blocks capture stored for the project, and
+/// forgets every answer its sources hold, so a plan frozen on before it publishes no block
+/// ([`Self::opted_out`]). An off that comes from a doubt deletes nothing.
 ///
 /// Capture does not read the copy a route saved at its bind: the capture queue is shared by
 /// the sessions of a project and harness, so a route bound before the user turned the key off
@@ -2406,7 +2477,7 @@ pub(crate) const USER_CONFIG_BASE_FIELD: &str = "user_config_base";
 /// the user tier alone decides it for every project.
 #[derive(Clone)]
 pub(crate) struct PastedTextKey {
-    read: Arc<dyn Fn() -> bool + Send + Sync>,
+    read: Arc<dyn Fn() -> PastedTextConsent + Send + Sync>,
     /// The reads of asks that have not returned.
     reading: Arc<std::sync::atomic::AtomicUsize>,
     /// The configuration base a request's named base is compared with ([`ClientBase`]).
@@ -2438,10 +2509,14 @@ struct HeldAnswers {
     /// The held sources by the order they were held in.
     order: std::collections::BTreeMap<u64, (String, String)>,
     next: u64,
+    /// The capture projects whose pasted blocks were retired on an opt-out and none of whose
+    /// sources has held on since, so that nothing a further opt-out would retire was stored.
+    purged: HashSet<String>,
 }
 
 impl HeldAnswers {
     fn hold(&mut self, source: (String, String), session: &str) {
+        self.purged.remove(&source.0);
         if self.on.contains_key(&source) {
             return;
         }
@@ -2464,9 +2539,17 @@ impl HeldAnswers {
     }
 
     fn forget_session(&mut self, session: &str) {
+        self.forget_where(|_, held_for| held_for == session);
+    }
+
+    fn forget_project(&mut self, project: &str) {
+        self.forget_where(|(held_in, _), _| held_in == project);
+    }
+
+    fn forget_where(&mut self, forgets: impl Fn(&(String, String), &str) -> bool) {
         let order = &mut self.order;
-        self.on.retain(|_, (held_for, place)| {
-            let keep = held_for != session;
+        self.on.retain(|source, (held_for, place)| {
+            let keep = !forgets(source, held_for.as_str());
             if !keep {
                 order.remove(place);
             }
@@ -2520,7 +2603,7 @@ impl PastedTextKey {
             })),
             move || {
                 let (xdg_config_home, home) = base();
-                crate::config::pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+                crate::config::pasted_text_consent(xdg_config_home.as_deref(), home.as_deref())
             },
         )
     }
@@ -2529,10 +2612,26 @@ impl PastedTextKey {
     /// ([`Self::check_clients`]).
     #[cfg(test)]
     fn of_read(read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self::of_consent(move || {
+            if read() {
+                PastedTextConsent::On
+            } else {
+                PastedTextConsent::Off
+            }
+        })
+    }
+
+    /// A test's key that reads `read` in its three values, and matches every request's base
+    /// until the test sets one.
+    #[cfg(test)]
+    fn of_consent(read: impl Fn() -> PastedTextConsent + Send + Sync + 'static) -> Self {
         Self::with_base(ClientBase::Test(Arc::default()), read)
     }
 
-    fn with_base(own_base: ClientBase, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+    fn with_base(
+        own_base: ClientBase,
+        read: impl Fn() -> PastedTextConsent + Send + Sync + 'static,
+    ) -> Self {
         Self {
             read: Arc::new(read),
             reading: Arc::default(),
@@ -2591,31 +2690,72 @@ impl PastedTextKey {
     /// Whether a transform request's `user_config_base` names the daemon's own base
     /// ([`Self::names_own_base`]): an omitted field names none, and a malformed one, `null`
     /// included, matches no base, so its sources hold off whatever base the daemon has.
-    pub(crate) fn names_transform_base(&self, named: &crate::transform::NamedConfigBase) -> bool {
-        use crate::transform::NamedConfigBase;
+    pub(crate) fn names_transform_base(&self, named: &crate::transform::ClientText) -> bool {
+        use crate::transform::ClientText;
         match named {
-            NamedConfigBase::Absent => self.names_own_base(None),
-            NamedConfigBase::Named(base) => self.names_own_base(Some(base)),
-            NamedConfigBase::Malformed => false,
+            ClientText::Absent => self.names_own_base(None),
+            ClientText::Named(base) => self.names_own_base(Some(base)),
+            ClientText::Malformed => false,
         }
     }
 
-    /// The pasted-text answer of a request that queues sources, which named the daemon's base
-    /// when `names_own_base`: on only when it did and its ask answers on within the key's wait
-    /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). An ask that started no read, because
-    /// [`PASTED_TEXT_READS_OUTSTANDING`] reads are outstanding or no thread started, is made
-    /// again within the same cutoff. A read that started and gave no answer (it panicked, or
-    /// did not answer by the cutoff) answers off at once, as does an ask still not started at
-    /// the cutoff; the daemon log says so ([`log_consent_unknown`]). A request that names
-    /// another base reads nothing.
-    pub(crate) fn request_answer(&self, names_own_base: bool) -> bool {
-        if !names_own_base {
-            return false;
+    /// What a request that queues sources says of its client ([`ClientMatch`]): whether it
+    /// names the daemon's own base, and the client's reading it sends.
+    pub(crate) fn client_match(
+        &self,
+        named_base: Option<&str>,
+        reading: PastedTextConsent,
+    ) -> ClientMatch {
+        ClientMatch {
+            base: self.names_own_base(named_base),
+            reading,
+        }
+    }
+
+    /// [`Self::client_match`] of a transform request: its `user_config_base`
+    /// ([`Self::names_transform_base`]), and its `pasted_text_reading`, off when the field is
+    /// omitted or holds anything but one of the three readings ([`client_reading`]).
+    pub(crate) fn transform_match(
+        &self,
+        request: &crate::transform::TransformRequest,
+    ) -> ClientMatch {
+        use crate::transform::ClientText;
+        ClientMatch {
+            base: self.names_transform_base(&request.user_config_base),
+            reading: match &request.pasted_text_reading {
+                ClientText::Named(text) => client_reading(text).unwrap_or(PastedTextConsent::Off),
+                ClientText::Absent | ClientText::Malformed => PastedTextConsent::Off,
+            },
+        }
+    }
+
+    /// The pasted-text answer of a request that queues sources, whose client is `client`: on
+    /// ([`PastedTextConsent::On`]) only when the request names the daemon's base, the client's
+    /// own reading is on, and the daemon's ask answers on within the key's wait
+    /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). The client's reading can only restrict: it is
+    /// read in the client's own view, where the user's file may be another than the one the
+    /// daemon reads, and the daemon opens no path a client names. Opted out
+    /// ([`PastedTextConsent::OptedOut`]) when the client's reading is an opt-out, or the
+    /// daemon's own read is one; either is off, and the one off on which capture retires the
+    /// pasted blocks it stored ([`Self::opted_out`]). Every other answer is off. A request that
+    /// names another base, or whose client reads anything but on, reads nothing.
+    ///
+    /// An ask that started no read, because [`PASTED_TEXT_READS_OUTSTANDING`] reads are
+    /// outstanding or no thread started, is made again within the same cutoff. A read that
+    /// started and gave no answer (it panicked, or did not answer by the cutoff) answers off at
+    /// once, as does an ask still not started at the cutoff; the daemon log says so
+    /// ([`log_consent_unknown`]).
+    pub(crate) fn request_answer(&self, client: ClientMatch) -> PastedTextConsent {
+        match client.reading {
+            PastedTextConsent::OptedOut => return PastedTextConsent::OptedOut,
+            PastedTextConsent::Off => return PastedTextConsent::Off,
+            PastedTextConsent::On if !client.base => return PastedTextConsent::Off,
+            PastedTextConsent::On => {}
         }
         let until = Instant::now() + self.wait;
         loop {
             match self.ask(until) {
-                Ask::Answered(enabled) => return enabled,
+                Ask::Answered(consent) => return consent,
                 Ask::NotStarted if Instant::now() < until => {
                     #[cfg(test)]
                     self.not_started
@@ -2627,7 +2767,17 @@ impl PastedTextKey {
             }
         }
         log_consent_unknown();
-        false
+        PastedTextConsent::Off
+    }
+
+    /// [`Self::request_answer`] of a request whose client reads on, as on or not, for a test of
+    /// the base match and of the ask.
+    #[cfg(test)]
+    pub(crate) fn answers_on(&self, names_own_base: bool) -> bool {
+        self.request_answer(ClientMatch {
+            base: names_own_base,
+            reading: PastedTextConsent::On,
+        }) == PastedTextConsent::On
     }
 
     /// Holds `answer` for the source an enqueue of `session`'s message into capture project
@@ -2663,16 +2813,51 @@ impl PastedTextKey {
         }
     }
 
+    /// Acts on the user's affirmative opt-out, which a request that queues sources of capture
+    /// project `project` saw ([`Self::request_answer`] gave [`PastedTextConsent::OptedOut`]):
+    /// forgets the answer every source of the project holds, so none freezes or publishes a
+    /// pasted block from now on, and runs `purge`, which retires the pasted blocks the
+    /// project's memory holds ([`purge_pasted_text`]). The caller holds the capture commit
+    /// gate, which every enqueue, publication and freeze of a source with blocks takes, so a
+    /// source queued with on before the opt-out cannot publish its block after the purge. A purge that ended in an
+    /// error runs again at the next opt-out; one that ran is not repeated until a source of the
+    /// project holds on again, since a block is stored only from a source that holds on.
+    /// Returns how many blocks the purge retired, `None` when it did not run or failed.
+    pub(crate) fn opted_out(
+        &self,
+        project: &str,
+        purge: impl FnOnce() -> Result<usize, &'static str>,
+    ) -> Option<usize> {
+        let held = || {
+            self.held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        {
+            let mut held = held();
+            // A purged project holds no answer: holding one ends its purged state.
+            if held.purged.contains(project) {
+                return None;
+            }
+            held.forget_project(project);
+        }
+        match purge() {
+            Ok(retired) => {
+                held().purged.insert(project.to_owned());
+                Some(retired)
+            }
+            Err(error) => {
+                eprintln!("daemon: pasted-text purge failed: {error}");
+                None
+            }
+        }
+    }
+
     /// Whether the source `job` of capture project `project` holds on: the request that queued
     /// it answered on, on this daemon, and the answer is not yet forgotten. The caller holds the
     /// capture commit gate across this read and the freeze it decides.
     pub(crate) fn holds_on(&self, project: &str, job: &str) -> bool {
-        let on = self
-            .held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .on
-            .contains_key(&(project.to_owned(), job.to_owned()));
+        let on = self.still_holds_on(project, job);
         #[cfg(test)]
         if let Some(hook) = self
             .after_lookup
@@ -2683,6 +2868,16 @@ impl PastedTextKey {
             hook();
         }
         on
+    }
+
+    /// [`Self::holds_on`] for the publication of the source's frozen plan, which writes its
+    /// pasted blocks only while the source holds on. The caller holds the capture commit gate.
+    pub(crate) fn still_holds_on(&self, project: &str, job: &str) -> bool {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .on
+            .contains_key(&(project.to_owned(), job.to_owned()))
     }
 
     /// Forgets the answer of the source `job` of `project`: its plan was published, or the
@@ -2756,7 +2951,7 @@ impl PastedTextKey {
     /// takes, for a test that reads the key as capture's asks do.
     #[cfg(test)]
     pub(crate) fn enabled(&self) -> bool {
-        (self.read)()
+        (self.read)() == PastedTextConsent::On
     }
 
     /// The key as one read answers it by `until`: `Some` of the read's answer, and `None` when it
@@ -2765,7 +2960,7 @@ impl PastedTextKey {
     #[cfg(test)]
     pub(crate) fn ask_until(&self, until: Instant) -> Option<bool> {
         match self.ask(until) {
-            Ask::Answered(enabled) => Some(enabled),
+            Ask::Answered(consent) => Some(consent == PastedTextConsent::On),
             Ask::NotStarted | Ask::Unanswered => None,
         }
     }
@@ -2828,7 +3023,7 @@ impl PastedTextKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
     /// The read answered in time.
-    Answered(bool),
+    Answered(PastedTextConsent),
     /// No read started: every read slot was taken, or no thread started. The request may ask
     /// again within its cutoff.
     NotStarted,
@@ -3056,6 +3251,9 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
+        // The plan's pasted blocks are written while the source still holds the answer its
+        // request gave, looked up under the gate an opt-out forgets answers under.
+        let pasted = self.pasted_text.still_holds_on(&job.project, &job.job_id);
         let receipt = match publish_captured_memories(
             &kernel,
             &self.binding.kernel_project,
@@ -3063,6 +3261,7 @@ impl CaptureWork {
             &output,
             prepared,
             settlement,
+            pasted,
             deadline,
             &mut reasons,
         ) {
@@ -3304,6 +3503,83 @@ pub(crate) const PASTED_TEXT_CATEGORY: &str = native::pasted_text::CATEGORY;
 /// memory that contests a statement, takes one.
 pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
     decision.decision_kind == PASTED_TEXT_CATEGORY
+}
+
+/// How many decisions one read of [`purge_pasted_text`] loads at once.
+const PURGE_PAGE: usize = 256;
+
+/// Retires every pasted block `project`'s memory serves for explicit search, the one surface
+/// capture writes them for, in one Kernel commit: each decision that holds one
+/// ([`is_pasted_text`]) is retired as the host memory tool's deletion retires a memory
+/// (`retire_decision`), under capture's actor with the user's opt-out as its cause, and the
+/// commit is the record of the deletion. Returns how many it retired.
+///
+/// The caller holds the capture commit gate, which every capture publication writes under, so
+/// no block is published between the read and the commit; a decision another writer retired in
+/// between is passed over.
+pub(crate) fn purge_pasted_text(
+    coordinator: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+) -> Result<usize, &'static str> {
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    // Each purge is its own commit: a later opt-out's purge must not replay an earlier receipt.
+    static PURGES: AtomicU64 = AtomicU64::new(0);
+    let kernel = coordinator
+        .kernel_store()
+        .map_err(|_| "kernel_unavailable")?;
+    let unavailable = |_| "kernel_unavailable";
+    let tip = kernel.tip().map_err(unavailable)?;
+    let (_, _, rows) = kernel_routes::read::domain_decisions_in_serving_order(
+        &kernel,
+        project,
+        kernel::Surface::ExplicitSearch,
+        tip,
+        "memory",
+    )
+    .map_err(unavailable)?;
+    let ids: Vec<String> = rows.into_iter().map(|row| row.object.object_id).collect();
+    let mut pasted = Vec::new();
+    for page in ids.chunks(PURGE_PAGE) {
+        let decisions = kernel
+            .decisions_for_objects_as_of(page, tip)
+            .map_err(unavailable)?;
+        pasted.extend(
+            decisions
+                .into_iter()
+                .filter(is_pasted_text)
+                .map(|decision| decision.object_id),
+        );
+    }
+    if pasted.is_empty() {
+        return Ok(0);
+    }
+    let purge = format!("{}-{}", now_ms(), PURGES.fetch_add(1, Ordering::Relaxed));
+    let intent = kernel::CommitIntent {
+        producer: "memory_capture".into(),
+        operation_key: project
+            .operation_key("pasted_text_purge", &purge)
+            .ok_or("kernel_write_failed")?,
+        request_digest: format!("{:x}", Sha256::digest(pasted.join("\n").as_bytes())),
+        actor: "agent:memory_capture".into(),
+        cause: "the user turned memory.pasted_text.enabled off".into(),
+    };
+    let receipt = kernel
+        .commit_before(Instant::now() + COMMIT_WAIT, intent, |envelope| {
+            let mut retired = 0usize;
+            for id in &pasted {
+                let live = envelope
+                    .object_state(id)?
+                    .is_some_and(|state| state.object.invalidated_commit_seq.is_none());
+                if live {
+                    envelope.retire_decision(id)?;
+                    retired += 1;
+                }
+            }
+            Ok(retired.to_string())
+        })
+        .map_err(|_| "kernel_write_failed")?;
+    Ok(receipt.result.parse().unwrap_or_default())
 }
 
 /// The attribution native capture prefixes to a user message's quotation.
@@ -5985,7 +6261,8 @@ fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
 /// `reasons` then also receives one approval-refused reason per
 /// user-attributed memory the labeled commit wrote, so the user's words stay
 /// on explicit search and the refusal is counted. Both commits wait for the
-/// Kernel writer until `deadline`, and each starts from an empty `reasons`.
+/// Kernel writer until `deadline`, and each starts from an empty `reasons`. The plan's pasted
+/// blocks are written only when `pasted` ([`Publication::pasted`]).
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -5994,6 +6271,7 @@ fn publish_captured_memories(
     output: &PreparedCapture,
     frozen: &str,
     settlement: SettlementOutcome,
+    pasted: bool,
     deadline: Instant,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
@@ -6059,6 +6337,7 @@ fn publish_captured_memories(
             approval,
             approval_refused: &approval_refused,
             earlier: &earlier,
+            pasted,
         };
         kernel.commit_before(deadline, intent, |envelope| {
             write_captured_memories(envelope, &plan, reasons)
@@ -6120,6 +6399,9 @@ struct Publication<'a> {
     /// targets, and of the notes the replaced statements were recorded
     /// beside.
     earlier: &'a HashMap<String, kernel::DecisionRow>,
+    /// Whether the plan's pasted blocks are written: the source still holds on when its plan
+    /// is published ([`PastedTextKey::still_holds_on`]).
+    pasted: bool,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -6139,6 +6421,7 @@ fn write_captured_memories(
         approval,
         approval_refused,
         earlier,
+        pasted,
     } = plan;
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
@@ -6177,12 +6460,13 @@ fn write_captured_memories(
             return Err(kernel::KernelError::Conflict);
         }
         // A pasted block is in a plan of this build's version only when the request that
-        // queued its source answered on (`PastedTextKey`), so the commit writes it as frozen
-        // and asks nothing. A plan of the earlier version carries no such answer, so none of
-        // its pasted blocks is written; they are its last memories, so the others keep their
-        // indexes and ids.
+        // queued its source answered on (`PastedTextKey`), and the commit writes it while the
+        // source still holds that answer, asking nothing: an opt-out since forgot it
+        // ([`PastedTextKey::opted_out`]), as does a restart. A plan of the earlier version
+        // carries no such answer. Neither writes a pasted block; they are the plan's last
+        // memories, so the others keep their indexes and ids.
         let pasted_block = memory.category == PASTED_TEXT_CATEGORY;
-        if pasted_block && output.version == LEGACY_CAPTURE_PLAN_VERSION {
+        if pasted_block && (output.version == LEGACY_CAPTURE_PLAN_VERSION || !pasted) {
             continue;
         }
         let Statement { whole, stated } = stated[index];
@@ -6568,6 +6852,7 @@ mod tests {
             output,
             frozen,
             settlement,
+            true,
             Instant::now() + COMMIT_WAIT,
             reasons,
         )
@@ -6719,13 +7004,13 @@ mod tests {
                 })
             }
         };
-        assert!(!key.request_answer(true));
+        assert!(!key.answers_on(true));
         settled(&key);
         assert_eq!(reads.load(SeqCst), 1, "no second read for the same request");
         assert_eq!(key.not_started.load(SeqCst), 0);
-        assert!(key.request_answer(true));
+        assert!(key.answers_on(true));
         assert_eq!(reads.load(SeqCst), 2);
-        assert!(!key.request_answer(false), "another base reads nothing");
+        assert!(!key.answers_on(false), "another base reads nothing");
         assert_eq!(reads.load(SeqCst), 2);
     }
 
@@ -6751,7 +7036,7 @@ mod tests {
                 key.reading.fetch_sub(1, SeqCst);
             })
         };
-        assert!(key.request_answer(true), "the slot freed inside the cutoff");
+        assert!(key.answers_on(true), "the slot freed inside the cutoff");
         freeing.join().unwrap();
         assert!(
             key.not_started.load(SeqCst) >= 1,
@@ -6763,7 +7048,7 @@ mod tests {
             ..PastedTextKey::of_read(|| true)
         };
         short.reading.store(PASTED_TEXT_READS_OUTSTANDING, SeqCst);
-        assert!(!short.request_answer(true), "no slot freed by the cutoff");
+        assert!(!short.answers_on(true), "no slot freed by the cutoff");
         assert!(short.not_started.load(SeqCst) >= 1);
     }
 
@@ -6798,8 +7083,99 @@ mod tests {
             wait: Duration::from_secs(5),
             ..key
         };
-        assert!(key.request_answer(key.names_own_base(Some(&named))));
-        assert!(!key.request_answer(key.names_own_base(Some("/elsewhere/eidnara/eidnara"))));
+        assert!(key.answers_on(key.names_own_base(Some(&named))));
+        assert!(!key.answers_on(key.names_own_base(Some("/elsewhere/eidnara/eidnara"))));
+    }
+
+    /// A request's answer is on only when both reads are on: the daemon's own read of its user
+    /// file, and the client's reading in its own view, which can only restrict. Each read's
+    /// affirmative opt-out, a clean `false`, answers opted out, whatever the other says; the
+    /// client's is taken without a read of the daemon's file. Any other off, a client that
+    /// reads off, one of another base, and a daemon's read that is a doubt, answers off.
+    #[test]
+    fn a_request_answers_on_only_when_the_daemons_read_and_its_clients_reading_are_on() {
+        use crate::config::PastedTextConsent::{Off, On, OptedOut};
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join("eidnara");
+        std::fs::create_dir_all(&directory).unwrap();
+        let document = directory.join("eidnara.jsonc");
+        let base = home.path().to_str().unwrap().to_owned();
+        let named = format!("{base}/eidnara/eidnara");
+        let key = PastedTextKey {
+            wait: Duration::from_secs(5),
+            ..PastedTextKey::of_user_tier(move || (Some(base.clone().into()), None))
+        };
+        let answer =
+            |base: &str, reading| key.request_answer(key.client_match(Some(base), reading));
+        for (written, daemon) in [
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
+                On,
+            ),
+            ("{}", On),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
+                OptedOut,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": "false" } } }"#,
+                Off,
+            ),
+            (
+                r#"{ "memory": { "pasted_txt": { "enabled": false } } }"#,
+                Off,
+            ),
+        ] {
+            std::fs::write(&document, written).unwrap();
+            assert_eq!(answer(named.as_str(), On), daemon, "{written}");
+            assert_eq!(answer(named.as_str(), OptedOut), OptedOut, "{written}");
+            assert_eq!(answer(named.as_str(), Off), Off, "{written}");
+            assert_eq!(
+                answer("/elsewhere/eidnara/eidnara", On),
+                Off,
+                "another base: {written}"
+            );
+        }
+        // A daemon's read that is no clean read is a doubt.
+        std::fs::remove_file(&document).unwrap();
+        std::fs::create_dir(&document).unwrap();
+        assert_eq!(answer(named.as_str(), On), Off);
+    }
+
+    /// An opt-out forgets every answer its project's sources hold, and runs the purge once: a
+    /// further opt-out runs none until a source of the project holds on again, since only such a
+    /// source can store a block. A purge that failed runs again at the next opt-out. Another
+    /// project's answers stay held.
+    #[test]
+    fn an_opt_out_forgets_its_projects_answers_and_purges_once_per_on() {
+        let key = PastedTextKey::of_read(|| true);
+        let queued = |job: &str| CaptureEnqueue::Accepted {
+            job_id: job.to_owned(),
+            replayed: false,
+        };
+        key.hold_enqueued("project", "ses", &queued("job-1"), true);
+        key.hold_enqueued("other", "ses", &queued("job-2"), true);
+        let count = std::cell::Cell::new(0);
+        let runs = &count;
+        let purge = |result: Result<usize, &'static str>| {
+            move || {
+                runs.set(runs.get() + 1);
+                result
+            }
+        };
+        assert_eq!(
+            key.opted_out("project", purge(Err("kernel_unavailable"))),
+            None
+        );
+        assert!(!key.holds_on("project", "job-1"));
+        assert!(key.holds_on("other", "job-2"));
+        assert_eq!(key.opted_out("project", purge(Ok(2))), Some(2));
+        assert_eq!(key.opted_out("project", purge(Ok(0))), None);
+        assert_eq!(runs.get(), 2, "the failed purge and the next one ran");
+        key.hold_enqueued("project", "ses", &queued("job-3"), true);
+        assert_eq!(key.opted_out("project", purge(Ok(1))), Some(1));
+        assert!(!key.holds_on("project", "job-3"));
+        assert_eq!(runs.get(), 3);
     }
 
     /// A daemon's key is checked from its construction: with no absolute base variable it

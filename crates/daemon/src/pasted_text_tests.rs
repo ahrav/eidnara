@@ -28,7 +28,7 @@ const ROUTE_7: (u16, &str) = (7, "ses");
 /// Enqueues `messages` through `memory.capture` on a route and the session
 /// it is bound to.
 async fn enqueue_on(handler: &HandlerCore, (route, session): (u16, &str), messages: Value) {
-    let request = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":messages});
+    let request = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":messages,"pasted_text_reading":"on"});
     assert_eq!(
         tool_body(
             handler
@@ -1102,7 +1102,7 @@ async fn enqueue_naming(
     base: Option<&str>,
     messages: Value,
 ) {
-    let mut request = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":messages});
+    let mut request = json!({"method":"memory.capture","session_id":session,"model":"test/model","messages":messages,"pasted_text_reading":"on"});
     if let Some(base) = base {
         request["user_config_base"] = json!(base);
     }
@@ -1141,12 +1141,22 @@ async fn a_request_that_names_another_base_holds_off_with_the_key_on() {
     handler
         .pasted_text
         .check_clients(crate::config::ConfigBaseText::Text(DAEMON_BASE.into()));
-    for base in [json!(null), json!(7), json!("")] {
-        let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"m","role":"user","text":"A fact."}],"user_config_base":base});
+    for (field, value) in [
+        ("user_config_base", json!(null)),
+        ("user_config_base", json!(7)),
+        ("user_config_base", json!("")),
+        ("pasted_text_reading", json!(null)),
+        ("pasted_text_reading", json!(true)),
+        ("pasted_text_reading", json!("")),
+        ("pasted_text_reading", json!("ON")),
+        ("pasted_text_reading", json!("enabled")),
+    ] {
+        let mut request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"m","role":"user","text":"A fact."}]});
+        request[field] = value.clone();
         let answer = handler.handle_memory_capture(test_route(7), &request).await;
         assert!(
             matches!(answer, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
-            "{base}: {answer:?}"
+            "{field} {value}: {answer:?}"
         );
     }
     let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
@@ -1231,8 +1241,8 @@ async fn a_transform_checkpoint_holds_the_answer_of_its_own_request() {
     ] {
         let messages = [capture_ingress(id, "user", PASTED_REPORT, 1)];
         let mut request = typed_capture_transform_request(&messages);
-        request.user_config_base = base.map_or(crate::transform::NamedConfigBase::Absent, |base| {
-            crate::transform::NamedConfigBase::Named(base.to_owned())
+        request.user_config_base = base.map_or(crate::transform::ClientText::Absent, |base| {
+            crate::transform::ClientText::Named(base.to_owned())
         });
         assert_eq!(
             handler
@@ -1329,10 +1339,10 @@ fn a_base_other_than_the_daemons_reads_off_with_a_user_file_that_says_on() {
     assert!(key.names_own_base(Some(&named)));
     assert!(!key.names_own_base(Some(OTHER_BASE)));
     assert!(
-        !key.request_answer(key.names_own_base(Some(OTHER_BASE))),
+        !key.answers_on(key.names_own_base(Some(OTHER_BASE))),
         "the file still says on"
     );
-    assert!(!key.request_answer(key.names_own_base(None)));
+    assert!(!key.answers_on(key.names_own_base(None)));
     assert!(key.names_own_base(Some(&named)));
     assert_eq!(
         key.ask_until(Instant::now() + Duration::from_secs(5)),
@@ -1498,9 +1508,9 @@ fn a_key_holds_each_sources_latest_answer_within_its_bound() {
     assert!(key.holds_on("project", "job-1"), "no live answer evicted");
 }
 
-/// A transform request's `user_config_base` is compared on the request and goes no further: a
-/// pass that names a base of a mebibyte publishes a ready snapshot that holds no base and is
-/// charged as one without it.
+/// A transform request's `user_config_base` and `pasted_text_reading` are compared on the
+/// request and go no further: a pass that names a base and a reading of a mebibyte each
+/// publishes a ready snapshot that holds neither and is charged as one without them.
 #[tokio::test]
 async fn a_transform_pass_keeps_no_named_base_past_the_request() {
     let (handler, _store, _dir, _project) =
@@ -1517,6 +1527,7 @@ async fn a_transform_pass_keeps_no_named_base_past_the_request() {
     .unwrap();
     let base = format!("/{}/eidnara/eidnara", "b".repeat(1024 * 1024));
     request["user_config_base"] = json!(base);
+    request["pasted_text_reading"] = json!("o".repeat(1024 * 1024));
     let answer = call_transform_request(&handler, request).await;
     assert_eq!(answer["status"], "ok", "{answer}");
     let lease = match handler.transform_snapshots.lock().unwrap().get(session) {
@@ -1525,7 +1536,11 @@ async fn a_transform_pass_keeps_no_named_base_past_the_request() {
     };
     assert_eq!(
         lease.request.user_config_base,
-        crate::transform::NamedConfigBase::Absent
+        crate::transform::ClientText::Absent
+    );
+    assert_eq!(
+        lease.request.pasted_text_reading,
+        crate::transform::ClientText::Absent
     );
     assert!(
         lease._charge.retained_bytes < 64 * 1024,
@@ -1556,7 +1571,7 @@ async fn the_answer_lookup_and_the_freeze_hold_the_capture_commit_gate() {
         handler
             .handle_memory_capture(
                 test_route(7),
-                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}]}),
+                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}],"pasted_text_reading":"on"}),
             )
             .await,
     );
@@ -1589,7 +1604,7 @@ async fn the_answer_lookup_and_the_freeze_hold_the_capture_commit_gate() {
 async fn a_deleted_source_queued_again_takes_its_new_requests_answer() {
     let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
     let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
-    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report,"pasted_text_reading":"on"});
     let accepted = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
     let job = accepted["jobs"][0].as_str().unwrap().to_owned();
     let key = capture_key(&project);
@@ -1630,7 +1645,7 @@ async fn an_abandoned_source_settles_its_answer() {
         handler
             .handle_memory_capture(
                 test_route(7),
-                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}]}),
+                &json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":"native-user-1","role":"user","text":PASTED_REPORT}],"pasted_text_reading":"on"}),
             )
             .await,
     );
@@ -1770,6 +1785,8 @@ async fn a_transform_body_naming_the_daemons_base_stores_its_block_through_the_r
         ));
         let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
         assert!(body.get("user_config_base").is_none());
+        // The client's own reading is on, so the base decides.
+        body["pasted_text_reading"] = json!("on");
         if let Some(base) = base {
             body["user_config_base"] = json!(base);
         }
@@ -1824,6 +1841,7 @@ async fn a_malformed_transform_base_matches_no_daemon_base() {
         ));
         let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
         assert!(body.get("user_config_base").is_none());
+        body["pasted_text_reading"] = json!("on");
         if let Some(base) = base {
             body["user_config_base"] = base;
         }
@@ -1871,6 +1889,7 @@ async fn a_bare_pi_transform_row_holds_off_and_a_typed_one_holds_its_requests_an
     rows[1] = Arc::new(bare);
     let mut body = serde_json::to_value(&request).unwrap();
     body["user_config_base"] = json!(DAEMON_BASE);
+    body["pasted_text_reading"] = json!("on");
     let answer = call_transform_request(&handler, body).await;
     assert_eq!(answer["status"], "ok", "{answer}");
     let until = Instant::now() + Duration::from_secs(30);
@@ -1882,6 +1901,7 @@ async fn a_bare_pi_transform_row_holds_off_and_a_typed_one_holds_its_requests_an
     // queued already and keeps its off answer.
     let mut again = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
     again["user_config_base"] = json!(DAEMON_BASE);
+    again["pasted_text_reading"] = json!("on");
     let answer = call_transform_request(&handler, again).await;
     assert_eq!(answer["status"], "ok", "{answer}");
     extraction_round(&handler, relayed_memory).await;
@@ -1904,7 +1924,7 @@ async fn a_bare_pi_transform_row_holds_off_and_a_typed_one_holds_its_requests_an
 async fn a_deletion_and_a_requeue_between_the_lookup_and_the_freeze_wait_for_the_freeze() {
     let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
     let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
-    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report,"pasted_text_reading":"on"});
     enqueue(&handler, report.clone()).await;
     // With no time to commit, the submission freezes and publishes nothing.
     capture_waits(&handler, Duration::ZERO);
@@ -2091,7 +2111,7 @@ async fn a_panic_in_a_fenced_freeze_leaves_the_capture_gate_usable() {
 async fn a_deletion_and_a_requeue_between_an_abandonment_and_its_settle_wait_for_the_settle() {
     let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
     let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
-    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report,"pasted_text_reading":"on"});
     let accepted = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
     let job = accepted["jobs"][0].as_str().unwrap().to_owned();
     let key = capture_key(&project);
@@ -2184,5 +2204,179 @@ async fn a_deletion_and_a_requeue_between_an_abandonment_and_its_settle_wait_for
     assert_eq!(
         searchable_memories(&handler, &project),
         [pasted_row(PASTED_REPORT)]
+    );
+}
+
+/// A third pasted report, for tests that need three distinct sources with blocks.
+const THIRD_REPORT: &str = "The deploy hook timed out on the cache warmup, this is its tail:\n\n```\n22:41:07 warming 120 keys\n22:41:37 hook timed out after 30s\n```";
+
+/// Enqueues `messages` through `memory.capture` on route 7, sending `reading` as the client's
+/// own reading of the key (`pasted_text_reading`), or sending none.
+async fn enqueue_reading(handler: &HandlerCore, reading: Option<&str>, messages: Value) {
+    let mut request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":messages});
+    if let Some(reading) = reading {
+        request["pasted_text_reading"] = json!(reading);
+    }
+    assert_eq!(
+        tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
+        "accepted"
+    );
+}
+
+/// The PASTED_TEXT rows the project serves for explicit search.
+fn pasted_rows(handler: &HandlerCore, project: &Path) -> Vec<String> {
+    searchable_memories(handler, project)
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "PASTED_TEXT")
+        .map(|(_, _, text)| text)
+        .collect()
+}
+
+/// The client's own reading of the key can only restrict the daemon's: with the daemon's key
+/// on, a source stores its block only when its request's client reads on. A client that reads
+/// off, one that sends no reading, and one that reads an opt-out each hold off, through
+/// `memory.capture` and through the transform route alike, so a client whose own file, in its
+/// own view, says off is not overridden by the file the daemon reads.
+#[tokio::test]
+async fn a_clients_own_reading_can_only_restrict_the_daemons() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let key = capture_key(&project);
+    let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
+    enqueue_reading(&handler, Some("off"), report("capture-off", OTHER_REPORT)).await;
+    enqueue_reading(&handler, None, report("capture-none", THIRD_REPORT)).await;
+    // Through the transform route: a pass whose body sends no reading, then one that reads off.
+    let mut window = Vec::new();
+    for (ordinal, reading) in [None, Some("off")].into_iter().enumerate() {
+        window.push(capture_ingress(
+            &format!("transform-{ordinal}"),
+            "user",
+            [OTHER_REPORT, THIRD_REPORT][ordinal],
+            ordinal as u64 + 1,
+        ));
+        let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
+        assert!(body.get("pasted_text_reading").is_none());
+        if let Some(reading) = reading {
+            body["pasted_text_reading"] = json!(reading);
+        }
+        let answer = call_transform_request(&handler, body).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let until = Instant::now() + Duration::from_secs(30);
+        while store.memory_capture_status(&key).unwrap().pending < ordinal as i64 + 3 {
+            assert!(Instant::now() < until, "the checkpoint runs");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    // The control: a client that reads on.
+    enqueue_reading(&handler, Some("on"), report("capture-on", PASTED_REPORT)).await;
+    extraction_round(&handler, relayed_memory).await;
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.completed, status.failed), (5, 0));
+    assert_eq!(
+        pasted_rows(&handler, &project),
+        [pasted_row(PASTED_REPORT).2],
+        "only the source whose client read on stores its block"
+    );
+}
+
+/// The user's affirmative opt-out retires the pasted blocks capture stored, and an off that
+/// comes from a doubt retires nothing. A block is stored with both readings on. A client that
+/// reads off, one that sends no reading, and the daemon's own key read off (here the test
+/// key, whose off is no clean `false`) each leave it stored. A client that reads an opt-out
+/// retires it, as a deletion retires a memory, and its own source holds off. A later request
+/// that reads on again stores its block anew.
+#[tokio::test]
+async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_on_stores_anew() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
+    enqueue_reading(&handler, Some("on"), report("first", PASTED_REPORT)).await;
+    extraction_round(&handler, relayed_memory).await;
+    let stored = pasted_row(PASTED_REPORT).2;
+    assert_eq!(pasted_rows(&handler, &project), [stored.clone()]);
+    // Doubts.
+    enqueue_reading(&handler, Some("off"), report("doubt-1", RELAYED)).await;
+    enqueue_reading(&handler, None, report("doubt-2", RELAYED)).await;
+    set_pasted_text(&handler, false);
+    enqueue_reading(&handler, Some("on"), report("doubt-3", RELAYED)).await;
+    set_pasted_text(&handler, true);
+    assert_eq!(
+        pasted_rows(&handler, &project),
+        [stored.clone()],
+        "an off from a doubt retires nothing"
+    );
+    // The opt-out.
+    let ids: Vec<String> = searchable_rows(&handler, &project)
+        .into_iter()
+        .filter(|(_, kind, _, _)| kind == "PASTED_TEXT")
+        .map(|(id, ..)| id)
+        .collect();
+    assert_eq!(ids.len(), 1);
+    enqueue_reading(
+        &handler,
+        Some("opted_out"),
+        report("opted-out", OTHER_REPORT),
+    )
+    .await;
+    assert_eq!(pasted_rows(&handler, &project), Vec::<String>::new());
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let live = kernel
+        .decisions_for_objects_as_of(&ids, kernel.tip().unwrap())
+        .unwrap();
+    assert!(live.is_empty(), "the block's decision is retired: {live:?}");
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(
+        pasted_rows(&handler, &project),
+        Vec::<String>::new(),
+        "the opting-out request's source holds off"
+    );
+    // On again.
+    enqueue_reading(&handler, Some("on"), report("again", THIRD_REPORT)).await;
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(
+        pasted_rows(&handler, &project),
+        [pasted_row(THIRD_REPORT).2]
+    );
+}
+
+/// A plan frozen with its block while its source held on, and published after an opt-out,
+/// writes no block: the opt-out forgot every answer the project's sources hold, under the gate
+/// every publication writes under, and a publication writes a plan's blocks only while its
+/// source still holds on. The plan's other memories are written.
+#[tokio::test]
+async fn a_plan_frozen_before_an_opt_out_and_published_after_it_writes_no_block() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
+    enqueue_reading(
+        &handler,
+        Some("on"),
+        json!([
+            {"id":"frozen-1","role":"user","text":PASTED_REPORT},
+            {"id":"frozen-2","role":"user","text":RELAYED},
+        ]),
+    )
+    .await;
+    // No time to publish, so the round only freezes.
+    capture_waits(&handler, Duration::ZERO);
+    extraction_round(&handler, relayed_memory).await;
+    let plans = frozen_plans(&store);
+    assert!(
+        plans.iter().any(|plan| plan.contains("PASTED_TEXT")),
+        "{plans:?}"
+    );
+    enqueue_reading(
+        &handler,
+        Some("opted_out"),
+        report("opted-out", OTHER_REPORT),
+    )
+    .await;
+    capture_waits(&handler, Duration::from_secs(3));
+    drain_plans(&handler, &store).await;
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+        .unwrap();
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [labeled_row(RELAYED)],
+        "the frozen block is not written after the opt-out"
     );
 }

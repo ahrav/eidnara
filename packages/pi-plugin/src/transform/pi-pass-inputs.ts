@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 
-import { userConfigBaseField } from "@eidnara/opencode/config/config-paths";
+import { userConfigFields } from "@eidnara/opencode/config/config-paths";
 import type { EidnaraConfig } from "@eidnara/opencode/config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "@eidnara/opencode/features/context/defaults";
 import {
@@ -150,6 +150,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
         requestObservedAtMs: args.now,
     });
     // The daemon's capture checkpoint queues this pass's messages, and decides their pasted-text
-    // answer on this request: it compares the base named here with its own.
-    return { ...fields, ...userConfigBaseField() };
+    // answer on this request: it compares the base named here with its own, and takes this
+    // plugin's own reading of the key as a restriction on its own read.
+    return { ...fields, ...userConfigFields() };
 }

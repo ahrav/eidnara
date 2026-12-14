@@ -922,6 +922,15 @@ Node's `path.join` folds it. A client with no such base omits the field. On
 daemon compares it with its own base on that request and opens no path a
 client names (pasted blocks, below); `memory.capture.next` and
 `memory.capture.submit` take no such field.
+Optional `pasted_text_reading` on `memory.capture` and on a `transform`
+request is the client's own reading of `memory.pasted_text.enabled`, made in
+its own view of its user file under the rules the daemon reads by (pasted
+blocks, below): `"on"` for a clean read that leaves the key on, `"opted_out"`
+for a clean read of the key `false` in its own place, and `"off"` for any
+doubt. A request that omits it sends no reading and reads off. On
+`memory.capture` any other value is `invalid_params`; on a `transform`
+request any other value reads off, and the pass is served as the same body
+without the field.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
@@ -1520,7 +1529,12 @@ submission, so it also needs `memory.enabled`, `memory.auto_promote`, and
 request that queues a source: a `memory.capture` request, or the `transform`
 request whose capture checkpoint queues the source on Pi. That request asks
 for the key once, as the user's configuration stands then, and each source it
-queues holds the request's answer. A source the store already held, as a
+queues holds the request's answer. The answer is on only when the request
+names the daemon's base, the client's own reading it sends
+(`pasted_text_reading`) is `"on"`, and the daemon's own read is on. The
+client's reading can only restrict: no value of it turns on a request whose
+daemon read is off, and the daemon opens no path a client names. A request
+whose client reads anything but `"on"` reads no file. A source the store already held, as a
 `memory.capture` of a message the checkpoint queued is, keeps the answer of
 the request that first queued it, and the later request grants nothing. The
 daemon holds the answers in memory, keyed by the source's capture project and
@@ -1537,15 +1551,30 @@ source's pasted blocks only when the source holds on, whichever client
 extracts it, and asks nothing itself. The cutoff of an opt-out is the
 request's read of the document: after the user turns the key off, a request
 that reads it after the change answers off, and a source whose request read on
-before the change can still store its block. A frozen plan carries the answer through its
-publication, which asks nothing either, whichever request publishes it and
-whatever the user's file says by then, a later daemon's publication of it
-included: a plan frozen with its pasted blocks writes them even when the user
-turns the key off before it is published, and a plan frozen without them
-writes none when the key is on again. The pasted blocks are a plan's last
-memories, so its other memories have the ids they have without them. Turning
-the key off erases nothing: a plan the Kernel already committed stays as
-committed, and a stored pasted block stays stored. The value is read from the user document alone (the user's `eidnara.jsonc`, and
+before the change can still store its block, unless an opt-out is seen first
+(below). A publication writes a plan's pasted blocks while the source still
+holds its on answer, looked up under the capture commit gate, and asks
+nothing; it writes the plan's other memories either way. A plan frozen
+without its blocks writes none when the key is on again, and a plan frozen
+with them before the daemon restarted, or before an opt-out, writes none. The
+pasted blocks are a plan's last memories, so its other memories have the ids
+they have without them.
+
+An opt-out is the user's affirmative `false`: a request whose client sends
+`"opted_out"`, or whose daemon read finds the key `false` in its own place
+in a document it reads cleanly. Such a request answers off, and, under the
+capture commit gate, the daemon forgets the answer every source of the
+project holds and retires every `PASTED_TEXT` memory the project serves on
+explicit search, in one Kernel commit that retires each such decision as the
+host memory tool's deletion does, under capture's actor with the opt-out as
+its cause. A further opt-out retires again only after a source of the project
+has held on since. Every other off comes from a doubt (a document that cannot
+be read or admitted, one that changes during the read, an ask not known in
+time, another base, a client that reads off or sends no reading) and erases
+nothing: a stored pasted block stays stored, and a plan frozen with its
+blocks still writes them. A block another daemon or an earlier binary
+publishes after the purge is retired at the next opt-out this daemon sees
+after a source of the project held on. The value is read from the user document alone (the user's `eidnara.jsonc`, and
 `eidnara.json` only when the first name is not found), anew at each ask, with
 no cache of a configuration load, so a file replaced or rewritten under the
 modification time and length it had is read as the file it is. The key is on
@@ -1560,18 +1589,27 @@ document the daemon admitted before:
   base, folded as the plugins fold it, on that request. A request that names
   another base, or names none where the daemon has one, answers off and reads
   no file, so its sources hold off; a base the daemon cannot write as text
-  matches no request. Nothing but the answers its sources hold outlives the
+  matches no request. Equal base text does not show that the client and the
+  daemon read one file: a mount namespace, a link, or a process-relative path
+  can give one text two files. So the client's own reading decides for the
+  file it reads, and the daemon's read for the file the daemon reads. Nothing but the answers its sources hold outlives the
   request, so the next request of any client is compared anew, and two
   clients of one daemon with different bases each get their own answer,
   whichever of them extracts the other's sources from the shared queue.
 
 - No user document gives the default, and so does a document without the
   key, unless a rule below gives off. A name whose open reports that it is
-  not found is no document, for whatever reason the open gives that answer:
-  a configuration directory that is a link to a place that is not there
-  reads as no document, as it does for every other setting. A failure of
-  the read after the open, a not-found one included, is a file that cannot
-  be read. An answer of on from `eidnara.json`, or from neither name, stands
+  not found is no document, unless a directory on the way to it cannot be
+  reached: a link there whose target is not there, or an entry whose status
+  call fails for another reason than that it is not found, gives off, since
+  the user's document may be at the link's target out of this read's reach.
+  A directory that is simply missing holds no document, and a link whose
+  target is there is read through. A failure of the read after the open, a
+  not-found one included, is a file that cannot be read. Two windows stay
+  open and read as no document, giving the default: a save that leaves
+  neither name in place for the whole of the read, and a configuration
+  directory on a volume that is not mounted, which looks like an empty
+  directory. An answer of on from `eidnara.json`, or from neither name, stands
   only while a status call after it still finds no `eidnara.jsonc`, so an
   opt-out renamed from the second name to the first between the two
   lookups reads off. That call is a sample as well: a moment in which
@@ -3436,6 +3474,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
+| `pasted_text_reading` | optional; `pi` sends it on each pass | string: the client's own reading of `memory.pasted_text.enabled`, `"on"`, `"opted_out"` or `"off"`, the value `memory.capture` sends (Section 7.9); the pass's capture checkpoint takes it on this request alone, its sources hold on only when it is `"on"`, and `"opted_out"` retires the project's stored pasted blocks; a request without the field, or with any other value, reads off and retires nothing; either way the pass is served as the same body without it |
 | `user_config_base` | optional; `pi` sends it when it resolves a user configuration base | string: the user configuration base the client reads its own user file under, the value `memory.capture` names (Section 7.9); the pass's capture checkpoint compares it with the daemon's own base on this request, and the sources it queues take this request's pasted-text answer; a request without the field names no base, which matches a daemon that resolved none; a field that is present and is no nonempty string, `null` included, matches no base of the daemon's, so the sources the pass queues hold off; either way the pass is served as the same body without it |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |

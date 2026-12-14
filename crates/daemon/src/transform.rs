@@ -691,18 +691,30 @@ pub struct TransformGeometry {
     pub derivation: String,
 }
 
-/// The user configuration base a `transform` request names in `user_config_base`.
+/// What a `transform` request names in one of its client configuration fields,
+/// `user_config_base` or `pasted_text_reading`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum NamedConfigBase {
-    /// The body omits the field: the client names no base, as a client with no user tier does.
+pub enum ClientText {
+    /// The body omits the field.
     #[default]
     Absent,
     /// The field is a nonempty string.
     Named(String),
     /// The field is present and is no nonempty string (`null`, `""`, a number, an array or an
-    /// object). It matches no base the daemon has, so the pass's sources hold off; the pass
+    /// object). It matches nothing the daemon has, so the pass's sources hold off; the pass
     /// itself is served as the same body without the field.
     Malformed,
+}
+
+impl ClientText {
+    /// The field as the wire holds it: `None` when the body omits it, `Some(None)` for `null`.
+    fn of_wire(value: Option<Option<Value>>) -> Self {
+        match value {
+            None => ClientText::Absent,
+            Some(Some(Value::String(text))) if !text.is_empty() => ClientText::Named(text),
+            Some(_) => ClientText::Malformed,
+        }
+    }
 }
 
 /// `boundary_present` is computed from durable state, not supplied by callers.
@@ -792,9 +804,14 @@ pub struct TransformRequest {
     /// The user configuration base the client reads its own user file under, as a
     /// `memory.capture` request names it (`user_config_base`). The pass's capture checkpoint
     /// compares it with the daemon's own base on this request, so the pasted-text answer of the
-    /// sources it queues is this request's own ([`NamedConfigBase`]).
+    /// sources it queues is this request's own ([`ClientText`]).
     #[serde(skip)]
-    pub user_config_base: NamedConfigBase,
+    pub user_config_base: ClientText,
+    /// The client's own reading of `memory.pasted_text.enabled`, as a `memory.capture` request
+    /// names it (`pasted_text_reading`): the checkpoint's sources hold on only when it reads on,
+    /// and it can only restrict the daemon's own read ([`ClientText`]).
+    #[serde(skip)]
+    pub pasted_text_reading: ClientText,
     #[serde(default)]
     pub prompt_surface_preset: PromptSurfacePreset,
     /// `prompt_surface_model_key` shares `model_key`'s provider/model key but routes independently of opaque provider model identity.
@@ -961,9 +978,12 @@ struct TransformRequestWire {
     working_directory: Option<String>,
     /// `None` when the body omits the field and `Some(None)` for `null`, so that a field that is
     /// present and is no nonempty string, `null` included, stays apart from an omitted one
-    /// ([`NamedConfigBase::Malformed`]).
+    /// ([`ClientText::Malformed`]).
     #[serde(default, deserialize_with = "crate::deserialize_nullable")]
     user_config_base: Option<Option<Value>>,
+    /// As `user_config_base`.
+    #[serde(default, deserialize_with = "crate::deserialize_nullable")]
+    pasted_text_reading: Option<Option<Value>>,
     #[serde(default)]
     prompt_surface_preset: PromptSurfacePreset,
     #[serde(default)]
@@ -1068,11 +1088,8 @@ impl<'de> Deserialize<'de> for TransformRequest {
             tool_present: wire.tool_present,
             todo_tool_present: wire.todo_tool_present,
             working_directory: wire.working_directory,
-            user_config_base: match wire.user_config_base {
-                None => NamedConfigBase::Absent,
-                Some(Some(Value::String(base))) if !base.is_empty() => NamedConfigBase::Named(base),
-                Some(_) => NamedConfigBase::Malformed,
-            },
+            user_config_base: ClientText::of_wire(wire.user_config_base),
+            pasted_text_reading: ClientText::of_wire(wire.pasted_text_reading),
             prompt_surface_preset: wire.prompt_surface_preset,
             prompt_surface_model_key: wire.prompt_surface_model_key,
             prompt_surface_config_identity: wire.prompt_surface_config_identity,
@@ -13368,29 +13385,39 @@ pub(crate) mod tests {
         (absent, explicit)
     }
 
+    /// Both client configuration fields, `user_config_base` and `pasted_text_reading`, decode
+    /// alike: a malformed value stays apart from an omitted one, and neither is carried on.
     #[test]
     fn a_transform_request_keeps_a_malformed_user_config_base_apart_from_an_omitted_one() {
         let base = serde_json::to_value(req("s", "cfg0", vec![item("a", 1, "one")])).unwrap();
-        let with = |value: Option<Value>| {
+        let decode = |field: &str, value: Option<Value>| {
             let mut body = base.clone();
             let object = body.as_object_mut().unwrap();
-            object.remove("user_config_base");
+            object.remove(field);
             if let Some(value) = value {
-                object.insert("user_config_base".to_string(), value);
+                object.insert(field.to_string(), value);
             }
-            serde_json::from_value::<TransformRequest>(body)
-                .unwrap()
-                .user_config_base
+            let parsed = serde_json::from_value::<TransformRequest>(body).unwrap();
+            match field {
+                "user_config_base" => parsed.user_config_base,
+                _ => parsed.pasted_text_reading,
+            }
         };
         assert_eq!(
-            with(Some(json!("/home/u/.config/eidnara/eidnara"))),
-            NamedConfigBase::Named("/home/u/.config/eidnara/eidnara".into())
+            decode("pasted_text_reading", Some(json!("opted_out"))),
+            ClientText::Named("opted_out".into())
         );
+        assert_eq!(decode("pasted_text_reading", None), ClientText::Absent);
         assert_eq!(
-            with(None),
-            NamedConfigBase::Absent,
-            "a body that names no base"
+            decode("pasted_text_reading", Some(json!(null))),
+            ClientText::Malformed
         );
+        let with = |value: Option<Value>| decode("user_config_base", value);
+        assert_eq!(
+            with(Some(json!("/home/u/.config/eidnara/eidnara"))),
+            ClientText::Named("/home/u/.config/eidnara/eidnara".into())
+        );
+        assert_eq!(with(None), ClientText::Absent, "a body that names no base");
         // Any other value, `null` included, is malformed and stays apart from an omitted field;
         // the pass itself is still served.
         for other in [
@@ -13400,11 +13427,7 @@ pub(crate) mod tests {
             json!([]),
             json!({ "base": "/x" }),
         ] {
-            assert_eq!(
-                with(Some(other.clone())),
-                NamedConfigBase::Malformed,
-                "{other}"
-            );
+            assert_eq!(with(Some(other.clone())), ClientText::Malformed, "{other}");
         }
         // The field is the client's word on this request alone: the daemon's own copy of a
         // request does not carry it.
@@ -13413,13 +13436,14 @@ pub(crate) mod tests {
             .as_object_mut()
             .unwrap()
             .insert("user_config_base".to_string(), json!("/x/eidnara/eidnara"));
+        named
+            .as_object_mut()
+            .unwrap()
+            .insert("pasted_text_reading".to_string(), json!("on"));
         let parsed: TransformRequest = serde_json::from_value(named).unwrap();
-        assert!(
-            serde_json::to_value(&parsed)
-                .unwrap()
-                .get("user_config_base")
-                .is_none()
-        );
+        let copied = serde_json::to_value(&parsed).unwrap();
+        assert!(copied.get("user_config_base").is_none());
+        assert!(copied.get("pasted_text_reading").is_none());
     }
 
     /// Builds the message through wire deserialization, the shape plugin ingress takes.
@@ -13995,7 +14019,8 @@ pub(crate) mod tests {
             tool_present: false,
             todo_tool_present: Some(true),
             working_directory: None,
-            user_config_base: NamedConfigBase::Absent,
+            user_config_base: ClientText::Absent,
+            pasted_text_reading: ClientText::Absent,
             prompt_surface_preset: PromptSurfacePreset::Full,
             prompt_surface_model_key: None,
             prompt_surface_config_identity: String::new(),

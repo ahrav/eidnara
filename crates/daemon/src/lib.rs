@@ -9486,9 +9486,10 @@ impl HandlerCore {
         ) {
             self.spawn_tracked_task(checkpoint.run());
         }
-        // The checkpoint took what it needs of the base the client named, whether it matched,
-        // so no snapshot or lease made of the request carries the client's string.
-        parsed.user_config_base = transform::NamedConfigBase::Absent;
+        // The checkpoint took what it needs of the base and the reading the client named, so no
+        // snapshot or lease made of the request carries the client's strings.
+        parsed.user_config_base = transform::ClientText::Absent;
+        parsed.pasted_text_reading = transform::ClientText::Absent;
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
@@ -26873,6 +26874,7 @@ mod tests {
             "render_config": "cfg0",
             "messages": messages,
             "native_messages": rows,
+            "pasted_text_reading": "on",
         }))
         .unwrap()
     }

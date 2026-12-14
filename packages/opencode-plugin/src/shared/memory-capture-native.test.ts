@@ -40,14 +40,23 @@ describe("native capture exchange", () => {
                 ...scope,
                 messages: [{ id: "m1", role: "user", text: "A fact." }],
             });
-            // The request that queues a source carries its consent; the drain names none.
-            expect(bodies.map((body) => [body.method, body.user_config_base])).toEqual([
-                ["memory.capture.next", undefined],
-                ["memory.capture.submit", undefined],
-                ["memory.capture.next", undefined],
-                ["memory.capture", "/x/config/eidnara/eidnara"],
+            // The request that queues a source carries its consent, the base and this plugin's
+            // own reading of the key (no user file under /x/config reads on); the drain names
+            // neither.
+            expect(
+                bodies.map((body) => [
+                    body.method,
+                    body.user_config_base,
+                    body.pasted_text_reading,
+                ]),
+            ).toEqual([
+                ["memory.capture.next", undefined, undefined],
+                ["memory.capture.submit", undefined, undefined],
+                ["memory.capture.next", undefined, undefined],
+                ["memory.capture", "/x/config/eidnara/eidnara", "on"],
             ]);
-            // With no absolute base the plugin reads no user file and names none.
+            // With no absolute base the plugin reads no user file: it names no base, and its
+            // reading is the key's default.
             bodies.length = 0;
             delete process.env.XDG_CONFIG_HOME;
             process.env.HOME = "relative";
@@ -55,7 +64,9 @@ describe("native capture exchange", () => {
                 ...scope,
                 messages: [{ id: "m2", role: "user", text: "Another fact." }],
             });
-            expect(bodies.map((body) => "user_config_base" in body)).toEqual([false]);
+            expect(
+                bodies.map((body) => ["user_config_base" in body, body.pasted_text_reading]),
+            ).toEqual([[false, "on"]]);
         } finally {
             for (const [name, value] of [
                 ["XDG_CONFIG_HOME", saved.xdg],

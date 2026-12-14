@@ -112,6 +112,7 @@ async fn enqueue(
     session: &str,
     messages: &[(&str, &str, &str)],
 ) -> Vec<String> {
+    // The client's own reading of the pasted-text key is on, so the daemon's key decides.
     let request = json!({
         "method": "memory.capture",
         "session_id": session,
@@ -120,6 +121,7 @@ async fn enqueue(
             .iter()
             .map(|(id, role, text)| json!({"id": id, "role": role, "text": text}))
             .collect::<Vec<_>>(),
+        "pasted_text_reading": "on",
     });
     let accepted = body(
         handler

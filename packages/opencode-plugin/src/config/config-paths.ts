@@ -1,5 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { detectConfigFile } from "../shared/jsonc-parser";
+import { readPastedTextReading } from "./pasted-text-reading";
 
 const CONFIG_FILE_BASENAME = "eidnara";
 
@@ -28,20 +29,34 @@ function configHome(): string | undefined {
     return home === undefined ? undefined : join(home, ".config");
 }
 
+/** The environment value the user configuration base is taken from, as it was written. */
+function configHomeVariable(): string | undefined {
+    return absoluteOrUndefined(process.env.XDG_CONFIG_HOME) ?? homeDir();
+}
+
 export function eidnaraUserConfigBasePath(): string | undefined {
     const home = configHome();
     return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
 }
 
 /**
- * The user configuration base this plugin reads its own user file under, as a capture request
- * and a transform request name it (`user_config_base`); no field when there is no user tier.
- * The daemon compares it with the base it reads under itself on each such request, since it
- * cannot read the consent in another client's file.
+ * What a capture request and a transform request say of this plugin's user configuration: the
+ * base it reads its own user file under (`user_config_base`), no field when there is no user
+ * tier, and its own reading of `memory.pasted_text.enabled` in that file
+ * (`pasted_text_reading`, {@link readPastedTextReading}). The daemon compares the base with
+ * its own and takes the reading as a restriction on its own read, on each such request: equal
+ * base text does not show that the two read one file, and the daemon opens no path a client
+ * names.
  */
-export function userConfigBaseField(): { user_config_base?: string } {
+export function userConfigFields(): {
+    user_config_base?: string;
+    pasted_text_reading: ReturnType<typeof readPastedTextReading>;
+} {
     const base = eidnaraUserConfigBasePath();
-    return base === undefined ? {} : { user_config_base: base };
+    const pasted_text_reading = readPastedTextReading(base, configHomeVariable());
+    return base === undefined
+        ? { pasted_text_reading }
+        : { user_config_base: base, pasted_text_reading };
 }
 
 export function eidnaraProjectConfigBasePath(directory: string): string {

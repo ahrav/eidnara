@@ -903,7 +903,7 @@ impl ConfigCache {
 /// that queues sources and names the daemon's configuration base
 /// (`memory_capture::PastedTextKey::request_answer`); a submission uses the answer each source
 /// holds, and a publication the frozen plan. On only after a clean read of the user document,
-/// and off on every doubt.
+/// and off on every doubt: [`pasted_text_consent`] is [`PastedTextConsent::On`].
 ///
 /// The document is read anew at each call: `eidnara.jsonc` under the user configuration base
 /// (folded as the plugins fold a `..`, [`fold_config_base`]; a base that holds one is read
@@ -935,18 +935,60 @@ impl ConfigCache {
 ///   at the top or inside a block ([`holds_an_unknown_member`]); and `memory.enabled`,
 ///   `memory.auto_capture`, or `memory.auto_promote` with any value but `true`.
 ///
-/// Each read is a sample: a document changed after it is read at the next call. A name that is
-/// not found is absent, whatever the reason the open gives it: a configuration directory that
-/// is a link to a place that is not there reads as no document, as it does for every other
-/// setting.
+/// Each read is a sample: a document changed after it is read at the next call. A name the
+/// open reports not found is absent unless a directory on the way to it cannot be reached, a
+/// link whose target is not there or an entry whose state cannot be taken, which gives `false`
+/// ([`consent_in`]). Two windows stay open: a save that leaves no document under either name
+/// for the whole of the read, as an editor that moves the file aside before it writes it again
+/// can, and a configuration directory on a volume that is not mounted, which reads as an empty
+/// directory; each reads as no document and gives the default.
 pub fn pasted_text_enabled(
     xdg_config_home: Option<&std::ffi::OsStr>,
     home: Option<&std::ffi::OsStr>,
 ) -> bool {
+    pasted_text_consent(xdg_config_home, home) == PastedTextConsent::On
+}
+
+/// What one read of the user's `memory.pasted_text.enabled` ([`pasted_text_enabled`]) gives, in
+/// the three values a capture client sends of its own read (`pasted_text_reading`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PastedTextConsent {
+    /// A clean read whose document leaves the key at its default, on, or sets it `true`.
+    On,
+    /// A clean read of a document that sets the key `false`, in its own place: the user's
+    /// affirmative opt-out, the one off on which capture deletes the pasted blocks it stored.
+    OptedOut,
+    /// Any other read: a doubt, or a default of off. It deletes nothing.
+    Off,
+}
+
+impl PastedTextConsent {
+    /// The reading of several places that each hold the user's word: on when every one is on,
+    /// opted out when any one is.
+    fn of_all(readings: impl IntoIterator<Item = Self>) -> Self {
+        readings
+            .into_iter()
+            .fold(Self::On, |all, reading| match (all, reading) {
+                (Self::OptedOut, _) | (_, Self::OptedOut) => Self::OptedOut,
+                (Self::On, Self::On) => Self::On,
+                _ => Self::Off,
+            })
+    }
+
+    fn of_default(default: bool) -> Self {
+        if default { Self::On } else { Self::Off }
+    }
+}
+
+/// [`pasted_text_enabled`]'s read in its three values ([`PastedTextConsent`]).
+pub(crate) fn pasted_text_consent(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> PastedTextConsent {
     pasted_text_enabled_observing(xdg_config_home, home, || (), |_| ())
 }
 
-/// [`pasted_text_enabled`], with `between` called after `eidnara.jsonc` is found missing and
+/// [`pasted_text_consent`], with `between` called after `eidnara.jsonc` is found missing and
 /// before `eidnara.json` is opened, and `before_place` with the place's index before each place
 /// after the first is read, for a test that moves the files there.
 fn pasted_text_enabled_observing(
@@ -954,7 +996,7 @@ fn pasted_text_enabled_observing(
     home: Option<&std::ffi::OsStr>,
     between: impl FnOnce(),
     mut before_place: impl FnMut(usize),
-) -> bool {
+) -> PastedTextConsent {
     const _: () = assert!(matches!(
         ConfigKey::MemoryPastedTextEnabled.tier_class(),
         TierClass::UserOnly
@@ -978,63 +1020,75 @@ fn pasted_text_enabled_observing(
             .to_str()
             .is_none_or(|text| text.contains(char::REPLACEMENT_CHARACTER))
     }) {
-        return false;
+        return PastedTextConsent::Off;
     }
     let Some(written) = user_config_base_from(xdg_config_home, home) else {
-        return default;
+        return PastedTextConsent::of_default(default);
     };
     // A base that holds `..` names two places: folded as the plugins fold it, and as the file
     // system resolves it, where the daemon reads every other setting. An opt-out at either
     // holds. They are read one after the other, so an opt-out moved from the second place to
     // the first between the two reads would be missed by both: the first is read again before
-    // on is answered. Those reads are samples too, and repeated moves are not seen.
+    // on is answered. Those reads are samples too, and repeated moves are not seen. An opt-out
+    // read cleanly at any place is the user's.
     let folded = fold_config_base(&written);
     let mut places = vec![folded];
     if !places.contains(&written) {
         places.push(written);
     }
-    if !consent_under(&places[0], default, between) {
-        return false;
-    }
-    if places.len() == 1 {
-        return true;
+    let first = consent_under(&places[0], default, between);
+    if first != PastedTextConsent::On || places.len() == 1 {
+        return first;
     }
     // Every place but the last is read again after the last, so an opt-out moved once from a
     // later place to an earlier one during the pass is found where it went.
-    places.iter().enumerate().skip(1).all(|(index, place)| {
+    let mut readings = vec![first];
+    for (index, place) in places.iter().enumerate().skip(1) {
         before_place(index);
-        consent_under(place, default, || ())
-    }) && places[..places.len() - 1]
-        .iter()
-        .all(|place| consent_under(place, default, || ()))
+        let reading = consent_under(place, default, || ());
+        readings.push(reading);
+        if reading != PastedTextConsent::On {
+            return PastedTextConsent::of_all(readings);
+        }
+    }
+    readings.extend(
+        places[..places.len() - 1]
+            .iter()
+            .map(|place| consent_under(place, default, || ())),
+    );
+    PastedTextConsent::of_all(readings)
 }
 
 /// The key as the user document under `base`, the document's path less its extension, gives
 /// it: `eidnara.jsonc`, and `eidnara.json` only when the first name is not found.
-fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> bool {
+fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> PastedTextConsent {
     let mut jsonc = base.as_os_str().to_owned();
     jsonc.push(".jsonc");
     let jsonc = PathBuf::from(jsonc);
-    if let Some(enabled) = consent_in(&jsonc, default) {
-        return enabled;
+    if let Some(consent) = consent_in(&jsonc, default) {
+        return consent;
     }
     between();
-    let enabled = consent_in(&jsonc.with_extension("json"), default).unwrap_or(default);
+    let consent = consent_in(&jsonc.with_extension("json"), default)
+        .unwrap_or(PastedTextConsent::of_default(default));
     // The two names were looked up one after the other. An `eidnara.json` renamed to
-    // `eidnara.jsonc` between them was missed by both, so an answer of on stands only while
-    // `eidnara.jsonc` is still not found. The check is a sample too: it does not see both
+    // `eidnara.jsonc` between them was missed by both, so an answer read there stands only
+    // while `eidnara.jsonc` is still not found. The check is a sample too: it does not see both
     // names absent at once, as an editor that moves the file aside before it writes it again
     // leaves them, and that moment reads as no document.
-    enabled
-        && fs::symlink_metadata(&jsonc).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    if fs::symlink_metadata(&jsonc).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+        consent
+    } else {
+        PastedTextConsent::Off
+    }
 }
 
 /// What the user document at `path` says of `memory.pasted_text.enabled`: `None` when its open
-/// reports that it is not found, and otherwise the document's answer ([`consent_of`]), `false`
-/// for a name that cannot be opened or read. A name that is not found under a directory that
+/// reports that it is not found, and otherwise the document's answer ([`consent_of`]), off for
+/// a name that cannot be opened or read. A name that is not found under a directory that
 /// cannot be reached, a link on the way to it whose target is not there or whose state cannot
-/// be taken, reads `false` ([`unreachable_ancestor`]): the document may be there for the user
-/// and not for this read.
+/// be taken, reads off ([`unreachable_ancestor`]): the document may be there for the user and
+/// not for this read.
 ///
 /// The read is the bounded read of every configuration file, which refuses a link at the
 /// name, a FIFO, and anything else that is no regular file. The stamp of the entry at the
@@ -1043,7 +1097,7 @@ fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> bool {
 /// of one version to the end of another, and such a read gives `false`, as does a stamp that
 /// cannot be taken. Both stamps are samples, and a rewrite that keeps every field, as two
 /// writes of one length within one tick of a coarse clock can, is not seen.
-fn consent_in(path: &Path, default: bool) -> Option<bool> {
+fn consent_in(path: &Path, default: bool) -> Option<PastedTextConsent> {
     consent_in_observing(path, default, read_opened_file, || ())
 }
 
@@ -1068,13 +1122,13 @@ fn consent_in_observing(
     default: bool,
     read: impl FnOnce(&fs::File, u64) -> io::Result<(Vec<u8>, FileStamp)>,
     after_read: impl FnOnce(),
-) -> Option<bool> {
+) -> Option<PastedTextConsent> {
     let file = match open_config_file(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return unreachable_ancestor(path).then_some(false);
+            return unreachable_ancestor(path).then_some(PastedTextConsent::Off);
         }
-        Err(_) => return Some(false),
+        Err(_) => return Some(PastedTextConsent::Off),
     };
     let read = read(&file, MAX_CONFIG_TIER_BYTES).and_then(|(bytes, before)| {
         after_read();
@@ -1091,74 +1145,79 @@ fn consent_in_observing(
 }
 
 /// The key as the bytes read from a user document give it: `default` for a document without
-/// the key, and `false` for a read that failed and for every document [`pasted_text_enabled`]
-/// reads as off.
-fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> bool {
+/// the key, opted out for the key `false` in a document read cleanly, and off for a read that
+/// failed and for every other document [`pasted_text_enabled`] reads as off.
+fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> PastedTextConsent {
     let Ok(Ok(raw)) = read.map(String::from_utf8) else {
-        return false;
+        return PastedTextConsent::Off;
     };
     let stripped = strip_jsonc(&raw);
     // A member written twice in one object leaves only its last value in the parsed document, so
     // an opt-out or a reference key in the first would not be seen: such a document reads as off.
     if serde_json::from_str::<NoDuplicateMembers>(&stripped).is_err() {
-        return false;
+        return PastedTextConsent::Off;
     }
     let Ok(user) = serde_json::from_str::<Value>(&stripped) else {
-        return false;
+        return PastedTextConsent::Off;
     };
     let mut rejections = Vec::new();
     authority_rejections(&user, true, &mut rejections);
     if !rejections.is_empty() {
-        return false;
+        return PastedTextConsent::Off;
     }
     // A reference key anywhere, and the key written anywhere but in its own place, may hold the
     // opt-out the user meant ([`holds_a_misplaced_key`]).
     if holds_a_misplaced_key(&user, &mut Vec::new()) {
-        return false;
+        return PastedTextConsent::Off;
     }
     // A member that nothing names where the members are fixed may be a misspelled or misplaced
     // switch or key, such as a flat `pasted_text_enabled`, a `memroy` block or a `pasted_txt`
     // inside `memory.auto_search`; the plugins refuse such a file ([`holds_an_unknown_member`]).
     if holds_an_unknown_member(&user, Some(plugin_config_schema()), &mut Vec::new()) {
-        return false;
+        return PastedTextConsent::Off;
     }
     // `memory`, then `pasted_text`, then `enabled`: an entry on the way that is absent leaves
     // the default, and one that is present and is no object gives off.
     let Some(memory) = user.get("memory") else {
-        return default;
+        return PastedTextConsent::of_default(default);
     };
     let Some(memory) = memory.as_object() else {
-        return false;
+        return PastedTextConsent::Off;
     };
     // The three switches capture needs (`memory_capture::capture_enabled`). Capture reads them
     // from the settings a route saved when it was bound, where a value of another type than a
     // boolean reads as the default, on. A value in the user's document that is not `true`
-    // withdraws the consent this key rests on, also for a route bound before it was written.
-    if ["enabled", "auto_capture", "auto_promote"]
+    // withdraws the consent this key rests on, also for a route bound before it was written;
+    // the key's own `false` beside it is still the user's opt-out.
+    let withdrawn = ["enabled", "auto_capture", "auto_promote"]
         .iter()
         .any(|switch| {
             memory
                 .get(*switch)
                 .is_some_and(|value| value.as_bool() != Some(true))
-        })
-    {
-        return false;
-    }
+        });
     let Some(entry) = memory.get("pasted_text") else {
-        return default;
+        return if withdrawn {
+            PastedTextConsent::Off
+        } else {
+            PastedTextConsent::of_default(default)
+        };
     };
     let Some(entry) = entry.as_object() else {
-        return false;
+        return PastedTextConsent::Off;
     };
     // `enabled` is the block's one member. Another one is a reference the plugins expand, a
     // misspelled `enabled`, or a member this build does not know, and none of them is read as
     // the user's consent.
     if entry.keys().any(|key| key != "enabled") {
-        return false;
+        return PastedTextConsent::Off;
     }
-    match entry.get("enabled") {
-        None => default,
-        Some(value) => value.as_bool() == Some(true),
+    match entry.get("enabled").map(Value::as_bool) {
+        Some(Some(false)) => PastedTextConsent::OptedOut,
+        Some(None) => PastedTextConsent::Off,
+        _ if withdrawn => PastedTextConsent::Off,
+        None => PastedTextConsent::of_default(default),
+        Some(Some(true)) => PastedTextConsent::On,
     }
 }
 
@@ -3969,6 +4028,55 @@ mod tests {
         assert_eq!(names, REMOVED_CONFIG_KEYS);
     }
 
+    /// The plugins' own reading of `memory.pasted_text.enabled` takes a member the schema does
+    /// not name as named when a daemon setting runs through it, as [`holds_an_unknown_member`]
+    /// does. Its list of such settings (`DAEMON_ONLY_SETTINGS`) is every pointer of
+    /// [`ConfigKey::ALL`] that the plugins' schema does not reach, so the two readers cannot
+    /// drift apart.
+    #[test]
+    fn the_plugins_reading_names_every_daemon_setting_the_schema_does_not() {
+        const READING: &str =
+            include_str!("../../../packages/opencode-plugin/src/config/pasted-text-reading.ts");
+        let start = READING
+            .find("export const DAEMON_ONLY_SETTINGS")
+            .expect("the plugins' reading declares the daemon's settings");
+        let list = &READING[start..];
+        let list = &list
+            [list.find('[').expect("the list opens")..list.find("];").expect("the list closes")];
+        let listed = regex::Regex::new(r#""(/[^"]+)""#)
+            .unwrap()
+            .captures_iter(list)
+            .map(|pointer| pointer[1].to_owned())
+            .collect::<Vec<_>>();
+        let reaches = |pointer: &str| {
+            let mut node = plugin_config_schema();
+            for part in pointer.trim_start_matches('/').split('/') {
+                let alternatives = std::iter::once(node).chain(
+                    node.get("anyOf")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten(),
+                );
+                let Some(next) = alternatives
+                    .filter_map(|alternative| alternative.get("properties")?.get(part))
+                    .next()
+                else {
+                    return false;
+                };
+                node = next;
+            }
+            true
+        };
+        let mut unreached: Vec<String> = ConfigKey::ALL
+            .iter()
+            .map(|key| key.pointer().to_owned())
+            .filter(|pointer| !reaches(pointer))
+            .collect();
+        unreached.sort();
+        unreached.dedup();
+        assert_eq!(listed, unreached);
+    }
+
     /// The key that stores pasted blocks is on by default, so a document on which its reader
     /// fell back to the default would store against an opt-out. Each document is written to a
     /// file of its own and read through the reader capture asks: on only for a document that
@@ -4118,6 +4226,62 @@ mod tests {
         }
     }
 
+    /// Of the reads that give off, only a clean `false` of the key in its own place is the
+    /// user's opt-out ([`PastedTextConsent::OptedOut`]), on which capture retires the blocks it
+    /// stored; a capture switch that withdraws consent beside it does not make it less of one.
+    /// Every other off is a doubt: the wrong type, a member written twice, the key misplaced or
+    /// misspelled, another member beside `enabled`, a document that does not parse, and a switch
+    /// that withdraws consent with no word on the key.
+    #[test]
+    fn only_a_clean_false_of_the_key_reads_as_the_users_opt_out() {
+        use crate::config::PastedTextConsent::{Off, On, OptedOut};
+        let read = |document: &str| {
+            let (_home, base, _file) = consent_home(document);
+            pasted_text_consent(Some(base.as_ref()), None)
+        };
+        for (document, expected) in [
+            (r#"{}"#, On),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
+                On,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
+                OptedOut,
+            ),
+            (
+                r#"// opted out
+                { "memory": { "enabled": false, "pasted_text": { "enabled": false } } }"#,
+                OptedOut,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": "false" } } }"#,
+                Off,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": null } } }"#,
+                Off,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false, "enabled": false } } }"#,
+                Off,
+            ),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false, "why": 1 } } }"#,
+                Off,
+            ),
+            (
+                r#"{ "memory": { "pasted_txt": { "enabled": false } } }"#,
+                Off,
+            ),
+            (r#"{ "pasted_text_enabled": false }"#, Off),
+            (r#"{ "memory": { "enabled": false } }"#, Off),
+            (r#"{ "memory": { "pasted_text": { "enabled": false } "#, Off),
+        ] {
+            assert_eq!(read(document), expected, "{document}");
+        }
+    }
+
     /// The user document is read at each call and nothing of an earlier call is kept. A file put
     /// in place under the modification time and length of the file it replaces, as a copy that
     /// keeps times or a restore does, is read as the file it is, and so is a file rewritten in
@@ -4162,7 +4326,7 @@ mod tests {
     fn a_document_rewritten_in_place_while_it_is_read_reads_off() {
         let on = r#"{ "memory": { "pasted_text": { "enabled": true } } }"#;
         let (_home, _base, file) = consent_home(on);
-        assert_eq!(consent_in(&file, false), Some(true));
+        assert_eq!(consent_in(&file, false), Some(PastedTextConsent::On));
         // Each replacement differs in length from the bytes read, so the stamps differ on a
         // clock of any tick.
         let spaced = format!("{on} ");
@@ -4173,7 +4337,8 @@ mod tests {
             let rewrite = || std::fs::write(&file, replacement).unwrap();
             assert_eq!(
                 consent_in_observing(&file, true, read_opened_file, rewrite),
-                Some(false)
+                Some(PastedTextConsent::Off),
+                "a rewrite is a doubt, whatever it writes"
             );
             let after = std::fs::metadata(&file).unwrap();
             assert_eq!(
@@ -4182,7 +4347,11 @@ mod tests {
                 "in place"
             );
         }
-        assert_eq!(consent_in(&file, false), Some(true), "spaced");
+        assert_eq!(
+            consent_in(&file, false),
+            Some(PastedTextConsent::On),
+            "spaced"
+        );
     }
 
     /// The plugins name the user document with `path.join`, which folds a `..` with the name
@@ -4273,6 +4442,7 @@ mod tests {
         std::fs::create_dir_all(&resolved).unwrap();
         let ask = |between_bases: &dyn Fn()| {
             pasted_text_enabled_observing(Some(base.as_ref()), None, || (), |_| between_bases())
+                == PastedTextConsent::On
         };
         assert!(ask(&|| ()), "two empty places");
         for name in ["eidnara.jsonc", "eidnara.json"] {
@@ -4395,10 +4565,14 @@ mod tests {
             Err(io::Error::from(io::ErrorKind::NotFound))
         };
         for name in [&jsonc, &json] {
-            assert_eq!(consent_in(name, true), Some(true), "the control");
+            assert_eq!(
+                consent_in(name, true),
+                Some(PastedTextConsent::On),
+                "the control"
+            );
             assert_eq!(
                 consent_in_observing(name, true, not_found, || ()),
-                Some(false),
+                Some(PastedTextConsent::Off),
                 "{}",
                 name.display()
             );
@@ -4417,6 +4591,7 @@ mod tests {
         std::fs::remove_file(&jsonc).unwrap();
         let ask = |between: &dyn Fn()| {
             pasted_text_enabled_observing(Some(base.as_ref()), None, between, |_| ())
+                == PastedTextConsent::On
         };
         assert!(ask(&|| ()), "neither name: the default");
         for (document, expected) in [(off, false), (on, true)] {

@@ -188,12 +188,15 @@ describe("Pi pass user_config_base", () => {
         try {
             process.env.XDG_CONFIG_HOME = "/x/config";
             expect(piPassFields(args).user_config_base).toBe("/x/config/eidnara/eidnara");
+            // No user file there: the plugin's own reading of the pasted-text key is its default.
+            expect(piPassFields(args).pasted_text_reading).toBe("on");
             delete process.env.XDG_CONFIG_HOME;
             process.env.HOME = "/home/u";
             expect(piPassFields(args).user_config_base).toBe("/home/u/.config/eidnara/eidnara");
             // With no absolute base the plugin reads no user file and names none.
             process.env.HOME = "relative";
             expect("user_config_base" in piPassFields(args)).toBe(false);
+            expect(piPassFields(args).pasted_text_reading).toBe("on");
         } finally {
             for (const [name, value] of [
                 ["XDG_CONFIG_HOME", saved.xdg],
