@@ -512,7 +512,7 @@ pub fn glibc_version() -> Option<String> {
 /// daemon takes a base from an absolute value alone, so a relative value would name no
 /// directory there, and a value that is no UTF-8 text reaches it as it is: the daemon reads the
 /// pasted-text key off for a base it takes that is no clean text
-/// (`daemon::config::pasted_text_enabled`), which a dropped value would read as unset.
+/// (`daemon::config::pasted_text_consent`), which a dropped value would read as unset.
 fn config_env(vars: [(&str, Option<OsString>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {

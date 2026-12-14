@@ -2581,10 +2581,10 @@ enum ClientBase {
 impl PastedTextKey {
     /// Reads the user document of the configuration under the base
     /// directories `base` names (`XDG_CONFIG_HOME` and `HOME`), anew on each
-    /// call ([`crate::config::pasted_text_enabled`], which lists what reads
+    /// call ([`crate::config::pasted_text_consent`], which lists what reads
     /// as off): the key's default while there is no document or the
-    /// document holds no entry for the key, and `false` for a document the
-    /// daemon cannot open, read, parse, or admit.
+    /// document holds no entry for the key, opted out for a clean `false`,
+    /// and off for a document the daemon cannot open, read, parse, or admit.
     ///
     /// Its clients are checked: a request's answer is on only when it names the base the daemon
     /// reads under ([`Self::names_own_base`]).

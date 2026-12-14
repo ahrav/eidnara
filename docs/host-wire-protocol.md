@@ -2153,8 +2153,8 @@ the fact it contests under that rule's conditions. A `current_work` fact frozen 
 because it names none, contests only labeled facts, or another fact of its
 source or batch holds the contest, keeps its class. A frozen plan carries
 plan version 4, which names the classes and the speaker of each quotation as this section defines them,
-and holds a pasted block only when the request that queued its source consented to it (Section
-7.9). A plan of version 3, which an earlier build froze under the same classes and speakers, is
+and holds a pasted block only when the request that queued its source consented to it; its
+commit writes the block only while the source still holds that answer (Section 7.9). A plan of version 3, which an earlier build froze under the same classes and speakers, is
 written as one of version 4 except its pasted blocks, none of which is written: that build asked
 the key again at publication, and its plan carries no answer of the request that queued the
 source. They are the plan's last memories, so its other memories keep their ids. A plan of any

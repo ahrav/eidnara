@@ -235,7 +235,7 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
-    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. Each request that queues a source (a `memory.capture` request, or the transform request whose capture checkpoint queues it) reads the key from the user document anew (`pasted_text_enabled`, which says what reads as off) once, waiting for its read a bounded time, and its sources hold on only when it names the configuration base the daemon reads under and the read answers on (`memory_capture::PastedTextKey`): the capture queue is shared by the sessions and clients of a project and harness, so each source keeps its own request's answer, whichever client extracts it and whenever a route was bound. A submission freezes a source's pasted blocks only when the source holds on, and the frozen plan carries that answer through its publication; neither asks. After the user turns the key off, a request that reads the document after the change answers off; a source whose request read on before the change can still store its blocks, and a plan frozen before a restart is published as frozen, while a source waiting unfrozen at a restart holds no answer and stores none. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. Each request that queues a source (a `memory.capture` request, or the transform request whose capture checkpoint queues it) reads the key from the user document anew (`pasted_text_consent`, which says what reads as off) once, waiting for its read a bounded time, and its sources hold on only when it names the configuration base the daemon reads under, the client's own reading it sends is on, and the read answers on (`memory_capture::PastedTextKey`): the capture queue is shared by the sessions and clients of a project and harness, so each source keeps its own request's answer, whichever client extracts it and whenever a route was bound. A submission freezes a source's pasted blocks only when the source holds on, and the publication writes them while the source still holds on; neither asks. After the user turns the key off, a request that reads the document after the change answers off; a source whose request read on before the change can still store its blocks until a request sees the opt-out, and a plan frozen before a restart writes none, nor does a source waiting unfrozen at a restart. A clean `false`, read by the daemon or sent by a client, retires the pasted blocks the project stored; an off from a doubt erases nothing. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
@@ -899,30 +899,31 @@ impl ConfigCache {
     }
 }
 
-/// The user's `memory.pasted_text.enabled`, for capture, which asks once for each request
-/// that queues sources and names the daemon's configuration base
-/// (`memory_capture::PastedTextKey::request_answer`); a submission uses the answer each source
-/// holds, and a publication the frozen plan. On only after a clean read of the user document,
-/// and off on every doubt: [`pasted_text_consent`] is [`PastedTextConsent::On`].
+/// The user's `memory.pasted_text.enabled` as one read of the user document gives it, for
+/// capture, which asks once for each request that queues sources and names the daemon's
+/// configuration base (`memory_capture::PastedTextKey::request_answer`); a submission uses the
+/// answer each source holds, and a publication the answer the source still holds. On
+/// ([`PastedTextConsent::On`]) only after a clean read that leaves the key on; opted out
+/// ([`PastedTextConsent::OptedOut`]) only after a clean read of the key `false` in its own
+/// place; off on every other doubt.
 ///
 /// The document is read anew at each call: `eidnara.jsonc` under the user configuration base
 /// (folded as the plugins fold a `..`, [`fold_config_base`]; a base that holds one is read
 /// where the file system resolves it as well, where every other setting is read, and on needs
-/// both),
-/// and `eidnara.json` only when the first name is not found; an answer of on from there stands
-/// only while `eidnara.jsonc` is still not found after it. No cache and no merge memo is
-/// asked, so a file rewritten or replaced under the stamp the cache keys on (path and
-/// modification time) is read as the file it is. No project tier is read.
+/// both), and `eidnara.json` only when the first name is not found; an answer read from there
+/// stands only while `eidnara.jsonc` is still not found after it. No cache and no merge memo is
+/// asked, so a file rewritten or replaced under the modification time and length it had is
+/// read as the file it is. No project tier is read.
 ///
 /// - No user document, and a document without the key, give the key's default. So does an
 ///   environment that names no absolute configuration base.
 /// - The base variable taken (an absolute `XDG_CONFIG_HOME`, else an absolute `HOME`, as the
-///   plugins take it) gives `false` when it is no clean text: no UTF-8, or holding U+FFFD, which
+///   plugins take it) gives off when it is no clean text: no UTF-8, or holding U+FFFD, which
 ///   Node and Bun put in place of such bytes. The variable not taken is not looked at. The
 ///   launcher passes an absolute value on as the bytes it holds, so the daemon sees such a
 ///   value.
-/// - A name that cannot be opened for another reason than that it is not found gives `false`:
-///   a link at the name, a path that cannot be looked up, a file that cannot be read. So do a
+/// - A name that cannot be opened for another reason than that it is not found gives off: a
+///   link at the name, a path that cannot be looked up, a file that cannot be read. So do a
 ///   file that is no regular file or is over the read bound, and one whose stamp after the
 ///   read differs from the stamp before it, which a rewrite during the read leaves
 ///   ([`consent_in`]).
@@ -933,24 +934,34 @@ impl ConfigCache {
 ///   `enabled`; a key of `memory` written as an `{env:}` or `{file:}` reference; a member that
 ///   neither the plugins' schema nor a setting of the daemon names where the members are fixed,
 ///   at the top or inside a block ([`holds_an_unknown_member`]); and `memory.enabled`,
-///   `memory.auto_capture`, or `memory.auto_promote` with any value but `true`.
+///   `memory.auto_capture`, or `memory.auto_promote` with any value but `true`, unless the key
+///   itself is `false` beside it, which is still the user's opt-out.
 ///
 /// Each read is a sample: a document changed after it is read at the next call. A name the
 /// open reports not found is absent unless a directory on the way to it cannot be reached, a
-/// link whose target is not there or an entry whose state cannot be taken, which gives `false`
+/// link whose target is not there or an entry whose state cannot be taken, which gives off
 /// ([`consent_in`]). Two windows stay open: a save that leaves no document under either name
 /// for the whole of the read, as an editor that moves the file aside before it writes it again
 /// can, and a configuration directory on a volume that is not mounted, which reads as an empty
 /// directory; each reads as no document and gives the default.
-pub fn pasted_text_enabled(
+pub(crate) fn pasted_text_consent(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> PastedTextConsent {
+    pasted_text_enabled_observing(xdg_config_home, home, || (), |_| ())
+}
+
+/// Whether [`pasted_text_consent`] reads on, for the tests of its rules.
+#[cfg(test)]
+fn pasted_text_enabled(
     xdg_config_home: Option<&std::ffi::OsStr>,
     home: Option<&std::ffi::OsStr>,
 ) -> bool {
     pasted_text_consent(xdg_config_home, home) == PastedTextConsent::On
 }
 
-/// What one read of the user's `memory.pasted_text.enabled` ([`pasted_text_enabled`]) gives, in
-/// the three values a capture client sends of its own read (`pasted_text_reading`).
+/// What one read of the user's `memory.pasted_text.enabled` ([`pasted_text_consent`]) gives,
+/// in the three values a capture client sends of its own read (`pasted_text_reading`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PastedTextConsent {
     /// A clean read whose document leaves the key at its default, on, or sets it `true`.
@@ -978,14 +989,6 @@ impl PastedTextConsent {
     fn of_default(default: bool) -> Self {
         if default { Self::On } else { Self::Off }
     }
-}
-
-/// [`pasted_text_enabled`]'s read in its three values ([`PastedTextConsent`]).
-pub(crate) fn pasted_text_consent(
-    xdg_config_home: Option<&std::ffi::OsStr>,
-    home: Option<&std::ffi::OsStr>,
-) -> PastedTextConsent {
-    pasted_text_enabled_observing(xdg_config_home, home, || (), |_| ())
 }
 
 /// [`pasted_text_consent`], with `between` called after `eidnara.jsonc` is found missing and
@@ -1146,7 +1149,7 @@ fn consent_in_observing(
 
 /// The key as the bytes read from a user document give it: `default` for a document without
 /// the key, opted out for the key `false` in a document read cleanly, and off for a read that
-/// failed and for every other document [`pasted_text_enabled`] reads as off.
+/// failed and for every other document [`pasted_text_consent`] reads as off.
 fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> PastedTextConsent {
     let Ok(Ok(raw)) = read.map(String::from_utf8) else {
         return PastedTextConsent::Off;
@@ -1221,7 +1224,7 @@ fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> PastedTextConsent {
     }
 }
 
-/// The user configuration base [`pasted_text_enabled`] reads, as text a plugin can name it in.
+/// The user configuration base [`pasted_text_consent`] reads, as text a plugin can name it in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ConfigBaseText {
     /// No variable gives a base: the key takes its default.
@@ -1232,7 +1235,7 @@ pub(crate) enum ConfigBaseText {
     Text(String),
 }
 
-/// The base [`pasted_text_enabled`] reads under `XDG_CONFIG_HOME` and `HOME`, folded as the
+/// The base [`pasted_text_consent`] reads under `XDG_CONFIG_HOME` and `HOME`, folded as the
 /// plugins fold the base they read (`eidnaraUserConfigBasePath`), so that a plugin that resolves
 /// the same file names it in the same text.
 pub(crate) fn pasted_text_config_base(
@@ -6099,7 +6102,7 @@ mod tier_cache_consent {
     }
 
     /// The user tier's `memory.pasted_text.enabled` as the cache's merge admits it. Capture
-    /// reads the key through [`pasted_text_enabled`], which opens the file anew and keeps no
+    /// reads the key through [`pasted_text_consent`], which opens the file anew and keeps no
     /// cache; the key is the probe here because a rewrite of equal length can flip it.
     fn cached_pasted_text(cache: &mut ConfigCache, home: &Path) -> bool {
         let effective = cache.user_tier(home.to_str(), None);

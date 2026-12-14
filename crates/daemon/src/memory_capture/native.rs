@@ -1486,7 +1486,8 @@ impl CaptureWork {
             // that takes it (`validate_capture_messages`).
             // Each source freezes under the answer of the request that queued it, whatever the
             // client of this submission or this route's settings say; the submission asks
-            // nothing, and the frozen plan carries the answer through its publication. The blocks
+            // nothing, and the publication writes the blocks while the source still holds that
+            // answer, which an opt-out forgets (`PastedTextKey::opted_out`). The blocks
             // and the memories are found before any gate is taken; the answer is then looked up
             // and every freeze attempt writes under one hold of the capture commit gate, which an
             // enqueue holds across its insert and the answer it holds and a session deletion
