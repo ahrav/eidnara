@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -13,6 +13,19 @@ import { EidnaraConfigSchema } from "./schema/eidnara";
 const OPT_OUT = '{ "memory": { "pasted_text": { "enabled": false } } }';
 
 describe("pastedTextReadingOf", () => {
+    test("reads every document of the table it shares with the daemon's reader as the table says", () => {
+        const table = JSON.parse(
+            readFileSync(
+                join(import.meta.dir, "__fixtures__", "pasted-text-readings.json"),
+                "utf8",
+            ),
+        ) as { rows: { document: string; reading: string; why: string }[] };
+        expect(table.rows.length).toBeGreaterThanOrEqual(90);
+        for (const row of table.rows) {
+            expect([row.why, pastedTextReadingOf(row.document)]).toEqual([row.why, row.reading]);
+        }
+    });
+
     test("reads only a clean false of the key as the user's opt-out, and every other doubt as off", () => {
         const rows: [string, string][] = [
             ["{}", "on"],

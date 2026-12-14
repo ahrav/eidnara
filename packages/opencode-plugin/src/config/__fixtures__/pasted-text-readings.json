@@ -1,0 +1,509 @@
+{
+    "about": "One table of user documents and the reading of memory.pasted_text.enabled each gives, read by the daemon's strict reader (crates/daemon/src/config.rs, consent_of) and by the plugins' own reading (pasted-text-reading.ts). on: a clean read whose key is true or absent. opted_out: a clean read whose key is an explicit false, the only reading that may purge. off: any doubt. A row added for one reader is read by both.",
+    "cases_outside_the_table": [
+        "no user document, and an environment with no absolute base: the default",
+        "eidnara.json read only when eidnara.jsonc is not found, and its answer standing only while eidnara.jsonc is still not found",
+        "a link at the document's name, a name that is no regular file, a file over the read bound, a file whose stamp changes during the read: off",
+        "a name that is not found against any other open error",
+        "an ancestor directory that is a link whose target does not resolve (q1 C9): off",
+        "a base variable that is no clean text (no UTF-8, or holding U+FFFD): off",
+        "a base holding '..': both places read, on needs both"
+    ],
+    "rows": [
+        {
+            "document": "{}",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "// a comment\n            { \"memory\": {} }",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"injection_budget_tokens\": 4000 } }",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"enabled\": true, \"auto_capture\": true, \"auto_promote\": true } }",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": {} } }",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": true } } }",
+            "reading": "on",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"auto_search\": { \"enabled\": false, \"score_threshold\": 0.5 } } }",
+            "reading": "on",
+            "why": "Closed blocks holding the members the plugins' schema names, and blocks a daemon setting names."
+        },
+        {
+            "document": "{ \"memory_reviewer\": { \"enabled\": false, \"stage1_model\": \"a/b\" } }",
+            "reading": "on",
+            "why": "Closed blocks holding the members the plugins' schema names, and blocks a daemon setting names."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"inject_docs\": true } }",
+            "reading": "on",
+            "why": "Closed blocks holding the members the plugins' schema names, and blocks a daemon setting names."
+        },
+        {
+            "document": "{ \"memory\": { \"statement_reading\": { \"enabled\": true } } }",
+            "reading": "on",
+            "why": "Capture's statement reading, a block of `memory` this build names."
+        },
+        {
+            "document": "{ \"memory\": { \"statement_reading\": { \"enabled\": true, \"model\": \"a/b\", \"changes\": true } } }",
+            "reading": "on",
+            "why": "Capture's statement reading, a block of `memory` this build names."
+        },
+        {
+            "document": "{ \"command\": { \"deploy\": { \"template\": \"go\" } } }",
+            "reading": "on",
+            "why": "Capture's statement reading, a block of `memory` this build names."
+        },
+        {
+            "document": "{ \"command\": { \"my-pasted-text-helper\": { \"template\": \"go\" } } }",
+            "reading": "on",
+            "why": "A custom name that holds the word among others is another name."
+        },
+        {
+            "document": "{ \"memory\": { \"git_commit_indexing\": { \"enabled\": true } } }",
+            "reading": "on",
+            "why": "Members of `memory` only the plugins' schema names, which no daemon setting reads."
+        },
+        {
+            "document": "{ \"memory\": { \"retrieval_count_promotion_threshold\": 3 } }",
+            "reading": "on",
+            "why": "Members of `memory` only the plugins' schema names, which no daemon setting reads."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"inject_docs\": true }, \"user_memories\": { \"enabled\": true } }",
+            "reading": "on",
+            "why": "Blocks only a daemon setting names, with the members a setting names."
+        },
+        {
+            "document": "{ \"$schema\": \"https://example.invalid/eidnara.schema.json\", \"toast_duration_ms\": 3000 }",
+            "reading": "on",
+            "why": "Members at the top that the plugins' schema names or drop."
+        },
+        {
+            "document": "{ \"transform_mode\": \"rust\", \"language\": \"en\" }",
+            "reading": "on",
+            "why": "Members at the top that the plugins' schema names or drop."
+        },
+        {
+            "document": "{ \"memory\": { \"budget_tokens\": 900, \"user_profile_budget_tokens\": 300 } }",
+            "reading": "on",
+            "why": "Members of `memory` that the plugins' schema or a daemon setting names."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_search\": { \"enabled\": false }, \"auto_inject\": { \"enabled\": true } } }",
+            "reading": "on",
+            "why": "Members of `memory` that the plugins' schema or a daemon setting names."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "opted_out",
+            "why": "The opt-out: an explicit false in a clean document."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": \"false\" } } }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": null } } }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": 0 } } }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": false } }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": null } }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": false }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": \"off\" }",
+            "reading": "off",
+            "why": ""
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enable\": false } } }",
+            "reading": "off",
+            "why": "A member of `memory.pasted_text` other than `enabled`."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": true, \"extra\": 1 } } }",
+            "reading": "off",
+            "why": "A member of `memory.pasted_text` other than `enabled`."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"{env:KEY}\": false } } }",
+            "reading": "off",
+            "why": "A member of `memory.pasted_text` other than `enabled`."
+        },
+        {
+            "document": "{ \"memory\": { \"enabled\": false } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": false } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_promote\": false } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"enabled\": \"false\" } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": 0 } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_promote\": null } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": \"{env:CAPTURE}\" } }",
+            "reading": "off",
+            "why": "A capture switch with any value but `true`."
+        },
+        {
+            "document": "{ \"pasted_text_enabled\": false }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory.auto_capture\": false }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory.pasted_txt.enabled\": false }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memroy\": { \"auto_capture\": false } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_txt\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_search\": { \"enabled\": true, \"pasted_txt\": false } } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_inject\": { \"enabled\": true, \"pasted_txt\": false } } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"command\": { \"deploy\": { \"template\": \"go\", \"pasted_txt\": false } } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"inject_docs\": true, \"pasted_txt\": false } }",
+            "reading": "off",
+            "why": "A member that nothing names where the members are fixed: a flat or dotted key at the top, a misspelled block holding a capture switch, a misspelled key inside a closed block of `memory`, and a closed field of a map entry."
+        },
+        {
+            "document": "{ \"command\": { \"deploy\": { \"template\": \"go\", \"memory\": { \"pasted_text\": { \"enabled\": false } } } } }",
+            "reading": "off",
+            "why": "`pasted_text` or `memory` inside a closed block where nothing names it, an entry of a map of closed entries among them."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false }, \"pasted_text\": { \"enabled\": true } } }",
+            "reading": "off",
+            "why": "A member written twice in one object, at any depth: the parse keeps the last value, which would hide an opt-out or a reference key in the first."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false } }, \"memory\": { \"pasted_text\": { \"enabled\": true } } }",
+            "reading": "off",
+            "why": "A member written twice in one object, at any depth: the parse keeps the last value, which would hide an opt-out or a reference key in the first."
+        },
+        {
+            "document": "{ \"memory\": { \"{env:K}\": false }, \"memory\": {} }",
+            "reading": "off",
+            "why": "A member written twice in one object, at any depth: the parse keeps the last value, which would hide an opt-out or a reference key in the first."
+        },
+        {
+            "document": "{ \"command\": { \"a\": { \"template\": \"x\", \"template\": \"y\" } } }",
+            "reading": "off",
+            "why": "A member written twice in one object, at any depth: the parse keeps the last value, which would hide an opt-out or a reference key in the first."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted\ue000text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A key holding the plugins' placeholder character U+E000."
+        },
+        {
+            "document": "{ \"\ue000eidnara0:0\ue000\": { \"pasted_text\": { \"enabled\": true } } }",
+            "reading": "off",
+            "why": "A key holding the plugins' placeholder character U+E000."
+        },
+        {
+            "document": "{ \"pi\": { \"{env:K}\": [] }, \"memory\": { \"pasted_text\": { \"enabled\": true } } }",
+            "reading": "off",
+            "why": "A reference key anywhere: the daemon cannot tell what it names."
+        },
+        {
+            "document": "{ \"command\": { \"{env:K}\": { \"memory\": { \"pasted_text\": { \"enabled\": false } } } } }",
+            "reading": "off",
+            "why": "A reference key anywhere: the daemon cannot tell what it names."
+        },
+        {
+            "document": "{ \"cache_ttl\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "The key misplaced in a value a schema walk would not model: a union, an array, an open map."
+        },
+        {
+            "document": "{ \"disabled_hooks\": [{ \"pasted_text\": false }] }",
+            "reading": "off",
+            "why": "The key misplaced in a value a schema walk would not model: a union, an array, an open map."
+        },
+        {
+            "document": "{ \"history_summarizer\": { \"permission\": { \"pasted_text\": \"deny\" } } }",
+            "reading": "off",
+            "why": "The key misplaced in a value a schema walk would not model: a union, an array, an open map."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_inject\": { \"{env:K}\": false } } }",
+            "reading": "off",
+            "why": "The key misplaced in a value a schema walk would not model: a union, an array, an open map."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"inject_docs\": true, \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "The key inside a block only a daemon setting names."
+        },
+        {
+            "document": "{ \"user_memories\": { \"memory\": { \"pasted_text\": { \"enabled\": false } } } }",
+            "reading": "off",
+            "why": "The key inside a block only a daemon setting names."
+        },
+        {
+            "document": "{ \"pi\": [{ \"memory\": { \"pasted_text\": { \"enabled\": false } } }] }",
+            "reading": "off",
+            "why": "The key inside a value of another shape than the schema names."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_inject\": [{ \"pasted_text\": false }] } }",
+            "reading": "off",
+            "why": "The key inside a value of another shape than the schema names."
+        },
+        {
+            "document": "{ \"memory\": { \"injection_budget_tokens\": { \"pasted_text\": false } } }",
+            "reading": "off",
+            "why": "The key inside a value of another shape than the schema names."
+        },
+        {
+            "document": "{ \"memory/pasted_text/enabled\": false }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text/enabled\": false } }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_inject\": { \"pasted_text\": { \"enabled\": false } } } }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_search\": { \"enabled\": true, \"pasted_text\": false } } }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"terse_text_compression\": { \"memory\": { \"pasted_text\": { \"enabled\": false } } } }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"pi\": { \"memory\": { \"pasted_text\": { \"enabled\": false } } } }",
+            "reading": "off",
+            "why": "A member spelled as a pointer names no setting."
+        },
+        {
+            "document": "{ \"memroy\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A member at the top that nothing names: a misspelled `memory`, `pasted_text` one level too high, beside `memory` or alone."
+        },
+        {
+            "document": "{ \"pasted_text\": { \"enabled\": false } }",
+            "reading": "off",
+            "why": "A member at the top that nothing names: a misspelled `memory`, `pasted_text` one level too high, beside `memory` or alone."
+        },
+        {
+            "document": "{ \"memory\": {}, \"pasted_text\": { \"enabled\": false } }",
+            "reading": "off",
+            "why": "A member at the top that nothing names: a misspelled `memory`, `pasted_text` one level too high, beside `memory` or alone."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted-text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A member of `memory` that nothing names, a misspelled opt-out among them."
+        },
+        {
+            "document": "{ \"memory\": { \"pastedText\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A member of `memory` that nothing names, a misspelled opt-out among them."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": true }, \"pastedText\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A member of `memory` that nothing names, a misspelled opt-out among them."
+        },
+        {
+            "document": "{ \"memory\": { \"autoCapture\": false } }",
+            "reading": "off",
+            "why": "Rows that one rule alone decides: a member of `memory` that nothing names and that does not fold to the key's name; U+E000 in a key outside `memory` that names no pasted text; a misplaced name in another case, with `-`, and split at a `.`."
+        },
+        {
+            "document": "{ \"command\": { \"x\ue000y\": { \"template\": \"go\" } } }",
+            "reading": "off",
+            "why": "Rows that one rule alone decides: a member of `memory` that nothing names and that does not fold to the key's name; U+E000 in a key outside `memory` that names no pasted text; a misplaced name in another case, with `-`, and split at a `.`."
+        },
+        {
+            "document": "{ \"command\": { \"deploy\": { \"template\": \"go\" } }, \"PASTED-TEXT\": false }",
+            "reading": "off",
+            "why": "Rows that one rule alone decides: a member of `memory` that nothing names and that does not fold to the key's name; U+E000 in a key outside `memory` that names no pasted text; a misplaced name in another case, with `-`, and split at a `.`."
+        },
+        {
+            "document": "{ \"command\": { \"memory.pasted_text\": { \"template\": \"go\" } } }",
+            "reading": "off",
+            "why": "Rows that one rule alone decides: a member of `memory` that nothing names and that does not fold to the key's name; U+E000 in a key outside `memory` that names no pasted text; a misplaced name in another case, with `-`, and split at a `.`."
+        },
+        {
+            "document": "{ \"{env:MEMORY}\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A key written as a reference, at the top, under `memory`."
+        },
+        {
+            "document": "{ \"memory\": { \"{file:./name}\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A key written as a reference, at the top, under `memory`."
+        },
+        {
+            "document": "{ \"memory\": { \"{env:SWITCH}\": false } }",
+            "reading": "off",
+            "why": "A key written as a reference, at the top, under `memory`."
+        },
+        {
+            "document": "{ \"memory\": ",
+            "reading": "off",
+            "why": "A document the daemon does not take."
+        },
+        {
+            "document": "[]",
+            "reading": "off",
+            "why": "A document the daemon does not take."
+        },
+        {
+            "document": "{ \"compaction\": { \"enabled\": \"yes\" } }",
+            "reading": "off",
+            "why": "A document the daemon does not take."
+        },
+        {
+            "document": "{ \"memory\": { \"enabled\": false, \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "opted_out",
+            "why": "An explicit false beside a capture switch that is not true: the key's own false is the user's word."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": false, \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "opted_out",
+            "why": "An explicit false beside a capture switch that is not true."
+        },
+        {
+            "document": "// the user turned it off\n{ \"memory\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "opted_out",
+            "why": "An explicit false in a clean JSONC document with a comment."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false } }, \"memory_reviewer\": { \"enabled\": false } }",
+            "reading": "opted_out",
+            "why": "An explicit false beside an unrelated valid false."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false, \"enabled\": false } } }",
+            "reading": "off",
+            "why": "An explicit false written twice: a doubt, not an opt-out."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false } }, \"pasted_text_enabled\": false }",
+            "reading": "off",
+            "why": "An explicit false beside a member nothing names: a doubt."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false, \"extra\": 1 } } }",
+            "reading": "off",
+            "why": "An explicit false beside another member of memory.pasted_text: a doubt."
+        },
+        {
+            "document": "{ \"memory\": { \"pasted_text\": { \"enabled\": false } }, \"{env:X}\": 1 }",
+            "reading": "off",
+            "why": "An explicit false beside a reference key: a doubt."
+        },
+        {
+            "document": "{\"memory\":{\"auto_capture\":false}}",
+            "reading": "off",
+            "why": "The e2e host harness default document: capture off, so the key reads off (q1 C50)."
+        },
+        {
+            "document": "{\"memory\":{\"injection_budget_tokens\":1200}}",
+            "reading": "on",
+            "why": "An e2e long-project suite document at a small budget."
+        },
+        {
+            "document": "{\"memory\":{\"enabled\":true,\"auto_capture\":true,\"auto_promote\":true}}",
+            "reading": "on",
+            "why": "The e2e capture suites' document."
+        },
+        {
+            "document": "{\"history_summarizer\":{\"module_model\":\"fixture/deterministic\"}}",
+            "reading": "on",
+            "why": "The e2e rules and documents suites' document."
+        }
+    ]
+}

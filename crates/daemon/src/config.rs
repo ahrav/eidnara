@@ -4078,6 +4078,60 @@ mod tests {
         assert_eq!(listed, unreached);
     }
 
+    /// One row of the table of user documents and the reading each gives that the daemon's strict
+    /// reader and the plugins' own reading both read
+    /// (`packages/opencode-plugin/src/config/__fixtures__/pasted-text-readings.json`).
+    #[derive(Debug, serde::Deserialize)]
+    struct SharedReading {
+        document: String,
+        /// `on`, `opted_out` (a clean explicit false, the one reading that may purge) or `off`.
+        reading: String,
+        #[serde(rename = "why")]
+        _why: String,
+    }
+
+    impl SharedReading {
+        /// The row's reading as the strict reader gives it.
+        fn consent(&self) -> PastedTextConsent {
+            match self.reading.as_str() {
+                "on" => PastedTextConsent::On,
+                "opted_out" => PastedTextConsent::OptedOut,
+                _ => PastedTextConsent::Off,
+            }
+        }
+    }
+
+    fn shared_readings() -> Vec<SharedReading> {
+        #[derive(serde::Deserialize)]
+        struct Table {
+            rows: Vec<SharedReading>,
+        }
+        const TABLE: &str = include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/pasted-text-readings.json"
+        );
+        let rows = serde_json::from_str::<Table>(TABLE)
+            .expect("the shared reading table parses")
+            .rows;
+        assert!(
+            rows.iter()
+                .all(|row| matches!(row.reading.as_str(), "on" | "opted_out" | "off")),
+            "a reading is on, opted_out or off"
+        );
+        rows
+    }
+
+    /// Every row of the shared table reads through the strict reader as the table says, the
+    /// document read alone (`consent_of`), with the key's default on.
+    #[test]
+    fn the_shared_reading_table_reads_as_the_strict_reader_reads() {
+        let rows = shared_readings();
+        assert!(rows.len() >= 90, "{}", rows.len());
+        for row in &rows {
+            let reading = consent_of(Ok(row.document.as_bytes().to_vec()), true);
+            assert_eq!(reading, row.consent(), "{row:?}");
+        }
+    }
+
     /// The key that stores pasted blocks is on by default, so a document on which its reader
     /// fell back to the default would store against an opt-out. Each document is written to a
     /// file of its own and read through the reader capture asks: on only for a document that
@@ -4089,7 +4143,7 @@ mod tests {
         assert!(DaemonConfig::default().memory_pasted_text);
         let ask = |document: &str| {
             let (_home, base, _file) = consent_home(document);
-            pasted_text_enabled(Some(base.as_ref()), None)
+            pasted_text_consent(Some(base.as_ref()), None)
         };
         let empty = tempfile::tempdir().unwrap();
         assert!(
@@ -4097,133 +4151,10 @@ mod tests {
             "no user document"
         );
         assert!(pasted_text_enabled(None, None), "no configuration base");
-        for on in [
-            r#"{}"#,
-            r#"// a comment
-            { "memory": {} }"#,
-            r#"{ "memory": { "injection_budget_tokens": 4000 } }"#,
-            r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": true } }"#,
-            r#"{ "memory": { "pasted_text": {} } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": true } } }"#,
-            // Closed blocks holding the members the plugins' schema names, and blocks a daemon
-            // setting names.
-            r#"{ "memory": { "auto_search": { "enabled": false, "score_threshold": 0.5 } } }"#,
-            r#"{ "memory_reviewer": { "enabled": false, "stage1_model": "a/b" } }"#,
-            r#"{ "memory_classifier": { "inject_docs": true } }"#,
-            // Capture's statement reading, a block of `memory` this build names.
-            r#"{ "memory": { "statement_reading": { "enabled": true } } }"#,
-            r#"{ "memory": { "statement_reading": { "enabled": true, "model": "a/b", "changes": true } } }"#,
-            r#"{ "command": { "deploy": { "template": "go" } } }"#,
-            // A custom name that holds the word among others is another name.
-            r#"{ "command": { "my-pasted-text-helper": { "template": "go" } } }"#,
-            // Members of `memory` only the plugins' schema names, which no daemon setting reads.
-            r#"{ "memory": { "git_commit_indexing": { "enabled": true } } }"#,
-            r#"{ "memory": { "retrieval_count_promotion_threshold": 3 } }"#,
-            // Blocks only a daemon setting names, with the members a setting names.
-            r#"{ "memory_classifier": { "inject_docs": true }, "user_memories": { "enabled": true } }"#,
-            // Members at the top that the plugins' schema names or drop.
-            r#"{ "$schema": "https://example.invalid/eidnara.schema.json", "toast_duration_ms": 3000 }"#,
-            r#"{ "transform_mode": "rust", "language": "en" }"#,
-            // Members of `memory` that the plugins' schema or a daemon setting names.
-            r#"{ "memory": { "budget_tokens": 900, "user_profile_budget_tokens": 300 } }"#,
-            r#"{ "memory": { "auto_search": { "enabled": false }, "auto_inject": { "enabled": true } } }"#,
-        ] {
-            assert!(ask(on), "{on}");
-        }
-        for off in [
-            r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": "false" } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": null } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": 0 } } }"#,
-            r#"{ "memory": { "pasted_text": false } }"#,
-            r#"{ "memory": { "pasted_text": null } }"#,
-            r#"{ "memory": false }"#,
-            r#"{ "memory": "off" }"#,
-            // A member of `memory.pasted_text` other than `enabled`.
-            r#"{ "memory": { "pasted_text": { "enable": false } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": true, "extra": 1 } } }"#,
-            r#"{ "memory": { "pasted_text": { "{env:KEY}": false } } }"#,
-            // A capture switch with any value but `true`.
-            r#"{ "memory": { "enabled": false } }"#,
-            r#"{ "memory": { "auto_capture": false } }"#,
-            r#"{ "memory": { "auto_promote": false } }"#,
-            r#"{ "memory": { "enabled": "false" } }"#,
-            r#"{ "memory": { "auto_capture": 0 } }"#,
-            r#"{ "memory": { "auto_promote": null } }"#,
-            r#"{ "memory": { "auto_capture": "{env:CAPTURE}" } }"#,
-            // A member that nothing names where the members are fixed: a flat or dotted key at
-            // the top, a misspelled block holding a capture switch, a misspelled key inside a
-            // closed block of `memory`, and a closed field of a map entry.
-            r#"{ "pasted_text_enabled": false }"#,
-            r#"{ "memory.auto_capture": false }"#,
-            r#"{ "memory.pasted_txt.enabled": false }"#,
-            r#"{ "memroy": { "auto_capture": false } }"#,
-            r#"{ "memory": { "pasted_txt": { "enabled": false } } }"#,
-            r#"{ "memory": { "auto_search": { "enabled": true, "pasted_txt": false } } }"#,
-            r#"{ "memory": { "auto_inject": { "enabled": true, "pasted_txt": false } } }"#,
-            r#"{ "command": { "deploy": { "template": "go", "pasted_txt": false } } }"#,
-            r#"{ "memory_classifier": { "inject_docs": true, "pasted_txt": false } }"#,
-            // `pasted_text` or `memory` inside a closed block where nothing names it, an entry
-            // of a map of closed entries among them.
-            r#"{ "command": { "deploy": { "template": "go", "memory": { "pasted_text": { "enabled": false } } } } }"#,
-            // A member written twice in one object, at any depth: the parse keeps the last value,
-            // which would hide an opt-out or a reference key in the first.
-            r#"{ "memory": { "pasted_text": { "enabled": false }, "pasted_text": { "enabled": true } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": false } }, "memory": { "pasted_text": { "enabled": true } } }"#,
-            r#"{ "memory": { "{env:K}": false }, "memory": {} }"#,
-            r#"{ "command": { "a": { "template": "x", "template": "y" } } }"#,
-            // A key holding the plugins' placeholder character U+E000.
-            "{ \"memory\": { \"pasted\u{e000}text\": { \"enabled\": false } } }",
-            "{ \"\u{e000}eidnara0:0\u{e000}\": { \"pasted_text\": { \"enabled\": true } } }",
-            // A reference key anywhere: the daemon cannot tell what it names.
-            r#"{ "pi": { "{env:K}": [] }, "memory": { "pasted_text": { "enabled": true } } }"#,
-            r#"{ "command": { "{env:K}": { "memory": { "pasted_text": { "enabled": false } } } } }"#,
-            // The key misplaced in a value a schema walk would not model: a union, an array, an
-            // open map.
-            r#"{ "cache_ttl": { "pasted_text": { "enabled": false } } }"#,
-            r#"{ "disabled_hooks": [{ "pasted_text": false }] }"#,
-            r#"{ "history_summarizer": { "permission": { "pasted_text": "deny" } } }"#,
-            r#"{ "memory": { "auto_inject": { "{env:K}": false } } }"#,
-            // The key inside a block only a daemon setting names.
-            r#"{ "memory_classifier": { "inject_docs": true, "pasted_text": { "enabled": false } } }"#,
-            r#"{ "user_memories": { "memory": { "pasted_text": { "enabled": false } } } }"#,
-            // The key inside a value of another shape than the schema names.
-            r#"{ "pi": [{ "memory": { "pasted_text": { "enabled": false } } }] }"#,
-            r#"{ "memory": { "auto_inject": [{ "pasted_text": false }] } }"#,
-            r#"{ "memory": { "injection_budget_tokens": { "pasted_text": false } } }"#,
-            // A member spelled as a pointer names no setting.
-            r#"{ "memory/pasted_text/enabled": false }"#,
-            r#"{ "memory": { "pasted_text/enabled": false } }"#,
-            r#"{ "memory": { "auto_inject": { "pasted_text": { "enabled": false } } } }"#,
-            r#"{ "memory": { "auto_search": { "enabled": true, "pasted_text": false } } }"#,
-            r#"{ "terse_text_compression": { "memory": { "pasted_text": { "enabled": false } } } }"#,
-            r#"{ "pi": { "memory": { "pasted_text": { "enabled": false } } } }"#,
-            // A member at the top that nothing names: a misspelled `memory`, `pasted_text` one
-            // level too high, beside `memory` or alone.
-            r#"{ "memroy": { "pasted_text": { "enabled": false } } }"#,
-            r#"{ "pasted_text": { "enabled": false } }"#,
-            r#"{ "memory": {}, "pasted_text": { "enabled": false } }"#,
-            // A member of `memory` that nothing names, a misspelled opt-out among them.
-            r#"{ "memory": { "pasted-text": { "enabled": false } } }"#,
-            r#"{ "memory": { "pastedText": { "enabled": false } } }"#,
-            r#"{ "memory": { "pasted_text": { "enabled": true }, "pastedText": { "enabled": false } } }"#,
-            // Rows that one rule alone decides: a member of `memory` that nothing names and that
-            // does not fold to the key's name; U+E000 in a key outside `memory` that names no
-            // pasted text; a misplaced name in another case, with `-`, and split at a `.`.
-            r#"{ "memory": { "autoCapture": false } }"#,
-            "{ \"command\": { \"x\u{e000}y\": { \"template\": \"go\" } } }",
-            r#"{ "command": { "deploy": { "template": "go" } }, "PASTED-TEXT": false }"#,
-            r#"{ "command": { "memory.pasted_text": { "template": "go" } } }"#,
-            // A key written as a reference, at the top, under `memory`.
-            r#"{ "{env:MEMORY}": { "pasted_text": { "enabled": false } } }"#,
-            r#"{ "memory": { "{file:./name}": { "enabled": false } } }"#,
-            r#"{ "memory": { "{env:SWITCH}": false } }"#,
-            // A document the daemon does not take.
-            r#"{ "memory": "#,
-            r#"[]"#,
-            r#"{ "compaction": { "enabled": "yes" } }"#,
-        ] {
-            assert!(!ask(off), "{off}");
+        // The documents and their readings are the table both readers read, the daemon's here
+        // and the plugins' in their own test, so that a row added for one is read by the other.
+        for row in shared_readings() {
+            assert_eq!(ask(&row.document), row.consent(), "{row:?}");
         }
     }
 
