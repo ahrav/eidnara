@@ -2102,111 +2102,6 @@ async fn a_panic_in_a_fenced_freeze_leaves_the_capture_gate_usable() {
     assert!(rows.contains(&pasted_row(OTHER_REPORT)), "{rows:?}");
 }
 
-/// The failure that abandons a source and the settle of its pasted-text answer run under one
-/// hold of the capture commit gate. A session deletion and the same message queued again with
-/// the key on, started between the two, wait for the settle, so the settle forgets the
-/// abandoned source's answer and not the one the source queued again holds, and that source
-/// stores its block. With the settle outside the gate, it would forget the new answer.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_deletion_and_a_requeue_between_an_abandonment_and_its_settle_wait_for_the_settle() {
-    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
-    let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
-    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report,"pasted_text_reading":"on"});
-    let accepted = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
-    let job = accepted["jobs"][0].as_str().unwrap().to_owned();
-    let key = capture_key(&project);
-    let core = Arc::clone(&handler.core);
-    let racer: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
-    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let finished_early = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    {
-        let (racer, fired, finished_early) = (
-            Arc::clone(&racer),
-            Arc::clone(&fired),
-            Arc::clone(&finished_early),
-        );
-        let (request, project) = (request.clone(), project.clone());
-        handler.pasted_text.before_settle_for_test(move || {
-            if fired.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                return;
-            }
-            let (done, finished) = std::sync::mpsc::channel();
-            let (core, request, project) = (Arc::clone(&core), request.clone(), project.clone());
-            let thread = std::thread::spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .unwrap();
-                runtime.block_on(async {
-                    let deleted = core
-                        .handle_session_delete_value(
-                            test_route(7),
-                            &json!({"method":"session.delete","session_id":"ses"}),
-                        )
-                        .await;
-                    assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
-                    bind_project(&core, &project);
-                    let again =
-                        tool_body(core.handle_memory_capture(test_route(7), &request).await);
-                    assert_eq!(again["state"], "accepted", "{again}");
-                });
-                let _ = done.send(());
-            });
-            // The deletion waits for the gate the abandonment holds; with no gate it ends at
-            // once.
-            if finished.recv_timeout(Duration::from_millis(300)).is_ok() {
-                finished_early.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
-            *racer.lock().unwrap() = Some(thread);
-        });
-    }
-    for _ in 0..=memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS {
-        if fired.load(std::sync::atomic::Ordering::SeqCst) {
-            break;
-        }
-        store
-            .execute_tag_sql_for_test(
-                "UPDATE memory_capture_jobs SET retry_at_ms=0, paused_until_ms=0",
-            )
-            .unwrap();
-        let work = claim(&handler).await;
-        assert_eq!(work["state"], "work", "{work}");
-        let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
-        let answer = tool_body(
-            handler
-                .handle_native_capture_submit(test_route(7), &submission)
-                .await,
-        );
-        assert_eq!(answer["state"], "pending", "{answer}");
-    }
-    assert!(
-        fired.load(std::sync::atomic::Ordering::SeqCst),
-        "the source was abandoned"
-    );
-    let thread = racer
-        .lock()
-        .unwrap()
-        .take()
-        .expect("the racing deletion started");
-    thread.join().unwrap();
-    assert!(
-        !finished_early.load(std::sync::atomic::Ordering::SeqCst),
-        "the deletion and the requeue ran between the abandonment and its settle"
-    );
-    assert!(
-        handler.pasted_text.holds_on(&key, &job),
-        "the source queued again keeps its answer"
-    );
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0, paused_until_ms=0")
-        .unwrap();
-    extraction_round(&handler, relayed_memory).await;
-    assert_eq!(
-        searchable_memories(&handler, &project),
-        [pasted_row(PASTED_REPORT)]
-    );
-}
-
 /// A third pasted report, for tests that need three distinct sources with blocks.
 const THIRD_REPORT: &str = "The deploy hook timed out on the cache warmup, this is its tail:\n\n```\n22:41:07 warming 120 keys\n22:41:37 hook timed out after 30s\n```";
 
@@ -2244,13 +2139,17 @@ async fn a_clients_own_reading_can_only_restrict_the_daemons() {
     let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
     enqueue_reading(&handler, Some("off"), report("capture-off", OTHER_REPORT)).await;
     enqueue_reading(&handler, None, report("capture-none", THIRD_REPORT)).await;
-    // Through the transform route: a pass whose body sends no reading, then one that reads off.
+    // Through the transform route: a pass whose body sends no reading, then one that reads off,
+    // one that reads an opt-out, and one that sends a reading no client sends.
     let mut window = Vec::new();
-    for (ordinal, reading) in [None, Some("off")].into_iter().enumerate() {
+    for (ordinal, reading) in [None, Some("off"), Some("opted_out"), Some("maybe")]
+        .into_iter()
+        .enumerate()
+    {
         window.push(capture_ingress(
             &format!("transform-{ordinal}"),
             "user",
-            [OTHER_REPORT, THIRD_REPORT][ordinal],
+            [OTHER_REPORT, THIRD_REPORT][ordinal % 2],
             ordinal as u64 + 1,
         ));
         let mut body = serde_json::to_value(typed_capture_transform_request(&window)).unwrap();
@@ -2270,7 +2169,7 @@ async fn a_clients_own_reading_can_only_restrict_the_daemons() {
     enqueue_reading(&handler, Some("on"), report("capture-on", PASTED_REPORT)).await;
     extraction_round(&handler, relayed_memory).await;
     let status = store.memory_capture_status(&key).unwrap();
-    assert_eq!((status.completed, status.failed), (5, 0));
+    assert_eq!((status.completed, status.failed), (7, 0));
     assert_eq!(
         pasted_rows(&handler, &project),
         [pasted_row(PASTED_REPORT).2],
@@ -2278,15 +2177,14 @@ async fn a_clients_own_reading_can_only_restrict_the_daemons() {
     );
 }
 
-/// The user's affirmative opt-out retires the pasted blocks capture stored, and an off that
-/// comes from a doubt retires nothing. A block is stored with both readings on. A client that
-/// reads off, one that sends no reading, and the daemon's own key read off (here the test
-/// key, whose off is no clean `false`) each leave it stored. A client that reads an opt-out
-/// retires it, as a deletion retires a memory, with the capture commit gate released, and its
-/// own source holds off. A later request that reads on again stores its block anew.
+/// A client's opt-out reads off and acts on nothing else: a block stored while both readings
+/// were on stays stored when a later request's client reads `opted_out`, and so it does after
+/// a client that reads off and one that sends no reading. Each of those requests' own sources
+/// stores no block, while their other memories are stored. A later request that reads on
+/// stores its block.
 #[tokio::test]
-async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_on_stores_anew() {
-    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+async fn an_opt_out_reads_off_for_its_own_sources_and_leaves_stored_blocks_stored() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
     let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
     enqueue_reading(&handler, Some("on"), report("first", PASTED_REPORT)).await;
     extraction_round(&handler, relayed_memory).await;
@@ -2295,116 +2193,34 @@ async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_o
         pasted_rows(&handler, &project),
         std::slice::from_ref(&stored)
     );
-    // Doubts.
-    enqueue_reading(
-        &handler,
-        Some("off"),
-        report("doubt-1", "The first doubt holds no block."),
-    )
-    .await;
-    enqueue_reading(
-        &handler,
-        None,
-        report("doubt-2", "The second doubt holds no block."),
-    )
-    .await;
-    set_pasted_text(&handler, false);
-    enqueue_reading(
-        &handler,
-        Some("on"),
-        report("doubt-3", "The third doubt holds no block."),
-    )
-    .await;
-    set_pasted_text(&handler, true);
-    assert_eq!(
-        pasted_rows(&handler, &project),
-        std::slice::from_ref(&stored),
-        "an off from a doubt retires nothing"
-    );
-    // The opt-out.
-    let ids: Vec<String> = searchable_rows(&handler, &project)
-        .into_iter()
-        .filter(|(_, kind, _, _)| kind == "PASTED_TEXT")
-        .map(|(id, ..)| id)
-        .collect();
-    assert_eq!(ids.len(), 1);
-    // The purge runs once the capture commit gate is released.
-    let purges_with_the_gate_free = Arc::new(Mutex::new(Vec::new()));
-    {
-        let (gate, seen) = (
-            Arc::clone(&handler.capture_commit_gate),
-            Arc::clone(&purges_with_the_gate_free),
+    for (id, reading) in [
+        ("opted-out", Some("opted_out")),
+        ("off", Some("off")),
+        ("none", None),
+    ] {
+        let mut messages =
+            vec![json!({"id":format!("{id}-report"),"role":"user","text":OTHER_REPORT})];
+        if reading == Some("opted_out") {
+            messages.push(json!({"id":"opted-out-relayed","role":"user","text":RELAYED}));
+        }
+        enqueue_reading(&handler, reading, Value::Array(messages)).await;
+        extraction_round(&handler, relayed_memory).await;
+        assert_eq!(
+            pasted_rows(&handler, &project),
+            std::slice::from_ref(&stored),
+            "{id}: the stored block stays, and this request's block is not stored"
         );
-        handler.pasted_text.before_purge_for_test(move || {
-            seen.lock().unwrap().push(gate.try_lock().is_ok());
-        });
     }
-    enqueue_reading(
-        &handler,
-        Some("opted_out"),
-        report("opted-out", OTHER_REPORT),
-    )
-    .await;
-    assert_eq!(*purges_with_the_gate_free.lock().unwrap(), [true]);
-    assert_eq!(pasted_rows(&handler, &project), Vec::<String>::new());
-    let kernel = handler.kernel.kernel_store().unwrap();
-    let live = kernel
-        .decisions_for_objects_as_of(&ids, kernel.tip().unwrap())
-        .unwrap();
-    assert!(live.is_empty(), "the block's decision is retired: {live:?}");
-    extraction_round(&handler, relayed_memory).await;
-    assert_eq!(
-        pasted_rows(&handler, &project),
-        Vec::<String>::new(),
-        "the opting-out request's source holds off"
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (5, 0));
+    assert!(
+        searchable_memories(&handler, &project).contains(&labeled_row(RELAYED)),
+        "the other memories of an opted-out request are stored"
     );
-    // On again.
     enqueue_reading(&handler, Some("on"), report("again", THIRD_REPORT)).await;
     extraction_round(&handler, relayed_memory).await;
     assert_eq!(
         pasted_rows(&handler, &project),
-        [pasted_row(THIRD_REPORT).2]
-    );
-}
-
-/// A plan frozen with its block while its source held on, and published after an opt-out,
-/// writes no block: the opt-out forgot every answer the project's sources hold, under the gate
-/// every publication writes under, and a publication writes a plan's blocks only while its
-/// source still holds on. The plan's other memories are written.
-#[tokio::test]
-async fn a_plan_frozen_before_an_opt_out_and_published_after_it_writes_no_block() {
-    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
-    let report = |id: &str, text: &str| json!([{"id":id,"role":"user","text":text}]);
-    enqueue_reading(
-        &handler,
-        Some("on"),
-        json!([
-            {"id":"frozen-1","role":"user","text":PASTED_REPORT},
-            {"id":"frozen-2","role":"user","text":RELAYED},
-        ]),
-    )
-    .await;
-    // No time to publish, so the round only freezes.
-    capture_waits(&handler, Duration::ZERO);
-    extraction_round(&handler, relayed_memory).await;
-    let plans = frozen_plans(&store);
-    assert!(
-        plans.iter().any(|plan| plan.contains("PASTED_TEXT")),
-        "{plans:?}"
-    );
-    enqueue_reading(
-        &handler,
-        Some("opted_out"),
-        report("opted-out", OTHER_REPORT),
-    )
-    .await;
-    // The next claim publishes the frozen plans, then hands out the opting-out request's source.
-    capture_waits(&handler, Duration::from_secs(3));
-    extraction_round(&handler, relayed_memory).await;
-    assert_eq!(frozen_plans(&store), Vec::<String>::new());
-    assert_eq!(
-        searchable_memories(&handler, &project),
-        [labeled_row(RELAYED)],
-        "the frozen block is not written after the opt-out"
+        [stored, pasted_row(THIRD_REPORT).2]
     );
 }

@@ -29,9 +29,29 @@ function configHome(): string | undefined {
     return home === undefined ? undefined : join(home, ".config");
 }
 
-/** The environment value the user configuration base is taken from, as it was written. */
-function configHomeVariable(): string | undefined {
-    return absoluteOrUndefined(process.env.XDG_CONFIG_HOME) ?? homeDir();
+/**
+ * The places this plugin's user document is read at for its own reading of the pasted-text
+ * key: the folded base (`eidnaraUserConfigBasePath`), and, when the selected variable holds a
+ * `..` segment, the base as written, which the file system resolves after the links before the
+ * `..`, as the daemon reads it. `variable` is the selected variable as the environment gives it.
+ */
+export function userConfigPlaces(): {
+    folded: string | undefined;
+    written: string | undefined;
+    variable: string | undefined;
+} {
+    const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
+    const home = xdg === undefined ? homeDir() : undefined;
+    const variable = xdg ?? home;
+    const folded = eidnaraUserConfigBasePath();
+    const asWritten =
+        xdg !== undefined
+            ? `${xdg}/eidnara/${CONFIG_FILE_BASENAME}`
+            : home !== undefined
+              ? `${home}/.config/eidnara/${CONFIG_FILE_BASENAME}`
+              : undefined;
+    const written = variable?.split("/").includes("..") ? asWritten : undefined;
+    return { folded, written, variable };
 }
 
 export function eidnaraUserConfigBasePath(): string | undefined {
@@ -52,11 +72,11 @@ export function userConfigFields(): {
     user_config_base?: string;
     pasted_text_reading: ReturnType<typeof readPastedTextReading>;
 } {
-    const base = eidnaraUserConfigBasePath();
-    const pasted_text_reading = readPastedTextReading(base, configHomeVariable());
-    return base === undefined
+    const places = userConfigPlaces();
+    const pasted_text_reading = readPastedTextReading(places);
+    return places.folded === undefined
         ? { pasted_text_reading }
-        : { user_config_base: base, pasted_text_reading };
+        : { user_config_base: places.folded, pasted_text_reading };
 }
 
 export function eidnaraProjectConfigBasePath(directory: string): string {

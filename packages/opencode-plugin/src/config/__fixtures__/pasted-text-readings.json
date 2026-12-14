@@ -1,5 +1,5 @@
 {
-    "about": "One table of user documents and the reading of memory.pasted_text.enabled each gives, read by the daemon's strict reader (crates/daemon/src/config.rs, consent_of) and by the plugins' own reading (pasted-text-reading.ts). on: a clean read whose key is true or absent. opted_out: a clean read whose key is an explicit false, the only reading that may purge. off: any doubt. A row added for one reader is read by both.",
+    "about": "One table of user documents and the reading of memory.pasted_text.enabled each gives, read by the daemon's strict reader (crates/daemon/src/config.rs, consent_of) and by the plugins' own reading (pasted-text-reading.ts). on: a clean read whose key is true or absent. opted_out: a clean read whose key is an explicit false, which the daemon reads as off. off: any doubt. A row added for one reader is read by both.",
     "cases_outside_the_table": [
         "no user document, and an environment with no absolute base: the default",
         "eidnara.json read only when eidnara.jsonc is not found, and its answer standing only while eidnara.jsonc is still not found",
@@ -514,6 +514,76 @@
             "document": "{\"history_summarizer\":{\"module_model\":\"fixture/deterministic\"}}",
             "reading": "on",
             "why": "The e2e rules and documents suites' document."
+        },
+        {
+            "document": "{\"memory\": {\"pasted_text\": {\"enabled\": {\"$serde_json::private::RawValue\": \"false\"}}}}",
+            "reading": "off",
+            "why": "A parser token named as a member, at the key: serde_json would read the string as the value false (review round 2 C6)."
+        },
+        {
+            "document": "{\"memory\": {\"auto_capture\": {\"$serde_json::private::RawValue\": \"true\"}}}",
+            "reading": "off",
+            "why": "A parser token named as a member, at a capture switch: no literal true there (review round 2 C6)."
+        },
+        {
+            "document": "{\"memory\": {\"$serde_json::private::RawValue\": \"{\\\"pasted_text\\\": {\\\"enabled\\\": false, \\\"enabled\\\": true}}\"}}",
+            "reading": "off",
+            "why": "A parser token named as a member around memory's members (review round 2 C6)."
+        },
+        {
+            "document": "{\"command\": {\"x\": {\"template\": \"$serde_json::private::RawValue\"}}}",
+            "reading": "on",
+            "why": "A string that spells a parser token is an ordinary value."
+        },
+        {
+            "document": "{\"enabled\": false}",
+            "reading": "off",
+            "why": "The plugin's own switch at the top off withdraws the consent (review round 2 C9)."
+        },
+        {
+            "document": "{\"enabled\": \"false\"}",
+            "reading": "off",
+            "why": "The plugin's own switch at the top with a value that is no literal true."
+        },
+        {
+            "document": "{\"enabled\": null}",
+            "reading": "off",
+            "why": "The plugin's own switch at the top null."
+        },
+        {
+            "document": "{\"enabled\": true}",
+            "reading": "on",
+            "why": "The plugin's own switch at the top on changes nothing."
+        },
+        {
+            "document": "{\"enabled\": false, \"memory\": {\"pasted_text\": {\"enabled\": false}}}",
+            "reading": "opted_out",
+            "why": "The key's clean false beside the plugin's own switch off is still the user's opt-out."
+        },
+        {
+            "document": "{\"enabled\": false, \"memory\": {\"pasted_text\": {\"enabled\": true}}}",
+            "reading": "off",
+            "why": "The key on beside the plugin's own switch off."
+        },
+        {
+            "document": "{\"memory\": {\"auto_search\": [{\"pasted_txt\": false}]}}",
+            "reading": "off",
+            "why": "An array where the schema has a closed block hides its members (review round 2 C74)."
+        },
+        {
+            "document": "{\"memory\": {\"auto_search\": [{\"pasted_txt\": false}], \"pasted_text\": {\"enabled\": false}}}",
+            "reading": "off",
+            "why": "An array at a closed block beside the key's false is a doubt, not an opt-out."
+        },
+        {
+            "document": "{\"memory\": {\"auto_search\": \"off\"}}",
+            "reading": "off",
+            "why": "A scalar where the schema has a closed block."
+        },
+        {
+            "document": "{\"memory_classifier\": {\"tasks\": [{\"pasted_txt\": false}]}}",
+            "reading": "off",
+            "why": "An array on the way to a daemon setting the schema does not name (review round 2 C74)."
         }
     ]
 }

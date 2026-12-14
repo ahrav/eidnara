@@ -235,7 +235,7 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
-    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. Each request that queues a source (a `memory.capture` request, or the transform request whose capture checkpoint queues it) reads the key from the user document anew (`pasted_text_consent`, which says what reads as off) once, waiting for its read a bounded time, and its sources hold on only when it names the configuration base the daemon reads under, the client's own reading it sends is on, and the read answers on (`memory_capture::PastedTextKey`): the capture queue is shared by the sessions and clients of a project and harness, so each source keeps its own request's answer, whichever client extracts it and whenever a route was bound. A submission freezes a source's pasted blocks only when the source holds on, and the publication writes them while the source still holds on; neither asks. After the user turns the key off, a request that reads the document after the change answers off; a source whose request read on before the change can still store its blocks until a request sees the opt-out, and a plan frozen before a restart writes none, nor does a source waiting unfrozen at a restart. A clean `false`, read by the daemon or sent by a client, retires the pasted blocks the project stored; an off from a doubt erases nothing. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
+    /// User-only consent, on by default, to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. Each request that queues a source (a `memory.capture` request, or the transform request whose capture checkpoint queues it) reads the key from the user document anew (`pasted_text_consent`, which says what reads as off) once, waiting for its read a bounded time, and its sources hold on only when it names the configuration base the daemon reads under, the client's own reading it sends is on, and the read answers on (`memory_capture::PastedTextKey`): the capture queue is shared by the sessions and clients of a project and harness, so each source keeps its own request's answer, whichever client extracts it and whenever a route was bound. A submission freezes a source's pasted blocks only when the source holds on, and the frozen plan carries that answer through its publication; neither asks. After the user turns the key off, a request that reads the document after the change answers off; a source whose request read on before the change can still store its blocks, and a plan frozen before a restart is published as frozen, while a source waiting unfrozen at a restart holds no answer and stores none. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
@@ -902,10 +902,10 @@ impl ConfigCache {
 /// The user's `memory.pasted_text.enabled` as one read of the user document gives it, for
 /// capture, which asks once for each request that queues sources and names the daemon's
 /// configuration base (`memory_capture::PastedTextKey::request_answer`); a submission uses the
-/// answer each source holds, and a publication the answer the source still holds. On
+/// answer each source holds, and a publication the frozen plan. On
 /// ([`PastedTextConsent::On`]) only after a clean read that leaves the key on; opted out
 /// ([`PastedTextConsent::OptedOut`]) only after a clean read of the key `false` in its own
-/// place; off on every other doubt.
+/// place, which capture reads as off; off on every other doubt.
 ///
 /// The document is read anew at each call: `eidnara.jsonc` under the user configuration base
 /// (folded as the plugins fold a `..`, [`fold_config_base`]; a base that holds one is read
@@ -967,9 +967,9 @@ pub(crate) enum PastedTextConsent {
     /// A clean read whose document leaves the key at its default, on, or sets it `true`.
     On,
     /// A clean read of a document that sets the key `false`, in its own place: the user's
-    /// affirmative opt-out, the one off on which capture deletes the pasted blocks it stored.
+    /// affirmative opt-out, which capture reads as off.
     OptedOut,
-    /// Any other read: a doubt, or a default of off. It deletes nothing.
+    /// Any other read: a doubt, or a default of off.
     Off,
 }
 
@@ -1065,6 +1065,17 @@ fn pasted_text_enabled_observing(
 /// The key as the user document under `base`, the document's path less its extension, gives
 /// it: `eidnara.jsonc`, and `eidnara.json` only when the first name is not found.
 fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> PastedTextConsent {
+    consent_under_observing(base, default, between, || ())
+}
+
+/// [`consent_under`], with `before_recheck` called after `eidnara.json` is read and before the
+/// last look for `eidnara.jsonc`, for a test that changes the directories there.
+fn consent_under_observing(
+    base: &Path,
+    default: bool,
+    between: impl FnOnce(),
+    before_recheck: impl FnOnce(),
+) -> PastedTextConsent {
     let mut jsonc = base.as_os_str().to_owned();
     jsonc.push(".jsonc");
     let jsonc = PathBuf::from(jsonc);
@@ -1074,12 +1085,16 @@ fn consent_under(base: &Path, default: bool, between: impl FnOnce()) -> PastedTe
     between();
     let consent = consent_in(&jsonc.with_extension("json"), default)
         .unwrap_or(PastedTextConsent::of_default(default));
+    before_recheck();
     // The two names were looked up one after the other. An `eidnara.json` renamed to
     // `eidnara.jsonc` between them was missed by both, so an answer read there stands only
-    // while `eidnara.jsonc` is still not found. The check is a sample too: it does not see both
-    // names absent at once, as an editor that moves the file aside before it writes it again
-    // leaves them, and that moment reads as no document.
-    if fs::symlink_metadata(&jsonc).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+    // while `eidnara.jsonc` is still cleanly absent: not found, and not under a directory that
+    // cannot be reached ([`unreachable_ancestor`]). The check is a sample too: it does not see
+    // both names absent at once, as an editor that moves the file aside before it writes it
+    // again leaves them, and that moment reads as no document.
+    if fs::symlink_metadata(&jsonc).is_err_and(|error| {
+        error.kind() == io::ErrorKind::NotFound && !unreachable_ancestor(&jsonc)
+    }) {
         consent
     } else {
         PastedTextConsent::Off
@@ -1135,7 +1150,9 @@ fn consent_in_observing(
     };
     let read = read(&file, MAX_CONFIG_TIER_BYTES).and_then(|(bytes, before)| {
         after_read();
-        if FileStamp::of(&fs::symlink_metadata(path)?) == before {
+        // A read whose length is not the length the open found is no clean read either.
+        if bytes.len() as u64 == before.len && FileStamp::of(&fs::symlink_metadata(path)?) == before
+        {
             Ok(bytes)
         } else {
             Err(io::Error::new(
@@ -1179,10 +1196,19 @@ fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> PastedTextConsent {
     if holds_an_unknown_member(&user, Some(plugin_config_schema()), &mut Vec::new()) {
         return PastedTextConsent::Off;
     }
+    // The plugin's own switch at the top of the document: a value that is not `true` withdraws
+    // the consent this key rests on, as the capture switches below do.
+    let plugin_off = user
+        .get("enabled")
+        .is_some_and(|value| value.as_bool() != Some(true));
     // `memory`, then `pasted_text`, then `enabled`: an entry on the way that is absent leaves
     // the default, and one that is present and is no object gives off.
     let Some(memory) = user.get("memory") else {
-        return PastedTextConsent::of_default(default);
+        return if plugin_off {
+            PastedTextConsent::Off
+        } else {
+            PastedTextConsent::of_default(default)
+        };
     };
     let Some(memory) = memory.as_object() else {
         return PastedTextConsent::Off;
@@ -1192,13 +1218,14 @@ fn consent_of(read: io::Result<Vec<u8>>, default: bool) -> PastedTextConsent {
     // boolean reads as the default, on. A value in the user's document that is not `true`
     // withdraws the consent this key rests on, also for a route bound before it was written;
     // the key's own `false` beside it is still the user's opt-out.
-    let withdrawn = ["enabled", "auto_capture", "auto_promote"]
-        .iter()
-        .any(|switch| {
-            memory
-                .get(*switch)
-                .is_some_and(|value| value.as_bool() != Some(true))
-        });
+    let withdrawn = plugin_off
+        || ["enabled", "auto_capture", "auto_promote"]
+            .iter()
+            .any(|switch| {
+                memory
+                    .get(*switch)
+                    .is_some_and(|value| value.as_bool() != Some(true))
+            });
     let Some(entry) = memory.get("pasted_text") else {
         return if withdrawn {
             PastedTextConsent::Off
@@ -2262,8 +2289,12 @@ fn known_block_key(block: &str, key: &str) -> bool {
         .is_some_and(|properties| properties.get(key).is_some())
 }
 
-/// A JSON document in which no object holds a member twice. Deserializing a document that does
-/// fails, at any depth of objects and arrays; nothing of the document is kept.
+/// The member name serde_json reads a number from when its number type keeps the written text.
+const SERDE_NUMBER_TOKEN: &str = "$serde_json::private::Number";
+
+/// A JSON document in which no object holds a member twice, or a member named by one of
+/// serde_json's private tokens. Deserializing a document that does fails, at any depth of
+/// objects and arrays; nothing of the document is kept.
 struct NoDuplicateMembers;
 
 impl<'de> serde::Deserialize<'de> for NoDuplicateMembers {
@@ -2319,6 +2350,12 @@ impl<'de> serde::de::Visitor<'de> for NoDuplicateMembersVisitor {
     ) -> Result<Self::Value, A::Error> {
         let mut seen = std::collections::HashSet::new();
         while let Some(name) = members.next_key::<String>()? {
+            // serde_json reads an object whose one member is named by one of its private tokens
+            // as the raw text, or the number, in that member's string, so the document parsed
+            // after this check would hold a value the user did not write there.
+            if name == crate::metered_decode::RAW_VALUE_TOKEN || name == SERDE_NUMBER_TOKEN {
+                return Err(serde::de::Error::custom("a member named by a parser token"));
+            }
             if !seen.insert(name) {
                 return Err(serde::de::Error::custom("a member written twice"));
             }
@@ -2387,6 +2424,22 @@ const REMOVED_CONFIG_KEYS: &[&str] = &["transform_mode"];
 /// are not looked at. A step into a map entry or an array item is written `*` in `path`, so no
 /// setting's pointer runs through it.
 fn holds_an_unknown_member(value: &Value, schema: Option<&Value>, path: &mut Vec<String>) -> bool {
+    // A value that is no object where the members are fixed, a closed block of the schema or a
+    // block on the way to a daemon setting, hides its members from the walk: an array there may
+    // hold the misspelled key, and the plugins refuse the file.
+    if !value.is_object() {
+        let requires_an_object = match schema {
+            Some(schema) => {
+                schema.get("anyOf").is_none()
+                    && schema.get("type").and_then(Value::as_str) == Some("object")
+                    && schema.get("additionalProperties") == Some(&Value::Bool(false))
+            }
+            None => leads_to_a_setting(path),
+        };
+        if requires_an_object {
+            return true;
+        }
+    }
     let within = |member: &Value, schema: Option<&Value>, step: &str, path: &mut Vec<String>| {
         path.push(step.to_owned());
         let held = holds_an_unknown_member(member, schema, path);
@@ -2472,6 +2525,14 @@ fn object_schema(schema: &Value) -> Option<ObjectSchema<'_>> {
 }
 
 /// Whether a setting the daemon reads has its pointer at or below the member at `path`.
+/// Whether a setting's pointer runs past `path`, so that the value there is a block.
+fn leads_to_a_setting(path: &[String]) -> bool {
+    ConfigKey::ALL.iter().any(|key| {
+        let mut parts = key.pointer().trim_start_matches('/').split('/');
+        path.iter().all(|step| parts.next() == Some(step.as_str())) && parts.next().is_some()
+    })
+}
+
 fn names_a_setting(path: &[String]) -> bool {
     ConfigKey::ALL.iter().any(|key| {
         let mut parts = key.pointer().trim_start_matches('/').split('/');
@@ -3914,6 +3975,76 @@ mod tests {
         assert!(ask(&empty), "no eidnara directory: the default");
     }
 
+    /// The last look for `eidnara.jsonc` after `eidnara.json` was read takes a not-found as
+    /// absence only when no directory on the way is out of reach, as the opens do: a link at the
+    /// `eidnara` directory whose target goes between the read and that look gives off, for a
+    /// fallback document that reads on and for one that opts out. While the link resolves, the
+    /// fallback's reading stands.
+    #[test]
+    fn the_last_look_for_eidnara_jsonc_through_a_link_whose_target_went_reads_off() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("target");
+        let moved = root.path().join("moved");
+        std::fs::create_dir_all(&target).unwrap();
+        let xdg = root.path().join("xdg");
+        std::fs::create_dir_all(&xdg).unwrap();
+        std::os::unix::fs::symlink(&target, xdg.join("eidnara")).unwrap();
+        let base = xdg.join("eidnara").join("eidnara");
+        for (document, reading) in [
+            ("{}", PastedTextConsent::On),
+            (
+                r#"{ "memory": { "pasted_text": { "enabled": false } } }"#,
+                PastedTextConsent::OptedOut,
+            ),
+        ] {
+            std::fs::write(target.join("eidnara.json"), document).unwrap();
+            assert_eq!(
+                consent_under_observing(&base, true, || (), || ()),
+                reading,
+                "{document}"
+            );
+            let gone = || std::fs::rename(&target, &moved).unwrap();
+            assert_eq!(
+                consent_under_observing(&base, true, || (), gone),
+                PastedTextConsent::Off,
+                "{document}"
+            );
+            std::fs::rename(&moved, &target).unwrap();
+        }
+    }
+
+    /// A read whose length is not the length the open found reads off, though its stamps agree:
+    /// a file that holds more bytes than its size says, or fewer. The bytes as they are read
+    /// are the control.
+    #[test]
+    fn a_read_of_another_length_than_the_open_found_reads_off() {
+        let (_home, _base, file) = consent_home("{} ");
+        assert_eq!(
+            consent_in_observing(&file, true, read_opened_file, || ()),
+            Some(PastedTextConsent::On)
+        );
+        let longer = |opened: &fs::File, limit: u64| {
+            read_opened_file(opened, limit).map(|(mut bytes, stamp)| {
+                bytes.push(b' ');
+                (bytes, stamp)
+            })
+        };
+        assert_eq!(
+            consent_in_observing(&file, true, longer, || ()),
+            Some(PastedTextConsent::Off)
+        );
+        let shorter = |opened: &fs::File, limit: u64| {
+            read_opened_file(opened, limit).map(|(mut bytes, stamp)| {
+                bytes.truncate(2);
+                (bytes, stamp)
+            })
+        };
+        assert_eq!(
+            consent_in_observing(&file, true, shorter, || ()),
+            Some(PastedTextConsent::Off)
+        );
+    }
+
     /// The base a capture client names is the one the plugins' `path.join` gives: folded, so
     /// a trailing slash, a doubled slash, `.` and `..` read as the plugins read them, and `None`
     /// with no absolute variable.
@@ -4086,7 +4217,7 @@ mod tests {
     #[derive(Debug, serde::Deserialize)]
     struct SharedReading {
         document: String,
-        /// `on`, `opted_out` (a clean explicit false, the one reading that may purge) or `off`.
+        /// `on`, `opted_out` (a clean explicit false) or `off`.
         reading: String,
         #[serde(rename = "why")]
         _why: String,
@@ -4161,8 +4292,8 @@ mod tests {
     }
 
     /// Of the reads that give off, only a clean `false` of the key in its own place is the
-    /// user's opt-out ([`PastedTextConsent::OptedOut`]), on which capture retires the blocks it
-    /// stored; a capture switch that withdraws consent beside it does not make it less of one.
+    /// user's opt-out ([`PastedTextConsent::OptedOut`]), which capture reads as off like every
+    /// other off; a capture switch that withdraws consent beside it does not make it less of one.
     /// Every other off is a doubt: the wrong type, a member written twice, the key misplaced or
     /// misspelled, another member beside `enabled`, a document that does not parse, and a switch
     /// that withdraws consent with no word on the key.

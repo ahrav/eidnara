@@ -786,21 +786,20 @@ impl CaptureWork {
         }
         if let Some(error) = error {
             for job in &plan.jobs {
-                // An abandoned source is never frozen, so its pasted-text answer is settled with
-                // the failure that abandons it ([`CaptureWork::record_failure`]).
-                if self
-                    .record_failure(
-                        job,
-                        error,
-                        // Every dispatch backs off, cancellation included, so a
-                        // claim/cancel loop cannot spin the store.
-                        now.saturating_add(capture_retry_delay_ms(job.attempts)),
-                        matches!(error, "model_failed" | "output_limit"),
-                        now,
-                    )
-                    .is_err()
-                {
-                    return respond(json!({"state":"store_failed"}));
+                match self.store.fail_memory_capture(
+                    &job.project,
+                    &job.job_id,
+                    error,
+                    // Every dispatch backs off, cancellation included, so a
+                    // claim/cancel loop cannot spin the store.
+                    now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                    matches!(error, "model_failed" | "output_limit"),
+                    now,
+                ) {
+                    // An abandoned source is never frozen, so its pasted-text answer goes with it.
+                    Ok(true) => self.pasted_text.settle(&job.project, &job.job_id),
+                    Ok(false) => {}
+                    Err(_) => return respond(json!({"state":"store_failed"})),
                 }
             }
             return respond(json!({"state":"pending"}));
@@ -1486,8 +1485,7 @@ impl CaptureWork {
             // that takes it (`validate_capture_messages`).
             // Each source freezes under the answer of the request that queued it, whatever the
             // client of this submission or this route's settings say; the submission asks
-            // nothing, and the publication writes the blocks while the source still holds that
-            // answer, which an opt-out forgets (`PastedTextKey::opted_out`). The blocks
+            // nothing, and the frozen plan carries the answer through its publication. The blocks
             // and the memories are found before any gate is taken; the answer is then looked up
             // and every freeze attempt writes under one hold of the capture commit gate, which an
             // enqueue holds across its insert and the answer it holds and a session deletion

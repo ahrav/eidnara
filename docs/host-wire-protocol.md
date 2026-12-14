@@ -927,7 +927,8 @@ request is the client's own reading of `memory.pasted_text.enabled`, made in
 its own view of its user file under the rules the daemon reads by (pasted
 blocks, below): `"on"` for a clean read that leaves the key on, `"opted_out"`
 for a clean read of the key `false` in its own place, and `"off"` for any
-doubt. A request that omits it sends no reading and reads off. On
+doubt; the daemon reads `"opted_out"` and `"off"` alike, as off. A request
+that omits it sends no reading and reads off. On
 `memory.capture` any other value is `invalid_params`; on a `transform`
 request any other value reads off, and the pass is served as the same body
 without the field.
@@ -1551,39 +1552,23 @@ source's pasted blocks only when the source holds on, whichever client
 extracts it, and asks nothing itself. The cutoff of an opt-out is the
 request's read of the document: after the user turns the key off, a request
 that reads it after the change answers off, and a source whose request read on
-before the change can still store its block, unless an opt-out is seen first
-(below). A publication writes a plan's pasted blocks while the source still
-holds its on answer, looked up under the capture commit gate, and asks
-nothing; it writes the plan's other memories either way. A plan frozen
-without its blocks writes none when the key is on again, and a plan frozen
-with them before the daemon restarted, or before an opt-out, writes none. The
-pasted blocks are a plan's last memories, so its other memories have the ids
-they have without them.
+before the change can still store its block. A frozen plan carries the
+answer through its publication, which asks nothing either, whichever request
+publishes it and whatever the user's file says by then, a later daemon's
+publication of it included: a plan frozen with its pasted blocks writes them
+even when the user turns the key off before it is published, as does a
+source queued while the key read on and frozen in that window, and a plan
+frozen without them writes none when the key is on again. The pasted blocks
+are a plan's last memories, so its other memories have the ids they have
+without them.
 
-An opt-out is the user's affirmative `false`: a request that names the
-daemon's base and whose client sends `"opted_out"`, or whose daemon read
-finds the key `false` in its own place in a document it reads cleanly; a
-client of another base answers off whatever it sends, and retires nothing.
-Such a request answers off. Before it queues its own sources, the daemon
-forgets, under the capture commit gate, the answer every source of the
-project holds, so none publishes a pasted block from then on; then, with the
-gate released, it retires every `PASTED_TEXT` memory the project serves on
-explicit search, in one Kernel commit that retires each such decision as the
-host memory tool's deletion does, under capture's actor with the opt-out as
-its cause. One purge of a project runs at a time. The purge is per
-capture project, at that project's next queueing request: a project that
-queues no message after the opt-out keeps its blocks until it does. Its
-reads and its commit wait for the Kernel no longer than five seconds; a
-purge that ends there, or fails, retires nothing, and the project's next
-purge waits 30 seconds, doubled after each failure in a row up to 15
-minutes. A further opt-out retires again only after a source of the project
-has held on since. Every other off comes from a doubt (a document that cannot
-be read or admitted, one that changes during the read, an ask not known in
-time, another base, a client that reads off or sends no reading) and erases
-nothing: a stored pasted block stays stored, and a plan frozen with its
-blocks still writes them. A block another daemon or an earlier binary
-publishes after the purge is retired at the next opt-out this daemon sees
-after a source of the project held on. The value is read from the user document alone (the user's `eidnara.jsonc`, and
+Turning the key off stores no new pasted block: a request whose client sends
+`"opted_out"` or `"off"`, or whose daemon read gives off, answers off like
+every other off, and it acts on nothing else. A pasted block stored while the
+key read on stays stored. A user removes one with the routes every client
+already has: `eidnara_search` finds it, and the `archive` action of the
+`eidnara_memory` tool, which both the OpenCode and the Pi plugin register,
+retires it. The value is read from the user document alone (the user's `eidnara.jsonc`, and
 `eidnara.json` only when the first name is not found), anew at each ask, with
 no cache of a configuration load, so a file replaced or rewritten under the
 modification time and length it had is read as the file it is. The key is on
@@ -1618,18 +1603,21 @@ document the daemon admitted before:
   open and read as no document, giving the default: a save that leaves
   neither name in place for the whole of the read, and a configuration
   directory on a volume that is not mounted, which looks like an empty
-  directory. An answer of on from `eidnara.json`, or from neither name, stands
-  only while a status call after it still finds no `eidnara.jsonc`, so an
-  opt-out renamed from the second name to the first between the two
-  lookups reads off. That call is a sample as well: a moment in which
+  directory. An answer from `eidnara.json`, or from neither name, stands
+  only while a status call after it still finds no `eidnara.jsonc`, and
+  finds it not found under directories it can reach, so an opt-out renamed
+  from the second name to the first between the two lookups reads off, and
+  so does a link on the way whose target went in between. That call is a
+  sample as well: a moment in which
   neither name is there, as an editor that moves the file aside before it
   writes it again leaves, reads as no document.
 - A name that cannot be opened for another reason gives off: a link at the
   name, a path that cannot be looked up, a file that cannot be read. So do a
-  file that is no regular file or is larger than 1 MiB, and one whose stamp
-  (device, inode, length, modification and change times) after the read
-  differs from the stamp before it: a rewrite in place during the read can
-  join the start of one version to the end of another. The stamps are
+  file that is no regular file or is larger than 1 MiB, a read whose length
+  is not the length the open found, and one whose stamp (device, inode,
+  length, modification and change times) after the read differs from the
+  stamp before it: a rewrite in place during the read can join the start of
+  one version to the end of another. The stamps are
   samples, and a rewrite that keeps every field, as two writes of one length
   within one tick of a coarse clock can, is not seen.
 - A document that is no JSONC, or that the user tier's authority checks
@@ -1640,20 +1628,26 @@ document the daemon admitted before:
   member of `memory.pasted_text` other than `enabled`, a misspelled `enable`
   among them. So does a key of `memory` written as an `{env:}` or `{file:}`
   reference: the plugins expand such a key before they parse, and the daemon
-  reads it as written. So does `memory.enabled`, `memory.auto_capture`, or
-  `memory.auto_promote` with any value but `true`: capture reads these
-  switches from the settings a route saved when it was bound, where a value
-  of the wrong type reads as on, so the user document's own value withdraws
-  the consent for every route. So does a member that nothing names at a
+  reads it as written. So does `enabled` at the top of the document, the
+  plugin's own switch, or `memory.enabled`, `memory.auto_capture`, or
+  `memory.auto_promote`, with any value but `true`: a plugin reads its own
+  switch once at its start, and capture reads the memory switches from the
+  settings a route saved when it was bound, where a value of the wrong type
+  reads as on, so the user document's own value withdraws the consent for
+  every running client and every route. Beside such a switch, the key's own
+  `false` is still read as the user's opt-out, which reads off as well. So does a member that nothing names at a
   place where the members are fixed: at the top of the document, or inside
   a block the plugins' schema closes or only a setting of the daemon names,
   a member is named when the plugins' schema names it, a setting of the
   daemon is read through it, or, at the top, the plugins drop it
   (`transform_mode`); a flat `pasted_text_enabled`, a dotted
   `memory.auto_capture`, a misspelled `memroy` block, or a `pasted_txt`
-  inside `memory` or `memory.auto_search` reads off. A name inside a map of
-  names the user chooses, such as a command's name, is the user's own, and
-  the fixed members of its entry are checked. The plugins refuse such a
+  inside `memory` or `memory.auto_search` reads off. So does a value that is
+  no object where the members are fixed, such as an array written for
+  `memory.auto_search` or on the way to a setting only the daemon names:
+  its members cannot be checked. A name inside a map of names the user
+  chooses, such as a command's name, is the user's own, and the fixed
+  members of its entry are checked. The plugins refuse such a
   file. So does, anywhere in the document (objects and arrays at
   every depth), a key written as an `{env:}` or `{file:}` reference, which
   the plugins expand and the daemon cannot read, and a key one of whose
@@ -1668,7 +1662,9 @@ document the daemon admitted before:
   So does a key holding U+E000, the character the plugins' substitution
   marks its placeholders with. So does a member written twice in one object, at any depth: the parse
   keeps the last value, which would hide an opt-out or a reference key in
-  the first. A user who keeps a key spelled as a reference anywhere reads off. A
+  the first. So does a member named by one of the JSON parser's private
+  tokens (`$serde_json::private::RawValue`, `$serde_json::private::Number`),
+  at any depth, which the parser would read as the text in its string. A user who keeps a key spelled as a reference anywhere reads off. A
   misspelling that is no such part, such as `pasted_txt`, is not seen by
   this rule; at a place where the members are fixed it reads off as a member
   nothing names, and inside a name the user chooses it is not seen.
@@ -1690,7 +1686,9 @@ document the daemon admitted before:
   on only when both readings give on; the folded place is read once more
   after the other, so an opt-out moved from the second place to the first
   during the ask is not missed. Each read is a sample, and repeated moves
-  between the places are not seen.
+  between the places are not seen. Each plugin's own reading reads both
+  places in its own view of the file system, in the same order, when the
+  variable it takes holds a `..` segment.
 
 One ask costs an open and a bounded read of `eidnara.jsonc`, a parse of the
 document, and a status call of the name after the read; where that name is
@@ -1715,8 +1713,8 @@ holds no gate. A document rewritten in place is empty or cut off between its
 truncation and its write, and an ask in that moment reads off: that
 request's sources hold off, and the next request reads the document again. A plan that holds these
 memories is a plan of version 4 like any other (below), and its commit writes
-its pasted blocks while its source holds on, under the rules of every other
-memory it holds; a plan of version 3, frozen by an earlier build that
+its pasted blocks as frozen, under the rules of every other memory it holds;
+a plan of version 3, frozen by an earlier build that
 asked the key again when it published, is written without its pasted blocks
 (below). An earlier binary refuses a plan of version 4, and it is not run
 against a store a newer release has written (the rollback rule of
@@ -2162,8 +2160,8 @@ the fact it contests under that rule's conditions. A `current_work` fact frozen 
 because it names none, contests only labeled facts, or another fact of its
 source or batch holds the contest, keeps its class. A frozen plan carries
 plan version 4, which names the classes and the speaker of each quotation as this section defines them,
-and holds a pasted block only when the request that queued its source consented to it; its
-commit writes the block only while the source still holds that answer (Section 7.9). A plan of version 3, which an earlier build froze under the same classes and speakers, is
+and holds a pasted block only when the request that queued its source consented to it (Section
+7.9). A plan of version 3, which an earlier build froze under the same classes and speakers, is
 written as one of version 4 except its pasted blocks, none of which is written: that build asked
 the key again at publication, and its plan carries no answer of the request that queued the
 source. They are the plan's last memories, so its other memories keep their ids. A plan of any
@@ -3485,7 +3483,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
-| `pasted_text_reading` | optional; `pi` sends it on each pass | string: the client's own reading of `memory.pasted_text.enabled`, `"on"`, `"opted_out"` or `"off"`, the value `memory.capture` sends (Section 7.9); the pass's capture checkpoint takes it on this request alone, its sources hold on only when it is `"on"`, and `"opted_out"` on a pass that names the daemon's base retires the project's stored pasted blocks; a request without the field, or with any other value, reads off and retires nothing; either way the pass is served as the same body without it |
+| `pasted_text_reading` | optional; `pi` sends it on each pass | string: the client's own reading of `memory.pasted_text.enabled`, `"on"`, `"opted_out"` or `"off"`, the value `memory.capture` sends (Section 7.9); the pass's capture checkpoint takes it on this request alone, and its sources hold on only when it is `"on"`; `"opted_out"`, `"off"`, a request without the field, and any other value read off; either way the pass is served as the same body without it |
 | `user_config_base` | optional; `pi` sends it when it resolves a user configuration base | string: the user configuration base the client reads its own user file under, the value `memory.capture` names (Section 7.9); the pass's capture checkpoint compares it with the daemon's own base on this request, and the sources it queues take this request's pasted-text answer; a request without the field names no base, which matches a daemon that resolved none; a field that is present and is no nonempty string, `null` included, matches no base of the daemon's, so the sources the pass queues hold off; either way the pass is served as the same body without it |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
