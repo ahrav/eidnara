@@ -1560,14 +1560,21 @@ with them before the daemon restarted, or before an opt-out, writes none. The
 pasted blocks are a plan's last memories, so its other memories have the ids
 they have without them.
 
-An opt-out is the user's affirmative `false`: a request whose client sends
-`"opted_out"`, or whose daemon read finds the key `false` in its own place
-in a document it reads cleanly. Such a request answers off, and, under the
-capture commit gate, the daemon forgets the answer every source of the
-project holds and retires every `PASTED_TEXT` memory the project serves on
-explicit search, in one Kernel commit that retires each such decision as the
-host memory tool's deletion does, under capture's actor with the opt-out as
-its cause. A further opt-out retires again only after a source of the project
+An opt-out is the user's affirmative `false`: a request that names the
+daemon's base and whose client sends `"opted_out"`, or whose daemon read
+finds the key `false` in its own place in a document it reads cleanly; a
+client of another base answers off whatever it sends, and retires nothing.
+Such a request answers off, and, under the capture commit gate, the daemon
+forgets the answer every source of the project holds and retires every
+`PASTED_TEXT` memory the project serves on explicit search, in one Kernel
+commit that retires each such decision as the host memory tool's deletion
+does, under capture's actor with the opt-out as its cause. The purge is per
+capture project, at that project's next queueing request: a project that
+queues no message after the opt-out keeps its blocks until it does. Its
+reads and its commit wait for the Kernel no longer than five seconds; a
+purge that ends there, or fails, retires nothing, and the project's next
+purge waits 30 seconds, doubled after each failure in a row up to 15
+minutes. A further opt-out retires again only after a source of the project
 has held on since. Every other off comes from a doubt (a document that cannot
 be read or admitted, one that changes during the read, an ask not known in
 time, another base, a client that reads off or sends no reading) and erases
@@ -3476,7 +3483,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
-| `pasted_text_reading` | optional; `pi` sends it on each pass | string: the client's own reading of `memory.pasted_text.enabled`, `"on"`, `"opted_out"` or `"off"`, the value `memory.capture` sends (Section 7.9); the pass's capture checkpoint takes it on this request alone, its sources hold on only when it is `"on"`, and `"opted_out"` retires the project's stored pasted blocks; a request without the field, or with any other value, reads off and retires nothing; either way the pass is served as the same body without it |
+| `pasted_text_reading` | optional; `pi` sends it on each pass | string: the client's own reading of `memory.pasted_text.enabled`, `"on"`, `"opted_out"` or `"off"`, the value `memory.capture` sends (Section 7.9); the pass's capture checkpoint takes it on this request alone, its sources hold on only when it is `"on"`, and `"opted_out"` on a pass that names the daemon's base retires the project's stored pasted blocks; a request without the field, or with any other value, reads off and retires nothing; either way the pass is served as the same body without it |
 | `user_config_base` | optional; `pi` sends it when it resolves a user configuration base | string: the user configuration base the client reads its own user file under, the value `memory.capture` names (Section 7.9); the pass's capture checkpoint compares it with the daemon's own base on this request, and the sources it queues take this request's pasted-text answer; a request without the field names no base, which matches a daemon that resolved none; a field that is present and is no nonempty string, `null` included, matches no base of the daemon's, so the sources the pass queues hold off; either way the pass is served as the same body without it |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |

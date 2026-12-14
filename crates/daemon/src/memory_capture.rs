@@ -2512,7 +2512,19 @@ struct HeldAnswers {
     /// The capture projects whose pasted blocks were retired on an opt-out and none of whose
     /// sources has held on since, so that nothing a further opt-out would retire was stored.
     purged: HashSet<String>,
+    /// The capture projects whose last purge failed, with the time before which no opt-out
+    /// purges again and the failures in a row ([`PURGE_RETRY`]).
+    purge_failures: HashMap<String, (Instant, u32)>,
 }
+
+/// How long an opt-out waits to purge a project again after its purge failed, doubled for each
+/// failure in a row up to [`PURGE_RETRY_CAP`]. A purge holds the capture commit gate for up to
+/// one [`COMMIT_WAIT`], so a purge that keeps failing costs the gate that long once a back-off,
+/// not on every request of the project.
+const PURGE_RETRY: Duration = Duration::from_secs(30);
+
+/// The longest back-off between two purges of a project whose purges keep failing.
+const PURGE_RETRY_CAP: Duration = Duration::from_secs(15 * 60);
 
 impl HeldAnswers {
     fn hold(&mut self, source: (String, String), session: &str) {
@@ -2735,10 +2747,13 @@ impl PastedTextKey {
     /// ([`PASTED_TEXT_ASK_WAIT`] outside tests). The client's reading can only restrict: it is
     /// read in the client's own view, where the user's file may be another than the one the
     /// daemon reads, and the daemon opens no path a client names. Opted out
-    /// ([`PastedTextConsent::OptedOut`]) when the client's reading is an opt-out, or the
-    /// daemon's own read is one; either is off, and the one off on which capture retires the
-    /// pasted blocks it stored ([`Self::opted_out`]). Every other answer is off. A request that
-    /// names another base, or whose client reads anything but on, reads nothing.
+    /// ([`PastedTextConsent::OptedOut`]) when the request names the daemon's base and the
+    /// client's reading is an opt-out, or the daemon's own read is one; either is off, and the
+    /// one off on which capture retires the pasted blocks it stored ([`Self::opted_out`]). A
+    /// client of another configuration directory answers off whatever it reads, so its own
+    /// opt-out retires nothing the daemon's configuration consented to. Every other answer is
+    /// off. A request that names another base, or whose client reads anything but on, reads
+    /// nothing.
     ///
     /// An ask that started no read, because [`PASTED_TEXT_READS_OUTSTANDING`] reads are
     /// outstanding or no thread started, is made again within the same cutoff. A read that
@@ -2746,10 +2761,12 @@ impl PastedTextKey {
     /// once, as does an ask still not started at the cutoff; the daemon log says so
     /// ([`log_consent_unknown`]).
     pub(crate) fn request_answer(&self, client: ClientMatch) -> PastedTextConsent {
+        if !client.base {
+            return PastedTextConsent::Off;
+        }
         match client.reading {
             PastedTextConsent::OptedOut => return PastedTextConsent::OptedOut,
             PastedTextConsent::Off => return PastedTextConsent::Off,
-            PastedTextConsent::On if !client.base => return PastedTextConsent::Off,
             PastedTextConsent::On => {}
         }
         let until = Instant::now() + self.wait;
@@ -2819,10 +2836,12 @@ impl PastedTextKey {
     /// pasted block from now on, and runs `purge`, which retires the pasted blocks the
     /// project's memory holds ([`purge_pasted_text`]). The caller holds the capture commit
     /// gate, which every enqueue, publication and freeze of a source with blocks takes, so a
-    /// source queued with on before the opt-out cannot publish its block after the purge. A purge that ended in an
-    /// error runs again at the next opt-out; one that ran is not repeated until a source of the
-    /// project holds on again, since a block is stored only from a source that holds on.
-    /// Returns how many blocks the purge retired, `None` when it did not run or failed.
+    /// source queued with on before the opt-out cannot publish its block after the purge. A
+    /// purge that ran is not repeated until a source of the project holds on again, since a
+    /// block is stored only from a source that holds on. A purge that ended in an error runs
+    /// again at the first opt-out after a back-off ([`PURGE_RETRY`]), so one that keeps failing
+    /// holds the gate once a back-off and not on every request. Returns how many blocks the
+    /// purge retired, `None` when it did not run or failed.
     pub(crate) fn opted_out(
         &self,
         project: &str,
@@ -2840,14 +2859,35 @@ impl PastedTextKey {
                 return None;
             }
             held.forget_project(project);
+            if held
+                .purge_failures
+                .get(project)
+                .is_some_and(|(retry_at, _)| Instant::now() < *retry_at)
+            {
+                return None;
+            }
         }
         match purge() {
             Ok(retired) => {
-                held().purged.insert(project.to_owned());
+                let mut held = held();
+                held.purge_failures.remove(project);
+                held.purged.insert(project.to_owned());
                 Some(retired)
             }
             Err(error) => {
                 eprintln!("daemon: pasted-text purge failed: {error}");
+                let mut held = held();
+                let failures = held
+                    .purge_failures
+                    .get(project)
+                    .map_or(0, |(_, failures)| *failures);
+                let back_off = PURGE_RETRY
+                    .saturating_mul(1 << failures.min(5))
+                    .min(PURGE_RETRY_CAP);
+                held.purge_failures.insert(
+                    project.to_owned(),
+                    (Instant::now() + back_off, failures.saturating_add(1)),
+                );
                 None
             }
         }
@@ -2915,6 +2955,20 @@ impl PastedTextKey {
             .after_lookup
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Ends the back-off of `project`'s failed purge, for a test that opts out again after it.
+    #[cfg(test)]
+    pub(crate) fn end_purge_back_off_for_test(&self, project: &str) {
+        if let Some((retry_at, _)) = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .purge_failures
+            .get_mut(project)
+        {
+            *retry_at = Instant::now();
+        }
     }
 
     /// Runs `hook` before each settle of a held answer, for a test that acts between the store
@@ -7099,7 +7153,8 @@ mod tests {
     /// file, and the client's reading in its own view, which can only restrict. Each read's
     /// affirmative opt-out, a clean `false`, answers opted out, whatever the other says; the
     /// client's is taken without a read of the daemon's file. Any other off, a client that
-    /// reads off, one of another base, and a daemon's read that is a doubt, answers off.
+    /// reads off, one of another base whatever it reads, and a daemon's read that is a doubt,
+    /// answers off.
     #[test]
     fn a_request_answers_on_only_when_the_daemons_read_and_its_clients_reading_are_on() {
         use crate::config::PastedTextConsent::{Off, On, OptedOut};
@@ -7143,6 +7198,11 @@ mod tests {
                 Off,
                 "another base: {written}"
             );
+            assert_eq!(
+                answer("/elsewhere/eidnara/eidnara", OptedOut),
+                Off,
+                "another base's opt-out retires nothing: {written}"
+            );
         }
         // A daemon's read that is no clean read is a doubt.
         std::fs::remove_file(&document).unwrap();
@@ -7152,8 +7212,9 @@ mod tests {
 
     /// An opt-out forgets every answer its project's sources hold, and runs the purge once: a
     /// further opt-out runs none until a source of the project holds on again, since only such a
-    /// source can store a block. A purge that failed runs again at the next opt-out. Another
-    /// project's answers stay held.
+    /// source can store a block. A purge that failed runs again only after its back-off, so an
+    /// opt-out inside the back-off takes no purge, and still forgets the project's answers.
+    /// Another project's answers stay held.
     #[test]
     fn an_opt_out_forgets_its_projects_answers_and_purges_once_per_on() {
         let key = PastedTextKey::of_read(|| true);
@@ -7177,9 +7238,19 @@ mod tests {
         );
         assert!(!key.holds_on("project", "job-1"));
         assert!(key.holds_on("other", "job-2"));
+        // Inside the failed purge's back-off: no purge, and the answers are forgotten still.
+        key.hold_enqueued("project", "ses", &queued("job-4"), true);
+        assert_eq!(key.opted_out("project", purge(Ok(5))), None);
+        assert!(!key.holds_on("project", "job-4"));
+        assert_eq!(runs.get(), 1, "no purge inside the back-off");
+        key.end_purge_back_off_for_test("project");
         assert_eq!(key.opted_out("project", purge(Ok(2))), Some(2));
         assert_eq!(key.opted_out("project", purge(Ok(0))), None);
-        assert_eq!(runs.get(), 2, "the failed purge and the next one ran");
+        assert_eq!(
+            runs.get(),
+            2,
+            "the failed purge and the one after its back-off ran"
+        );
         key.hold_enqueued("project", "ses", &queued("job-3"), true);
         assert_eq!(key.opted_out("project", purge(Ok(1))), Some(1));
         assert!(!key.holds_on("project", "job-3"));
