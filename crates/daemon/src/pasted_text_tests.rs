@@ -1930,3 +1930,105 @@ async fn a_deletion_and_a_requeue_between_the_lookup_and_the_freeze_wait_for_the
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].3, format!("User stated: {LEAD_IN}"));
 }
+
+/// Only the freeze of a source with pasted blocks takes the capture commit gate, and it waits
+/// for it no later than the submission's freeze deadline. While another holder keeps the gate,
+/// a source without a pasted block freezes and the submission returns; the source with one is
+/// left unfrozen, with no failure recorded, and once the gate is free its next extraction
+/// freezes and stores its block.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_freeze_waits_for_the_capture_gate_only_for_a_source_with_pasted_blocks() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    enqueue(
+        &handler,
+        json!([
+            {"id":"native-user-1","role":"user","text":RELAYED},
+            {"id":"native-user-2","role":"user","text":PASTED_REPORT},
+        ]),
+    )
+    .await;
+    // No time to publish, so the round only freezes.
+    capture_waits(&handler, Duration::ZERO);
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (holding, holds) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let _held = gate.lock().unwrap();
+        holding.send(()).unwrap();
+        let _ = released.recv();
+    });
+    holds.recv().unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        extraction_round(&handler, relayed_memory),
+    )
+    .await
+    .expect("the submission waits for the gate no later than its freeze deadline");
+    let plans = frozen_plans(&store);
+    assert_eq!(plans.len(), 1, "{plans:?}");
+    assert!(!plans[0].contains("PASTED_TEXT"), "{}", plans[0]);
+    let key = capture_key(&project);
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!(
+        status.failed, 0,
+        "a gate wait that ended records no failure"
+    );
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    // The next claim publishes the frozen plan and hands out the unfrozen source again.
+    capture_waits(&handler, Duration::from_secs(3));
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+        .unwrap();
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [labeled_row(RELAYED), pasted_row(PASTED_REPORT)]
+    );
+}
+
+/// A panic while a freeze holds the capture commit gate is caught, the gate is released on the
+/// submitting thread and the panic goes on, so the submission fails and the gate is not
+/// poisoned: a later enqueue and extraction on the same handler store their block.
+#[tokio::test]
+async fn a_panic_in_a_fenced_freeze_leaves_the_capture_gate_usable() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let fired = Arc::clone(&fired);
+        handler.pasted_text.after_lookup_for_test(move || {
+            if !fired.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                panic!("an injected failure of the fenced freeze");
+            }
+        });
+    }
+    enqueue(
+        &handler,
+        json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]),
+    )
+    .await;
+    let work = claim(&handler).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions = json!([{"message_id":prompt["messages"][0]["id"],"memories":[]}]);
+    assert_eq!(
+        submit(&handler, &work, json!({"version":1,"decisions":decisions})).await,
+        "store_failed"
+    );
+    assert!(fired.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(
+        handler.capture_commit_gate.try_lock().is_ok(),
+        "the gate is released and not poisoned"
+    );
+    enqueue(
+        &handler,
+        json!([{"id":"native-user-2","role":"user","text":OTHER_REPORT}]),
+    )
+    .await;
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+        .unwrap();
+    extraction_round(&handler, relayed_memory).await;
+    let rows = searchable_memories(&handler, &project);
+    assert!(rows.contains(&pasted_row(OTHER_REPORT)), "{rows:?}");
+}

@@ -6,6 +6,7 @@
 //! Both are pruned once [`CAPTURE_REPLAY_RETENTION_MS`] has passed since enqueue.
 
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -15,6 +16,23 @@ use crate::{
     DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
     retire_active_scan_domain_owner,
 };
+
+/// A job's frozen plan, commit sequence and abandonment time, as [`MemoryStore`]'s freeze reads
+/// them before it writes.
+type PreparedState = Option<(Option<String>, Option<i64>, Option<i64>)>;
+
+fn prepared_state(
+    conn: &GuardedConn<'_>,
+    project: &str,
+    job: &str,
+) -> rusqlite::Result<PreparedState> {
+    conn.query_row(
+        "SELECT prepared_json,commit_seq,abandoned_at_ms FROM memory_capture_jobs WHERE project=?1 AND job_id=?2",
+        params![project, job],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
+    .optional()
+}
 
 pub const MAX_CAPTURE_SOURCE_BYTES: usize = 64 * 1024;
 pub const MAX_CAPTURE_PREPARED_BYTES: usize = 512 * 1024;
@@ -453,15 +471,42 @@ impl MemoryStore {
         job: &str,
         output: &str,
     ) -> Result<Option<String>, MemoryStoreError> {
+        self.prepare_memory_capture_by(project, job, output, None)
+    }
+
+    /// [`Self::prepare_memory_capture`] whose connection and write-lock acquisition end at
+    /// `deadline`: [`storage::StoreError::Deadline`] means nothing was written. Once a statement
+    /// runs, it runs to its end.
+    pub fn prepare_memory_capture_within(
+        &self,
+        project: &str,
+        job: &str,
+        output: &str,
+        deadline: Instant,
+    ) -> Result<Option<String>, MemoryStoreError> {
+        self.prepare_memory_capture_by(project, job, output, Some(deadline))
+    }
+
+    fn prepare_memory_capture_by(
+        &self,
+        project: &str,
+        job: &str,
+        output: &str,
+        deadline: Option<Instant>,
+    ) -> Result<Option<String>, MemoryStoreError> {
         if output.len() > MAX_CAPTURE_PREPARED_BYTES {
             return Err(MemoryStoreError::Serde(
                 "memory capture output is too large".into(),
             ));
         }
-        let previous: Option<(Option<String>, Option<i64>, Option<i64>)> = self.inner.with_conn(|conn| conn.query_row(
-            "SELECT prepared_json,commit_seq,abandoned_at_ms FROM memory_capture_jobs WHERE project=?1 AND job_id=?2",
-            params![project,job], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
-        ).optional())?;
+        let previous = match deadline {
+            Some(deadline) => self
+                .inner
+                .with_conn_within(deadline, |conn| prepared_state(conn, project, job))?,
+            None => self
+                .inner
+                .with_conn(|conn| prepared_state(conn, project, job))?,
+        };
         match previous {
             Some((Some(frozen), None, None)) => return Ok(Some(frozen)),
             None | Some((_, Some(_), _)) | Some((_, _, Some(_))) => return Ok(None),
@@ -471,7 +516,7 @@ impl MemoryStore {
         // Redaction here would invalidate source quotations. Refuse instead of
         // storing output different from what the daemon validated.
         let output = write.identity("prepared_json", output)?;
-        write.execute(&self.inner, |tx| {
+        write.execute_bounded(&self.inner, deadline, |tx| {
             let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=NULL,retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![project,job,output])?;
             let stored = tx.tx().query_row("SELECT prepared_json FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL",params![project,job],|row| row.get(0)).optional()?.flatten();
             // A write that lost the race stored nothing, so it owes no audit.

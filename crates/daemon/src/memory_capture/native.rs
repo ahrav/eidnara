@@ -1187,6 +1187,19 @@ impl CaptureWork {
         )))
     }
 
+    /// The capture commit gate for the freeze of a source with pasted blocks, waited for no
+    /// later than `until`: `None` when another holder still has it then.
+    fn freeze_gate(&self, until: Instant) -> Option<std::sync::MutexGuard<'_, ()>> {
+        loop {
+            match self.commit_gate.try_lock() {
+                Ok(gate) => return Some(gate),
+                Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= until => return None,
+                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(super::GATE_POLL),
+            }
+        }
+    }
+
     fn accept_native_output(
         &self,
         plan: NativePlan,
@@ -1370,6 +1383,11 @@ impl CaptureWork {
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         let budget = Instant::now() + self.plan_commit_budget;
+        // The freezes of the submission's sources with pasted blocks wait for the capture gate
+        // and the store no later than this, one deadline for all of them, past the publications'
+        // allowance by one commit wait so that a submission with no time to publish still
+        // freezes.
+        let freeze_until = budget + self.commit_wait;
         // The rows the plans frozen so far replace or retire, in the order
         // they commit. Publication supersedes such a row, so a later
         // source's statement that repeats it names no copy and adds
@@ -1498,13 +1516,22 @@ impl CaptureWork {
                     Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_))
                 )
             };
+            // A freeze under the gate waits for the store no later than the submission's freeze
+            // deadline, so the gate is held no longer; one without the gate waits as before.
+            let fenced_until = (!blocks.is_empty()).then_some(freeze_until);
             let freeze = |output: &PreparedCapture| {
                 let frozen = serde_json::to_string(output).map_err(|_| "output_encoding_failed")?;
-                Ok::<_, &'static str>(self.store.prepare_memory_capture(
-                    &job.project,
-                    &job.job_id,
-                    &frozen,
-                ))
+                Ok::<_, &'static str>(match fenced_until {
+                    Some(until) => self.store.prepare_memory_capture_within(
+                        &job.project,
+                        &job.job_id,
+                        &frozen,
+                        until,
+                    ),
+                    None => self
+                        .store
+                        .prepare_memory_capture(&job.project, &job.job_id, &frozen),
+                })
             };
             // Freezes the plan of one set of the extractor's memories: with
             // the pasted blocks after them, and, when the store refuses that
@@ -1548,21 +1575,45 @@ impl CaptureWork {
             // the pasted blocks. So an addition the store would take is
             // dropped only where the other one is kept. Both sets are settled before the gate
             // is taken; the lookup and every attempt then run under one guard, so every attempt
-            // writes into the queued source whose answer was read.
+            // writes into the queued source whose answer was read. Only a source with pasted
+            // blocks takes the gate: the answer decides nothing for one without them, whose plan
+            // is frozen as it was before consent was looked up. The gate is waited for no later
+            // than the freeze deadline; a source whose wait ends there is left unfrozen, with
+            // nothing recorded, and its extraction is retried after its dispatch's backoff.
             let first = settle_set(memories);
             let fallback = attached.then(|| settle_set(quoted));
-            let gate = self.commit_gate.lock().expect("capture publication mutex");
-            let consented =
-                !blocks.is_empty() && self.pasted_text.holds_on(&job.project, &job.job_id);
-            let mut prepared = freeze_with_blocks(first, consented)?;
-            if let Some(fallback) = fallback
-                && refused(&prepared)
-            {
-                prepared = freeze_with_blocks(fallback, consented)?;
-            }
+            let gate = if blocks.is_empty() {
+                None
+            } else {
+                match self.freeze_gate(freeze_until) {
+                    Some(gate) => Some(gate),
+                    None => continue,
+                }
+            };
+            // A panic of the freeze is caught while the gate is held and resumed once the guard
+            // is dropped on this thread, so the gate is released, not poisoned for every later
+            // enqueue, publication and session deletion.
+            let fenced = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let consented =
+                    gate.is_some() && self.pasted_text.holds_on(&job.project, &job.job_id);
+                let mut prepared = freeze_with_blocks(first, consented)?;
+                if let Some(fallback) = fallback
+                    && refused(&prepared)
+                {
+                    prepared = freeze_with_blocks(fallback, consented)?;
+                }
+                Ok::<_, &'static str>(prepared)
+            }));
             drop(gate);
+            let prepared = match fenced {
+                Ok(prepared) => prepared?,
+                Err(panic) => std::panic::resume_unwind(panic),
+            };
             let prepared = match prepared {
                 Ok(prepared) => prepared,
+                // The store was not reached by the freeze deadline: nothing was written, and the
+                // source waits for its next dispatch as a gate wait that ended does.
+                Err(MemoryStoreError::Store(storage::StoreError::Deadline)) => continue,
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {
                     eprintln!("daemon: native memory capture plan refused by the store");
                     self.failed(std::slice::from_ref(&job), "extraction_failed", now)?;
