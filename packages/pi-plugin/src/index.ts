@@ -619,10 +619,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     >();
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
-        if (!sessionId) return;
+        const turn = ctx.signal;
+        if (!sessionId || turn?.aborted) return;
         taggedSessions.delete(sessionId);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
+            const previous = routePreparations.get(sessionId);
+            if (previous && previous.root !== deps.projectDir) releaseRoutePreparation(sessionId);
             const eidnaraFolds = isCompactionEnabled(deps.config);
             if (!eidnaraFolds && !deps.projectIdentity) return undefined;
             const model = ctx.model;
@@ -637,22 +640,30 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
             );
             const reader = ctx.sessionManager;
             const preparation = routePreparations.get(sessionId);
-            const turn = ctx.signal;
-            if (preparation && preparation.root !== deps.projectDir) {
-                releaseRoutePreparation(sessionId);
-            } else if (preparation?.pending) {
+            if (preparation?.pending) {
                 const pending = preparation.pending;
                 delete preparation.pending;
                 const started = performance.now();
                 const deadline = started + FIRST_PASS_ROUTE_WAIT_MS;
-                const settledOnTime = await withTimeout(
-                    pending.then(() => performance.now() < deadline),
-                    FIRST_PASS_ROUTE_WAIT_MS,
-                    "session route preparation",
-                ).catch((error: unknown) => {
-                    if (error instanceof TimeoutError) return false;
-                    throw error;
-                });
+                const cancelled = Promise.withResolvers<false>();
+                const onAbort = () => cancelled.resolve(false);
+                turn?.addEventListener("abort", onAbort, { once: true });
+                let settledOnTime: boolean;
+                try {
+                    settledOnTime = await withTimeout(
+                        Promise.race([
+                            pending.then(() => performance.now() < deadline),
+                            cancelled.promise,
+                        ]),
+                        FIRST_PASS_ROUTE_WAIT_MS,
+                        "session route preparation",
+                    );
+                } catch (error) {
+                    if (!(error instanceof TimeoutError)) throw error;
+                    settledOnTime = false;
+                } finally {
+                    turn?.removeEventListener("abort", onAbort);
+                }
                 if (routePreparations.get(sessionId) !== preparation || turn?.aborted)
                     return undefined;
                 if (!settledOnTime) {

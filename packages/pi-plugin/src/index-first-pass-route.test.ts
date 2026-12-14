@@ -307,13 +307,41 @@ describe("a session's first context pass and the route its start prepares", () =
             const original = structuredClone(event.messages);
             const pass = context(event, { ...ctx, signal: turn.signal });
             turn.abort();
+            const detached = Symbol("still waiting");
+            expect(await Promise.race([pass, Bun.sleep(75).then(() => detached)])).toBeUndefined();
             route.resolve();
-            expect(await pass).toBeUndefined();
             expect(event.messages).toEqual(original);
             expect(call).not.toHaveBeenCalled();
             expect(prep?.aborted).toBe(false);
             await context(event, ctx);
             expect(call.mock.calls.map(([input]) => input.method)).toContain("transform.boundary");
+        } finally {
+            prepare.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("withdraws a pending route before skipping a context event in an excluded root", async () => {
+        let signal: AbortSignal | undefined;
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(
+            (_id, _root, abort) => {
+                signal = abort;
+                return new Promise(() => {});
+            },
+        );
+        const call = spyOn(HostModuleTransport.prototype, "call").mockRejectedValue(
+            new Error("no daemon in this test"),
+        );
+        try {
+            const { all, context } = await handlers();
+            const ctx = sessionContext("context-root-change");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            expect(signal?.aborted).toBe(false);
+            expect(
+                await context({ messages: [userMessage("hello")] }, { ...ctx, cwd: homedir() }),
+            ).toBeUndefined();
+            expect(signal?.aborted).toBe(true);
+            expect(call).not.toHaveBeenCalled();
         } finally {
             prepare.mockRestore();
             call.mockRestore();

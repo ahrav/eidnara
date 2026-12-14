@@ -549,7 +549,12 @@ describe("a local close wins over recovery", () => {
         transport.client = client;
         const routeKey = "s\0" + transport.canonicalRoot("/tmp");
         transport.routes.set(routeKey, { route, generation: 0 });
-        transport.ensureRoute = async () => ({ client, route, routeKey, generation: 0 });
+        transport.ensureRoute = async () => ({
+            client,
+            route: sent === 0 ? route : new RouteHandle(10, 1),
+            routeKey,
+            generation: 0,
+        });
         let retired: HostClient | null | undefined;
         transport.invalidateConnection = (failed) => {
             retired = failed;
@@ -600,11 +605,11 @@ describe("a local close wins over recovery", () => {
             },
         } as unknown as HostClient;
         transport.client = client;
-        transport.routes.set("s\0/tmp", { route, generation: 0 });
+        transport.routes.set(`s\0${transport.canonicalRoot("/tmp")}`, { route, generation: 0 });
         transport.ensureRoute = async (sessionId) => ({
             client,
-            route,
-            routeKey: `${sessionId}\0/tmp`,
+            route: requests === 0 ? route : new RouteHandle(10, 1),
+            routeKey: `${sessionId}\0${transport.canonicalRoot("/tmp")}`,
             generation: 0,
         });
 
@@ -1891,6 +1896,96 @@ describe("HostModuleTransport prepareSession", () => {
         expect(opened).toEqual(["other"]);
     });
 
+    test.each([
+        "deadline",
+        "route gone",
+    ] as const)("a preparation's %s leaves its peer live", async (end) => {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json", "context", 80);
+        const transport = internals(instance);
+        const bind = Promise.withResolvers<RouteHandle>();
+        const started = Promise.withResolvers<void>();
+        const peerStarted = Promise.withResolvers<void>();
+        const peer = Promise.withResolvers<{ ok: true }>();
+        const late = new RouteHandle(8, 1);
+        const closed: RouteHandle[] = [];
+        const client = {
+            routeOpen: (_target: unknown, identity: { session: string }) => {
+                if (identity.session === "s") {
+                    started.resolve();
+                    return bind.promise;
+                }
+                return Promise.resolve(new RouteHandle(9, 1));
+            },
+            request: () => {
+                peerStarted.resolve();
+                return peer.promise;
+            },
+            closeRoute: async (route: RouteHandle) => {
+                closed.push(route);
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const other = transport.call({
+            sessionId: "other",
+            projectRoot: "/tmp",
+            method: "session.status",
+            body: { method: "session.status" },
+            timeoutMs: 1000,
+        });
+        await peerStarted.promise;
+        const setup = transport.prepareSession("s", "/tmp").catch((error: unknown) => error);
+        await started.promise;
+        if (end === "route gone")
+            bind.reject(new HostCallError("terminal", "route gone", "route_gone"));
+        expect(await setup).toMatchObject({
+            code: end === "deadline" ? "ETIMEDOUT" : "route_gone",
+        });
+        if (end === "deadline") bind.resolve(late);
+        peer.resolve({ ok: true });
+        await expect(other).resolves.toEqual({ ok: true });
+        expect(closed).toEqual(end === "deadline" ? [late] : []);
+        expect(transport.connectionGeneration).toBe(0);
+        expect(instance.hasSessionRoute("s")).toBe(false);
+    });
+
+    test("forgetting a selected route fences dispatch before a session close", async () => {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = internals(instance);
+        const route = new RouteHandle(9, 1);
+        const closed: RouteHandle[] = [];
+        let sent = 0;
+        const client = {
+            routeOpen: async () => route,
+            request: async () => {
+                sent += 1;
+            },
+            closeRoute: async (handle: RouteHandle) => {
+                closed.push(handle);
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const ensure = transport.ensureRoute.bind(transport);
+        transport.ensureRoute = async (...args) => {
+            const selected = await ensure(...args);
+            instance.forgetRoute("s", "/tmp");
+            return selected;
+        };
+        const result = await transport
+            .call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+                generationSensitive: true,
+            })
+            .catch((error: unknown) => error);
+        instance.closeSession("s");
+        expect(result).toMatchObject({ kind: "not_sent", code: "route_open_withdrawn" });
+        expect(sent).toBe(0);
+        expect(closed).toEqual([route]);
+        expect(transport.connectionGeneration).toBe(0);
+    });
+
     test("a preparation closed at FIFO promotion leaves another session's request live", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const requestA = Promise.withResolvers<{ ok: true }>();
@@ -1957,8 +2052,10 @@ describe("HostModuleTransport prepareSession", () => {
         } as unknown as HostClient;
         const retired: Array<HostClient | null | undefined> = [];
         transport.client = client;
+        const invalidate = transport.invalidateConnection.bind(transport);
         transport.invalidateConnection = async (failed) => {
             retired.push(failed);
+            await invalidate(failed);
         };
         const abort = new AbortController();
         const opening =

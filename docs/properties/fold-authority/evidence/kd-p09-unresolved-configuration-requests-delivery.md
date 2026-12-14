@@ -7,14 +7,15 @@ Ticket #1062; PR #1069. Surface: Pi.
 
 ## Evidence trail
 
-All references are verified at `07ea883b5`, the head of #1071, which holds
-#1068 to #1071.
+The original evidence below refers to `07ea883b5`, the head of #1071,
+which holds #1068 to #1071.
 
 - An unresolved admission withdraws fold authority in the Pi loader
   (`packages/pi-plugin/src/config/index.ts:480-515`), so the session's
   project resolves compaction off, and `eidnaraFolds` is false at
-  `packages/pi-plugin/src/index.ts:571`. The pipeline then runs only while
-  `deps.projectIdentity` is non-empty (`:572`); an unresolved home-directory
+  [the historical mode check](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L571). The
+  [identity guard](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L572)
+  admits projects with `deps.projectIdentity`; an unresolved home-directory
   project without `allow_home_project` has no identity and returns there
   (`pi-delivery.test.ts:217`; KD-P01).
 - Witnesses: `packages/pi-plugin/src/transform/pi-context-handler.test.ts:247`
@@ -30,8 +31,10 @@ every session in that project.
 
 ## Timing windows and dependencies
 
-None. An existing session with applied `eidnara` authority keeps it until a
-quiescent bind (FA-N03, FA-N04); OQ-3 defers that history.
+An admitted identity remains eligible when configuration is unresolved.
+KD-P01 governs the first-pass wait, timeout, cancellation, release, and
+replacement. An existing session with applied `eidnara` authority keeps it
+until a quiescent bind (FA-N03, FA-N04); OQ-3 defers that history.
 
 ## What a test must construct
 

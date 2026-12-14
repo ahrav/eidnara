@@ -155,7 +155,7 @@ Each record states the evidence for its label.
 | KD-E02 | [`kd-e02-native-memory-epoch-hard`](#kd-e02-native-memory-epoch-hard) | safety | `always` | daemon, store | active | yes | #1068 (#1061); #1071 (#1064) end to end |
 | KD-E03 | [`kd-e03-native-cold-import-prefix-omission`](#kd-e03-native-cold-import-prefix-omission) | safety | `always` | plugin, pi | invalidated | yes | #1069 (#1062), #1070 (#1063) |
 | KD-E04 | [`kd-e04-pi-tool-present-reflects-registration`](#kd-e04-pi-tool-present-reflects-registration) | safety | `always` | pi | active | yes | #1069 (#1062) |
-| KD-P01 | [`kd-p01-every-mode-submission`](#kd-p01-every-mode-submission) | safety | `always` | pi | active | yes | #1069 (#1062) |
+| KD-P01 | [`kd-p01-every-mode-submission`](#kd-p01-every-mode-submission) | safety | `always` | pi | active | partial | #1069 (#1062); current route tests |
 | KD-P02 | [`kd-p02-daemon-only-authority`](#kd-p02-daemon-only-authority) | safety | `always` | plugin, pi | active | yes | #1069 (#1062), #1070 (#1063) |
 | KD-P03 | [`kd-p03-truthful-capabilities`](#kd-p03-truthful-capabilities) | safety | `always` | pi | active | yes | #1069 (#1062) |
 | KD-P04 | [`kd-p04-off-mode-compaction-isolation`](#kd-p04-off-mode-compaction-isolation) | safety | `always` | pi | active | yes | #1069 (#1062) |
@@ -176,8 +176,8 @@ Semantics: 30 `always`, 12 `always-or-unreached`, 1 `sometimes`, 1
 `unreachable`, 0 `reachable` (the KD records add 13 `always` and 3
 `always-or-unreached`).
 
-Exercise distribution: 33 `yes`, 11 `partial` (FA-E03, FA-E04, FA-E05,
-FA-E06, FA-E09, FA-E10, FA-E13, FA-N04, FA-N05, FA-N06, FA-N07), 0 `not
+Exercise distribution: 32 `yes`, 12 `partial` (FA-E03, FA-E04, FA-E05,
+FA-E06, FA-E09, FA-E10, FA-E13, FA-N04, FA-N05, FA-N06, FA-N07, KD-P01), 0 `not
 yet`. The FA-E04 and FA-E13 index rows read `yes` before #1065 while their
 records read `partial`; the rows now follow the records, and FA-N05 stays
 `partial` for its uncounted wrapup ordering clause.
@@ -2375,7 +2375,7 @@ Guarantee: Each main-runtime Pi pass reports the process's registered
 reduce and todowrite capabilities.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`, [index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L384), [index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L597)) and
-`todo_tool_present` equals todowrite registration (`:598`), compared with the
+`todo_tool_present` equals [todowrite registration](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L598), compared with the
 registration set, not with recomputed configuration. `always` because every
 pass carries both fields.
 Fault/timing angle: Registration and per-project configuration diverge.
@@ -2410,7 +2410,8 @@ turn cancellation stops it from entering transform. Timely settlement,
 including refusal, lets the live event proceed. Later eligible events enter the
 pipeline even if preparation is still pending. Falsifier: an ineligible event
 enters transform, a withdrawn event transforms, a late settlement is accepted,
-or an eligible event skips transform without an applicable wait outcome.
+an owned timeout changes Pi's messages or omits the decline, or an eligible
+event skips transform without an applicable wait outcome.
 Fault/timing angle: A held route preparation, settlement after the deadline,
 session release or replacement during the wait, or missing project identity.
 Required faults and enabling state: Each mode; an excluded home-directory
@@ -2478,7 +2479,7 @@ Guarantee: Every Pi pass reports `tool_present` equal to whether
 unchanged.
 Check: `always` - at dispatch, `tool_present == !compactionOff`
 ([index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L597)) and
-`todo_tool_present == todowriteEnabled` (`:598`); the four registration pairs
+`todo_tool_present == todowriteEnabled` ([Pi request flag](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L598)); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
 Falsifier: an unregistered reduce tool reported `true`; `todo_tool_present`
 `true` with todowrite disabled. Legal witness: off mode sends `false` while
@@ -2512,9 +2513,9 @@ eviction, strips an assistant tag, or cancels native compaction;
 `session_before_compact` returns `undefined`.
 Check: `always` - at each relevant event return: the eviction scheduler
 returns before any branch sync ([index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L879)), the
-compaction gate passes the latch (`:955-958`) to
-`handlePiSessionBeforeCompact`, which returns `undefined` (`:154-157`), and
-the tag strip is skipped (`:987`). Falsifier: an additive success schedules
+compaction gate passes [the latch](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L955-L958) to
+`handlePiSessionBeforeCompact`, which [returns `undefined`](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L154-L157), and
+the [tag strip](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L987) is skipped. Falsifier: an additive success schedules
 `ctx.compact`.
 Fault/timing angle: An `agent_end` after an additive success whose reply
 names a boundary.
@@ -2547,7 +2548,7 @@ process: a missing or evicted boundary schedules no eviction; an available
 eviction answers every compaction reason first, overflow included
 ([index.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L158-L162)); with no eviction available, an
 overflow or a declined pass over no Eidnara compaction hands compaction back
-to Pi (`:163-166`, `:962-968`), and any other reason cancels; and a refused
+to Pi ([compaction decision](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L163-L166), [ownership check](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/pi-plugin/src/index.ts#L962-L968)), and any other reason cancels; and a refused
 eviction backs off. The unchanged suites assert each.
 `always-or-unreached` because a compaction-off process never reaches the
 guards. Falsifier: a missing boundary permits an eviction.
@@ -2590,7 +2591,7 @@ Check: `always` - at dispatch without the sizing hook, or with
 ([transform-session-client.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1361)),
 `native_messages.length` equals the host length and the rows are the host's
 in order; a cold-narrowed dispatch answered with `no_fire:
-"native_authority"` declines as `native_authority` (`:1669-1680`). Falsifier:
+"native_authority"` declines as `native_authority` ([cold suffix response](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1669-L1680)). Falsifier:
 401 single-block rows become a 400-row suffix; a declined cold suffix is
 published over the whole array.
 Fault/timing angle: A cold window crossing half the cap; a leading Pi
@@ -2606,7 +2607,7 @@ a folding run does not narrow a native-configured request at `07ea883b5`:
 `coldHead` clears it when the hook is absent
 ([transform-session-client.ts at #1071](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L863-L866); `pi-transform.test.ts:505`,
 `transform-session-client.test.ts:894`), and a native response clears it
-(`:1361`, `:1674`). The per-project gate follows OQ-1.
+([authority transition](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1361), [cold suffix handling](https://github.com/ahrav/eidnara/blob/07ea883b5078e0e5cb23cef5d2938a38b019fce3/packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1674)). The per-project gate follows OQ-1.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`,
 `:390`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,

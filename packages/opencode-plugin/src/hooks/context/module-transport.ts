@@ -348,7 +348,6 @@ function isStaleOrDeadRouteFailure(error: unknown): boolean {
                 "route_closed",
                 "unknown_channel",
                 "unrecognized_channel",
-                "route_gone",
             ].includes(code) ||
             name === "StaleRouteHandleError" ||
             /route handle \(\d+,\s*\d+\) is not live on the current connection/i.test(message) ||
@@ -370,6 +369,7 @@ const LOCAL_NOT_SENT_CODES = new Set([
 ]);
 
 function isConnectionFailure(error: unknown): boolean {
+    if (errorCodeOf(error) === "route_gone") return false;
     // One caller's own deadline or abort is not a connection failure. It carries ETIMEDOUT so
     // callers classifying retryability on `code` see a timeout, but treating it as a
     // connection failure would invalidate the shared connection and bump the generation,
@@ -562,6 +562,7 @@ export class HostModuleTransport {
     private routeOpenings = new Map<string, OpeningRoute>();
     // The teardown of each client this transport has retired, so a later failure on that client fences its lane on the same teardown.
     private readonly teardowns = new WeakMap<HostClient, Promise<void>>();
+    private readonly closedRoutes = new WeakSet<RouteHandle>();
     private canonicalRootCache = new Map<string, string>();
     // `sessionLanes` preserves request order within each session while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
@@ -892,6 +893,9 @@ export class HostModuleTransport {
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    if (this.closedRoutes.has(ensuredRoute.route)) {
+                        throw this.routeOpeningWithdrawn();
+                    }
                     requestInvoked = true;
                     if (lane) lane.dispatch = ensuredRoute;
                     const response = await this.beforeDeadline(
@@ -943,7 +947,11 @@ export class HostModuleTransport {
                     if (replayEligible && lane) delete lane.dispatch;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
-                    if (unknownChannel || isStaleRouteHandleFailure(error)) {
+                    if (
+                        unknownChannel ||
+                        isStaleRouteHandleFailure(error) ||
+                        errorCodeOf(error) === "route_gone"
+                    ) {
                         // Route-level proof evicts the dead route while retaining the connection; the facade reconnects internally when its generation retires.
                         if (ensuredRoute) {
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
@@ -958,7 +966,10 @@ export class HostModuleTransport {
                         const failed = ensuredRoute?.client ?? connected.client;
                         if (failed) {
                             // The failure belongs to the client this attempt connected with, which is retired by identity: a client that has replaced it since stays open.
-                            teardown = this.invalidateConnection(failed);
+                            teardown =
+                                !requestInvoked && this.client !== failed
+                                    ? Promise.resolve()
+                                    : this.invalidateConnection(failed);
                         } else if (this.connectionGeneration === attemptGeneration) {
                             teardown = this.invalidateConnection();
                         } else {
@@ -1164,8 +1175,16 @@ export class HostModuleTransport {
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
                 });
+                void open.catch((error: unknown) => {
+                    if (isConnectionFailure(error)) void this.invalidateConnection(client);
+                });
                 try {
-                    route = await this.beforeDeadline(open, deadline, "opening the module route");
+                    route = await this.beforeDeadline(
+                        open,
+                        deadline,
+                        "opening the module route",
+                        () => new WaiterDetachedError("deadline"),
+                    );
                     break;
                 } catch (error) {
                     // The facade's own route-open deadline outlives this wait; a bind that succeeds after it would install a handle nobody owns.
@@ -1173,9 +1192,6 @@ export class HostModuleTransport {
                         (late) => void client.closeRoute(late).catch(() => undefined),
                         () => undefined,
                     );
-                    if (preparing && isConnectionFailure(error)) {
-                        void this.invalidateConnection(client);
-                    }
                     const retryable =
                         isHostCallError(error) &&
                         error.kind === "terminal" &&
@@ -1273,6 +1289,7 @@ export class HostModuleTransport {
     }
 
     private closeCachedRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
+        this.closedRoutes.add(route);
         const closeRoute = (client as Partial<HostClient>).closeRoute;
         if (typeof closeRoute !== "function") return;
         const lane = this.sessionLanes.get(sessionId);
@@ -1444,7 +1461,10 @@ export class HostModuleTransport {
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
-            if (purpose === "request" && !(error instanceof WaiterDetachedError)) {
+            if (
+                !(error instanceof WaiterDetachedError) &&
+                (purpose === "request" || errorCodeOf(error) !== "storage_starting")
+            ) {
                 this.nextProbeMs = performance.now() + this.backoffMs;
                 this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
             }
