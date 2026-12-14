@@ -2013,7 +2013,47 @@ describe("HostModuleTransport prepareSession", () => {
         expect(transport.connectionGeneration).toBe(0);
     });
 
-    test("a longer-lived joiner can reopen after the shared bind deadline", async () => {
+    test.each([
+        "stale_route_handle",
+        "route_closed",
+        "route_gone",
+    ])("a terminal handler reply %s preserves the route without replay", async (code) => {
+        const state = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = new RouteHandle(9, 1);
+        const terminal = new HostCallError("terminal", "handler refused", code);
+        const sent: RouteHandle[] = [];
+        let opened = 0;
+        state.client = {
+            routeOpen: async () => {
+                opened += 1;
+                return route;
+            },
+            request: async (handle: RouteHandle) => {
+                sent.push(handle);
+                if (sent.length === 1) throw terminal;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        const call = () =>
+            state.call({
+                sessionId: "s",
+                projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        await expect(call().catch((error: unknown) => error)).resolves.toBe(terminal);
+        expect(sent).toEqual([route]);
+        await expect(call()).resolves.toEqual({ ok: true });
+        expect(sent).toEqual([route, route]);
+        expect(opened).toBe(1);
+        expect(state.connectionGeneration).toBe(0);
+    });
+
+    test.each([
+        "request",
+        "generation sensitive",
+        "preparation",
+    ] as const)("a longer-lived %s joiner can reopen after the shared bind deadline", async (purpose) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bind = Promise.withResolvers<RouteHandle>();
         const entered = Promise.withResolvers<void>();
@@ -2033,7 +2073,7 @@ describe("HostModuleTransport prepareSession", () => {
             closeRoute: async () => {},
         } as unknown as HostClient;
         const abort = new AbortController();
-        const call = (timeoutMs: number, signal?: AbortSignal) =>
+        const call = (timeoutMs: number, signal?: AbortSignal, generationSensitive = false) =>
             transport.call({
                 sessionId: "s",
                 projectRoot: "/tmp",
@@ -2041,13 +2081,21 @@ describe("HostModuleTransport prepareSession", () => {
                 body: { method: "session.status" },
                 timeoutMs,
                 signal,
+                generationSensitive,
             });
         const owner = call(80, abort.signal).catch((error: unknown) => error);
         await entered.promise;
         abort.abort(new Error("owner detached"));
         expect(await owner).toBe(abort.signal.reason);
-        const successor = call(1_000);
-        await expect(successor).resolves.toEqual({ ok: true });
+        if (purpose === "preparation") {
+            await expect(transport.prepareSession("s", "/tmp")).resolves.toBeUndefined();
+            expect(sent).toEqual([]);
+            await expect(call(1_000)).resolves.toEqual({ ok: true });
+        } else {
+            await expect(
+                call(1_000, undefined, purpose === "generation sensitive"),
+            ).resolves.toEqual({ ok: true });
+        }
         bind.resolve(new RouteHandle(9, 1));
         expect(sent).toEqual([fresh]);
         expect(opens).toBe(2);

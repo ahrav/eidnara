@@ -886,12 +886,12 @@ export class HostModuleTransport {
                     }
                     if (
                         args.expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== args.expectedGeneration
+                        this.connectionGeneration !== args.expectedGeneration
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
                             previous_generation: args.expectedGeneration,
-                            current_generation: ensuredRoute.generation,
+                            current_generation: this.connectionGeneration,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     if (
@@ -958,9 +958,10 @@ export class HostModuleTransport {
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
                     // The code treats a facade `not_sent`, a stale handle rejected before write, a request refused by a closed client, or a failure before `request()` as proven pre-send.
+                    const staleHandle = kind !== "terminal" && isStaleRouteHandleFailure(error);
                     const provenNotSent =
                         kind === "not_sent" ||
-                        isStaleRouteHandleFailure(error) ||
+                        staleHandle ||
                         isClosedClientRefusal(error) ||
                         (!requestInvoked && isConnectionFailure(error));
                     const replayEligible = unknownChannel || provenNotSent;
@@ -970,7 +971,7 @@ export class HostModuleTransport {
                     const goodbye =
                         errorCodeOf(error) === "route_gone" &&
                         (kind === "not_sent" || kind === "outcome_unknown");
-                    if (unknownChannel || isStaleRouteHandleFailure(error) || goodbye) {
+                    if (unknownChannel || staleHandle || goodbye) {
                         if (goodbye && !provenNotSent && ensuredRoute) {
                             cleanupTicket ??= this.teardowns.get(ensuredRoute.client) ?? null;
                         }
@@ -979,7 +980,11 @@ export class HostModuleTransport {
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                             turnedOver = true;
                         }
-                    } else if (cleanupTicket === null && isConnectionFailure(error)) {
+                    } else if (
+                        cleanupTicket === null &&
+                        (!requestInvoked || kind !== "terminal") &&
+                        isConnectionFailure(error)
+                    ) {
                         // A possible send invalidates the route without resending the body.
                         // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
                         // After a possible send, a post-write abort uses Cancel and the cleanup ticket rather than resending the body.
@@ -1163,12 +1168,15 @@ export class HostModuleTransport {
         if (opening?.client === client && opening.generation === generation) {
             if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
                 // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
-                return await this.beforeDeadline(
+                const ownerExpired = Symbol("shared bind deadline");
+                const joined = await this.beforeDeadline(
                     untilAborted(
                         opening.promise.catch((error: unknown) => {
-                            if (error instanceof WaiterDetachedError && !deadline.isExpired()) {
-                                throw this.routeOpeningWithdrawn();
-                            }
+                            if (
+                                error instanceof WaiterDetachedError &&
+                                error.cause_kind === "deadline"
+                            )
+                                return ownerExpired;
                             throw error;
                         }),
                         signal,
@@ -1176,6 +1184,26 @@ export class HostModuleTransport {
                     deadline,
                     "opening the module route",
                     () => new WaiterDetachedError("deadline"),
+                );
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                signal?.throwIfAborted();
+                if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                if (typeof joined !== "symbol") return joined;
+                if (this.client !== client || this.connectionGeneration !== generation) {
+                    throw this.connectionChangedError(
+                        "daemon connection changed while joining a module route",
+                    );
+                }
+                if (this.routeOpenings.get(routeKey) === opening)
+                    this.routeOpenings.delete(routeKey);
+                return await this.ensureRoute(
+                    sessionId,
+                    rawProjectRoot,
+                    deadline,
+                    signal,
+                    sessionClosed,
+                    connected,
+                    purpose,
                 );
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
@@ -1237,7 +1265,7 @@ export class HostModuleTransport {
                         setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
-                    if (deadline.isExpired()) throw error;
+                    if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     if (state.closed) throw this.routeOpeningWithdrawn();
                     if (this.client !== client || generation !== this.connectionGeneration) {
