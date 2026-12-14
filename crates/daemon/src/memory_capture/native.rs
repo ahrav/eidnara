@@ -786,20 +786,21 @@ impl CaptureWork {
         }
         if let Some(error) = error {
             for job in &plan.jobs {
-                match self.store.fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
-                    error,
-                    // Every dispatch backs off, cancellation included, so a
-                    // claim/cancel loop cannot spin the store.
-                    now.saturating_add(capture_retry_delay_ms(job.attempts)),
-                    matches!(error, "model_failed" | "output_limit"),
-                    now,
-                ) {
-                    // An abandoned source is never frozen, so its pasted-text answer goes with it.
-                    Ok(true) => self.pasted_text.settle(&job.project, &job.job_id),
-                    Ok(false) => {}
-                    Err(_) => return respond(json!({"state":"store_failed"})),
+                // An abandoned source is never frozen, so its pasted-text answer is settled with
+                // the failure that abandons it ([`CaptureWork::record_failure`]).
+                if self
+                    .record_failure(
+                        job,
+                        error,
+                        // Every dispatch backs off, cancellation included, so a
+                        // claim/cancel loop cannot spin the store.
+                        now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                        matches!(error, "model_failed" | "output_limit"),
+                        now,
+                    )
+                    .is_err()
+                {
+                    return respond(json!({"state":"store_failed"}));
                 }
             }
             return respond(json!({"state":"pending"}));
@@ -1187,19 +1188,6 @@ impl CaptureWork {
         )))
     }
 
-    /// The capture commit gate for the freeze of a source with pasted blocks, waited for no
-    /// later than `until`: `None` when another holder still has it then.
-    fn freeze_gate(&self, until: Instant) -> Option<std::sync::MutexGuard<'_, ()>> {
-        loop {
-            match self.commit_gate.try_lock() {
-                Ok(gate) => return Some(gate),
-                Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
-                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= until => return None,
-                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(super::GATE_POLL),
-            }
-        }
-    }
-
     fn accept_native_output(
         &self,
         plan: NativePlan,
@@ -1585,7 +1573,7 @@ impl CaptureWork {
             let gate = if blocks.is_empty() {
                 None
             } else {
-                match self.freeze_gate(freeze_until) {
+                match self.commit_gate_by(freeze_until) {
                     Some(gate) => Some(gate),
                     None => continue,
                 }

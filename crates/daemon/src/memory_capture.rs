@@ -2404,6 +2404,9 @@ pub(crate) struct PastedTextKey {
     /// A test's hook run after each lookup of a held answer ([`Self::holds_on`]).
     #[cfg(test)]
     after_lookup: Arc<Mutex<Option<LookupHook>>>,
+    /// A test's hook run before each settle of a held answer ([`Self::settle`]).
+    #[cfg(test)]
+    before_settle: Arc<Mutex<Option<LookupHook>>>,
     /// The asks of [`Self::request_answer`] that started no read and were made again.
     #[cfg(test)]
     not_started: Arc<std::sync::atomic::AtomicUsize>,
@@ -2523,6 +2526,8 @@ impl PastedTextKey {
             wait: PASTED_TEXT_ASK_WAIT,
             #[cfg(test)]
             after_lookup: Arc::default(),
+            #[cfg(test)]
+            before_settle: Arc::default(),
             #[cfg(test)]
             not_started: Arc::default(),
         }
@@ -2668,6 +2673,15 @@ impl PastedTextKey {
     /// Forgets the answer of the source `job` of `project`: its plan was published, or the
     /// source was abandoned.
     pub(crate) fn settle(&self, project: &str, job: &str) {
+        #[cfg(test)]
+        if let Some(hook) = self
+            .before_settle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            hook();
+        }
         self.held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -2689,6 +2703,16 @@ impl PastedTextKey {
     pub(crate) fn after_lookup_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
         *self
             .after_lookup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Runs `hook` before each settle of a held answer, for a test that acts between the store
+    /// write that ends a source and the settle of its answer.
+    #[cfg(test)]
+    pub(crate) fn before_settle_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .before_settle
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
@@ -2909,23 +2933,62 @@ impl CaptureWork {
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
         for job in jobs {
-            let abandoned = self
-                .store
-                .fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
-                    code,
-                    now.saturating_add(capture_retry_delay_ms(job.attempts)),
-                    model_failure,
-                    now,
-                )
-                .map_err(|_| "store_failed")?;
-            // An abandoned source is never frozen, so its pasted-text answer goes with it.
-            if abandoned {
-                self.pasted_text.settle(&job.project, &job.job_id);
-            }
+            self.record_failure(
+                job,
+                code,
+                now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                model_failure,
+                now,
+            )
+            .map_err(|_| "store_failed")?;
         }
         Ok(())
+    }
+
+    /// Records a failure of the source `job` and returns whether it abandoned the source. A
+    /// failure that can abandon it (`model_failure`) is recorded under the capture commit gate
+    /// with the settle of the abandoned source's pasted-text answer, since an abandoned source is
+    /// never frozen: a session deletion and a requeue of the same message, which take the gate,
+    /// cannot fall between the two, so the settle never forgets the answer of the source queued
+    /// again under the same id. The gate is waited for one commit wait at most; a failure
+    /// recorded without it leaves the answer held, bounded state that a session deletion or the
+    /// bound on held answers forgets, and that a fresh enqueue of the message replaces.
+    pub(super) fn record_failure(
+        &self,
+        job: &CaptureJob,
+        code: &str,
+        retry_at: i64,
+        model_failure: bool,
+        now: i64,
+    ) -> Result<bool, MemoryStoreError> {
+        let gate = model_failure
+            .then(|| self.commit_gate_by(Instant::now() + self.commit_wait))
+            .flatten();
+        let abandoned = self.store.fail_memory_capture(
+            &job.project,
+            &job.job_id,
+            code,
+            retry_at,
+            model_failure,
+            now,
+        )?;
+        if abandoned && gate.is_some() {
+            self.pasted_text.settle(&job.project, &job.job_id);
+        }
+        Ok(abandoned)
+    }
+
+    /// The capture commit gate, waited for no later than `until`: `None` when another holder
+    /// still has it then.
+    pub(super) fn commit_gate_by(&self, until: Instant) -> Option<std::sync::MutexGuard<'_, ()>> {
+        loop {
+            match self.commit_gate.try_lock() {
+                Ok(gate) => return Some(gate),
+                Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= until => return None,
+                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
+            }
+        }
     }
 
     /// `settlement` is what the session's source publish reached when the
@@ -2945,15 +3008,8 @@ impl CaptureWork {
         let unread = || (Unpublished::Retained, None);
         // Session deletion takes the same gate. No await occurs while it is
         // held, and deletion cannot race a post-check capture publication.
-        let _gate = loop {
-            match self.commit_gate.try_lock() {
-                Ok(gate) => break gate,
-                Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
-                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
-                    return Ok(());
-                }
-                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-            }
+        let Some(_gate) = self.commit_gate_by(deadline) else {
+            return Ok(());
         };
         // The read writes nothing: a plan the queue released since the
         // caller read the job stays released.
@@ -3055,6 +3111,10 @@ impl CaptureWork {
         };
         let retry_at = now.saturating_add(capture_retry_delay_ms(frozen.attempts));
         let freeze = (frozen.plan.as_str(), frozen.attempts);
+        // A recovery that may abandon the source is recorded under the capture commit gate with
+        // the settle of its answer, waited for one commit wait at most, as a failure that can
+        // abandon one is ([`Self::record_failure`]).
+        let gate = self.commit_gate_by(Instant::now() + self.commit_wait);
         let (outcome, code) = match recovery {
             Unpublished::Replan => (
                 self.store.retry_memory_capture_reconciliation(
@@ -3090,7 +3150,9 @@ impl CaptureWork {
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
             eprintln!("daemon: memory capture source abandoned: {code}");
-            self.pasted_text.settle(&job.project, &job.job_id);
+            if gate.is_some() {
+                self.pasted_text.settle(&job.project, &job.job_id);
+            }
         }
         Ok(())
     }

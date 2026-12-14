@@ -2032,3 +2032,108 @@ async fn a_panic_in_a_fenced_freeze_leaves_the_capture_gate_usable() {
     let rows = searchable_memories(&handler, &project);
     assert!(rows.contains(&pasted_row(OTHER_REPORT)), "{rows:?}");
 }
+
+/// The failure that abandons a source and the settle of its pasted-text answer run under one
+/// hold of the capture commit gate. A session deletion and the same message queued again with
+/// the key on, started between the two, wait for the settle, so the settle forgets the
+/// abandoned source's answer and not the one the source queued again holds, and that source
+/// stores its block. With the settle outside the gate, it would forget the new answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deletion_and_a_requeue_between_an_abandonment_and_its_settle_wait_for_the_settle() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
+    let report = json!([{"id":"native-user-1","role":"user","text":PASTED_REPORT}]);
+    let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":report});
+    let accepted = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+    let job = accepted["jobs"][0].as_str().unwrap().to_owned();
+    let key = capture_key(&project);
+    let core = Arc::clone(&handler.core);
+    let racer: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished_early = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let (racer, fired, finished_early) = (
+            Arc::clone(&racer),
+            Arc::clone(&fired),
+            Arc::clone(&finished_early),
+        );
+        let (request, project) = (request.clone(), project.clone());
+        handler.pasted_text.before_settle_for_test(move || {
+            if fired.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            let (done, finished) = std::sync::mpsc::channel();
+            let (core, request, project) = (Arc::clone(&core), request.clone(), project.clone());
+            let thread = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let deleted = core
+                        .handle_session_delete_value(
+                            test_route(7),
+                            &json!({"method":"session.delete","session_id":"ses"}),
+                        )
+                        .await;
+                    assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
+                    bind_project(&core, &project);
+                    let again =
+                        tool_body(core.handle_memory_capture(test_route(7), &request).await);
+                    assert_eq!(again["state"], "accepted", "{again}");
+                });
+                let _ = done.send(());
+            });
+            // The deletion waits for the gate the abandonment holds; with no gate it ends at
+            // once.
+            if finished.recv_timeout(Duration::from_millis(300)).is_ok() {
+                finished_early.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            *racer.lock().unwrap() = Some(thread);
+        });
+    }
+    for _ in 0..=memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS {
+        if fired.load(std::sync::atomic::Ordering::SeqCst) {
+            break;
+        }
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET retry_at_ms=0, paused_until_ms=0",
+            )
+            .unwrap();
+        let work = claim(&handler).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        let answer = tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &submission)
+                .await,
+        );
+        assert_eq!(answer["state"], "pending", "{answer}");
+    }
+    assert!(
+        fired.load(std::sync::atomic::Ordering::SeqCst),
+        "the source was abandoned"
+    );
+    let thread = racer
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the racing deletion started");
+    thread.join().unwrap();
+    assert!(
+        !finished_early.load(std::sync::atomic::Ordering::SeqCst),
+        "the deletion and the requeue ran between the abandonment and its settle"
+    );
+    assert!(
+        handler.pasted_text.holds_on(&key, &job),
+        "the source queued again keeps its answer"
+    );
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0, paused_until_ms=0")
+        .unwrap();
+    extraction_round(&handler, relayed_memory).await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(PASTED_REPORT)]
+    );
+}
