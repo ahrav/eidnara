@@ -91,6 +91,16 @@
             "why": "Blocks only a daemon setting names, with the members a setting names."
         },
         {
+            "document": "{ \"memory_classifier\": { \"tasks\": { \"review-user-memories\": { \"schedule\": \"daily\" } } } }",
+            "reading": "on",
+            "why": "A daemon setting nested three blocks deep that the plugins' schema does not name: the review task's schedule."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"tasks\": { \"review-user-memories\": { \"schedul\": \"daily\" } } } }",
+            "reading": "off",
+            "why": "A member that nothing names inside a block only a daemon setting names: a misspelled schedule."
+        },
+        {
             "document": "{ \"$schema\": \"https://example.invalid/eidnara.schema.json\", \"toast_duration_ms\": 3000 }",
             "reading": "on",
             "why": "Members at the top that the plugins' schema names or drop."

@@ -2291,7 +2291,10 @@ async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_o
     enqueue_reading(&handler, Some("on"), report("first", PASTED_REPORT)).await;
     extraction_round(&handler, relayed_memory).await;
     let stored = pasted_row(PASTED_REPORT).2;
-    assert_eq!(pasted_rows(&handler, &project), [stored.clone()]);
+    assert_eq!(
+        pasted_rows(&handler, &project),
+        std::slice::from_ref(&stored)
+    );
     // Doubts.
     enqueue_reading(
         &handler,
@@ -2315,7 +2318,7 @@ async fn an_opt_out_retires_the_stored_blocks_a_doubt_retires_none_and_a_later_o
     set_pasted_text(&handler, true);
     assert_eq!(
         pasted_rows(&handler, &project),
-        [stored.clone()],
+        std::slice::from_ref(&stored),
         "an off from a doubt retires nothing"
     );
     // The opt-out.

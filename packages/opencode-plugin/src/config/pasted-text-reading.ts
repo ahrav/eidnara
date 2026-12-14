@@ -32,6 +32,7 @@ export const DAEMON_ONLY_SETTINGS: readonly string[] = [
     "/memory/budget_tokens",
     "/memory/user_profile_budget_tokens",
     "/memory_classifier/inject_docs",
+    "/memory_classifier/tasks/review-user-memories/schedule",
     "/prompt_surface/guidance_override_text",
     "/user_memories/enabled",
 ];

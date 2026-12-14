@@ -4061,9 +4061,8 @@ mod tests {
                         .into_iter()
                         .flatten(),
                 );
-                let Some(next) = alternatives
-                    .filter_map(|alternative| alternative.get("properties")?.get(part))
-                    .next()
+                let Some(next) =
+                    alternatives.find_map(|alternative| alternative.get("properties")?.get(part))
                 else {
                     return false;
                 };
