@@ -1130,6 +1130,7 @@ export class HostModuleTransport {
         }
         if (existing) {
             this.routes.delete(routeKey);
+            this.closedRoutes.add(existing.route);
             const closeRoute = (client as Partial<HostClient>).closeRoute;
             if (typeof closeRoute === "function") {
                 // `closeRoute` flushes under the facade's own shutdown deadline; awaiting it would add up to that budget to the caller's operation deadline.
@@ -1176,7 +1177,9 @@ export class HostModuleTransport {
                     awsSource: managedAwsSource(process.env),
                 });
                 void open.catch((error: unknown) => {
-                    if (isConnectionFailure(error)) void this.invalidateConnection(client);
+                    if (isConnectionFailure(error) && !isStaleOrDeadRouteFailure(error)) {
+                        void this.invalidateConnection(client);
+                    }
                 });
                 try {
                     route = await this.beforeDeadline(

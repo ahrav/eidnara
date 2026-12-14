@@ -1948,6 +1948,37 @@ describe("HostModuleTransport prepareSession", () => {
         expect(instance.hasSessionRoute("s")).toBe(false);
     });
 
+    test("a route-only Goodbye preserves an unknown send while another session completes", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const a = new RouteHandle(8, 1);
+        const b = new RouteHandle(9, 1);
+        const gone = Promise.withResolvers<never>();
+        const peer = Promise.withResolvers<{ ok: true }>();
+        const entered = Promise.withResolvers<void>();
+        let sent = 0;
+        transport.client = {
+            routeOpen: async (_target: unknown, identity: { session: string }) => identity.session === "a" ? a : b,
+            request: (route: RouteHandle) => {
+                if (++sent === 2) entered.resolve();
+                return route === a ? gone.promise : peer.promise;
+            },
+        } as unknown as HostClient;
+        const call = (sessionId: string) => transport.call({
+            sessionId, projectRoot: "/tmp", method: "session.status", body: { method: "session.status" },
+        });
+        const failed = call("a").catch((error: unknown) => error);
+        const other = call("b");
+        await entered.promise;
+        const error = new HostCallError("outcome_unknown", "route gone", "route_gone");
+        gone.reject(error);
+        expect(await failed).toBe(error);
+        expect(transport.routes.has(`a\0${transport.canonicalRoot("/tmp")}`)).toBe(false);
+        peer.resolve({ ok: true });
+        await expect(other).resolves.toEqual({ ok: true });
+        expect(transport.connectionGeneration).toBe(0);
+        expect(sent).toBe(2);
+    });
+
     test("forgetting a selected route fences dispatch before a session close", async () => {
         const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
         const transport = internals(instance);
