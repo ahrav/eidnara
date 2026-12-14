@@ -1642,10 +1642,15 @@ document the daemon admitted before:
   daemon is read through it, or, at the top, the plugins drop it
   (`transform_mode`); a flat `pasted_text_enabled`, a dotted
   `memory.auto_capture`, a misspelled `memroy` block, or a `pasted_txt`
-  inside `memory` or `memory.auto_search` reads off. So does a value that is
-  no object where the members are fixed, such as an array written for
-  `memory.auto_search` or on the way to a setting only the daemon names:
-  its members cannot be checked. A name inside a map of names the user
+  inside `memory` or `memory.auto_search` reads off. So does a value that
+  hides the members it stands in for: a value that is no object where the
+  plugins' schema reads only an object, a block or a map of names the user
+  chooses (an array written for `memory.auto_search` or for
+  `history_summarizer.permission`), or on the way to a setting only the
+  daemon names; an object where the schema reads no object (an object
+  written for `memory.auto_search.enabled`); and an array where it reads no
+  array. A scalar of another type elsewhere holds no member and is no such
+  doubt. A name inside a map of names the user
   chooses, such as a command's name, is the user's own, and the fixed
   members of its entry are checked. The plugins refuse such a
   file. So does, anywhere in the document (objects and arrays at

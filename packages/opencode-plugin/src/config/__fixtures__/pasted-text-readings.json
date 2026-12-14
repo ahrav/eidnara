@@ -584,6 +584,66 @@
             "document": "{\"memory_classifier\": {\"tasks\": [{\"pasted_txt\": false}]}}",
             "reading": "off",
             "why": "An array on the way to a daemon setting the schema does not name (review round 2 C74)."
+        },
+        {
+            "document": "{ \"memory_classifier\": { \"tasks\": [{ \"pasted_txt\": false }] }, \"memory\": { \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "An array on the way to a daemon setting beside the key's own false: a doubt, not an opt-out."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_search\": { \"enabled\": { \"pasted_txt\": false } } } }",
+            "reading": "off",
+            "why": "An object where the schema reads a boolean: nothing names its members (review round 2 C74)."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": { \"enabled\": false }, \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "off",
+            "why": "A capture switch written as an object beside the key's own false: a doubt, not an opt-out."
+        },
+        {
+            "document": "{ \"history_summarizer\": { \"permission\": { \"edit\": [{ \"pasted_txt\": \"deny\" }] } } }",
+            "reading": "off",
+            "why": "An array where a union reads a string or a map."
+        },
+        {
+            "document": "{ \"cache_ttl\": { \"default\": \"5m\", \"provider/model\": \"10m\" } }",
+            "reading": "on",
+            "why": "A map of names the user chooses, each entry the type the map reads."
+        },
+        {
+            "document": "{ \"disabled_hooks\": [\"auto-update-checker\"], \"history_summarizer\": { \"fallback_models\": [\"provider/model\"] } }",
+            "reading": "on",
+            "why": "Arrays where the schema reads an array, of an alternative of a union too."
+        },
+        {
+            "document": "{ \"memory\": { \"auto_capture\": \"yes\", \"pasted_text\": { \"enabled\": false } } }",
+            "reading": "opted_out",
+            "why": "A capture switch of the wrong scalar type beside the key's own false: a scalar hides no member, so the false is still the user's opt-out."
+        },
+        {
+            "document": "{\"command\": {\"$serde_json::private::RawValue\": {\"template\": \"go\"}}}",
+            "reading": "off",
+            "why": "A parser token as a name the user chooses: both readers refuse it at any depth."
+        },
+        {
+            "document": "{\"disabled_hooks\": [{\"$serde_json::private::Number\": \"1\"}]}",
+            "reading": "off",
+            "why": "A parser token as a member name inside an array."
+        },
+        {
+            "document": "{\"history_summarizer\": {\"permission\": []}}",
+            "reading": "off",
+            "why": "A value that is no object where the schema reads only a map of names the user chooses."
+        },
+        {
+            "document": "{\"prompt_surface\": {\"models\": \"fixture/model\"}}",
+            "reading": "off",
+            "why": "A scalar where the schema reads only a map of names the user chooses."
+        },
+        {
+            "document": "{ \"disabled_hooks\": [{ \"pasted_txt\": false }] }",
+            "reading": "off",
+            "why": "An object where the schema reads a string: nothing names its members."
         }
     ]
 }

@@ -2420,19 +2420,21 @@ const REMOVED_CONFIG_KEYS: &[&str] = &["transform_mode"];
 /// known when the schema names it, a setting's pointer runs through it ([`ConfigKey::ALL`]), or,
 /// at the top, the plugins drop it ([`REMOVED_CONFIG_KEYS`]). A map of names the user chooses,
 /// such as `command`, admits every name, and each entry is checked against the schema the map
-/// gives it. The members of a free-form object, and a value of a schema that reads no object,
-/// are not looked at. A step into a map entry or an array item is written `*` in `path`, so no
-/// setting's pointer runs through it.
+/// gives it. The members of a free-form object are not looked at. A value that hides the members
+/// it stands in for is a doubt too: a value that is no object where the schema reads only an
+/// object or on the way to a daemon setting, an object where the schema reads no object, and an
+/// array where it reads no array. A scalar of another type elsewhere holds no member and keeps its
+/// reading. A step into a map entry or an array item is written `*` in `path`, so no setting's
+/// pointer runs through it.
 fn holds_an_unknown_member(value: &Value, schema: Option<&Value>, path: &mut Vec<String>) -> bool {
-    // A value that is no object where the members are fixed, a closed block of the schema or a
-    // block on the way to a daemon setting, hides its members from the walk: an array there may
-    // hold the misspelled key, and the plugins refuse the file.
+    // A value that is no object where the schema reads only an object, a block or a map of
+    // names the user chooses, or on the way to a daemon setting, hides the members it stands in
+    // for: an array there may hold the misspelled key.
     if !value.is_object() {
         let requires_an_object = match schema {
             Some(schema) => {
                 schema.get("anyOf").is_none()
                     && schema.get("type").and_then(Value::as_str) == Some("object")
-                    && schema.get("additionalProperties") == Some(&Value::Bool(false))
             }
             None => leads_to_a_setting(path),
         };
@@ -2473,16 +2475,37 @@ fn holds_an_unknown_member(value: &Value, schema: Option<&Value>, path: &mut Vec
                     }
                 })
             }
-            Some(Some(ObjectSchema::FreeForm) | None) => false,
+            Some(Some(ObjectSchema::FreeForm)) => false,
+            // An object where the schema reads none: nothing names its members.
+            Some(None) => true,
         },
-        Value::Array(items) => match schema.and_then(|schema| schema.get("items")) {
-            Some(item) => items
-                .iter()
-                .any(|member| within(member, Some(item), "*", path)),
-            None => false,
+        Value::Array(items) => match schema {
+            // An array in a block only a daemon setting names: a setting's own value, or a doubt.
+            None => !is_a_setting(path),
+            Some(schema) => match array_schema(schema) {
+                // An array where the schema reads none: nothing names its items' members.
+                None => true,
+                Some(array) => match array.get("items") {
+                    Some(item) => items
+                        .iter()
+                        .any(|member| within(member, Some(item), "*", path)),
+                    None => false,
+                },
+            },
         },
         _ => false,
     }
+}
+
+/// The alternative of `schema` that reads an array, `None` when it reads none. Of the
+/// alternatives of an `anyOf`, the first that reads an array decides.
+fn array_schema(schema: &Value) -> Option<&Value> {
+    if let Some(alternatives) = schema.get("anyOf").and_then(Value::as_array) {
+        return alternatives.iter().find_map(array_schema);
+    }
+    let reads_an_array = schema.get("type").and_then(Value::as_str) == Some("array")
+        || schema.get("items").is_some();
+    reads_an_array.then_some(schema)
 }
 
 /// How a schema node reads an object.
@@ -2525,6 +2548,16 @@ fn object_schema(schema: &Value) -> Option<ObjectSchema<'_>> {
 }
 
 /// Whether a setting the daemon reads has its pointer at or below the member at `path`.
+/// Whether the member at `path` is a setting the daemon reads, not a block above one.
+fn is_a_setting(path: &[String]) -> bool {
+    ConfigKey::ALL.iter().any(|key| {
+        key.pointer()
+            .trim_start_matches('/')
+            .split('/')
+            .eq(path.iter().map(String::as_str))
+    })
+}
+
 /// Whether a setting's pointer runs past `path`, so that the value there is a block.
 fn leads_to_a_setting(path: &[String]) -> bool {
     ConfigKey::ALL.iter().any(|key| {

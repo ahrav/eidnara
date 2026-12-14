@@ -4,7 +4,8 @@ import { dirname } from "node:path";
 import { parseConfigJsonc, parseJsoncTree } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { screenUserTier } from "./fold-authority";
-import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS } from "./schema/eidnara";
+import { REMOVED_CONFIG_KEYS } from "./schema/eidnara";
+import { buildSchema } from "./schema/json-schema";
 
 /**
  * This plugin's own reading of the user-only `memory.pasted_text.enabled`, which each request
@@ -216,7 +217,7 @@ export function pastedTextReadingOf(text: string): PastedTextReading {
     if (rejected || !isRecord(written)) return "off";
     if (screenUserTier(text).rejections.length > 0) return "off";
     if (holdsAMisplacedKey(written, [])) return "off";
-    if (holdsAnUnknownMember(written)) return "off";
+    if (holdsAnUnknownMember(written, pluginConfigSchema(), [])) return "off";
     // The plugin's own switch at the top of the document withdraws the consent too.
     const off = "enabled" in written && written.enabled !== true;
     const memory = written.memory;
@@ -254,8 +255,18 @@ function holdsADuplicateMember(node: JsoncNode): boolean {
 }
 
 /**
+ * The member names serde_json reads as its own markers: the daemon refuses a document that holds
+ * one as a member name, at any depth, since its parse would read another value there.
+ */
+const SERDE_TOKENS: readonly string[] = [
+    "$serde_json::private::RawValue",
+    "$serde_json::private::Number",
+];
+
+/**
  * Whether `value`, at `path`, holds a key the daemon's reader takes as a misplaced opt-out or
- * cannot read: one written as an `{env:}` or `{file:}` reference, one holding U+E000, or one a
+ * cannot read: one written as an `{env:}` or `{file:}` reference, one holding U+E000, one of
+ * serde_json's markers ({@link SERDE_TOKENS}), or one a
  * part of whose name, split at each `/` and `.`, is `pastedtext` when put in lower case with
  * `-` and `_` left out, at any place but `memory.pasted_text` itself.
  */
@@ -271,6 +282,7 @@ function holdsAMisplacedKey(value: unknown, path: readonly string[]): boolean {
             name.includes("{env:") ||
             name.includes("{file:") ||
             name.includes("\uE000") ||
+            SERDE_TOKENS.includes(name) ||
             (namesTheKey && !atTheKey)
         ) {
             return true;
@@ -279,37 +291,123 @@ function holdsAMisplacedKey(value: unknown, path: readonly string[]): boolean {
     });
 }
 
-/**
- * Whether `written` holds a member that nothing names where the members are fixed: the plugins'
- * schema refuses it, a removed key at the top excepted, and no daemon setting runs through it
- * ({@link DAEMON_ONLY_SETTINGS}); inside a block only a daemon setting names, every member must
- * run through one. A value that is no object where the schema has a closed block, or on the
- * way to a daemon setting, hides its members from that check and reads as one too.
- */
-function holdsAnUnknownMember(written: Record<string, unknown>): boolean {
-    const document: Record<string, unknown> = { ...written };
-    for (const key of Object.keys(REMOVED_CONFIG_KEYS)) delete document[key];
-    const parsed = EidnaraConfigSchema.safeParse(document);
-    if (parsed.success) return false;
-    return parsed.error.issues.some((issue) => {
-        if (issue.code === "invalid_type") {
-            return (
-                issue.expected === "object" &&
-                valueAt(written, issue.path.map(String)) !== undefined
-            );
-        }
-        return (
-            issue.code === "unrecognized_keys" &&
-            issue.keys.some((key) => {
-                const path = [...issue.path.map(String), key];
-                return (
-                    !namesADaemonSetting(path) || !onlySettingsWithin(valueAt(written, path), path)
-                );
-            })
-        );
-    });
+type SchemaNode = Record<string, unknown>;
+
+let pluginSchema: SchemaNode | undefined;
+
+/** The plugins' schema as JSON Schema, the value the daemon embeds as its schema asset. */
+function pluginConfigSchema(): SchemaNode {
+    pluginSchema ??= buildSchema();
+    return pluginSchema;
 }
 
+/**
+ * Whether `value`, a part of a user document at `path`, holds a member that nothing names at a
+ * place where the members are fixed, as the daemon's `holds_an_unknown_member` reads it over
+ * the same schema: an object of the plugins' schema (`schema`) that admits no other member, or a
+ * block only a daemon setting names (`schema` is `undefined`), where a member is known when the
+ * schema names it, a daemon setting runs through it ({@link DAEMON_ONLY_SETTINGS}), or, at the
+ * top, the plugins drop it (`REMOVED_CONFIG_KEYS`). A map of names the user chooses admits every
+ * name, and each entry is checked against the schema the map gives it. The members of a
+ * free-form object are not looked at. A value that hides the members it stands in for is a
+ * doubt: a value that is no object where the schema reads only an object or on the way to a
+ * daemon setting, an object where the schema reads no object, and an array where it reads no
+ * array. A step into a map entry or an array item is `*`, so no setting runs through it.
+ */
+function holdsAnUnknownMember(
+    value: unknown,
+    schema: SchemaNode | undefined,
+    path: readonly string[],
+): boolean {
+    // A value that is no object where the schema reads only an object, or on the way to a daemon
+    // setting, hides the members it stands in for.
+    if (!isRecord(value)) {
+        const requiresAnObject =
+            schema === undefined
+                ? leadsToADaemonSetting(path)
+                : schema.anyOf === undefined && schema.type === "object";
+        if (requiresAnObject) return true;
+    }
+    if (Array.isArray(value)) {
+        if (schema === undefined) return !isADaemonSetting(path);
+        const array = arraySchema(schema);
+        if (array === undefined) return true;
+        const item = array.items;
+        if (!isSchemaNode(item)) return false;
+        return value.some((member) => holdsAnUnknownMember(member, item, [...path, "*"]));
+    }
+    if (!isRecord(value)) return false;
+    const entries = Object.entries(value);
+    if (schema === undefined) {
+        return entries.some(
+            ([name, member]) =>
+                !namesADaemonSetting([...path, name]) ||
+                holdsAnUnknownMember(member, undefined, [...path, name]),
+        );
+    }
+    const object = objectSchema(schema);
+    if (object === undefined) return true;
+    switch (object.kind) {
+        case "fixed":
+            return entries.some(([name, member]) => {
+                const named = object.properties[name];
+                const nested = isSchemaNode(named) ? named : undefined;
+                const within = [...path, name];
+                const removed = path.length === 0 && Object.hasOwn(REMOVED_CONFIG_KEYS, name);
+                const known = nested !== undefined || namesADaemonSetting(within) || removed;
+                return !known || (!removed && holdsAnUnknownMember(member, nested, within));
+            });
+        case "map":
+            return entries.some(([name, member]) => {
+                const named = object.properties?.[name];
+                return isSchemaNode(named)
+                    ? holdsAnUnknownMember(member, named, [...path, name])
+                    : holdsAnUnknownMember(member, object.entry, [...path, "*"]);
+            });
+        case "free":
+            return false;
+    }
+}
+
+type ObjectReading =
+    | { kind: "fixed"; properties: Record<string, unknown> }
+    | { kind: "map"; properties: Record<string, unknown> | undefined; entry: SchemaNode }
+    | { kind: "free" };
+
+/** How `schema` reads an object, `undefined` when it reads none; of an `anyOf`, the first that does. */
+function objectSchema(schema: SchemaNode): ObjectReading | undefined {
+    if (Array.isArray(schema.anyOf)) {
+        for (const alternative of schema.anyOf) {
+            const reading = isSchemaNode(alternative) ? objectSchema(alternative) : undefined;
+            if (reading !== undefined) return reading;
+        }
+        return undefined;
+    }
+    const properties = isSchemaNode(schema.properties) ? schema.properties : undefined;
+    if (schema.type !== "object" && properties === undefined) return undefined;
+    const extra = schema.additionalProperties;
+    if (extra === false) return { kind: "fixed", properties: properties ?? {} };
+    if (isSchemaNode(extra)) return { kind: "map", properties, entry: extra };
+    return { kind: "free" };
+}
+
+/** The alternative of `schema` that reads an array, `undefined` when it reads none. */
+function arraySchema(schema: SchemaNode): SchemaNode | undefined {
+    if (Array.isArray(schema.anyOf)) {
+        for (const alternative of schema.anyOf) {
+            const reading = isSchemaNode(alternative) ? arraySchema(alternative) : undefined;
+            if (reading !== undefined) return reading;
+        }
+        return undefined;
+    }
+    return schema.type === "array" || "items" in schema ? schema : undefined;
+}
+
+function isSchemaNode(value: unknown): value is SchemaNode {
+    return isRecord(value) && !Array.isArray(value);
+}
+
+/** Whether a daemon setting the schema does not name runs through the member at `path`. */
 function namesADaemonSetting(path: readonly string[]): boolean {
     return DAEMON_ONLY_SETTINGS.some((pointer) => {
         const parts = pointer.slice(1).split("/");
@@ -317,7 +415,7 @@ function namesADaemonSetting(path: readonly string[]): boolean {
     });
 }
 
-/** Whether a daemon setting runs past `path`, so that the value there must be an object. */
+/** Whether a daemon setting the schema does not name runs past `path`, so a block stands there. */
 function leadsToADaemonSetting(path: readonly string[]): boolean {
     return DAEMON_ONLY_SETTINGS.some((pointer) => {
         const parts = pointer.slice(1).split("/");
@@ -325,20 +423,7 @@ function leadsToADaemonSetting(path: readonly string[]): boolean {
     });
 }
 
-function onlySettingsWithin(value: unknown, path: readonly string[]): boolean {
-    if (!isRecord(value)) return !leadsToADaemonSetting(path);
-    return Object.entries(value).every(
-        ([name, member]) =>
-            namesADaemonSetting([...path, name]) && onlySettingsWithin(member, [...path, name]),
-    );
-}
-
-function valueAt(value: unknown, path: readonly string[]): unknown {
-    let at = value;
-    for (const step of path) {
-        if (Array.isArray(at)) at = at[Number(step)];
-        else if (isRecord(at)) at = at[step];
-        else return undefined;
-    }
-    return at;
+/** Whether the member at `path` is a daemon setting the schema does not name, not a block above one. */
+function isADaemonSetting(path: readonly string[]): boolean {
+    return DAEMON_ONLY_SETTINGS.some((pointer) => pointer === `/${path.join("/")}`);
 }
