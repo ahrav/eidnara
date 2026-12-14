@@ -430,9 +430,12 @@ fn render_block_of(
 pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions, not a transcript: they hold what memory kept of what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
 /// The note of a delivered block whose lines open with their numbers
-/// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
-/// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions, not a transcript: they hold what memory kept of what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+/// ([`RowHandle::Number`]): the earlier wording of [`PROJECT_MEMORY_NOTE`],
+/// without its "not a transcript" and "what memory kept of", and a sentence
+/// that says a number is no memory id and where an entry's id is. The numbered
+/// block keeps that wording because the longer one costs it its row margin
+/// over id handles at a tight budget; the product ships it off.
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -993,16 +996,19 @@ mod tests {
         );
     }
 
-    /// The note tells the agent that the block holds what memory kept, not the
-    /// sessions' transcript. The plain note still ends on the sentence that sends
-    /// the agent to the repository's files; the numbered note keeps its id
-    /// sentence after it, as before.
+    /// The plain note tells the agent that the block holds what memory kept,
+    /// not the sessions' transcript, and still ends on the sentence that sends
+    /// the agent to the repository's files.
     #[test]
     fn the_note_says_the_block_is_no_transcript_and_ends_on_the_files_clause() {
-        for note in [PROJECT_MEMORY_NOTE, NUMBERED_PROJECT_MEMORY_NOTE] {
-            assert!(note.contains("not a transcript"), "{note}");
-            assert!(note.contains("what memory kept"), "{note}");
-        }
+        assert!(
+            PROJECT_MEMORY_NOTE.contains("not a transcript"),
+            "{PROJECT_MEMORY_NOTE}"
+        );
+        assert!(
+            PROJECT_MEMORY_NOTE.contains("what memory kept"),
+            "{PROJECT_MEMORY_NOTE}"
+        );
         assert!(
             PROJECT_MEMORY_NOTE
                 .ends_with("conventions kept in the repository's files stay in those files."),
@@ -1353,11 +1359,18 @@ mod tests {
     /// names the tool that returns an entry's id and says that an id inside a
     /// line names another memory. The frame of each handle is its note
     /// between the block's tags.
+    /// The numbered note opens with the delivered sentence in its earlier
+    /// wording, which keeps the numbered block's row margin at a tight budget,
+    /// and then adds its own sentence.
     #[test]
     fn the_numbered_note_extends_the_delivered_note() {
+        let earlier = "The lines above are a partial record of this project's sessions: \
+                       they hold what was said or recorded there, and conventions kept in the \
+                       repository's files stay in those files.";
+        assert_ne!(earlier, PROJECT_MEMORY_NOTE);
         let added = NUMBERED_PROJECT_MEMORY_NOTE
-            .strip_prefix(PROJECT_MEMORY_NOTE)
-            .expect("the numbered note opens with the delivered note");
+            .strip_prefix(earlier)
+            .expect("the numbered note opens with the delivered sentence's earlier wording");
         assert_eq!(
             added,
             " The number that opens a line counts the entries of this block and is no memory id: \

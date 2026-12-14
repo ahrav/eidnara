@@ -2099,7 +2099,9 @@ a session bound under the `pi` or `opencode` harness, whose plugin
 registers `eidnara_search` over project memory, a block whose such line
 opens with its number in the block instead, counted from 1 in the order
 the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line
-takes none. The last line then adds
+takes none. The last line then keeps the sentence's earlier wording, without
+"not a transcript" and "what memory kept of" (the longer wording costs the
+numbered block its row margin at a tight budget), and adds
 one sentence: the number counts the block's entries and is no memory id,
 `eidnara_search` on an entry's words returns the entries that match with
 their ids, and an id written inside a line, such as the one a contest
