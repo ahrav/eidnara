@@ -33,6 +33,7 @@ export class ConnectionTurnoverHarness {
     /** Every client the plugin dialed, oldest first. */
     readonly clients: HostClient[] = [];
     private nextChannel = 7;
+    private daemonId = DAEMON_ID;
 
     private constructor(
         readonly root: string,
@@ -158,6 +159,8 @@ export class ConnectionTurnoverHarness {
 
     /** Sends a transform the daemon leaves pending, and resolves once its deadline has expired, to the error that expiry raises. */
     async expiringTransform(call: ModuleCall, sessionId: string): Promise<unknown> {
+        this.daemonId = Uint8Array.from(this.daemonId, (byte) => byte + 1);
+        await writeConnectionFile(this.connectionFile, this.daemonId);
         const expired = call({
             method: "transform",
             sessionId,
@@ -172,7 +175,6 @@ export class ConnectionTurnoverHarness {
         if (pass.json.method !== "transform") {
             throw new Error(`expected the transform, got ${JSON.stringify(pass.json)}`);
         }
-        await writeConnectionFile(this.connectionFile, Uint8Array.from(DAEMON_ID, (byte) => byte + 1));
         return expired;
     }
 
