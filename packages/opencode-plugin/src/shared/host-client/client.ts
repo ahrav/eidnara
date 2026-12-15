@@ -740,19 +740,26 @@ export class HostClient {
         return parseHostStatusResponse(parsed);
     }
 
-    /**
-     * Route teardown removes exactly the supplied route generation.
-     * Route teardown evicts caches, sends route Goodbye, and awaits the write within the shutdown deadline.
-     */
     async closeRoute(handle: RouteHandle): Promise<void> {
+        const { sent } = this.closeRouteUntilGone(handle);
+        await sent;
+    }
+
+    closeRouteUntilGone(handle: RouteHandle): { sent: Promise<void>; settled: Promise<void> } {
         const conn = this.requireLiveHandle(handle);
         conn.liveRoutes.delete(handle.channel);
         for (const [key, cached] of this.detachCachedHandle(handle)) {
             cached.closed = true;
             this.routes.delete(key);
         }
-        conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
-        await conn.generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+        const settled = conn.generation.closeRoutedRequests(handle.channel, handle.epoch);
+        const sent = conn.generation
+            .flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock))
+            .catch((error: unknown) => {
+                conn.generation.retire("owner_close", error);
+                throw error;
+            });
+        return { sent, settled };
     }
 
     /**
@@ -943,6 +950,10 @@ export class HostClient {
     private isPrimaryLiveHandle(handle: RouteHandle): boolean {
         const conn = this.connectionFor(handle);
         return conn !== null && conn === this.active;
+    }
+
+    isRouteLive(handle: RouteHandle): boolean {
+        return this.connectionFor(handle) !== null;
     }
 
     private requireLiveHandle(handle: RouteHandle): ActiveConnection {

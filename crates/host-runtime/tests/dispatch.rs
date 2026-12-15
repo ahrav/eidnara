@@ -1534,6 +1534,8 @@ async fn work_offered_while_the_route_drains_is_joined_or_refused() {
             host.handler.blocking_started_at_route_gone(),
             "round {round}: blocking work started after route-gone ran"
         );
+        let (_, ack) = client.frames_until_corr(0, BUDGET).await.expect("route retirement");
+        assert_eq!((ack.ty, ack.channel, ack.epoch), (TY_GOODBYE, channel, epoch));
     }
     host.shutdown_gracefully().await;
 }
@@ -1733,7 +1735,15 @@ async fn a_route_goodbye_with_work_past_the_close_budget_keeps_the_connection_se
         .await
         .expect("terminal for the closed route's work");
     assert_eq!(frame.error_code(), "cancelled");
-    await_route_gone_once(&host, channel).await;
+    let (_, ack) = client
+        .frames_until_corr(0, BUDGET)
+        .await
+        .expect("route retirement");
+    assert_eq!(
+        (ack.ty, ack.channel, ack.epoch),
+        (TY_GOODBYE, channel, epoch)
+    );
+    assert_route_gone_count(&host.handler, channel);
     let handler = host.handler.clone();
     host.shutdown_gracefully().await;
     assert_route_gone_count(&handler, channel);

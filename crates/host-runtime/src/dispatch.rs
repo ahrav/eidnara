@@ -1444,6 +1444,22 @@ async fn close_unpublished_bind<H: HostHandler>(shared: &Arc<HostShared<H>>, han
     finish_route_close(shared, handle).await;
 }
 
+pub(crate) async fn acknowledge_route_close<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+    decision: CloseDecision,
+) {
+    let CloseDecision::Owner { generation, .. } = &decision else {
+        return;
+    };
+    let generation = Arc::clone(generation);
+    if settle_route_work_inner(shared, handle, decision, true).await
+        && finish_route_close(shared, handle).await
+    {
+        send_route_goodbye(&generation, handle).await;
+    }
+}
+
 pub(crate) async fn close_route_decision<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     handle: RouteHandle,
@@ -1472,6 +1488,15 @@ pub(crate) async fn settle_route_work<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     handle: RouteHandle,
     decision: CloseDecision,
+) -> bool {
+    settle_route_work_inner(shared, handle, decision, false).await
+}
+
+async fn settle_route_work_inner<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+    decision: CloseDecision,
+    acknowledge: bool,
 ) -> bool {
     match decision {
         CloseDecision::AlreadyGone | CloseDecision::DeferredToBind => false,
@@ -1508,7 +1533,14 @@ pub(crate) async fn settle_route_work<H: HostHandler>(
                 {
                     // Request code still runs, so route-gone and the route's terminals follow the
                     // end of its tracked work.
-                    spawn_deferred_route_close(shared, handle, generation, entries, tracker);
+                    spawn_deferred_route_close(
+                        shared,
+                        handle,
+                        generation,
+                        entries,
+                        tracker,
+                        acknowledge,
+                    );
                     return false;
                 }
                 settle_stopped_route_work(
@@ -1613,6 +1645,7 @@ fn spawn_deferred_route_close<H: HostHandler>(
     generation: Arc<GenerationCore>,
     entries: Vec<(PendingKey, Arc<Settlement>)>,
     tracker: TaskTracker,
+    acknowledge: bool,
 ) {
     let owner = Arc::clone(shared);
     let deferred_at = Instant::now();
@@ -1626,6 +1659,9 @@ fn spawn_deferred_route_close<H: HostHandler>(
         settle_stopped_route_work(&owner, handle, &generation, &entries, deadline).await;
         remove_route_pending(&generation, &entries);
         let outcome = if finish_route_close(&owner, handle).await {
+            if acknowledge {
+                send_route_goodbye(&generation, handle).await;
+            }
             "route-gone ran"
         } else {
             "route-gone belongs to another owner or is still running"
@@ -1728,6 +1764,30 @@ pub async fn force_close_all_routes<H: HostHandler>(shared: &Arc<HostShared<H>>)
         });
     }
     while drains.join_next().await.is_some() {}
+}
+
+async fn send_route_goodbye(generation: &GenerationCore, handle: RouteHandle) {
+    if generation.token.is_cancelled() {
+        return;
+    }
+    let bytes = encode_owned_frame(
+        FrameType::Goodbye,
+        pure_header_flags(),
+        FrameId::routed(handle, 0),
+        Vec::new(),
+    )
+    .expect("header-only Goodbye always encodes");
+    let _ = generation
+        .writer
+        .send(OutboundFrame {
+            bytes,
+            tail: Vec::new(),
+            direct: None,
+            charge: crate::wire::ByteCharge::none(),
+            written: None,
+            credit: None,
+        })
+        .await;
 }
 
 /// Best-effort connection `Goodbye` (0/0/0), queued after drain terminals so

@@ -830,11 +830,13 @@ describe("route opening observes the caller's abort", () => {
             process.env[credentialName] = `${previous ?? ""}rotated`;
             const second = transport.ensureRoute("s", "/tmp", Deadline.start(10_000));
             await Bun.sleep(0);
-            expect(opens).toHaveLength(2);
+            expect(opens).toHaveLength(1);
 
             const staleRoute = { channel: 1, epoch: 1 } as unknown as RouteHandle;
             const freshRoute = { channel: 2, epoch: 1 } as unknown as RouteHandle;
             opens[0]?.(staleRoute);
+            await Bun.sleep(0);
+            expect(opens).toHaveLength(2);
             opens[1]?.(freshRoute);
             expect(await second).toMatchObject({ route: freshRoute });
             await Bun.sleep(0);
@@ -1669,6 +1671,47 @@ describe("managed startup envelope harness closures", () => {
 });
 
 describe("HostModuleTransport prepareSession", () => {
+    test("withdrawal closes only a settled preparation that has not been used", async () => {
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
+        const state = internals(instance);
+        let opened = 0;
+        const finished = Promise.withResolvers<void>();
+        const closed: RouteHandle[] = [];
+        const a = new RouteHandle(9, 1);
+        const b = new RouteHandle(10, 1);
+        state.client = {
+            routeOpen: async () => (++opened === 1 ? a : b),
+            closeRoute: async () => {},
+            closeRouteUntilGone: (handle: RouteHandle) => {
+                closed.push(handle);
+                return { sent: Promise.resolve(), settled: finished.promise };
+            },
+            request: async (handle: RouteHandle) => ({ channel: handle.channel }),
+        } as unknown as HostClient;
+        const abortA = new AbortController();
+        await instance.prepareSession("s", "/project-a", abortA.signal);
+        abortA.abort();
+        expect(closed).toEqual([a]);
+        const abortB = new AbortController();
+        const preparing = instance.prepareSession("s", "/project-b", abortB.signal);
+        await Bun.sleep(0);
+        expect(opened).toBe(1);
+        finished.resolve();
+        await preparing;
+        const call = () =>
+            state.call({
+                sessionId: "s",
+                projectRoot: "/project-b",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+        expect(await call()).toEqual({ channel: b.channel });
+        abortB.abort();
+        expect(await call()).toEqual({ channel: b.channel });
+        expect(closed).toEqual([a]);
+        expect(opened).toBe(2);
+    });
+
     test("opens the session's route so the session's first call sends on it without a second open", async () => {
         const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const route = { channel: 5, epoch: 1 } as unknown as RouteHandle;
@@ -1907,6 +1950,8 @@ describe("HostModuleTransport prepareSession", () => {
     test.each([
         "deadline",
         "route gone",
+        "terminal diagnostic",
+        "pending capacity",
     ] as const)("a preparation's %s leaves its peer live", async (end) => {
         const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE, "context", 80);
         const transport = internals(instance);
@@ -1943,12 +1988,25 @@ describe("HostModuleTransport prepareSession", () => {
         await peerStarted.promise;
         const setup = transport.prepareSession("s", "/tmp").catch((error: unknown) => error);
         await started.promise;
-        if (end === "route gone")
-            bind.reject(new HostCallError("terminal", "route gone", "route_gone"));
-        expect(await setup).toMatchObject({
-            code: end === "deadline" ? "ETIMEDOUT" : "route_gone",
-        });
-        if (end === "deadline") bind.resolve(late);
+        const codes = {
+            deadline: "ETIMEDOUT",
+            "route gone": "route_gone",
+            "terminal diagnostic": "bind_rejected",
+            "pending capacity": "pending_capacity",
+        };
+        if (end !== "deadline")
+            bind.reject(
+                new HostCallError(
+                    end === "pending capacity" ? "not_sent" : "terminal",
+                    "connection closed",
+                    codes[end],
+                ),
+            );
+        expect(await setup).toMatchObject({ code: codes[end] });
+        if (end === "deadline") {
+            bind.resolve(late);
+            await Bun.sleep(0);
+        }
         peer.resolve({ ok: true });
         await expect(other).resolves.toEqual({ ok: true });
         expect(closed).toEqual(end === "deadline" ? [late] : []);
@@ -2063,13 +2121,17 @@ describe("HostModuleTransport prepareSession", () => {
         "preparation",
         "backoff",
         "forgotten",
-    ] as const)("a longer-lived %s joiner handles the shared bind deadline", async (purpose) => {
-        const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
+    ] as const)("a longer-lived %s joiner shares the physical bind after owner detachment", async (purpose) => {
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
+        const transport = internals(instance);
         const bind = Promise.withResolvers<RouteHandle>();
         const entered = Promise.withResolvers<void>();
+        const retired = Promise.withResolvers<void>();
+        const first = new RouteHandle(9, 1);
         const fresh = new RouteHandle(10, 1);
-        let opens = 0;
         const sent: RouteHandle[] = [];
+        const closed: RouteHandle[] = [];
+        let opens = 0;
         transport.client = {
             routeOpen: () => {
                 if (++opens > 1) return Promise.resolve(fresh);
@@ -2081,71 +2143,51 @@ describe("HostModuleTransport prepareSession", () => {
                 return { ok: true };
             },
             closeRoute: async () => {},
+            closeRouteUntilGone: (route: RouteHandle) => {
+                closed.push(route);
+                return { sent: Promise.resolve(), settled: retired.promise };
+            },
         } as unknown as HostClient;
-        const abort = new AbortController();
-        const call = (timeoutMs: number, signal?: AbortSignal, generationSensitive = false) =>
+        const call = (timeoutMs: number, generationSensitive = false) =>
             transport.call({
                 sessionId: "s",
                 projectRoot: "/tmp",
                 method: "session.status",
                 body: { method: "session.status" },
                 timeoutMs,
-                signal,
                 generationSensitive,
             });
-        const ownerExpired = Promise.withResolvers<never>();
-        const joined = Promise.withResolvers<void>();
-        const actual = transport.beforeDeadline.bind(transport);
-        let bindWaits = 0;
-        transport.beforeDeadline = <T>(
-            operation: Promise<T>,
-            deadline: Deadline,
-            detail: string,
-            makeError?: () => Error,
-        ) => {
-            if (detail === "opening the module route") {
-                bindWaits += 1;
-                if (bindWaits === 1 && purpose !== "backoff")
-                    return Promise.race([operation, ownerExpired.promise]);
-                if (bindWaits === 2) joined.resolve();
-            }
-            return actual(operation, deadline, detail, makeError);
-        };
-        const owner = call(purpose === "backoff" ? 80 : 1_000, abort.signal).catch(
-            (error: unknown) => error,
-        );
+        const owner = call(80).catch((error: unknown) => error);
         await entered.promise;
-        abort.abort(new Error("owner detached"));
-        expect(await owner).toBe(abort.signal.reason);
-        const successor =
+        expect(await owner).toBeInstanceOf(WaiterDetachedError);
+        const pending =
             purpose === "preparation"
                 ? transport.prepareSession("s", "/tmp")
-                : call(2_000, undefined, purpose !== "request");
-        await joined.promise;
+                : call(2_000, purpose !== "request");
+        const observed = pending.catch((error: unknown) => error);
+        await Bun.sleep(0);
         expect(opens).toBe(1);
-        if (purpose === "forgotten")
-            (transport as unknown as HostModuleTransport).forgetRoute("s", "/tmp");
+        if (purpose === "forgotten") instance.forgetRoute("s", "/tmp");
         if (purpose === "backoff")
             bind.reject(new HostCallError("terminal", "reloading", "module_reloading"));
-        else ownerExpired.reject(new WaiterDetachedError("deadline"));
+        else bind.resolve(first);
         if (purpose === "forgotten") {
-            await expect(successor).rejects.toMatchObject({ code: "route_open_withdrawn" });
-            bind.resolve(new RouteHandle(9, 1));
+            await Bun.sleep(0);
+            expect(closed).toEqual([first]);
             expect(opens).toBe(1);
             expect(sent).toEqual([]);
-            expect(transport.connectionGeneration).toBe(0);
-            return;
-        }
-        if (purpose === "preparation") {
-            await expect(successor).resolves.toBeUndefined();
+            retired.resolve();
+            expect(await observed).toMatchObject({ code: "route_open_withdrawn" });
+        } else if (purpose === "preparation") {
+            expect(await observed).toBeUndefined();
             expect(sent).toEqual([]);
             await expect(call(1_000)).resolves.toEqual({ ok: true });
+            expect(sent).toEqual([first]);
         } else {
-            await expect(successor).resolves.toEqual({ ok: true });
+            expect(await observed).toEqual({ ok: true });
+            expect(sent).toEqual([purpose === "backoff" ? fresh : first]);
         }
-        if (purpose !== "backoff") bind.resolve(new RouteHandle(9, 1));
-        expect(sent).toEqual([fresh]);
-        expect(opens).toBe(2);
+        expect(opens).toBe(purpose === "backoff" ? 2 : 1);
         expect(transport.connectionGeneration).toBe(0);
     });
 
@@ -2451,7 +2493,6 @@ describe("HostModuleTransport prepareSession", () => {
     ] as const)("an aborted preparation leaves its successor a fresh bind after %s", async (outcome) => {
         const transport = internals(new HostModuleTransport(UNUSED_CONNECTION_FILE));
         const abandoned = Promise.withResolvers<RouteHandle>();
-        const successor = Promise.withResolvers<void>();
         const route = new RouteHandle(9, 1);
         const late = new RouteHandle(7, 1);
         const closed: RouteHandle[] = [];
@@ -2461,7 +2502,6 @@ describe("HostModuleTransport prepareSession", () => {
             routeOpen: async () => {
                 opens += 1;
                 if (opens === 1) return abandoned.promise;
-                successor.resolve();
                 if (outcome === "retryable refusal" && opens === 2) {
                     throw new HostCallError("terminal", "module reloading", "module_reloading");
                 }
@@ -2490,12 +2530,8 @@ describe("HostModuleTransport prepareSession", () => {
             method: "session.status",
             body: { method: "session.status" },
         });
-        await Promise.race([
-            successor.promise,
-            Bun.sleep(100).then(() => {
-                throw new Error("the successor joined the abandoned bind");
-            }),
-        ]);
+        await Bun.sleep(0);
+        expect(opens).toBe(1);
         if (outcome === "late success") abandoned.resolve(late);
         else
             abandoned.reject(new HostCallError("terminal", "module reloading", "module_reloading"));

@@ -518,7 +518,7 @@ pub(crate) async fn read_loop<H: HostHandler>(
                             let shared_task = Arc::clone(shared);
                             let close = async move {
                                 let _close_fence = close_fence;
-                                crate::dispatch::close_route_decision(
+                                crate::dispatch::acknowledge_route_close(
                                     &shared_task,
                                     handle,
                                     decision,

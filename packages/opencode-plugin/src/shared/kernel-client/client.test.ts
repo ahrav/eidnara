@@ -235,6 +235,23 @@ describe("KernelClient gating", () => {
         expect(transport.bodies("kernel.commit")).toHaveLength(1);
     });
 
+    test.each([
+        "route_gone",
+        "cancelled",
+    ])("a possible write stopped by %s stays unknown and is sent once", async (code) => {
+        const transport = new FakeTransport().queue(
+            new HostCallError(
+                code === "cancelled" ? "terminal" : "outcome_unknown",
+                "route stopped",
+                code,
+            ),
+            commitReply(5, true, "replacement"),
+        );
+        const result = await client(transport).create(spec, intent);
+        expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+        expect(transport.bodies("kernel.commit")).toHaveLength(1);
+    });
+
     test("an outcome_unknown racing an abort keeps its classification instead of cancelled", async () => {
         const transport = new FakeTransport();
         const controller = new AbortController();

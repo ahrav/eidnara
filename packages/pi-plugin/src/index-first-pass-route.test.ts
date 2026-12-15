@@ -321,6 +321,32 @@ describe("a session's first context pass and the route its start prepares", () =
         }
     });
 
+    it("withdraws a settled preparation before dispatch in the new project", async () => {
+        const rootB = mkdtempSync(join(tmpdir(), "eidnara-second-project-"));
+        tempRoots.push(rootB);
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockResolvedValue(undefined);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (args) => {
+            if (args.method === "transform.boundary") {
+                expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(true);
+                expect(args.projectRoot).toBe(rootB);
+            }
+            throw new Error("no daemon in this test");
+        });
+        try {
+            const { all, context } = await handlers();
+            const ctx = sessionContext("settled-root-change");
+            for (const start of all("session_start")) await start({ reason: "startup" }, ctx);
+            expect(prepare).toHaveBeenCalledTimes(1);
+            expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(false);
+            await context({ messages: [userMessage("new root")] }, { ...ctx, cwd: rootB });
+            expect(call.mock.calls.map(([args]) => args.method)).toContain("transform.boundary");
+            expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(true);
+        } finally {
+            prepare.mockRestore();
+            call.mockRestore();
+        }
+    });
+
     it("withdraws a pending route before skipping a context event in an excluded root", async () => {
         let signal: AbortSignal | undefined;
         const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockImplementation(

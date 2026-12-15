@@ -107,6 +107,45 @@ async function connected(
 }
 
 describe("HostClient", () => {
+    test("route close bounds the caller while retirement waits for host Goodbye", async () => {
+        const { client, daemon } = await connected({ requestTimeoutMs: 60_000 });
+        const first = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await first;
+        const second = client.routeOpen(MANAGED_TARGET, { ...IDENTITY, session: "two" });
+        const bind = await daemon.nextRequest();
+        daemon.respond(bind.header, {
+            op: "route.open",
+            route_channel: ROUTE_CHANNEL + 1,
+            route_epoch: ROUTE_EPOCH,
+        });
+        const other = await second;
+        const pending = rejection(client.request(route, { method: "commit" }));
+        const waiting = client.request(other, { method: "read" });
+        await daemon.nextRequest();
+        const peer = await daemon.nextRequest();
+        const close = client.closeRouteUntilGone(route);
+        await close.sent;
+        expect((await daemon.next()).header).toMatchObject({
+            ty: FrameType.Goodbye,
+            channel: route.channel,
+        });
+        let acknowledged = false;
+        void close.settled.then(() => {
+            acknowledged = true;
+        });
+        const failure = await pending;
+        expect(failure).toMatchObject({ kind: "outcome_unknown", code: "route_gone" });
+        expect(acknowledged).toBe(false);
+        expect(client.isRouteLive(route)).toBe(false);
+        daemon.respond(peer.header, { ok: true });
+        await expect(waiting).resolves.toEqual({ ok: true });
+        expect(daemon.links).toHaveLength(1);
+        daemon.send({ ty: FrameType.Goodbye, channel: route.channel, epoch: route.epoch });
+        await close.settled;
+        expect(acknowledged).toBe(true);
+    }, 8_000);
+
     test("plain Pi-style objects cannot collide with the serialized body identity", async () => {
         const { client, daemon } = await connected();
         const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);

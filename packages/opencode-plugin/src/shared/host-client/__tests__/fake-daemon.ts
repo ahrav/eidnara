@@ -185,11 +185,11 @@ export class FakeDaemon {
     }
 }
 
-export async function writeConnectionFile(filePath: string): Promise<string> {
+export async function writeConnectionFile(filePath: string, daemonId = DAEMON_ID): Promise<string> {
     const content = JSON.stringify({
         setup_socket: "/tmp/eidnara-host-client-test.sock",
         key: Array.from(KEY),
-        daemon_id: Array.from(DAEMON_ID),
+        daemon_id: Array.from(daemonId),
         pid: 4_242,
         daemon_ver: "eidnara-host/0.1.0",
     });
