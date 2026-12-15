@@ -1671,6 +1671,68 @@ describe("managed startup envelope harness closures", () => {
 });
 
 describe("HostModuleTransport prepareSession", () => {
+    test.each([
+        1, 65,
+    ])("a verified replacement releases %s unconfirmed route closes", async (count) => {
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
+        const state = internals(instance);
+        const daemonA = Uint8Array.from([1, 2, 3]);
+        const daemonB = Uint8Array.from([4, 5, 6]);
+        let current = daemonA;
+        let openings = 0;
+        let sends = 0;
+        const closed = new Set<RouteHandle>();
+        const owners = new Map<RouteHandle, Uint8Array>();
+        const client = {
+            get authenticated() {
+                return { daemonId: current };
+            },
+            authenticatedRouteDaemon: (route: RouteHandle) => owners.get(route),
+            hasAcknowledgedRouteRetirement: () => false,
+            isRouteLive: (route: RouteHandle) => !closed.has(route),
+            routeOpen: async () => {
+                const route = new RouteHandle(++openings, 1);
+                owners.set(route, current);
+                return route;
+            },
+            closeRoute: async () => {},
+            closeRouteUntilGone: (route: RouteHandle) => {
+                if (closed.has(route)) throw new StaleRouteHandleError(route);
+                return { sent: Promise.resolve(), settled: Promise.resolve(false) };
+            },
+            request: async () => {
+                sends += 1;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        state.client = client;
+        state.ensureConnected = async () => ({ client });
+        for (let index = 0; index < count; index += 1) {
+            const id = `session-${index}`;
+            await instance.prepareSession(id, "/project-a");
+        }
+        if (count === 1) for (const route of owners.keys()) closed.add(route);
+        for (let index = 0; index < count; index += 1) instance.closeSession(`session-${index}`);
+        const call = (sessionId: string) =>
+            instance.call({
+                sessionId,
+                projectRoot: "/project-b",
+                method: "session.status",
+                body: { method: "session.status" },
+                generationSensitive: true,
+            });
+        const session = count === 1 ? "session-0" : "unrelated";
+        await expect(call(session)).rejects.toMatchObject({ code: "route_open_withdrawn" });
+        expect(openings).toBe(count);
+        expect(sends).toBe(0);
+        instance.disconnect();
+        current = daemonB;
+        state.client = client;
+        await expect(call(session)).resolves.toEqual({ ok: true });
+        expect(openings).toBe(count + 1);
+        expect(sends).toBe(1);
+    });
+
     test("a pending preparation fences another root through the exact retirement acknowledgement", async () => {
         const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(instance);

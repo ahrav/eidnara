@@ -89,7 +89,9 @@ describe("Kernel transport over the routed facade", () => {
     const intent = { actor: "assistant", operationId: "op-1", cause: "insert memory" };
 
     test.each([
-        "cancelled terminal",
+        "cancelled",
+        "request_cancelled",
+        "output_unavailable",
         "route Goodbye",
     ] as const)("a dispatched write stopped by %s stays unknown", async (end) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-route-"));
@@ -109,10 +111,10 @@ describe("Kernel transport over the routed facade", () => {
             await daemon.acceptRouteOpen();
             const commit = await daemon.nextRequest();
             expect(commit.json.method).toBe("kernel.commit");
-            if (end === "cancelled terminal") {
+            if (end !== "route Goodbye") {
                 closeKernelSession(config, SESSION);
                 expect((await daemon.next()).header.ty).toBe(FrameType.Goodbye);
-                daemon.fail(commit.header, { code: "cancelled", message: "request cancelled" });
+                daemon.fail(commit.header, { code: end, message: "request cancelled" });
             }
             const acknowledge = () =>
                 daemon.send({
@@ -126,7 +128,7 @@ describe("Kernel transport over the routed facade", () => {
             expect(typeof outcome).not.toBe("symbol");
             if (typeof outcome === "symbol")
                 throw new Error("Kernel result did not follow the terminal");
-            if (end === "cancelled terminal") acknowledge();
+            if (end !== "route Goodbye") acknowledge();
             expect(outcome.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
             closeKernelSession(config, SESSION);
             expect(module.generation).toBe(0);

@@ -572,6 +572,8 @@ export class HostModuleTransport {
     private readonly closedRoutes = new WeakSet<RouteHandle>();
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
     private readonly unconfirmedCloses = new Map<string, Uint8Array | undefined>();
+    private closeFenceOverflow: Uint8Array | undefined;
+    private unknownCloseFenceOverflow = false;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
 
     private canonicalRootCache = new Map<string, string>();
@@ -881,7 +883,6 @@ export class HostModuleTransport {
                         sessionClosedSinceStart,
                         connected,
                         "request",
-                        true,
                     );
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
@@ -1116,7 +1117,7 @@ export class HostModuleTransport {
         try {
             await this.ensureRoute(
                 sessionId,
-                projectRoot,
+                this.canonicalRoot(projectRoot),
                 deadline,
                 signal,
                 sessionClosed,
@@ -1157,7 +1158,10 @@ export class HostModuleTransport {
         }
         if (client && lane?.dispatch?.client === client) {
             const route = lane.dispatch.route;
-            if (client.isRouteLive?.(route) !== false) {
+            if (
+                client.isRouteLive?.(route) !== false ||
+                typeof client.hasAcknowledgedRouteRetirement === "function"
+            ) {
                 this.closeCachedRoute(sessionId, client, route);
                 if (lane.dispatch) {
                     delete lane.dispatch;
@@ -1171,18 +1175,16 @@ export class HostModuleTransport {
 
     private async ensureRoute(
         sessionId: string,
-        rawProjectRoot: string,
+        projectRoot: string,
         deadline: Deadline = Deadline.start(this.requestTimeoutMs),
         signal?: AbortSignal,
         sessionClosed: () => boolean = () => false,
         /** Receives the client the route is opened on, so a caller whose opening fails knows which client failed. */
         connected?: { client?: HostClient },
         purpose: "request" | "preparation" = "request",
-        canonical = false,
     ): Promise<EnsuredRoute> {
         const preparing = purpose === "preparation";
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
-        const projectRoot = canonical ? rawProjectRoot : this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
         for (;;) {
@@ -1202,18 +1204,45 @@ export class HostModuleTransport {
             );
             if (connected) connected.client = client;
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
-            if (this.unconfirmedCloses.has("")) throw this.queueFullError();
-            if (this.unconfirmedCloses.has(sessionId)) {
-                const old = this.unconfirmedCloses.get(sessionId);
-                const current = client.authenticated?.daemonId;
-                if (!old || !current || sameDaemonId(old, current)) {
+            let routeDaemonId = expectedDaemonId;
+            if (
+                this.unconfirmedCloses.size ||
+                this.closeFenceOverflow ||
+                this.unknownCloseFenceOverflow
+            ) {
+                const current =
+                    client.authenticated?.daemonId ??
+                    (await this.beforeDeadline(
+                        untilAborted(client.authenticateBefore(deadline, expectedDaemonId), signal),
+                        deadline,
+                        "authenticating for route retirement",
+                        () => new WaiterDetachedError("deadline"),
+                    ));
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                signal?.throwIfAborted();
+                if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                if (this.client !== client)
+                    throw this.connectionChangedError(
+                        "daemon changed during route retirement check",
+                    );
+                routeDaemonId = expectedDaemonId ?? current;
+                for (const [session, old] of this.unconfirmedCloses) {
+                    if (old && !sameDaemonId(old, current)) this.unconfirmedCloses.delete(session);
+                }
+                const overflow = this.closeFenceOverflow;
+                if (overflow && !sameDaemonId(overflow, current))
+                    this.closeFenceOverflow = undefined;
+                if (
+                    this.closeFenceOverflow ||
+                    this.unknownCloseFenceOverflow ||
+                    this.unconfirmedCloses.has(sessionId)
+                ) {
                     throw new HostCallError(
                         "not_sent",
                         "prior route retirement was not confirmed",
                         "route_open_withdrawn",
                     );
                 }
-                this.unconfirmedCloses.delete(sessionId);
             }
             signal?.throwIfAborted();
             if (this.closingSessions.get(sessionId)?.size) {
@@ -1222,7 +1251,7 @@ export class HostModuleTransport {
             // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
             const credentialSourceVersion = managedCredentialSourceVersion(process.env);
             // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
-            let fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
+            let fence = routeDaemonId === undefined ? {} : { expectedDaemonId: routeDaemonId };
             const generation = this.connectionGeneration;
             const existing = this.routes.get(routeKey);
             if (
@@ -1509,8 +1538,14 @@ export class HostModuleTransport {
     }
 
     private retireRoute(sessionId: string, client: HostClient, route: RouteHandle): Promise<void> {
+        const daemon = client.authenticatedRouteDaemon?.(route);
         const fail = (error: unknown) => {
-            if (this.client === client && !isStaleRouteHandleFailure(error)) {
+            if (isStaleRouteHandleFailure(error)) {
+                if (daemon && !client.hasAcknowledgedRouteRetirement?.(route))
+                    this.rememberUnconfirmedClose(sessionId, daemon);
+                return;
+            }
+            if (this.client === client) {
                 return this.invalidateConnection(client);
             }
         };
@@ -1518,8 +1553,6 @@ export class HostModuleTransport {
             if (typeof client.closeRouteUntilGone !== "function") {
                 return client.closeRoute(route).catch(fail);
             }
-            const daemon =
-                client.authenticatedRouteDaemon?.(route) ?? client.authenticated?.daemonId;
             const close = client.closeRouteUntilGone(route);
             const settled = close.settled.then((ack) => {
                 if (ack === false) this.rememberUnconfirmedClose(sessionId, daemon);
@@ -1538,7 +1571,14 @@ export class HostModuleTransport {
             this.unconfirmedCloses.size >= MAX_ROUTE_OPENINGS &&
             !this.unconfirmedCloses.has(sessionId)
         ) {
-            this.unconfirmedCloses.set("", undefined);
+            if (
+                !daemon ||
+                (this.closeFenceOverflow && !sameDaemonId(this.closeFenceOverflow, daemon))
+            ) {
+                this.unknownCloseFenceOverflow = true;
+            } else {
+                this.closeFenceOverflow = daemon;
+            }
             return;
         }
         this.unconfirmedCloses.set(sessionId, daemon);

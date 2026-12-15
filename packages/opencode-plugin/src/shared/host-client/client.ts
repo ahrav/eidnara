@@ -431,6 +431,8 @@ export class HostClient {
     private readonly channelFactory: ConnectionGenerationOptions["channelFactory"];
 
     private active: ActiveConnection | null = null;
+    private readonly routePeers = new WeakMap<RouteHandle, Uint8Array>();
+    private readonly retiredRoutes = new WeakSet<RouteHandle>();
     private connecting: SetupFlight<ActiveConnection> | null = null;
     private readonly routes = new Map<string, CachedManagedRoute>();
     /** Owner close bounds draining in-flight `route.open` attempts. */
@@ -752,11 +754,15 @@ export class HostClient {
             cached.closed = true;
             this.routes.delete(key);
         }
-        return conn.generation.closeRoutedRequests(
+        const close = conn.generation.closeRoutedRequests(
             handle.channel,
             handle.epoch,
             Deadline.start(this.shutdownDeadlineMs, this.clock),
         );
+        void close.settled.then((acknowledged) => {
+            if (acknowledged) this.retiredRoutes.add(handle);
+        });
+        return close;
     }
 
     /**
@@ -925,6 +931,7 @@ export class HostClient {
             if (this.pendingRouteOpens.size > 0) conn.earlyRouteGoodbyes.set(channel, epoch);
             return;
         }
+        this.retiredRoutes.add(handle);
         conn.liveRoutes.delete(channel);
         this.detachCachedHandle(handle);
     }
@@ -950,7 +957,21 @@ export class HostClient {
     }
 
     authenticatedRouteDaemon(handle: RouteHandle): Uint8Array | undefined {
-        return this.connectionFor(handle)?.generation.authenticatedDaemonId?.slice();
+        return this.routePeers.get(handle)?.slice();
+    }
+
+    hasAcknowledgedRouteRetirement(handle: RouteHandle): boolean {
+        return this.retiredRoutes.has(handle);
+    }
+
+    async authenticateBefore(
+        deadline: Deadline,
+        expectedDaemonId?: Uint8Array,
+    ): Promise<Uint8Array> {
+        const connection = await this.ensureConnection(deadline, expectedDaemonId);
+        const peer = connection.generation.authenticatedDaemonId;
+        if (peer === null) throw new HostClientError("connection has no authenticated daemon");
+        return peer.slice();
     }
 
     isRouteLive(handle: RouteHandle): boolean {
@@ -1240,6 +1261,8 @@ export class HostClient {
                 "route_closed",
             );
         }
+        const peer = active.generation.authenticatedDaemonId;
+        if (peer) this.routePeers.set(handle, peer.slice());
         active.liveRoutes.set(handle.channel, handle);
         return handle;
     }
