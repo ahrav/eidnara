@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { HostClient } from "../../../shared/host-client";
-import { DAEMON_ID, FakeDaemon, writeConnectionFile } from "../../../shared/host-client/__tests__/fake-daemon";
+import {
+    DAEMON_ID,
+    FakeDaemon,
+    writeConnectionFile,
+} from "../../../shared/host-client/__tests__/fake-daemon";
 import { type EnvelopeHeader, FrameType } from "../../../shared/host-client/protocol";
 import { FakeKernel } from "../../../shared/kernel-client-testing/fake-kernel";
 import { resetKernelClientsForTest } from "../kernel-transport";
