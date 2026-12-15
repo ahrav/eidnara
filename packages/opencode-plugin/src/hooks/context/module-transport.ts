@@ -1332,8 +1332,11 @@ export class HostModuleTransport {
                 continue;
             }
 
-            if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
-                this.routes.size + this.liveOpenReservations + this.pendingRetirements >= MAX_OWNED_ROUTES) {
+            if (
+                this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
+                this.routes.size + this.liveOpenReservations + this.pendingRetirements >=
+                    MAX_OWNED_ROUTES
+            ) {
                 throw this.queueFullError();
             }
             const state = { closed: false };
@@ -1551,7 +1554,12 @@ export class HostModuleTransport {
         void this.retireRoute(sessionId, client, route);
     }
 
-    private retireRoute(sessionId: string, client: HostClient, route: RouteHandle, charge = true): Promise<void> {
+    private retireRoute(
+        sessionId: string,
+        client: HostClient,
+        route: RouteHandle,
+        charge = true,
+    ): Promise<void> {
         const daemon = client.authenticatedRouteDaemon?.(route);
         const fail = (error: unknown) => {
             if (isStaleRouteHandleFailure(error)) {

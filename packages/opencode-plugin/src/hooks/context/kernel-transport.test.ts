@@ -223,7 +223,11 @@ describe("Kernel transport over the routed facade", () => {
             daemon.respond(served.header, { ok: true });
             await first;
             if (how === "acknowledged before close") {
-                daemon.send({ ty: FrameType.Goodbye, channel: served.header.channel, epoch: served.header.epoch });
+                daemon.send({
+                    ty: FrameType.Goodbye,
+                    channel: served.header.channel,
+                    epoch: served.header.epoch,
+                });
                 await Bun.sleep(0);
             }
             daemon.send({ ty: FrameType.Goodbye });
@@ -247,7 +251,9 @@ describe("Kernel transport over the routed facade", () => {
                 await daemon.answerRouted({ ok: true });
                 expect(await next).toEqual({ ok: true });
             } else {
-                await expect(call("/new-project")).rejects.toMatchObject({ code: "route_open_withdrawn" });
+                await expect(call("/new-project")).rejects.toMatchObject({
+                    code: "route_open_withdrawn",
+                });
             }
             expect(daemon.drain()).toBeNull();
         } finally {

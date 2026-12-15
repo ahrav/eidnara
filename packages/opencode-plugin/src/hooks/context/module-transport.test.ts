@@ -1686,9 +1686,18 @@ describe("HostModuleTransport prepareSession", () => {
             await instance.prepareSession(`owned-${index}`, "/project");
         }
         instance.closeSession("owned-0");
-        await expect(instance.prepareSession("successor", "/project")).rejects.toMatchObject({ code: "EBUSY" });
+        await expect(instance.prepareSession("successor", "/project")).rejects.toMatchObject({
+            code: "EBUSY",
+        });
         expect(opened).toBe(1024);
-        await expect(instance.call({ sessionId: "owned-1", projectRoot: "/project", method: "session.status", body: { method: "session.status" } })).resolves.toEqual({ ok: true });
+        await expect(
+            instance.call({
+                sessionId: "owned-1",
+                projectRoot: "/project",
+                method: "session.status",
+                body: { method: "session.status" },
+            }),
+        ).resolves.toEqual({ ok: true });
         expect(opened).toBe(1024);
         retired.resolve(true);
         await Bun.sleep(0);
