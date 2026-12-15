@@ -1180,7 +1180,15 @@ export class HostModuleTransport {
         if (sessionClosed()) throw this.sessionClosedError(sessionId);
         signal?.throwIfAborted();
         if (this.closingSessions.get(sessionId)?.size) {
-            return await this.ensureRoute(sessionId, projectRoot, deadline, signal, sessionClosed, connected, purpose);
+            return await this.ensureRoute(
+                sessionId,
+                projectRoot,
+                deadline,
+                signal,
+                sessionClosed,
+                connected,
+                purpose,
+            );
         }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);

@@ -293,6 +293,73 @@ impl DaemonHost {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_pass_can_change_authority_after_the_prepared_route_retires() {
+    let mut host = DaemonHost::start(Box::new(|| {})).await;
+    let first = host
+        .client
+        .request(host.route, host.transform_body(), RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&first.body).unwrap()["status"],
+        "ok"
+    );
+    let adopted = host.store.load("ses").unwrap().meta.eidnara_folds.unwrap();
+    let mut replacement = host
+        .core
+        .bindings
+        .lock()
+        .unwrap()
+        .get(&host.route.handle())
+        .unwrap()
+        .clone();
+    replacement.config.model_chain.clear();
+    if !adopted {
+        replacement.config.model_chain = default_test_config().model_chain;
+    }
+    let next_root = host._dir.path().join("replacement");
+    std::fs::create_dir_all(&next_root).unwrap();
+    let next = || {
+        host.client.open_route(
+            RouteTarget {
+                module_id: DEFAULT_MODULE_ID.to_owned(),
+                kind: TargetKind::ToolProvider,
+            },
+            RouteIdentity {
+                project_root: next_root.clone(),
+                harness: "daemon-test".to_owned(),
+                session: "ses".to_owned(),
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: Default::default(),
+            },
+        )
+    };
+    host.client.close_route(host.route).await.unwrap();
+    let (removed, _) = watchdog(&mut host.gone).await.unwrap();
+    assert_eq!(removed, host.route.handle());
+    let route = next().await.unwrap();
+    replacement.project_root = next_root;
+    host.core.bind_route(route.handle(), replacement);
+    let response = host
+        .client
+        .request(route, host.transform_body(), RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&response.body).unwrap()["status"],
+        "ok"
+    );
+    assert_eq!(
+        host.store.load("ses").unwrap().meta.eidnara_folds,
+        Some(!adopted)
+    );
+    host.stop().await;
+}
+
 #[derive(Clone, Copy)]
 enum Interruption {
     RouteClose,
