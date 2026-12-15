@@ -1738,8 +1738,14 @@ async fn a_route_goodbye_with_work_past_the_close_budget_keeps_the_connection_se
     let mut verifier = host.client().await;
     let query = serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch});
     let corr_query = verifier.control(&query).await.unwrap();
-    let (_, observed) = verifier.frames_until_corr(corr_query, BUDGET).await.unwrap();
-    assert_eq!(observed.json(), serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": false}));
+    let (_, observed) = verifier
+        .frames_until_corr(corr_query, BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(
+        observed.json(),
+        serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": false})
+    );
 
     let (other_channel, other_epoch) = client
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", "slow-goodbye-other")
@@ -1779,8 +1785,14 @@ async fn a_route_goodbye_with_work_past_the_close_budget_keeps_the_connection_se
     );
     assert_route_gone_count(&host.handler, channel);
     let corr_query = verifier.control(&query).await.unwrap();
-    let (_, observed) = verifier.frames_until_corr(corr_query, BUDGET).await.unwrap();
-    assert_eq!(observed.json(), serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": true}));
+    let (_, observed) = verifier
+        .frames_until_corr(corr_query, BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(
+        observed.json(),
+        serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": true})
+    );
     let handler = host.handler.clone();
     host.shutdown_gracefully().await;
     assert_route_gone_count(&handler, channel);

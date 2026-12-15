@@ -147,11 +147,18 @@ pub fn parse_control(body: &[u8], binary: bool, targets: &TargetIndex) -> Contro
 }
 
 fn parse_route_retired(fields: &serde_json::Map<String, serde_json::Value>) -> ControlAction {
-    let channel = fields.get("channel").and_then(serde_json::Value::as_u64).and_then(|value| u16::try_from(value).ok());
-    let epoch = fields.get("epoch").and_then(serde_json::Value::as_u64).and_then(|value| u32::try_from(value).ok());
+    let channel = fields
+        .get("channel")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| u16::try_from(value).ok());
+    let epoch = fields
+        .get("epoch")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok());
     match (channel, epoch) {
-        (Some(channel @ 1..), Some(epoch @ 1..)) if fields.len() == 3 =>
-            ControlAction::RouteRetired(crate::handler::RouteHandle { channel, epoch }),
+        (Some(channel @ 1..), Some(epoch @ 1..)) if fields.len() == 3 => {
+            ControlAction::RouteRetired(crate::handler::RouteHandle { channel, epoch })
+        }
         _ => invalid("route.retired requires a nonzero channel and epoch"),
     }
 }
@@ -1442,6 +1449,33 @@ mod tests {
     }
 
     #[test]
+    fn route_retired_requires_a_closed_exact_handle() {
+        let valid = serde_json::json!({"op": "route.retired", "channel": 7, "epoch": 77});
+        assert_eq!(
+            parse(&valid),
+            ControlAction::RouteRetired(crate::handler::RouteHandle {
+                channel: 7,
+                epoch: 77
+            })
+        );
+        for (field, value) in [
+            ("channel", serde_json::json!(0)),
+            ("channel", serde_json::json!(65536)),
+            ("epoch", serde_json::json!(0)),
+            ("epoch", serde_json::json!(4294967296_u64)),
+            ("epoch", serde_json::json!("77")),
+            ("unexpected", serde_json::json!(false)),
+        ] {
+            let mut request = valid.clone();
+            request[field] = value;
+            assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+        }
+        let mut missing = valid;
+        missing.as_object_mut().unwrap().remove("epoch");
+        assert_eq!(reject_code(parse(&missing)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    #[test]
     fn host_status_is_an_authenticated_control_operation() {
         assert_eq!(
             parse(&serde_json::json!({"op": "host.status"})),
@@ -1849,7 +1883,13 @@ mod tests {
         );
         assert_eq!(
             unfiltered["host_ops"],
-            serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status", "route.retired"])
+            serde_json::json!([
+                "route.open",
+                "catalog.list",
+                "host.shutdown",
+                "host.status",
+                "route.retired"
+            ])
         );
         // wake.create must stay absent until implemented (protocol AE10).
         assert!(!unfiltered.to_string().contains("wake.create"));

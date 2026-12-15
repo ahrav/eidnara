@@ -197,6 +197,9 @@ describe("Kernel transport over the routed facade", () => {
         "invalidate before close",
         "acknowledged before close",
         "settled via the same daemon",
+        "wrong channel proof",
+        "wrong epoch proof",
+        "non-Boolean proof",
     ] as const)("%s keeps an unretired route fenced on the same daemon", async (how) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-unretired-"));
         const daemon = new FakeDaemon();
@@ -255,10 +258,15 @@ describe("Kernel transport over the routed facade", () => {
                     channel: served.header.channel,
                     epoch: served.header.epoch,
                 });
-                daemon.respond(query.header, {
-                    ...query.json,
-                    retired: how === "settled via the same daemon",
-                });
+                const malformed =
+                    how === "wrong channel proof"
+                        ? { channel: served.header.channel + 1, retired: true }
+                        : how === "wrong epoch proof"
+                          ? { epoch: served.header.epoch + 1, retired: true }
+                          : how === "non-Boolean proof"
+                            ? { retired: "true" }
+                            : { retired: how === "settled via the same daemon" };
+                daemon.respond(query.header, { ...query.json, ...malformed });
             }
             if (how === "acknowledged before close" || how === "settled via the same daemon") {
                 await daemon.acceptRouteOpen();

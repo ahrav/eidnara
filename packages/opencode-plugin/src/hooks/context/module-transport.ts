@@ -574,7 +574,6 @@ export class HostModuleTransport {
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
     private readonly unconfirmedCloses = new Map<string, Map<RouteHandle, Uint8Array>>();
     private unconfirmedRouteCount = 0;
-    private readonly closeFenceOverflow = new Map<string, Uint8Array>();
     private pendingRetirements = 0;
     private liveOpenReservations = 0;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
@@ -1223,7 +1222,7 @@ export class HostModuleTransport {
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
 
             let routeDaemonId = expectedDaemonId;
-            if (this.unconfirmedCloses.size || this.closeFenceOverflow.size) {
+            if (this.unconfirmedRouteCount) {
                 const current =
                     client.authenticated?.daemonId ??
                     (await this.beforeDeadline(
@@ -1242,52 +1241,64 @@ export class HostModuleTransport {
                 routeDaemonId = expectedDaemonId ?? current;
                 for (const [session, routes] of this.unconfirmedCloses) {
                     for (const [handle, old] of routes) {
-                        if (!sameDaemonId(old, current)) {
-                            routes.delete(handle);
-                            this.unconfirmedRouteCount -= 1;
-                        }
+                        if (!sameDaemonId(old, current))
+                            this.forgetUnconfirmedClose(session, routes, handle);
                     }
-                    if (routes.size === 0) this.unconfirmedCloses.delete(session);
                 }
                 const uncertain = this.unconfirmedCloses.get(sessionId);
-                if (
-                    uncertain &&
-                    !this.closeFenceOverflow.size &&
-                    typeof client.routeRetired === "function"
-                ) {
-                    for (const [handle, daemon] of uncertain) {
-                        let retired = false;
-                        try {
-                            retired = await this.beforeDeadline(
-                                untilAborted(client.routeRetired(handle, deadline, daemon), signal),
-                                deadline,
-                                "proving prior route retirement",
-                                () => new WaiterDetachedError("deadline"),
-                            );
-                        } catch (error) {
-                            if (!isHostCallError(error) || error.kind !== "terminal") throw error;
-                        }
-                        if (sessionClosed()) throw this.sessionClosedError(sessionId);
-                        signal?.throwIfAborted();
-                        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
-                        if (this.client !== client)
-                            throw this.connectionChangedError(
-                                "daemon changed during route retirement proof",
-                            );
-                        if (!retired) break;
-                        if (uncertain.delete(handle)) this.unconfirmedRouteCount -= 1;
-                    }
+                if (typeof client.routeRetired === "function") {
+                    const candidates = uncertain ? [[sessionId, uncertain] as const] : [];
                     if (
-                        uncertain.size === 0 &&
-                        this.unconfirmedCloses.get(sessionId) === uncertain
+                        this.routes.size +
+                            this.liveOpenReservations +
+                            this.pendingRetirements +
+                            this.unconfirmedRouteCount >=
+                        MAX_OWNED_ROUTES
                     ) {
-                        this.unconfirmedCloses.delete(sessionId);
+                        for (const [other, routes] of this.unconfirmedCloses) {
+                            if (other !== sessionId) candidates.push([other, routes]);
+                        }
+                    }
+                    for (const [owner, routes] of candidates) {
+                        for (const [handle, daemon] of routes) {
+                            let retired = false;
+                            try {
+                                retired = await this.beforeDeadline(
+                                    untilAborted(
+                                        client.routeRetired(handle, deadline, daemon),
+                                        signal,
+                                    ),
+                                    deadline,
+                                    "proving prior route retirement",
+                                    () => new WaiterDetachedError("deadline"),
+                                );
+                            } catch (error) {
+                                if (!isHostCallError(error) || error.kind !== "terminal")
+                                    throw error;
+                            }
+                            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                            signal?.throwIfAborted();
+                            if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                            if (this.client !== client)
+                                throw this.connectionChangedError(
+                                    "daemon changed during route retirement proof",
+                                );
+                            if (retired) this.forgetUnconfirmedClose(owner, routes, handle);
+                            else if (owner === sessionId) break;
+                            if (owner !== sessionId && retired) break;
+                        }
+                        if (owner === sessionId && this.unconfirmedCloses.has(sessionId)) break;
+                        if (
+                            this.routes.size +
+                                this.liveOpenReservations +
+                                this.pendingRetirements +
+                                this.unconfirmedRouteCount <
+                            MAX_OWNED_ROUTES
+                        )
+                            break;
                     }
                 }
-                for (const [key, old] of this.closeFenceOverflow) {
-                    if (!sameDaemonId(old, current)) this.closeFenceOverflow.delete(key);
-                }
-                if (this.closeFenceOverflow.size || this.unconfirmedCloses.has(sessionId)) {
+                if (this.unconfirmedCloses.has(sessionId)) {
                     throw new HostCallError(
                         "not_sent",
                         "prior route retirement was not confirmed",
@@ -1376,7 +1387,10 @@ export class HostModuleTransport {
 
             if (
                 this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
-                this.routes.size + this.liveOpenReservations + this.pendingRetirements >=
+                this.routes.size +
+                    this.liveOpenReservations +
+                    this.pendingRetirements +
+                    this.unconfirmedRouteCount >=
                     MAX_OWNED_ROUTES
             ) {
                 throw this.queueFullError();
@@ -1643,14 +1657,22 @@ export class HostModuleTransport {
     ): void {
         const lost = this.unconfirmedCloses.get(sessionId);
         if (lost?.has(route)) return;
-        if (this.unconfirmedRouteCount >= MAX_ROUTE_OPENINGS) {
-            this.closeFenceOverflow.set(Buffer.from(daemon).toString("hex"), daemon);
-            return;
-        }
         const routes = lost ?? new Map<RouteHandle, Uint8Array>();
         routes.set(route, daemon);
         this.unconfirmedCloses.set(sessionId, routes);
         this.unconfirmedRouteCount += 1;
+    }
+
+    private forgetUnconfirmedClose(
+        sessionId: string,
+        routes: Map<RouteHandle, Uint8Array>,
+        handle: RouteHandle,
+    ): void {
+        if (!routes.delete(handle)) return;
+        this.unconfirmedRouteCount -= 1;
+        if (routes.size === 0 && this.unconfirmedCloses.get(sessionId) === routes) {
+            this.unconfirmedCloses.delete(sessionId);
+        }
     }
 
     private trackRetirement(sessionId: string, settled: Promise<void>, charge: boolean): void {

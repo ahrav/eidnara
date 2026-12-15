@@ -871,7 +871,13 @@ async fn three_component_catalog_order_is_pinned() {
     assert_eq!(ids, ["context", "local_embeddings", "model_execution"]);
     assert_eq!(
         body["host_ops"],
-        serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status", "route.retired",])
+        serde_json::json!([
+            "route.open",
+            "catalog.list",
+            "host.shutdown",
+            "host.status",
+            "route.retired",
+        ])
     );
 
     host.shutdown().await.expect("graceful shutdown");

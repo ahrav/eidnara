@@ -644,7 +644,15 @@ async fn handle_control<H: HostHandler>(
                     "epoch": handle.epoch,
                     "retired": shared_task.registry.retirement_confirmed(handle),
                 });
-                if emit_catalog_response(&shared_task.egress_budget, &gen_task, FrameId::control(corr), body.to_string().as_bytes()).await.is_err() {
+                if emit_catalog_response(
+                    &shared_task.egress_budget,
+                    &gen_task,
+                    FrameId::control(corr),
+                    body.to_string().as_bytes(),
+                )
+                .await
+                .is_err()
+                {
                     gen_task.token.cancel();
                 }
             }));

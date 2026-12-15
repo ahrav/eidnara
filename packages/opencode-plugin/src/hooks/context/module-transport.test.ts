@@ -1706,13 +1706,14 @@ describe("HostModuleTransport prepareSession", () => {
     });
 
     test.each([
-        1, 64, 65,
+        1, 64, 65, 1024,
     ])("a verified replacement releases %s unconfirmed route closes", async (count) => {
         const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(instance);
         const daemonA = Uint8Array.from([1, 2, 3]);
         const daemonB = Uint8Array.from([4, 5, 6]);
         let current = daemonA;
+        let proveRetired = false;
         let openings = 0;
         let sends = 0;
         const closed = new Set<RouteHandle>();
@@ -1723,6 +1724,7 @@ describe("HostModuleTransport prepareSession", () => {
             },
             authenticatedRouteDaemon: (route: RouteHandle) => owners.get(route),
             hasAcknowledgedRouteRetirement: () => false,
+            routeRetired: async () => proveRetired,
             isRouteLive: (route: RouteHandle) => !closed.has(route),
             routeOpen: async () => {
                 const route = new RouteHandle(++openings, 1);
@@ -1755,7 +1757,7 @@ describe("HostModuleTransport prepareSession", () => {
                 body: { method: "session.status" },
                 generationSensitive: true,
             });
-        const session = count <= 64 ? "session-0" : "unrelated";
+        const session = "session-0";
         await expect(call(session)).rejects.toMatchObject({ code: "route_open_withdrawn" });
         expect(openings).toBe(count);
         expect(sends).toBe(0);
@@ -1764,14 +1766,21 @@ describe("HostModuleTransport prepareSession", () => {
         await expect(call(session)).rejects.toMatchObject({ code: "route_open_withdrawn" });
         expect(openings).toBe(count);
         expect(sends).toBe(0);
-        if (count === 64) await expect(call("unrelated")).resolves.toEqual({ ok: true });
+        if (count >= 64) {
+            if (count === 1024) proveRetired = true;
+            await expect(call("unrelated")).resolves.toEqual({ ok: true });
+        }
+        if (count === 65) {
+            proveRetired = true;
+            await expect(call(`session-${count - 1}`)).resolves.toEqual({ ok: true });
+        }
         instance.disconnect();
         current = daemonB;
         state.client = client;
         await expect(call(session)).resolves.toEqual({ ok: true });
-        if (count === 65) await expect(call("session-0")).resolves.toEqual({ ok: true });
-        expect(openings).toBe(count + (count === 1 ? 1 : 2));
-        expect(sends).toBe(count === 1 ? 1 : 2);
+        const successors = count === 1 ? 1 : count === 65 ? 3 : 2;
+        expect(openings).toBe(count + successors);
+        expect(sends).toBe(successors);
     });
 
     test("a pending preparation fences another root through the exact retirement acknowledgement", async () => {

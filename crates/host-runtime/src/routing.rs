@@ -129,7 +129,8 @@ impl RouteRegistry {
                     retirement_failed: false,
                     occupant: None,
                 });
-                if slot.occupant.is_none() && !slot.retirement_failed && slot.last_epoch < u32::MAX {
+                if slot.occupant.is_none() && !slot.retirement_failed && slot.last_epoch < u32::MAX
+                {
                     let epoch = slot.last_epoch + 1;
                     slot.last_epoch = epoch;
                     slot.occupant = Some(Occupant {
@@ -280,8 +281,10 @@ impl RouteRegistry {
 
     pub(crate) fn retirement_confirmed(&self, handle: RouteHandle) -> bool {
         self.lock().slots.get(&handle.channel).is_some_and(|slot| {
-            slot.last_epoch > handle.epoch ||
-                (slot.last_epoch == handle.epoch && slot.occupant.is_none() && !slot.retirement_failed)
+            slot.last_epoch > handle.epoch
+                || (slot.last_epoch == handle.epoch
+                    && slot.occupant.is_none()
+                    && !slot.retirement_failed)
         })
     }
 
@@ -529,7 +532,20 @@ mod tests {
         assert_ne!(next.channel, first.channel);
         registry.finalize_close(next);
         assert!(registry.retirement_confirmed(next));
-        assert!(!registry.retirement_confirmed(RouteHandle { channel: next.channel, epoch: next.epoch + 1 }));
+        registry.force_cursor(next.channel);
+        let reused = registry.reserve(&generation, RouteClass::General).unwrap();
+        assert_eq!(reused.channel, next.channel);
+        assert!(reused.epoch > next.epoch);
+        assert!(registry.retirement_confirmed(next));
+        assert!(!registry.retirement_confirmed(reused));
+        assert!(!registry.retirement_confirmed(RouteHandle {
+            channel: 99,
+            epoch: 1
+        }));
+        assert!(!registry.retirement_confirmed(RouteHandle {
+            channel: next.channel,
+            epoch: next.epoch + 1
+        }));
     }
 
     #[tokio::test]

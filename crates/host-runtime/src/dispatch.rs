@@ -1483,7 +1483,7 @@ pub(crate) async fn finish_route_close<H: HostHandler>(
     match completion {
         Some(true) => shared.registry.finalize_close(handle),
         Some(false) => shared.registry.finalize_failed_close(handle),
-        None => {},
+        None => {}
     }
     completion == Some(true)
 }
