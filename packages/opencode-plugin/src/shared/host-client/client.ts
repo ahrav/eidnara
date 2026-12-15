@@ -745,21 +745,18 @@ export class HostClient {
         await sent;
     }
 
-    closeRouteUntilGone(handle: RouteHandle): { sent: Promise<void>; settled: Promise<void> } {
+    closeRouteUntilGone(handle: RouteHandle): { sent: Promise<void>; settled: Promise<boolean> } {
         const conn = this.requireLiveHandle(handle);
         conn.liveRoutes.delete(handle.channel);
         for (const [key, cached] of this.detachCachedHandle(handle)) {
             cached.closed = true;
             this.routes.delete(key);
         }
-        const settled = conn.generation.closeRoutedRequests(handle.channel, handle.epoch);
-        const sent = conn.generation
-            .flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock))
-            .catch((error: unknown) => {
-                conn.generation.retire("owner_close", error);
-                throw error;
-            });
-        return { sent, settled };
+        return conn.generation.closeRoutedRequests(
+            handle.channel,
+            handle.epoch,
+            Deadline.start(this.shutdownDeadlineMs, this.clock),
+        );
     }
 
     /**
@@ -950,6 +947,10 @@ export class HostClient {
     private isPrimaryLiveHandle(handle: RouteHandle): boolean {
         const conn = this.connectionFor(handle);
         return conn !== null && conn === this.active;
+    }
+
+    authenticatedRouteDaemon(handle: RouteHandle): Uint8Array | undefined {
+        return this.connectionFor(handle)?.generation.authenticatedDaemonId?.slice();
     }
 
     isRouteLive(handle: RouteHandle): boolean {

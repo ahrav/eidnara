@@ -114,12 +114,19 @@ describe("Kernel transport over the routed facade", () => {
                 expect((await daemon.next()).header.ty).toBe(FrameType.Goodbye);
                 daemon.fail(commit.header, { code: "cancelled", message: "request cancelled" });
             }
-            daemon.send({
-                ty: FrameType.Goodbye,
-                channel: commit.header.channel,
-                epoch: commit.header.epoch,
-            });
-            const outcome = await pending;
+            const acknowledge = () =>
+                daemon.send({
+                    ty: FrameType.Goodbye,
+                    channel: commit.header.channel,
+                    epoch: commit.header.epoch,
+                });
+            if (end === "route Goodbye") acknowledge();
+            const waiting = Symbol("terminal not observed");
+            const outcome = await Promise.race([pending, Bun.sleep(200).then(() => waiting)]);
+            expect(typeof outcome).not.toBe("symbol");
+            if (typeof outcome === "symbol")
+                throw new Error("Kernel result did not follow the terminal");
+            if (end === "cancelled terminal") acknowledge();
             expect(outcome.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
             closeKernelSession(config, SESSION);
             expect(module.generation).toBe(0);

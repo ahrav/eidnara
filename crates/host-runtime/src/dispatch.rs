@@ -1411,30 +1411,35 @@ pub async fn open_route<H: HostHandler>(
 }
 
 /// Runs the handler's `route_gone` callback once per route under the lifecycle deadline.
-/// `true` tells the caller to finalize the route.
 #[must_use]
-async fn run_route_gone<H: HostHandler>(shared: &Arc<HostShared<H>>, handle: RouteHandle) -> bool {
+async fn run_route_gone<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+) -> Option<bool> {
     if !shared.registry.mark_gone_started(handle) {
-        return false;
+        return None;
     }
     let handler = Arc::clone(&shared.handler);
     let deadline = shared.timing.lifecycle_callback_deadline;
     let watchdog = Arc::clone(shared);
     let task = shared.spawn_lifecycle(async move {
         let callback = crate::panic_boundary::redact_sync(|| handler.route_gone(handle));
-        if crate::lifecycle_deadline::within(deadline, crate::panic_boundary::redact(callback))
-            .await
-            .is_err()
-        {
+        let completed =
+            crate::lifecycle_deadline::within(deadline, crate::panic_boundary::redact(callback))
+                .await
+                .is_ok();
+        if !completed {
             watchdog.fatal.trip(
                 &watchdog.shutdown,
                 "route_gone callback deadline expired".to_owned(),
             );
         }
+        completed
     });
     match shared.lifecycle_join("route_gone", task).await {
-        Ok(()) => true,
-        Err(failure) => failure.running.is_none(),
+        Ok(completed) => Some(completed),
+        Err(failure) if failure.running.is_none() => Some(false),
+        Err(_) => None,
     }
 }
 
@@ -1474,11 +1479,11 @@ pub(crate) async fn finish_route_close<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     handle: RouteHandle,
 ) -> bool {
-    let finalize = run_route_gone(shared, handle).await;
-    if finalize {
+    let completion = run_route_gone(shared, handle).await;
+    if completion.is_some() {
         shared.registry.finalize_close(handle);
     }
-    finalize
+    completion == Some(true)
 }
 
 /// Returns whether the caller owes `finish_route_close`. It returns `false` when another owner

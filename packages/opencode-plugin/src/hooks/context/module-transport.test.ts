@@ -1671,6 +1671,60 @@ describe("managed startup envelope harness closures", () => {
 });
 
 describe("HostModuleTransport prepareSession", () => {
+    test("a pending preparation fences another root through the exact retirement acknowledgement", async () => {
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
+        const state = internals(instance);
+        const bind = Promise.withResolvers<RouteHandle>();
+        const retired = Promise.withResolvers<boolean>();
+        const closing = Promise.withResolvers<void>();
+        const a = new RouteHandle(9, 1);
+        const b = new RouteHandle(10, 1);
+        const opened: string[] = [];
+        const sent: RouteHandle[] = [];
+        state.client = {
+            routeOpen: async (_target: unknown, id: { project_root: string }) => {
+                opened.push(id.project_root);
+                return id.project_root === "/project-a" ? bind.promise : b;
+            },
+            closeRoute: async () => {},
+            closeRouteUntilGone: (handle: RouteHandle) => {
+                expect(handle).toBe(a);
+                closing.resolve();
+                return { sent: Promise.resolve(), settled: retired.promise };
+            },
+            request: async (handle: RouteHandle) => {
+                sent.push(handle);
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        const abort = new AbortController();
+        const old = instance
+            .prepareSession("s", "/project-a", abort.signal)
+            .catch((error: unknown) => error);
+        await Bun.sleep(0);
+        abort.abort();
+        expect(await old).toBe(abort.signal.reason);
+        const call = (timeoutMs: number) =>
+            instance.call({
+                sessionId: "s",
+                projectRoot: "/project-b",
+                method: "session.status",
+                body: { method: "session.status" },
+                timeoutMs,
+            });
+        await expect(call(60)).rejects.toBeInstanceOf(WaiterDetachedError);
+        expect(opened).toEqual(["/project-a"]);
+        bind.resolve(a);
+        await closing.promise;
+        await expect(call(60)).rejects.toBeInstanceOf(WaiterDetachedError);
+        expect(opened).toEqual(["/project-a"]);
+        expect(sent).toEqual([]);
+        retired.resolve(true);
+        await expect(call(1000)).resolves.toEqual({ ok: true });
+        expect(opened).toEqual(["/project-a", "/project-b"]);
+        expect(sent).toEqual([b]);
+    });
+
     test("withdrawal closes only a settled preparation that has not been used", async () => {
         const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(instance);

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import { type NativeChannel, type NativeReceiveLease, ProducerCursor } from "@eidnara/shm-native";
+import {
+    type NativeChannel,
+    type NativeReceiveLease,
+    ProducerCursor,
+    RING_FULL_MESSAGE,
+} from "@eidnara/shm-native";
 import type { ConnectionGenerationOptions } from "../connection";
 import { decodeHeader, type EnvelopeHeader, encodeHeader, FrameType } from "../protocol";
 import { ShmFrameChannel } from "../shm-frame-channel";
@@ -28,6 +33,7 @@ class FakeLink {
     readonly fromClient: PeerFrame[] = [];
     private readonly toClient: PeerFrame[] = [];
     private ready: (() => void) | null = null;
+    block: ((header: EnvelopeHeader) => boolean) | undefined;
 
     readonly native = {
         produce: (
@@ -36,6 +42,7 @@ class FakeLink {
             fill: (cursor: ProducerCursor) => void,
             beforePublish?: () => void,
         ): void => {
+            if (this.block?.(decodeHeader(header))) throw new Error(RING_FULL_MESSAGE);
             const body = new Uint8Array(capacity);
             const cursor = new ProducerCursor([body], capacity);
             fill(cursor);
@@ -66,9 +73,15 @@ class FakeLink {
             this.ready = handler;
             if (this.toClient.length > 0) queueMicrotask(handler);
         },
+        armCapacity: () => true,
         peerClosed: (): boolean => false,
         close: (): void => {},
     } as unknown as NativeChannel;
+
+    allowCapacity(): void {
+        const ready = this.ready;
+        if (ready) queueMicrotask(ready);
+    }
 
     deliver(frame: PeerFrame): void {
         this.toClient.push(frame);

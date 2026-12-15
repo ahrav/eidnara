@@ -397,7 +397,10 @@ async fn a_cancelled_host_commit_can_have_a_durable_receipt() {
         assert!(kernel.tip().unwrap() > before);
         host.client.close_route(host.route).await.unwrap();
     };
-    let _ = tokio::join!(call, close);
+    let (outcome, ()) = tokio::join!(call, close);
+    let error = outcome.unwrap_err();
+    assert_eq!(error.outcome(), SendOutcome::OutcomeUnknown);
+    assert_eq!(error.code(), "route_gone");
     let (removed, _) = watchdog(&mut host.gone).await.unwrap();
     assert_eq!(removed, host.route.handle());
     let successor = host

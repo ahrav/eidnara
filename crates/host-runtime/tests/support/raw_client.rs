@@ -528,6 +528,22 @@ impl RawClient {
         }
     }
 
+    pub async fn expect_route_retired(&mut self, channel: u16, epoch: u32, budget: Duration) {
+        let (skipped, frame) = self
+            .frames_until_corr(0, budget)
+            .await
+            .expect("route retirement acknowledgement");
+        assert!(
+            skipped.is_empty(),
+            "unexpected frames before route retirement: {skipped:?}"
+        );
+        assert_eq!(
+            (frame.ty, frame.channel, frame.epoch, frame.len),
+            (TY_GOODBYE, channel, epoch, 0)
+        );
+        assert_eq!(connection_frame_violation(&frame), None);
+    }
+
     pub async fn frames_until_corr(
         &mut self,
         corr: u64,

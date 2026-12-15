@@ -481,6 +481,7 @@ async fn a_closed_route_handle_cannot_dispatch_to_stale_child_ownership() {
         )
         .await
         .expect("route goodbye");
+    client.expect_route_retired(channel, epoch, BUDGET).await;
     let deadline = tokio::time::Instant::now() + BUDGET;
     loop {
         if tertiary

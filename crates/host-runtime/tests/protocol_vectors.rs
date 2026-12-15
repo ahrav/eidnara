@@ -660,6 +660,7 @@ async fn pure_header_frames_accept_any_valid_priority() {
         .send_frame(TY_GOODBYE, 0b0000_0100, channel, epoch, 0, &[])
         .await
         .expect("Background route Goodbye");
+    client.expect_route_retired(channel, epoch, BUDGET).await;
     let corr = client
         .control(&serde_json::json!({"op": "catalog.list"}))
         .await

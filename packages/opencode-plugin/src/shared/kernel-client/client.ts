@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
-import { SESSION_CLOSED_CODE } from "../host-client/errors";
+import { isUnconfirmedCommitTerminal, SESSION_CLOSED_CODE } from "../host-client/errors";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -473,11 +473,7 @@ export class KernelClient {
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
                 // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request.
-                const cancelledWrite =
-                    options.mutating &&
-                    isHostCallError(error) &&
-                    error.kind === "terminal" &&
-                    error.code === "cancelled";
+                const cancelledWrite = options.mutating && isUnconfirmedCommitTerminal(error);
                 const unknownOutcome = isHostCallError(error) && error.kind === "outcome_unknown";
                 if (
                     cancelledWrite ||

@@ -107,6 +107,52 @@ async function connected(
 }
 
 describe("HostClient", () => {
+    test.each([
+        false,
+        true,
+    ])("Goodbye sent tracks exact publication, later traffic blocked=%s", async (unblock) => {
+        const { client, daemon } = await connected({ shutdownDeadlineMs: 80 });
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await opening;
+        const second = client.routeOpen(MANAGED_TARGET, { ...IDENTITY, session: "peer" });
+        const bind = await daemon.nextRequest();
+        daemon.respond(bind.header, {
+            op: "route.open",
+            route_channel: ROUTE_CHANNEL + 1,
+            route_epoch: ROUTE_EPOCH,
+        });
+        const peer = await second;
+        daemon.link.block = () => true;
+        const close = client.closeRouteUntilGone(route);
+        const later = client.request(peer, { method: "later" }).catch((error: unknown) => error);
+        expect(daemon.drain()).toBeNull();
+        if (unblock) {
+            daemon.link.block = (header) => header.ty !== FrameType.Goodbye;
+            daemon.link.allowCapacity();
+            expect((await daemon.next()).header).toMatchObject({
+                ty: FrameType.Goodbye,
+                channel: route.channel,
+            });
+            await expect(close.sent).resolves.toBeUndefined();
+            expect(client.authenticated).not.toBeNull();
+            expect(daemon.drain()).toBeNull();
+            daemon.send({ ty: FrameType.Goodbye, channel: route.channel, epoch: route.epoch });
+            expect(await close.settled).toBe(true);
+            daemon.link.block = undefined;
+            daemon.link.allowCapacity();
+            const request = await daemon.nextRequest();
+            expect(request.header.channel).toBe(peer.channel);
+            daemon.respond(request.header, { ok: true });
+            expect(await later).toEqual({ ok: true });
+        } else {
+            await expect(close.sent).rejects.toMatchObject({ name: "SocketClosedError" });
+            expect(await close.settled).toBe(false);
+            expect(client.authenticated).toBeNull();
+        }
+        if (!unblock) await later;
+    });
+
     test("route close bounds the caller while retirement waits for host Goodbye", async () => {
         const { client, daemon } = await connected({ requestTimeoutMs: 60_000 });
         const first = client.routeOpen(MANAGED_TARGET, IDENTITY);
@@ -120,7 +166,7 @@ describe("HostClient", () => {
             route_epoch: ROUTE_EPOCH,
         });
         const other = await second;
-        const pending = rejection(client.request(route, { method: "commit" }));
+        const pending = rejection(client.request(route, { method: "commit" }, { timeoutMs: 120 }));
         const waiting = client.request(other, { method: "read" });
         await daemon.nextRequest();
         const peer = await daemon.nextRequest();
@@ -142,7 +188,7 @@ describe("HostClient", () => {
         await expect(waiting).resolves.toEqual({ ok: true });
         expect(daemon.links).toHaveLength(1);
         daemon.send({ ty: FrameType.Goodbye, channel: route.channel, epoch: route.epoch });
-        await close.settled;
+        expect(await close.settled).toBe(true);
         expect(acknowledged).toBe(true);
     }, 8_000);
 

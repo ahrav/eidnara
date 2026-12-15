@@ -324,14 +324,21 @@ describe("a session's first context pass and the route its start prepares", () =
     it("withdraws a settled preparation before dispatch in the new project", async () => {
         const rootB = mkdtempSync(join(tmpdir(), "eidnara-second-project-"));
         tempRoots.push(rootB);
-        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockResolvedValue(undefined);
-        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (args) => {
-            if (args.method === "transform.boundary") {
-                expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(true);
-                expect(args.projectRoot).toBe(rootB);
-            }
-            throw new Error("no daemon in this test");
-        });
+        const prepare = spyOn(HostModuleTransport.prototype, "prepareSession").mockResolvedValue(
+            undefined,
+        );
+        const dispatch: Array<{ root: string; aborted: boolean | undefined }> = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (args) => {
+                if (args.method === "transform.boundary") {
+                    dispatch.push({
+                        root: args.projectRoot,
+                        aborted: prepare.mock.calls[0]?.[2]?.aborted,
+                    });
+                }
+                throw new Error("no daemon in this test");
+            },
+        );
         try {
             const { all, context } = await handlers();
             const ctx = sessionContext("settled-root-change");
@@ -339,7 +346,7 @@ describe("a session's first context pass and the route its start prepares", () =
             expect(prepare).toHaveBeenCalledTimes(1);
             expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(false);
             await context({ messages: [userMessage("new root")] }, { ...ctx, cwd: rootB });
-            expect(call.mock.calls.map(([args]) => args.method)).toContain("transform.boundary");
+            expect(dispatch).toEqual([{ root: rootB, aborted: true }]);
             expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(true);
         } finally {
             prepare.mockRestore();

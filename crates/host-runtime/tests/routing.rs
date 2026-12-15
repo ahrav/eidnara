@@ -447,6 +447,7 @@ async fn closed_route_requests_are_unknown_and_cleanup_is_idempotent() {
         .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, channel, epoch, 0, &[])
         .await
         .expect("route goodbye");
+    client.expect_route_retired(channel, epoch, BUDGET).await;
 
     // Requests on a closed epoch are never dispatched.
     let before = host.handler.dispatch_count();

@@ -1696,6 +1696,28 @@ async fn a_dropped_connection_with_work_past_the_close_budget_keeps_the_host_ser
     );
 }
 
+#[tokio::test]
+async fn a_failed_route_gone_callback_does_not_acknowledge_retirement() {
+    let host = TestHost::start().await;
+    let mut client = host.client().await;
+    let (channel, epoch) = client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "failed-close")
+        .await
+        .unwrap();
+    host.handler.panic_route_gone();
+    client
+        .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, channel, epoch, 0, &[])
+        .await
+        .unwrap();
+    let frames = client.drain_until_close(BUDGET).await;
+    assert!(
+        frames
+            .iter()
+            .all(|frame| (frame.ty, frame.channel, frame.epoch) != (TY_GOODBYE, channel, epoch))
+    );
+    assert!(host.shutdown().await.is_err());
+}
+
 /// A route `Goodbye` whose blocking work outlives twice `route_close_budget` settles the
 /// request as cancelled after the work stops; the connection serves its other routes meanwhile.
 #[tokio::test]
