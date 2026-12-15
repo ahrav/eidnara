@@ -409,6 +409,7 @@ function isConnectionFailure(error: unknown): boolean {
                 "EPIPE",
                 "ETIMEDOUT",
                 "request_deadline",
+                "generation_retired",
                 "deadline_exceeded_no_drop_observed",
                 "connection_dropped",
                 DAEMON_GENERATION_CHANGED_CODE,
@@ -434,7 +435,6 @@ function errorCodeOf(error: unknown): string | undefined {
     return undefined;
 }
 
-/** The facade throws `HostCallError` only before any body write. */
 function isStaleRouteHandleFailure(error: unknown): boolean {
     if (error instanceof StaleRouteHandleError) return true;
     return (
@@ -1179,6 +1179,9 @@ export class HostModuleTransport {
         if (connected) connected.client = client;
         if (sessionClosed()) throw this.sessionClosedError(sessionId);
         signal?.throwIfAborted();
+        if (this.closingSessions.get(sessionId)?.size) {
+            return await this.ensureRoute(sessionId, projectRoot, deadline, signal, sessionClosed, connected, purpose);
+        }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
@@ -1279,7 +1282,6 @@ export class HostModuleTransport {
 
         if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS) throw this.queueFullError();
         const state = { closed: false };
-        let detached = false;
         let joiners = 0;
         const routeOpening = {
             client,
@@ -1349,7 +1351,7 @@ export class HostModuleTransport {
             }
             const withdrawn =
                 state.closed ||
-                (detached && joiners === 0 && deadline.isExpired()) ||
+                (joiners === 0 && deadline.isExpired()) ||
                 (preparing && signal?.aborted);
             if (withdrawn || this.client !== client || generation !== this.connectionGeneration) {
                 await this.retireRoute(sessionId, client, route);
@@ -1384,14 +1386,17 @@ export class HostModuleTransport {
         };
         routeOpening.settled = routeOpening.promise.then(clear, clear);
         try {
-            return await this.beforeDeadline(
+            const route = await this.beforeDeadline(
                 untilAborted(routeOpening.promise, signal),
                 deadline,
                 "opening the module route",
                 () => new WaiterDetachedError("deadline"),
             );
+            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+            signal?.throwIfAborted();
+            if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+            return route;
         } catch (error) {
-            detached = true;
             if (preparing && signal?.aborted && this.routeOpenings.get(routeKey) === routeOpening) {
                 state.closed = true;
             }
@@ -1644,10 +1649,6 @@ export class HostModuleTransport {
         try {
             expectedDaemonId = await this.demandManagedReadiness(deadline, signal);
         } catch (error) {
-            //
-            // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
-            // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
-            // is healthy.
             if (
                 !(error instanceof WaiterDetachedError) &&
                 (purpose === "request" || errorCodeOf(error) !== "storage_starting")
