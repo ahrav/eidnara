@@ -67,7 +67,13 @@ describe("review over the host transport", () => {
             daemon.respond(catalog.header, {
                 op: "catalog.list",
                 generation: 1,
-                host_ops: ["route.open", "catalog.list", "host.shutdown", "host.status"],
+                host_ops: [
+                    "route.open",
+                    "catalog.list",
+                    "host.shutdown",
+                    "host.status",
+                    "route.retired",
+                ],
                 modules: [
                     { module_id: "context", module_version: "1", roles: [], control_ops: [] },
                     {
@@ -130,7 +136,13 @@ describe("review over the host transport", () => {
         refused.daemon.respond(catalog.header, {
             op: "catalog.list",
             generation: 1,
-            host_ops: ["route.open", "catalog.list", "host.shutdown", "host.status"],
+            host_ops: [
+                "route.open",
+                "catalog.list",
+                "host.shutdown",
+                "host.status",
+                "route.retired",
+            ],
             modules: [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
                 { module_id: "local_embeddings", module_version: "1", roles: [], control_ops: [] },
@@ -206,7 +218,13 @@ describe("review over the host transport", () => {
         stalled.daemon.respond(catalog.header, {
             op: "catalog.list",
             generation: 1,
-            host_ops: ["route.open", "catalog.list", "host.shutdown", "host.status"],
+            host_ops: [
+                "route.open",
+                "catalog.list",
+                "host.shutdown",
+                "host.status",
+                "route.retired",
+            ],
             modules: [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
                 { module_id: "local_embeddings", module_version: "1", roles: [], control_ops: [] },

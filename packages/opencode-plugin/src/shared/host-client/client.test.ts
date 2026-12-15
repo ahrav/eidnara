@@ -49,7 +49,7 @@ async function rejection(promise: Promise<unknown>): Promise<HostCallError> {
     throw new Error("expected the promise to reject");
 }
 
-const HOST_OPS = ["route.open", "catalog.list", "host.shutdown", "host.status"];
+const HOST_OPS = ["route.open", "catalog.list", "host.shutdown", "host.status", "route.retired"];
 
 function catalogResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     const module = (id: string): Record<string, unknown> => ({

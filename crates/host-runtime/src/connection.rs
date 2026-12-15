@@ -633,6 +633,22 @@ async fn handle_control<H: HostHandler>(
                 }
             }));
         }
+        ControlAction::RouteRetired(handle) => {
+            let shared_task = Arc::clone(shared);
+            let gen_task = Arc::clone(generation);
+            shared.spawn_tracked(generation.read_tasks.track_future(async move {
+                let _pending_permit = pending_permit;
+                let body = serde_json::json!({
+                    "op": crate::control::OP_ROUTE_RETIRED,
+                    "channel": handle.channel,
+                    "epoch": handle.epoch,
+                    "retired": shared_task.registry.retirement_confirmed(handle),
+                });
+                if emit_catalog_response(&shared_task.egress_budget, &gen_task, FrameId::control(corr), body.to_string().as_bytes()).await.is_err() {
+                    gen_task.token.cancel();
+                }
+            }));
+        }
         ControlAction::HostShutdown => {
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);

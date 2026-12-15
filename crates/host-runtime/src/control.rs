@@ -18,6 +18,7 @@ pub const CODE_CANCELLED: &str = "cancelled";
 pub const CODE_INTERNAL_ERROR: &str = "internal_error";
 
 pub const OP_ROUTE_OPEN: &str = "route.open";
+pub const OP_ROUTE_RETIRED: &str = "route.retired";
 pub const OP_CATALOG_LIST: &str = "catalog.list";
 pub const OP_HOST_SHUTDOWN: &str = "host.shutdown";
 pub const OP_HOST_STATUS: &str = "host.status";
@@ -82,6 +83,7 @@ pub enum ControlAction {
     },
     HostShutdown,
     HostStatus,
+    RouteRetired(crate::handler::RouteHandle),
     /// Semantic rejection with a trustworthy correlation; one terminal.
     Reject {
         code: &'static str,
@@ -134,12 +136,23 @@ pub fn parse_control(body: &[u8], binary: bool, targets: &TargetIndex) -> Contro
     match op {
         OP_CATALOG_LIST => parse_catalog_list(&fields),
         OP_ROUTE_OPEN => parse_route_open(&fields, targets),
+        OP_ROUTE_RETIRED => parse_route_retired(&fields),
         OP_HOST_SHUTDOWN => ControlAction::HostShutdown,
         OP_HOST_STATUS => ControlAction::HostStatus,
         _ => ControlAction::Reject {
             code: CODE_UNSUPPORTED_OPERATION,
             message: "operation is not supported by this host".to_owned(),
         },
+    }
+}
+
+fn parse_route_retired(fields: &serde_json::Map<String, serde_json::Value>) -> ControlAction {
+    let channel = fields.get("channel").and_then(serde_json::Value::as_u64).and_then(|value| u16::try_from(value).ok());
+    let epoch = fields.get("epoch").and_then(serde_json::Value::as_u64).and_then(|value| u32::try_from(value).ok());
+    match (channel, epoch) {
+        (Some(channel @ 1..), Some(epoch @ 1..)) if fields.len() == 3 =>
+            ControlAction::RouteRetired(crate::handler::RouteHandle { channel, epoch }),
+        _ => invalid("route.retired requires a nonzero channel and epoch"),
     }
 }
 
@@ -453,7 +466,7 @@ fn serialize_catalog_response(
         op: &'static str,
         generation: u64,
         modules: &'a [CatalogModule<'a>],
-        host_ops: [&'static str; 4],
+        host_ops: [&'static str; 5],
     }
 
     let modules: Vec<CatalogModule<'_>> = manifests
@@ -480,6 +493,7 @@ fn serialize_catalog_response(
                 OP_CATALOG_LIST,
                 OP_HOST_SHUTDOWN,
                 OP_HOST_STATUS,
+                OP_ROUTE_RETIRED,
             ],
         },
     )
@@ -1835,7 +1849,7 @@ mod tests {
         );
         assert_eq!(
             unfiltered["host_ops"],
-            serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status"])
+            serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status", "route.retired"])
         );
         // wake.create must stay absent until implemented (protocol AE10).
         assert!(!unfiltered.to_string().contains("wake.create"));

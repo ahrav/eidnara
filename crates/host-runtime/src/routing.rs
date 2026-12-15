@@ -29,6 +29,7 @@ struct Slot {
     /// `last_epoch` is the highest epoch used on this channel.
     /// A reused channel must use a higher epoch; `u32::MAX` retires the channel permanently.
     last_epoch: u32,
+    retirement_failed: bool,
     occupant: Option<Occupant>,
 }
 
@@ -125,9 +126,10 @@ impl RouteRegistry {
             if candidate != 0 {
                 let slot = inner.slots.entry(candidate).or_insert(Slot {
                     last_epoch: 0,
+                    retirement_failed: false,
                     occupant: None,
                 });
-                if slot.occupant.is_none() && slot.last_epoch < u32::MAX {
+                if slot.occupant.is_none() && !slot.retirement_failed && slot.last_epoch < u32::MAX {
                     let epoch = slot.last_epoch + 1;
                     slot.last_epoch = epoch;
                     slot.occupant = Some(Occupant {
@@ -276,7 +278,22 @@ impl RouteRegistry {
         }
     }
 
+    pub(crate) fn retirement_confirmed(&self, handle: RouteHandle) -> bool {
+        self.lock().slots.get(&handle.channel).is_some_and(|slot| {
+            slot.last_epoch > handle.epoch ||
+                (slot.last_epoch == handle.epoch && slot.occupant.is_none() && !slot.retirement_failed)
+        })
+    }
+
     pub fn finalize_close(&self, handle: RouteHandle) {
+        self.finish_close(handle, true);
+    }
+
+    pub(crate) fn finalize_failed_close(&self, handle: RouteHandle) {
+        self.finish_close(handle, false);
+    }
+
+    fn finish_close(&self, handle: RouteHandle, retired: bool) {
         let mut inner = self.lock();
         let Some(slot) = inner.slots.get_mut(&handle.channel) else {
             return;
@@ -287,6 +304,7 @@ impl RouteRegistry {
             .is_some_and(|occupant| occupant.epoch == handle.epoch)
         {
             slot.occupant = None;
+            slot.retirement_failed = !retired;
             inner.live -= 1;
         }
     }
@@ -450,6 +468,7 @@ impl RouteRegistry {
             .entry(channel)
             .or_insert(Slot {
                 last_epoch: 0,
+                retirement_failed: false,
                 occupant: None,
             })
             .last_epoch = epoch;
@@ -495,6 +514,22 @@ mod tests {
             CloseDecision::DeferredToBind => panic!("expected close ownership, got bind deferral"),
             CloseDecision::AlreadyGone => panic!("expected close ownership, got already-gone"),
         }
+    }
+
+    #[tokio::test]
+    async fn retirement_proof_requires_successful_cleanup_for_the_exact_epoch() {
+        let registry = RouteRegistry::new(1);
+        let generation = generation_core(7);
+        let first = registry.reserve(&generation, RouteClass::General).unwrap();
+        assert!(!registry.retirement_confirmed(first));
+        registry.finalize_failed_close(first);
+        assert!(!registry.retirement_confirmed(first));
+        registry.force_cursor(first.channel);
+        let next = registry.reserve(&generation, RouteClass::General).unwrap();
+        assert_ne!(next.channel, first.channel);
+        registry.finalize_close(next);
+        assert!(registry.retirement_confirmed(next));
+        assert!(!registry.retirement_confirmed(RouteHandle { channel: next.channel, epoch: next.epoch + 1 }));
     }
 
     #[tokio::test]

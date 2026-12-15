@@ -1480,8 +1480,10 @@ pub(crate) async fn finish_route_close<H: HostHandler>(
     handle: RouteHandle,
 ) -> bool {
     let completion = run_route_gone(shared, handle).await;
-    if completion.is_some() {
-        shared.registry.finalize_close(handle);
+    match completion {
+        Some(true) => shared.registry.finalize_close(handle),
+        Some(false) => shared.registry.finalize_failed_close(handle),
+        None => {},
     }
     completion == Some(true)
 }

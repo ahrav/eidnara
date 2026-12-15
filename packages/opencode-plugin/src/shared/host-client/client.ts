@@ -742,6 +742,37 @@ export class HostClient {
         return parseHostStatusResponse(parsed);
     }
 
+    async routeRetired(
+        handle: RouteHandle,
+        deadline: Deadline,
+        expectedDaemonId: Uint8Array,
+    ): Promise<boolean> {
+        const active = await this.ensureConnection(deadline, expectedDaemonId);
+        const parsed = await this.controlRequest(
+            active,
+            JSON.stringify({
+                op: "route.retired",
+                channel: handle.channel,
+                epoch: handle.epoch,
+            }),
+            "route.retired",
+            deadline,
+            { expectedDaemonId },
+        );
+        if (
+            parsed.channel !== handle.channel ||
+            parsed.epoch !== handle.epoch ||
+            typeof parsed.retired !== "boolean"
+        ) {
+            throw new HostCallError(
+                "terminal",
+                "route.retired response did not name the requested route",
+                "malformed_control_response",
+            );
+        }
+        return parsed.retired;
+    }
+
     async closeRoute(handle: RouteHandle): Promise<void> {
         const { sent } = this.closeRouteUntilGone(handle);
         await sent;
@@ -1694,6 +1725,7 @@ const PROTOCOL_HOST_OPS: readonly string[] = [
     "catalog.list",
     "host.shutdown",
     "host.status",
+    "route.retired",
 ];
 /** Wire doc 7.3: an unfiltered `catalog.list` returns exactly these modules in this order. */
 const PROTOCOL_MODULE_IDS: readonly string[] = ["context", "local_embeddings", "model_execution"];

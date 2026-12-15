@@ -572,7 +572,8 @@ export class HostModuleTransport {
     private readonly teardowns = new WeakMap<HostClient, Promise<void>>();
     private readonly closedRoutes = new WeakSet<RouteHandle>();
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
-    private readonly unconfirmedCloses = new Map<string, Uint8Array>();
+    private readonly unconfirmedCloses = new Map<string, Map<RouteHandle, Uint8Array>>();
+    private unconfirmedRouteCount = 0;
     private readonly closeFenceOverflow = new Map<string, Uint8Array>();
     private pendingRetirements = 0;
     private liveOpenReservations = 0;
@@ -1239,8 +1240,49 @@ export class HostModuleTransport {
                         "daemon changed during route retirement check",
                     );
                 routeDaemonId = expectedDaemonId ?? current;
-                for (const [session, old] of this.unconfirmedCloses) {
-                    if (old && !sameDaemonId(old, current)) this.unconfirmedCloses.delete(session);
+                for (const [session, routes] of this.unconfirmedCloses) {
+                    for (const [handle, old] of routes) {
+                        if (!sameDaemonId(old, current)) {
+                            routes.delete(handle);
+                            this.unconfirmedRouteCount -= 1;
+                        }
+                    }
+                    if (routes.size === 0) this.unconfirmedCloses.delete(session);
+                }
+                const uncertain = this.unconfirmedCloses.get(sessionId);
+                if (
+                    uncertain &&
+                    !this.closeFenceOverflow.size &&
+                    typeof client.routeRetired === "function"
+                ) {
+                    for (const [handle, daemon] of uncertain) {
+                        let retired = false;
+                        try {
+                            retired = await this.beforeDeadline(
+                                untilAborted(client.routeRetired(handle, deadline, daemon), signal),
+                                deadline,
+                                "proving prior route retirement",
+                                () => new WaiterDetachedError("deadline"),
+                            );
+                        } catch (error) {
+                            if (!isHostCallError(error) || error.kind !== "terminal") throw error;
+                        }
+                        if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                        signal?.throwIfAborted();
+                        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                        if (this.client !== client)
+                            throw this.connectionChangedError(
+                                "daemon changed during route retirement proof",
+                            );
+                        if (!retired) break;
+                        if (uncertain.delete(handle)) this.unconfirmedRouteCount -= 1;
+                    }
+                    if (
+                        uncertain.size === 0 &&
+                        this.unconfirmedCloses.get(sessionId) === uncertain
+                    ) {
+                        this.unconfirmedCloses.delete(sessionId);
+                    }
                 }
                 for (const [key, old] of this.closeFenceOverflow) {
                     if (!sameDaemonId(old, current)) this.closeFenceOverflow.delete(key);
@@ -1576,7 +1618,8 @@ export class HostModuleTransport {
             }
             const close = client.closeRouteUntilGone(route);
             const settled = close.settled.then((ack) => {
-                if (ack === false && daemon) this.rememberUnconfirmedClose(sessionId, daemon);
+                if (ack === false && daemon)
+                    this.rememberUnconfirmedClose(sessionId, route, daemon);
             });
             this.closeTickets.set(route, settled);
             this.trackRetirement(sessionId, settled, charge);
@@ -1590,19 +1633,24 @@ export class HostModuleTransport {
     private accountForLostRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
         if (client.hasAcknowledgedRouteRetirement?.(route)) return;
         const daemon = client.authenticatedRouteDaemon?.(route);
-        if (daemon) this.rememberUnconfirmedClose(sessionId, daemon);
+        if (daemon) this.rememberUnconfirmedClose(sessionId, route, daemon);
     }
 
-    private rememberUnconfirmedClose(sessionId: string, daemon: Uint8Array): void {
-        if (
-            this.unconfirmedCloses.size >= MAX_ROUTE_OPENINGS &&
-            !this.unconfirmedCloses.has(sessionId)
-        ) {
-            const key = Buffer.from(daemon).toString("hex");
-            this.closeFenceOverflow.set(key, daemon);
+    private rememberUnconfirmedClose(
+        sessionId: string,
+        route: RouteHandle,
+        daemon: Uint8Array,
+    ): void {
+        const lost = this.unconfirmedCloses.get(sessionId);
+        if (lost?.has(route)) return;
+        if (this.unconfirmedRouteCount >= MAX_ROUTE_OPENINGS) {
+            this.closeFenceOverflow.set(Buffer.from(daemon).toString("hex"), daemon);
             return;
         }
-        this.unconfirmedCloses.set(sessionId, daemon);
+        const routes = lost ?? new Map<RouteHandle, Uint8Array>();
+        routes.set(route, daemon);
+        this.unconfirmedCloses.set(sessionId, routes);
+        this.unconfirmedRouteCount += 1;
     }
 
     private trackRetirement(sessionId: string, settled: Promise<void>, charge: boolean): void {

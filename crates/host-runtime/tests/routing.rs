@@ -53,7 +53,7 @@ async fn catalog_is_truthful_and_filters_exactly() {
     );
     assert_eq!(
         json["host_ops"],
-        serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status"])
+        serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status", "route.retired"])
     );
     assert!(
         !unfiltered
