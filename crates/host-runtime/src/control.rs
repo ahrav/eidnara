@@ -1461,6 +1461,7 @@ mod tests {
         for (field, value) in [
             ("channel", serde_json::json!(0)),
             ("channel", serde_json::json!(65536)),
+            ("channel", serde_json::json!("7")),
             ("epoch", serde_json::json!(0)),
             ("epoch", serde_json::json!(4294967296_u64)),
             ("epoch", serde_json::json!("77")),
@@ -1470,9 +1471,11 @@ mod tests {
             request[field] = value;
             assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
         }
-        let mut missing = valid;
-        missing.as_object_mut().unwrap().remove("epoch");
-        assert_eq!(reject_code(parse(&missing)), CODE_INVALID_CONTROL_REQUEST);
+        for field in ["channel", "epoch"] {
+            let mut missing = valid.clone();
+            missing.as_object_mut().unwrap().remove(field);
+            assert_eq!(reject_code(parse(&missing)), CODE_INVALID_CONTROL_REQUEST);
+        }
     }
 
     #[test]

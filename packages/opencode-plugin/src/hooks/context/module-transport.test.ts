@@ -1713,7 +1713,8 @@ describe("HostModuleTransport prepareSession", () => {
         const daemonA = Uint8Array.from([1, 2, 3]);
         const daemonB = Uint8Array.from([4, 5, 6]);
         let current = daemonA;
-        let proveRetired = false;
+        let proven: RouteHandle | undefined;
+        const probes: RouteHandle[] = [];
         let openings = 0;
         let sends = 0;
         const closed = new Set<RouteHandle>();
@@ -1724,7 +1725,10 @@ describe("HostModuleTransport prepareSession", () => {
             },
             authenticatedRouteDaemon: (route: RouteHandle) => owners.get(route),
             hasAcknowledgedRouteRetirement: () => false,
-            routeRetired: async () => proveRetired,
+            routeRetired: async (handle: RouteHandle) => {
+                probes.push(handle);
+                return handle === proven;
+            },
             isRouteLive: (route: RouteHandle) => !closed.has(route),
             routeOpen: async () => {
                 const route = new RouteHandle(++openings, 1);
@@ -1767,11 +1771,20 @@ describe("HostModuleTransport prepareSession", () => {
         expect(openings).toBe(count);
         expect(sends).toBe(0);
         if (count >= 64) {
-            if (count === 1024) proveRetired = true;
+            if (count === 1024) {
+                probes.length = 0;
+                await expect(call("unrelated")).rejects.toMatchObject({ code: "EBUSY" });
+                expect(probes.map((route) => route.channel)).toEqual([1, 2, 3, 4]);
+                expect(openings).toBe(count);
+                expect(sends).toBe(0);
+                proven = [...owners.keys()][4];
+                probes.length = 0;
+            }
             await expect(call("unrelated")).resolves.toEqual({ ok: true });
         }
+        if (count === 1024) expect(probes).toEqual([proven]);
         if (count === 65) {
-            proveRetired = true;
+            proven = [...owners.keys()][count - 1];
             await expect(call(`session-${count - 1}`)).resolves.toEqual({ ok: true });
         }
         instance.disconnect();

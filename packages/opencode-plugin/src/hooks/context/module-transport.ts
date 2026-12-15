@@ -58,6 +58,7 @@ export const MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000;
 const SERIAL_LANE_MAX_WAITERS = 16;
 const MAX_ROUTE_OPENINGS = 64;
 const MAX_OWNED_ROUTES = 1_024;
+const MAX_FOREIGN_RETIREMENT_PROBES = 4;
 const SERIAL_LANE_MAX_WAITERS_PER_SESSION = 8;
 const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
@@ -574,6 +575,7 @@ export class HostModuleTransport {
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
     private readonly unconfirmedCloses = new Map<string, Map<RouteHandle, Uint8Array>>();
     private unconfirmedRouteCount = 0;
+    private retirementProbeOffset = 0;
     private pendingRetirements = 0;
     private liveOpenReservations = 0;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
@@ -1203,6 +1205,7 @@ export class HostModuleTransport {
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
+        let reclaimed = false;
         for (;;) {
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
             signal?.throwIfAborted();
@@ -1247,55 +1250,12 @@ export class HostModuleTransport {
                 }
                 const uncertain = this.unconfirmedCloses.get(sessionId);
                 if (typeof client.routeRetired === "function") {
-                    const candidates = uncertain ? [[sessionId, uncertain] as const] : [];
-                    if (
-                        this.routes.size +
-                            this.liveOpenReservations +
-                            this.pendingRetirements +
-                            this.unconfirmedRouteCount >=
-                        MAX_OWNED_ROUTES
-                    ) {
-                        for (const [other, routes] of this.unconfirmedCloses) {
-                            if (other !== sessionId) candidates.push([other, routes]);
-                        }
-                    }
-                    for (const [owner, routes] of candidates) {
-                        for (const [handle, daemon] of routes) {
-                            let retired = false;
-                            try {
-                                retired = await this.beforeDeadline(
-                                    untilAborted(
-                                        client.routeRetired(handle, deadline, daemon),
-                                        signal,
-                                    ),
-                                    deadline,
-                                    "proving prior route retirement",
-                                    () => new WaiterDetachedError("deadline"),
-                                );
-                            } catch (error) {
-                                if (!isHostCallError(error) || error.kind !== "terminal")
-                                    throw error;
-                            }
+                    if (uncertain) {
+                        for (const [handle, daemon] of uncertain) {
+                            if (!(await this.proveRetirement(client, handle, daemon, deadline, signal))) break;
                             if (sessionClosed()) throw this.sessionClosedError(sessionId);
-                            signal?.throwIfAborted();
-                            if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
-                            if (this.client !== client)
-                                throw this.connectionChangedError(
-                                    "daemon changed during route retirement proof",
-                                );
-                            if (retired) this.forgetUnconfirmedClose(owner, routes, handle);
-                            else if (owner === sessionId) break;
-                            if (owner !== sessionId && retired) break;
+                            this.forgetUnconfirmedClose(sessionId, uncertain, handle);
                         }
-                        if (owner === sessionId && this.unconfirmedCloses.has(sessionId)) break;
-                        if (
-                            this.routes.size +
-                                this.liveOpenReservations +
-                                this.pendingRetirements +
-                                this.unconfirmedRouteCount <
-                            MAX_OWNED_ROUTES
-                        )
-                            break;
                     }
                 }
                 if (this.unconfirmedCloses.has(sessionId)) {
@@ -1385,14 +1345,12 @@ export class HostModuleTransport {
                 continue;
             }
 
-            if (
-                this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
-                this.routes.size +
-                    this.liveOpenReservations +
-                    this.pendingRetirements +
-                    this.unconfirmedRouteCount >=
-                    MAX_OWNED_ROUTES
-            ) {
+            if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS) throw this.queueFullError();
+            if (this.ownedRouteCount() >= MAX_OWNED_ROUTES) {
+                if (!reclaimed) {
+                    reclaimed = true;
+                    if (await this.reclaimRetirement(client, sessionId, deadline, signal)) continue;
+                }
                 throw this.queueFullError();
             }
             const state = { closed: false };
@@ -1661,6 +1619,42 @@ export class HostModuleTransport {
         routes.set(route, daemon);
         this.unconfirmedCloses.set(sessionId, routes);
         this.unconfirmedRouteCount += 1;
+    }
+
+    private ownedRouteCount(): number {
+        return this.routes.size + this.liveOpenReservations + this.pendingRetirements + this.unconfirmedRouteCount;
+    }
+
+    private async proveRetirement(client: HostClient, handle: RouteHandle, daemon: Uint8Array, deadline: Deadline, signal?: AbortSignal): Promise<boolean> {
+        let retired = false;
+        try {
+            retired = await this.beforeDeadline(untilAborted(client.routeRetired(handle, deadline, daemon), signal), deadline,
+                "proving prior route retirement", () => new WaiterDetachedError("deadline"));
+        } catch (error) {
+            if (!isHostCallError(error) || error.kind !== "terminal") throw error;
+        }
+        signal?.throwIfAborted();
+        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+        if (this.client !== client) throw this.connectionChangedError("daemon changed during route retirement proof");
+        return retired;
+    }
+
+    private async reclaimRetirement(client: HostClient, sessionId: string, deadline: Deadline, signal?: AbortSignal): Promise<boolean> {
+        if (typeof client.routeRetired !== "function") return false;
+        const records = [...this.unconfirmedCloses].flatMap(([owner, routes]) => owner === sessionId ? [] :
+            [...routes].map(([handle, daemon]) => ({ owner, routes, handle, daemon })));
+        if (records.length === 0) return false;
+        for (let n = 0; n < Math.min(MAX_FOREIGN_RETIREMENT_PROBES, records.length); n += 1) {
+            const offset = this.retirementProbeOffset % records.length;
+            this.retirementProbeOffset = (offset + 1) % records.length;
+            const record = records[offset];
+            if (!record || !record.routes.has(record.handle)) continue;
+            if (await this.proveRetirement(client, record.handle, record.daemon, deadline, signal)) {
+                this.forgetUnconfirmedClose(record.owner, record.routes, record.handle);
+                return true;
+            }
+        }
+        return false;
     }
 
     private forgetUnconfirmedClose(

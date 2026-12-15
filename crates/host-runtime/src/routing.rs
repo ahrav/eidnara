@@ -543,8 +543,8 @@ mod tests {
             epoch: 1
         }));
         assert!(!registry.retirement_confirmed(RouteHandle {
-            channel: next.channel,
-            epoch: next.epoch + 1
+            channel: reused.channel,
+            epoch: reused.epoch + 1
         }));
     }
 
