@@ -57,6 +57,7 @@ export const TRANSFORM_SEND_TIMEOUT_MS = 5_000;
 export const MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000;
 const SERIAL_LANE_MAX_WAITERS = 16;
 const MAX_ROUTE_OPENINGS = 64;
+const MAX_UNCONFIRMED_DAEMONS = 8;
 const SERIAL_LANE_MAX_WAITERS_PER_SESSION = 8;
 const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
@@ -571,9 +572,9 @@ export class HostModuleTransport {
     private readonly teardowns = new WeakMap<HostClient, Promise<void>>();
     private readonly closedRoutes = new WeakSet<RouteHandle>();
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
-    private readonly unconfirmedCloses = new Map<string, Uint8Array | undefined>();
-    private closeFenceOverflow: Uint8Array | undefined;
-    private unknownCloseFenceOverflow = false;
+    private readonly unconfirmedCloses = new Map<string, Uint8Array>();
+    private readonly closeFenceOverflow = new Map<string, Uint8Array>();
+    private closeFenceCapacityReached = false;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
 
     private canonicalRootCache = new Map<string, string>();
@@ -996,6 +997,13 @@ export class HostModuleTransport {
                         }
                         // Route-level proof evicts the dead route while retaining the connection; the facade reconnects internally when its generation retires.
                         if (ensuredRoute) {
+                            if (staleHandle && !unknownChannel && !goodbye) {
+                                this.accountForLostRoute(
+                                    args.sessionId,
+                                    ensuredRoute.client,
+                                    ensuredRoute.route,
+                                );
+                            }
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                             turnedOver = true;
                         }
@@ -1021,7 +1029,14 @@ export class HostModuleTransport {
                         // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
                         // After a possible send, a post-write abort uses Cancel and the cleanup ticket rather than resending the body.
                         let teardown: Promise<void>;
-                        if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
+                        if (ensuredRoute) {
+                            this.accountForLostRoute(
+                                args.sessionId,
+                                ensuredRoute.client,
+                                ensuredRoute.route,
+                            );
+                            this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
+                        }
                         const failed = ensuredRoute?.client ?? connected.client;
                         if (failed) {
                             // The failure belongs to the client this attempt connected with, which is retired by identity: a client that has replaced it since stays open.
@@ -1204,12 +1219,9 @@ export class HostModuleTransport {
             );
             if (connected) connected.client = client;
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
+            if (this.closeFenceCapacityReached) throw this.queueFullError();
             let routeDaemonId = expectedDaemonId;
-            if (
-                this.unconfirmedCloses.size ||
-                this.closeFenceOverflow ||
-                this.unknownCloseFenceOverflow
-            ) {
+            if (this.unconfirmedCloses.size || this.closeFenceOverflow.size) {
                 const current =
                     client.authenticated?.daemonId ??
                     (await this.beforeDeadline(
@@ -1229,14 +1241,10 @@ export class HostModuleTransport {
                 for (const [session, old] of this.unconfirmedCloses) {
                     if (old && !sameDaemonId(old, current)) this.unconfirmedCloses.delete(session);
                 }
-                const overflow = this.closeFenceOverflow;
-                if (overflow && !sameDaemonId(overflow, current))
-                    this.closeFenceOverflow = undefined;
-                if (
-                    this.closeFenceOverflow ||
-                    this.unknownCloseFenceOverflow ||
-                    this.unconfirmedCloses.has(sessionId)
-                ) {
+                for (const [key, old] of this.closeFenceOverflow) {
+                    if (!sameDaemonId(old, current)) this.closeFenceOverflow.delete(key);
+                }
+                if (this.closeFenceOverflow.size || this.unconfirmedCloses.has(sessionId)) {
                     throw new HostCallError(
                         "not_sent",
                         "prior route retirement was not confirmed",
@@ -1541,8 +1549,7 @@ export class HostModuleTransport {
         const daemon = client.authenticatedRouteDaemon?.(route);
         const fail = (error: unknown) => {
             if (isStaleRouteHandleFailure(error)) {
-                if (daemon && !client.hasAcknowledgedRouteRetirement?.(route))
-                    this.rememberUnconfirmedClose(sessionId, daemon);
+                this.accountForLostRoute(sessionId, client, route);
                 return;
             }
             if (this.client === client) {
@@ -1555,7 +1562,7 @@ export class HostModuleTransport {
             }
             const close = client.closeRouteUntilGone(route);
             const settled = close.settled.then((ack) => {
-                if (ack === false) this.rememberUnconfirmedClose(sessionId, daemon);
+                if (ack === false && daemon) this.rememberUnconfirmedClose(sessionId, daemon);
             });
             this.closeTickets.set(route, settled);
             this.trackRetirement(sessionId, settled);
@@ -1566,18 +1573,25 @@ export class HostModuleTransport {
         }
     }
 
-    private rememberUnconfirmedClose(sessionId: string, daemon?: Uint8Array): void {
+    private accountForLostRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
+        if (client.hasAcknowledgedRouteRetirement?.(route)) return;
+        const daemon = client.authenticatedRouteDaemon?.(route);
+        if (daemon) this.rememberUnconfirmedClose(sessionId, daemon);
+    }
+
+    private rememberUnconfirmedClose(sessionId: string, daemon: Uint8Array): void {
         if (
             this.unconfirmedCloses.size >= MAX_ROUTE_OPENINGS &&
             !this.unconfirmedCloses.has(sessionId)
         ) {
+            const key = Buffer.from(daemon).toString("hex");
             if (
-                !daemon ||
-                (this.closeFenceOverflow && !sameDaemonId(this.closeFenceOverflow, daemon))
+                this.closeFenceOverflow.size >= MAX_UNCONFIRMED_DAEMONS &&
+                !this.closeFenceOverflow.has(key)
             ) {
-                this.unknownCloseFenceOverflow = true;
+                this.closeFenceCapacityReached = true;
             } else {
-                this.closeFenceOverflow = daemon;
+                this.closeFenceOverflow.set(key, daemon);
             }
             return;
         }
@@ -1882,7 +1896,11 @@ export class HostModuleTransport {
         const supersededOptions = this.clientCacheOptions;
         this.client = null;
         this.clientCacheOptions = null;
-        for (const route of this.routes.values()) route.releasePreparation?.();
+        for (const [key, route] of this.routes) {
+            route.releasePreparation?.();
+            if (superseded)
+                this.accountForLostRoute(key.slice(0, key.indexOf("\0")), superseded, route.route);
+        }
         this.routes.clear();
         this.routeOpenings.clear();
         // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and `handshakeTimeoutMs` is deadline-derived, so reconnects do not reuse one entry.

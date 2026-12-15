@@ -1672,7 +1672,7 @@ describe("managed startup envelope harness closures", () => {
 
 describe("HostModuleTransport prepareSession", () => {
     test.each([
-        1, 65,
+        1, 64, 65,
     ])("a verified replacement releases %s unconfirmed route closes", async (count) => {
         const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
         const state = internals(instance);
@@ -1721,16 +1721,23 @@ describe("HostModuleTransport prepareSession", () => {
                 body: { method: "session.status" },
                 generationSensitive: true,
             });
-        const session = count === 1 ? "session-0" : "unrelated";
+        const session = count <= 64 ? "session-0" : "unrelated";
         await expect(call(session)).rejects.toMatchObject({ code: "route_open_withdrawn" });
         expect(openings).toBe(count);
         expect(sends).toBe(0);
         instance.disconnect();
+        state.client = client;
+        await expect(call(session)).rejects.toMatchObject({ code: "route_open_withdrawn" });
+        expect(openings).toBe(count);
+        expect(sends).toBe(0);
+        if (count === 64) await expect(call("unrelated")).resolves.toEqual({ ok: true });
+        instance.disconnect();
         current = daemonB;
         state.client = client;
         await expect(call(session)).resolves.toEqual({ ok: true });
-        expect(openings).toBe(count + 1);
-        expect(sends).toBe(1);
+        if (count === 65) await expect(call("session-0")).resolves.toEqual({ ok: true });
+        expect(openings).toBe(count + (count === 1 ? 1 : 2));
+        expect(sends).toBe(count === 1 ? 1 : 2);
     });
 
     test("a pending preparation fences another root through the exact retirement acknowledgement", async () => {

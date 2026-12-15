@@ -192,6 +192,59 @@ describe("Kernel transport over the routed facade", () => {
         }
     });
 
+    test.each([
+        "stale request",
+        "invalidate before close",
+    ] as const)("%s keeps an unretired route fenced on the same daemon", async (how) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-unretired-"));
+        const daemon = new FakeDaemon();
+        const path = await writeConnectionFile(join(root, "connection.json"));
+        const facade = await HostClient.connect({
+            connectionFile: path,
+            channelFactory: daemon.channelFactory,
+        });
+        const instance = new HostModuleTransport(path);
+        const attach = (client: HostClient) => Object.assign(instance, { client });
+        attach(facade);
+        const adapter = createKernelTransport(instance);
+        const call = (projectRoot: string) =>
+            adapter.call({
+                sessionId: SESSION,
+                projectRoot,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+            });
+        const connected: HostClient[] = [facade];
+        try {
+            const first = call(PROJECT);
+            await daemon.acceptRouteOpen();
+            await daemon.answerRouted({ ok: true });
+            await first;
+            daemon.send({ ty: FrameType.Goodbye });
+            await Bun.sleep(0);
+            if (how === "stale request") {
+                const result = await call(PROJECT).catch((error: unknown) => error);
+                expect(result).toBeInstanceOf(ConnectionIdentityChangedError);
+            } else {
+                instance.disconnect();
+                instance.closeSession(SESSION);
+            }
+            const same = await HostClient.connect({
+                connectionFile: path,
+                channelFactory: daemon.channelFactory,
+            });
+            connected.push(same);
+            attach(same);
+            await expect(call("/new-project")).rejects.toMatchObject({
+                code: "route_open_withdrawn",
+            });
+            expect(daemon.drain()).toBeNull();
+        } finally {
+            for (const client of connected) await client.closeAsync();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("an explicit path pins the daemon through an idle facade reconnect", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-turnover-"));
         const daemon = new FakeDaemon();
