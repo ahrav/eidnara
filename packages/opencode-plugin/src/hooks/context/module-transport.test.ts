@@ -1671,6 +1671,31 @@ describe("managed startup envelope harness closures", () => {
 });
 
 describe("HostModuleTransport prepareSession", () => {
+    test("retirement holds one route slot and releases it after acknowledgement", async () => {
+        const instance = new HostModuleTransport(UNUSED_CONNECTION_FILE);
+        const transport = internals(instance);
+        const retired = Promise.withResolvers<boolean>();
+        let opened = 0;
+        transport.client = {
+            routeOpen: async () => new RouteHandle(++opened, 1),
+            closeRoute: async () => {},
+            closeRouteUntilGone: () => ({ sent: Promise.resolve(), settled: retired.promise }),
+            request: async () => ({ ok: true }),
+        } as unknown as HostClient;
+        for (let index = 0; index < 1024; index += 1) {
+            await instance.prepareSession(`owned-${index}`, "/project");
+        }
+        instance.closeSession("owned-0");
+        await expect(instance.prepareSession("successor", "/project")).rejects.toMatchObject({ code: "EBUSY" });
+        expect(opened).toBe(1024);
+        await expect(instance.call({ sessionId: "owned-1", projectRoot: "/project", method: "session.status", body: { method: "session.status" } })).resolves.toEqual({ ok: true });
+        expect(opened).toBe(1024);
+        retired.resolve(true);
+        await Bun.sleep(0);
+        await expect(instance.prepareSession("successor", "/project")).resolves.toBeUndefined();
+        expect(opened).toBe(1025);
+    });
+
     test.each([
         1, 64, 65,
     ])("a verified replacement releases %s unconfirmed route closes", async (count) => {

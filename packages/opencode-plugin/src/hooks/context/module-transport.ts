@@ -575,6 +575,7 @@ export class HostModuleTransport {
     private readonly unconfirmedCloses = new Map<string, Uint8Array>();
     private readonly closeFenceOverflow = new Map<string, Uint8Array>();
     private pendingRetirements = 0;
+    private liveOpenReservations = 0;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
 
     private canonicalRootCache = new Map<string, string>();
@@ -1332,7 +1333,7 @@ export class HostModuleTransport {
             }
 
             if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
-                this.routes.size + this.routeOpenings.size + this.pendingRetirements >= MAX_OWNED_ROUTES) {
+                this.routes.size + this.liveOpenReservations + this.pendingRetirements >= MAX_OWNED_ROUTES) {
                 throw this.queueFullError();
             }
             const state = { closed: false };
@@ -1349,6 +1350,7 @@ export class HostModuleTransport {
                     };
                 },
             } as OpeningRoute;
+            this.liveOpenReservations += 1;
             routeOpening.promise = (async (): Promise<EnsuredRoute> => {
                 const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
                 const identity: BindIdentity = {
@@ -1412,7 +1414,7 @@ export class HostModuleTransport {
                     this.client !== client ||
                     generation !== this.connectionGeneration
                 ) {
-                    await this.retireRoute(sessionId, client, route);
+                    await this.retireRoute(sessionId, client, route, false);
                     if (withdrawn) {
                         throw this.routeOpeningWithdrawn();
                     }
@@ -1425,7 +1427,7 @@ export class HostModuleTransport {
                         client.authenticatedRouteDaemon?.(route) ?? client.authenticated?.daemonId;
                     const pinned = (this.explicitDaemonId ??= actual);
                     if (pinned && actual && !sameDaemonId(pinned, actual)) {
-                        void this.retireRoute(sessionId, client, route);
+                        await this.retireRoute(sessionId, client, route, false);
                         throw new HostCallError(
                             "not_sent",
                             "authenticated daemon changed while binding",
@@ -1457,6 +1459,7 @@ export class HostModuleTransport {
             })();
             this.routeOpenings.set(routeKey, routeOpening);
             const clear = () => {
+                this.liveOpenReservations -= 1;
                 if (this.routeOpenings.get(routeKey) === routeOpening)
                     this.routeOpenings.delete(routeKey);
             };
@@ -1548,7 +1551,7 @@ export class HostModuleTransport {
         void this.retireRoute(sessionId, client, route);
     }
 
-    private retireRoute(sessionId: string, client: HostClient, route: RouteHandle): Promise<void> {
+    private retireRoute(sessionId: string, client: HostClient, route: RouteHandle, charge = true): Promise<void> {
         const daemon = client.authenticatedRouteDaemon?.(route);
         const fail = (error: unknown) => {
             if (isStaleRouteHandleFailure(error)) {
@@ -1568,7 +1571,7 @@ export class HostModuleTransport {
                 if (ack === false && daemon) this.rememberUnconfirmedClose(sessionId, daemon);
             });
             this.closeTickets.set(route, settled);
-            this.trackRetirement(sessionId, settled);
+            this.trackRetirement(sessionId, settled, charge);
             void close.sent.catch(fail);
             return settled;
         } catch (error) {
@@ -1594,14 +1597,14 @@ export class HostModuleTransport {
         this.unconfirmedCloses.set(sessionId, daemon);
     }
 
-    private trackRetirement(sessionId: string, settled: Promise<void>): void {
+    private trackRetirement(sessionId: string, settled: Promise<void>, charge: boolean): void {
         const pending = this.closingSessions.get(sessionId) ?? new Set<Promise<void>>();
         this.closingSessions.set(sessionId, pending);
         if (pending.has(settled)) return;
         pending.add(settled);
-        this.pendingRetirements += 1;
+        if (charge) this.pendingRetirements += 1;
         void settled.then(() => {
-            this.pendingRetirements -= 1;
+            if (charge) this.pendingRetirements -= 1;
             pending.delete(settled);
             if (pending.size === 0 && this.closingSessions.get(sessionId) === pending) {
                 this.closingSessions.delete(sessionId);
@@ -1612,7 +1615,7 @@ export class HostModuleTransport {
     private withdrawOpening(sessionId: string, opening: OpeningRoute): void {
         if (opening.state.closed) return;
         opening.state.closed = true;
-        this.trackRetirement(sessionId, opening.settled);
+        this.trackRetirement(sessionId, opening.settled, false);
     }
 
     private dropRoute(routeKey: string, route?: RouteHandle): void {
