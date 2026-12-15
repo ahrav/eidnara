@@ -57,7 +57,7 @@ export const TRANSFORM_SEND_TIMEOUT_MS = 5_000;
 export const MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000;
 const SERIAL_LANE_MAX_WAITERS = 16;
 const MAX_ROUTE_OPENINGS = 64;
-const MAX_UNCONFIRMED_DAEMONS = 8;
+const MAX_OWNED_ROUTES = 1_024;
 const SERIAL_LANE_MAX_WAITERS_PER_SESSION = 8;
 const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
@@ -574,7 +574,7 @@ export class HostModuleTransport {
     private readonly closingSessions = new Map<string, Set<Promise<void>>>();
     private readonly unconfirmedCloses = new Map<string, Uint8Array>();
     private readonly closeFenceOverflow = new Map<string, Uint8Array>();
-    private closeFenceCapacityReached = false;
+    private pendingRetirements = 0;
     private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
 
     private canonicalRootCache = new Map<string, string>();
@@ -1219,7 +1219,7 @@ export class HostModuleTransport {
             );
             if (connected) connected.client = client;
             if (sessionClosed()) throw this.sessionClosedError(sessionId);
-            if (this.closeFenceCapacityReached) throw this.queueFullError();
+
             let routeDaemonId = expectedDaemonId;
             if (this.unconfirmedCloses.size || this.closeFenceOverflow.size) {
                 const current =
@@ -1331,7 +1331,10 @@ export class HostModuleTransport {
                 continue;
             }
 
-            if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS) throw this.queueFullError();
+            if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS ||
+                this.routes.size + this.routeOpenings.size + this.pendingRetirements >= MAX_OWNED_ROUTES) {
+                throw this.queueFullError();
+            }
             const state = { closed: false };
             let joiners = 0;
             const routeOpening = {
@@ -1585,14 +1588,7 @@ export class HostModuleTransport {
             !this.unconfirmedCloses.has(sessionId)
         ) {
             const key = Buffer.from(daemon).toString("hex");
-            if (
-                this.closeFenceOverflow.size >= MAX_UNCONFIRMED_DAEMONS &&
-                !this.closeFenceOverflow.has(key)
-            ) {
-                this.closeFenceCapacityReached = true;
-            } else {
-                this.closeFenceOverflow.set(key, daemon);
-            }
+            this.closeFenceOverflow.set(key, daemon);
             return;
         }
         this.unconfirmedCloses.set(sessionId, daemon);
@@ -1601,8 +1597,11 @@ export class HostModuleTransport {
     private trackRetirement(sessionId: string, settled: Promise<void>): void {
         const pending = this.closingSessions.get(sessionId) ?? new Set<Promise<void>>();
         this.closingSessions.set(sessionId, pending);
+        if (pending.has(settled)) return;
         pending.add(settled);
+        this.pendingRetirements += 1;
         void settled.then(() => {
+            this.pendingRetirements -= 1;
             pending.delete(settled);
             if (pending.size === 0 && this.closingSessions.get(sessionId) === pending) {
                 this.closingSessions.delete(sessionId);

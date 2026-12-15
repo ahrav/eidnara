@@ -195,6 +195,7 @@ describe("Kernel transport over the routed facade", () => {
     test.each([
         "stale request",
         "invalidate before close",
+        "acknowledged before close",
     ] as const)("%s keeps an unretired route fenced on the same daemon", async (how) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-unretired-"));
         const daemon = new FakeDaemon();
@@ -218,8 +219,13 @@ describe("Kernel transport over the routed facade", () => {
         try {
             const first = call(PROJECT);
             await daemon.acceptRouteOpen();
-            await daemon.answerRouted({ ok: true });
+            const served = await daemon.nextRequest();
+            daemon.respond(served.header, { ok: true });
             await first;
+            if (how === "acknowledged before close") {
+                daemon.send({ ty: FrameType.Goodbye, channel: served.header.channel, epoch: served.header.epoch });
+                await Bun.sleep(0);
+            }
             daemon.send({ ty: FrameType.Goodbye });
             await Bun.sleep(0);
             if (how === "stale request") {
@@ -235,9 +241,14 @@ describe("Kernel transport over the routed facade", () => {
             });
             connected.push(same);
             attach(same);
-            await expect(call("/new-project")).rejects.toMatchObject({
-                code: "route_open_withdrawn",
-            });
+            if (how === "acknowledged before close") {
+                const next = call("/new-project");
+                await daemon.acceptRouteOpen();
+                await daemon.answerRouted({ ok: true });
+                expect(await next).toEqual({ ok: true });
+            } else {
+                await expect(call("/new-project")).rejects.toMatchObject({ code: "route_open_withdrawn" });
+            }
             expect(daemon.drain()).toBeNull();
         } finally {
             for (const client of connected) await client.closeAsync();
