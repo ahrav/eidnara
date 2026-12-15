@@ -1534,8 +1534,14 @@ async fn work_offered_while_the_route_drains_is_joined_or_refused() {
             host.handler.blocking_started_at_route_gone(),
             "round {round}: blocking work started after route-gone ran"
         );
-        let (_, ack) = client.frames_until_corr(0, BUDGET).await.expect("route retirement");
-        assert_eq!((ack.ty, ack.channel, ack.epoch), (TY_GOODBYE, channel, epoch));
+        let (_, ack) = client
+            .frames_until_corr(0, BUDGET)
+            .await
+            .expect("route retirement");
+        assert_eq!(
+            (ack.ty, ack.channel, ack.epoch),
+            (TY_GOODBYE, channel, epoch)
+        );
     }
     host.shutdown_gracefully().await;
 }
