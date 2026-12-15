@@ -1252,8 +1252,15 @@ export class HostModuleTransport {
                 if (typeof client.routeRetired === "function") {
                     if (uncertain) {
                         for (const [handle, daemon] of uncertain) {
-                            if (!(await this.proveRetirement(client, handle, daemon, deadline, signal))) break;
+                            const retired = await this.proveRetirement(
+                                client,
+                                handle,
+                                daemon,
+                                deadline,
+                                signal,
+                            );
                             if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                            if (!retired) break;
                             this.forgetUnconfirmedClose(sessionId, uncertain, handle);
                         }
                     }
@@ -1349,7 +1356,8 @@ export class HostModuleTransport {
             if (this.ownedRouteCount() >= MAX_OWNED_ROUTES) {
                 if (!reclaimed) {
                     reclaimed = true;
-                    if (await this.reclaimRetirement(client, sessionId, deadline, signal)) continue;
+                    await this.reclaimRetirement(client, sessionId, deadline, signal);
+                    continue;
                 }
                 throw this.queueFullError();
             }
@@ -1622,34 +1630,61 @@ export class HostModuleTransport {
     }
 
     private ownedRouteCount(): number {
-        return this.routes.size + this.liveOpenReservations + this.pendingRetirements + this.unconfirmedRouteCount;
+        return (
+            this.routes.size +
+            this.liveOpenReservations +
+            this.pendingRetirements +
+            this.unconfirmedRouteCount
+        );
     }
 
-    private async proveRetirement(client: HostClient, handle: RouteHandle, daemon: Uint8Array, deadline: Deadline, signal?: AbortSignal): Promise<boolean> {
+    private async proveRetirement(
+        client: HostClient,
+        handle: RouteHandle,
+        daemon: Uint8Array,
+        deadline: Deadline,
+        signal?: AbortSignal,
+    ): Promise<boolean> {
         let retired = false;
         try {
-            retired = await this.beforeDeadline(untilAborted(client.routeRetired(handle, deadline, daemon), signal), deadline,
-                "proving prior route retirement", () => new WaiterDetachedError("deadline"));
+            retired = await this.beforeDeadline(
+                untilAborted(client.routeRetired(handle, deadline, daemon), signal),
+                deadline,
+                "proving prior route retirement",
+                () => new WaiterDetachedError("deadline"),
+            );
         } catch (error) {
             if (!isHostCallError(error) || error.kind !== "terminal") throw error;
         }
         signal?.throwIfAborted();
         if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
-        if (this.client !== client) throw this.connectionChangedError("daemon changed during route retirement proof");
+        if (this.client !== client)
+            throw this.connectionChangedError("daemon changed during route retirement proof");
         return retired;
     }
 
-    private async reclaimRetirement(client: HostClient, sessionId: string, deadline: Deadline, signal?: AbortSignal): Promise<boolean> {
+    private async reclaimRetirement(
+        client: HostClient,
+        sessionId: string,
+        deadline: Deadline,
+        signal?: AbortSignal,
+    ): Promise<boolean> {
         if (typeof client.routeRetired !== "function") return false;
-        const records = [...this.unconfirmedCloses].flatMap(([owner, routes]) => owner === sessionId ? [] :
-            [...routes].map(([handle, daemon]) => ({ owner, routes, handle, daemon })));
+        const records = [...this.unconfirmedCloses].flatMap(([owner, routes]) =>
+            owner === sessionId
+                ? []
+                : [...routes].map(([handle, daemon]) => ({ owner, routes, handle, daemon })),
+        );
         if (records.length === 0) return false;
         for (let n = 0; n < Math.min(MAX_FOREIGN_RETIREMENT_PROBES, records.length); n += 1) {
             const offset = this.retirementProbeOffset % records.length;
             this.retirementProbeOffset = (offset + 1) % records.length;
             const record = records[offset];
+            if (this.ownedRouteCount() < MAX_OWNED_ROUTES) return true;
             if (!record || !record.routes.has(record.handle)) continue;
-            if (await this.proveRetirement(client, record.handle, record.daemon, deadline, signal)) {
+            if (
+                await this.proveRetirement(client, record.handle, record.daemon, deadline, signal)
+            ) {
                 this.forgetUnconfirmedClose(record.owner, record.routes, record.handle);
                 return true;
             }
