@@ -455,6 +455,7 @@ unsafe fn copy_words_in(source: &[u8], destination: *mut u8) {
 const PREFETCHED_COPY_IN_MIN_BYTES: usize = if cfg!(miri) { 256 } else { 1 << 20 };
 
 /// Destination bytes between the line being stored and the line being prefetched.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 const COPY_IN_PREFETCH_DISTANCE: usize = 4096;
 
 /// The relaxed `AtomicU64` stores of [`copy_in`]'s word loop, with a write prefetch
