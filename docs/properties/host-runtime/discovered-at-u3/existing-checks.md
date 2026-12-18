@@ -246,8 +246,10 @@ enforced at `:161`.
 **Contract-versus-check note.** `:375` compares the fixture manifest's stored
 `fingerprint` with the crate's own `canonical_fingerprint` (`:384-388`). The
 "generator's independent fingerprint function" the record names is
-`tests/fixtures/generate-local_embeddings-tiny.py`, which no test executes; the
-independence is exercised only when a human regenerates the fixture. `:282`
+`canonical_fingerprint` in `tests/local_embeddings_fixture.rs`, a file added
+after `572315a`. Its test regenerates every fixture artifact, the manifest
+fingerprint included, and compares the bytes with the committed files on every
+CI run, so CI exercises the independence. `:282`
 flips the last byte of seven named artifacts (`:283-291`) and asserts `"hash
 mismatch"`; it does not enumerate the pre-image lines at
 `src/local_embeddings/bundle.rs:577` onward, so an artifact added to the bundle but
@@ -618,9 +620,10 @@ proves.
   file. `.expect(` labels were printed; `checked_` and `saturating_` sites
   were counted, not read.
 - Whether the release profile enables `debug-assertions` was not read.
-- `tests/fixtures/generate-local_embeddings-tiny.py` was not read. Its role as the
-  fingerprint oracle is taken from the record and from the assertion message
-  at `tests/local_embeddings_bundle.rs:387`.
+- The fingerprint oracle's role is taken from the record and from the
+  assertion message at `tests/local_embeddings_bundle.rs:387`. The oracle is
+  `tests/local_embeddings_fixture.rs`, a file added after `572315a`, which
+  regenerates and checks the bundle on every CI run.
 
 ## Open questions
 
