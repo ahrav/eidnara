@@ -171,6 +171,14 @@ fn main() {
             pi_rejected_temperature_retries_without_temperature,
         ),
         (
+            "pi_temperature_refused_beside_thinking_retries_without_temperature",
+            pi_temperature_refused_beside_thinking_retries_without_temperature,
+        ),
+        (
+            "pi_model_execution_hook_omits_temperature_when_thinking_is_on",
+            pi_model_execution_hook_omits_temperature_when_thinking_is_on,
+        ),
+        (
             "pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider",
             pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider,
         ),
@@ -693,11 +701,11 @@ mod fixture {
     }
 
     /// The provider refuses any request that carries a temperature and answers one without it.
-    fn temperature_rejected(out: PathBuf) -> ! {
+    fn temperature_rejected(out: PathBuf, refusal: &str) -> ! {
         let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
         let end = if std::env::var_os("EIDNARA_MODEL_EXECUTION_TEMPERATURE").is_some() {
             fs::write(out.join("temperature-attempted"), b"1").expect("write temperature marker");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "The model returned the following errors: `temperature` is deprecated for this model.", "content": []}})
+            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": refusal, "content": []}})
         } else {
             serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "native decoding answer"}]}})
         };
@@ -917,7 +925,16 @@ mod fixture {
                 alias_auth_retry_lingering(out.expect("alias fixture needs an out dir"));
             }
             Ok("temperature_rejected") => {
-                temperature_rejected(out.expect("temperature fixture needs an out dir"));
+                temperature_rejected(
+                    out.expect("temperature fixture needs an out dir"),
+                    "The model returned the following errors: `temperature` is deprecated for this model.",
+                );
+            }
+            Ok("thinking_temperature_rejected") => {
+                temperature_rejected(
+                    out.expect("temperature fixture needs an out dir"),
+                    "temperature may only be set to 1 when thinking is enabled",
+                );
             }
             Ok("alias_refuses_temperature") => {
                 alias_refuses_temperature(out.expect("alias temperature fixture needs an out dir"));
@@ -3404,6 +3421,110 @@ fn pi_rejected_temperature_retries_without_temperature() {
         |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
     ));
     assert!(setup.out.path().join("temperature-attempted").exists());
+}
+
+/// Owner queue 128: a provider that refuses a temperature beside thinking ("temperature may only be
+/// set to 1 when thinking is enabled", Anthropic's and Bedrock's text for Opus 5.5 under Pi
+/// 0.80.2) gets the request once more without it, as for any refused temperature.
+fn pi_temperature_refused_beside_thinking_retries_without_temperature() {
+    let setup = RunSetup::new();
+    let backend = pi_backend(
+        &setup,
+        &[(BEHAVIOR_ENV, "thinking_temperature_rejected")],
+        Vec::new(),
+        None,
+    );
+    let (terminal, events) = execute(
+        &backend,
+        request(setup.project.path(), Harness::Pi, "anthropic/m", None),
+    );
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    assert!(events.iter().any(
+        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
+    ));
+    assert!(setup.out.path().join("temperature-attempted").exists());
+}
+
+/// Owner queue 128: the hook sends no temperature in a request that has thinking on, which
+/// Anthropic's Messages API and Bedrock's Converse API refuse beside any temperature but 1, and
+/// keeps the requested temperature when thinking is off or absent. The Converse payload is the
+/// shape Pi 0.80.2 builds for Opus 5.5, as the A/B gateway reads it: `inferenceConfig` beside
+/// `additionalModelRequestFields.thinking`. The daemon's closure calls (block-order judging, the
+/// classifier, the summarizer) all ask for temperature 0.1.
+fn pi_model_execution_hook_omits_temperature_when_thinking_is_on() {
+    let stdout = run_hook_driver(
+        r#"const handlers = [];
+const pi = { on(name, fn) { if (name === "before_provider_request") handlers.push(fn); } };
+hook(pi);
+const apply = (payload) => handlers[0]({ payload }, { model: { compat: {} } });
+const converse = (thinking, inference = { maxTokens: 4096 }) => ({
+  modelId: "us.anthropic.claude-opus-5-5",
+  messages: [{ role: "user", content: [{ text: "1. Use pnpm for every package." }] }],
+  system: [{ text: "You sort statements." }],
+  inferenceConfig: inference,
+  ...(thinking === undefined ? {} : { additionalModelRequestFields: { thinking } }),
+});
+const messages = (thinking) => ({
+  model: "claude-opus-5-5",
+  max_tokens: 4096,
+  messages: [],
+  ...(thinking === undefined ? {} : { thinking }),
+});
+for (const payload of [
+  converse({ type: "enabled", budget_tokens: 1024 }),
+  converse({ type: "adaptive" }),
+  converse({ type: "enabled", budget_tokens: 1024 }, { maxTokens: 9, temperature: 0.7 }),
+  messages({ type: "enabled", budget_tokens: 1024 }),
+  messages({ type: "adaptive" }),
+  converse({ type: "disabled" }),
+  converse(undefined),
+  messages({ type: "disabled" }),
+  messages(undefined),
+]) console.log(JSON.stringify(apply(payload)));
+"#,
+        &[
+            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "4096"),
+            (MODEL_EXECUTION_TEMPERATURE_ENV, "0.1"),
+        ],
+    );
+    let payloads: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("payload json"))
+        .collect();
+    assert_eq!(payloads.len(), 9, "{stdout}");
+    // Thinking on: no temperature in either spelling, an earlier handler's removed, and the
+    // thinking field and the output cap as Pi and the hook set them.
+    for payload in &payloads[..3] {
+        assert_eq!(payload["inferenceConfig"]["maxTokens"], 4096, "{payload}");
+        assert!(
+            payload["inferenceConfig"].get("temperature").is_none(),
+            "{payload}"
+        );
+        assert!(payload.get("temperature").is_none(), "{payload}");
+        assert!(
+            payload["additionalModelRequestFields"]["thinking"].is_object(),
+            "{payload}"
+        );
+    }
+    assert_eq!(
+        payloads[0]["additionalModelRequestFields"]["thinking"],
+        serde_json::json!({"type": "enabled", "budget_tokens": 1024})
+    );
+    for payload in &payloads[3..5] {
+        assert_eq!(payload["max_tokens"], 4096, "{payload}");
+        assert!(payload.get("temperature").is_none(), "{payload}");
+        assert!(payload["thinking"].is_object(), "{payload}");
+    }
+    // Thinking off or absent: the requested temperature goes out.
+    for payload in &payloads[5..7] {
+        assert_eq!(payload["inferenceConfig"]["temperature"], 0.1, "{payload}");
+    }
+    for payload in &payloads[7..9] {
+        assert_eq!(payload["temperature"], 0.1, "{payload}");
+    }
 }
 
 /// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.

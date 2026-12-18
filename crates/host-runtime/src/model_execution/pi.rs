@@ -806,17 +806,19 @@ fn parse_pi_transcript(stdout: &[u8]) -> Result<(Vec<BackendEvent>, BackendTermi
 const PI_TEMPERATURE_REJECTED_MESSAGE: &str = "pi provider rejected the requested temperature";
 
 /// Whether provider error text refuses the `temperature` parameter itself, as Bedrock does for a
-/// model that accepts only its native decoding (`temperature` is deprecated for this model) and
-/// OpenAI does for a reasoning model (Unsupported parameter: 'temperature').
+/// model that accepts only its native decoding (`temperature` is deprecated for this model),
+/// OpenAI does for a reasoning model (Unsupported parameter: 'temperature'), and Anthropic and
+/// Bedrock do beside thinking (`temperature` may only be set to 1 when thinking is enabled).
 ///
 /// A provider can report several validation errors in one message, so the refusal phrase must sit in the
 /// same sentence or clause as `temperature`; clauses end at `.`, `,`, `;`, or a line break.
 fn rejects_temperature(provider_text: &str) -> bool {
-    const PHRASES: [&str; 4] = [
+    const PHRASES: [&str; 5] = [
         "deprecated",
         "not supported",
         "unsupported",
         "does not support",
+        "when thinking is enabled",
     ];
     let lower = provider_text.to_ascii_lowercase();
     lower.split(['.', ',', ';', '\n']).any(|clause| {
@@ -1213,6 +1215,9 @@ mod tests {
             "Unsupported parameter: 'temperature' is not supported with this model.",
             "Unsupported value: 'temperature' does not support 0.2 with this model. Only the default (1) value is supported.",
             "This model does not support temperature",
+            // Anthropic's and Bedrock's refusal of a temperature beside thinking.
+            "temperature may only be set to 1 when thinking is enabled",
+            "`temperature` may only be set to 1 when thinking is enabled. See the documentation.",
         ] {
             assert!(rejects_temperature(text), "{text}");
             let message = serde_json::json!({
@@ -1236,6 +1241,7 @@ mod tests {
             "`top_k` is deprecated for this model.\n`temperature` must be at most 1.",
             "`temperature` must be at most 1, `top_k` is unsupported",
             "temperature: Input should be less than or equal to 1, top_k: Extra inputs are not permitted, unsupported",
+            "`budget_tokens` must be less than `max_tokens` when thinking is enabled; `temperature` must be at most 1",
         ] {
             assert!(!rejects_temperature(text), "{text}");
         }

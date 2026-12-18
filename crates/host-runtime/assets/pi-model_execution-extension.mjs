@@ -12,7 +12,8 @@
 // temperature at all: the hook sends none, as Pi's own provider does, and
 // removes any `temperature` an earlier handler left in a spelling it owns,
 // since that API refuses the field and a refused request costs a whole
-// retried run.
+// retried run. A request with thinking on is treated the same way, since
+// the APIs that take thinking refuse a temperature beside it.
 // The hook preserves every
 // unrelated payload field, and throws on payload shapes it does not
 // recognize. Pi's runner logs a handler's throw and sends the payload it
@@ -57,6 +58,23 @@ function modelRefusesTemperature(ctx) {
 	} catch {
 		return false;
 	}
+}
+
+// A request with thinking on takes no temperature but the default: Anthropic's
+// Messages API and Bedrock's Converse API refuse any other value ("temperature
+// may only be set to 1 when thinking is enabled"). Pi turns thinking on from
+// the model's own level when the run names none, as for Opus 5.5 under Pi
+// 0.80.2, so the hook reads it from the payload Pi built: `thinking` in the
+// Anthropic spelling, `additionalModelRequestFields.thinking` in the Converse
+// one. `disabled`, or no thinking field, keeps the requested temperature.
+function thinkingOn(payload) {
+	const extra = isPlainObject(payload.additionalModelRequestFields)
+		? payload.additionalModelRequestFields
+		: undefined;
+	return [payload.thinking, extra?.thinking].some(
+		(thinking) =>
+			isPlainObject(thinking) && (thinking.type === "enabled" || thinking.type === "adaptive"),
+	);
 }
 
 // A run sends one user message and ends, so the only later request that
@@ -135,14 +153,16 @@ export default function (pi) {
 		const maxOutputTokens = requiredNumber(MAX_OUTPUT_TOKENS_ENV);
 		const requestedTemperature = process.env[TEMPERATURE_ENV] === undefined
 			? undefined : requiredNumber(TEMPERATURE_ENV);
-		const refusesTemperature = modelRefusesTemperature(ctx);
-		const temperature = refusesTemperature ? undefined : requestedTemperature;
 		const payload = event.payload;
 		if (!isPlainObject(payload)) {
 			throw new Error(
 				"model_execution payload hook: unsupported provider payload shape",
 			);
 		}
+		// A model the registry marks as refusing `temperature`, and a request with thinking on,
+		// take none: the hook sends no temperature and removes one an earlier handler left.
+		const omitTemperature = modelRefusesTemperature(ctx) || thinkingOn(payload);
+		const temperature = omitTemperature ? undefined : requestedTemperature;
 		// Closed shape set: at least one known provider-native output-token
 		// spelling must already exist on the payload (or a Gemini-style
 		// generationConfig object). Anything else is an unknown wire family
@@ -185,7 +205,7 @@ export default function (pi) {
 		if (spellings.length > 0 && temperature !== undefined) {
 			next.temperature = temperature;
 		}
-		if (refusesTemperature) {
+		if (omitTemperature) {
 			delete next.temperature;
 		}
 		if (generationConfig !== null) {
@@ -194,7 +214,7 @@ export default function (pi) {
 				maxOutputTokens,
 				...(temperature === undefined ? {} : { temperature }),
 			};
-			if (refusesTemperature) {
+			if (omitTemperature) {
 				delete next.generationConfig.temperature;
 			}
 		}
@@ -204,7 +224,7 @@ export default function (pi) {
 				maxTokens: maxOutputTokens,
 				...(temperature === undefined ? {} : { temperature }),
 			};
-			if (refusesTemperature) {
+			if (omitTemperature) {
 				delete next.inferenceConfig.temperature;
 			}
 		}
