@@ -1,0 +1,702 @@
+//! This test builds the `local_embeddings-tiny` bundle in memory and compares each artifact byte for byte with its
+//! committed file in `tests/fixtures/local_embeddings-tiny/`.
+//!
+//! The model's two outputs make output selection observable: `last_hidden_state` gathers rows of the embedding
+//! table stored in `embedding.bin` and is the certified output, and `token_embeddings` adds a fixed offset to it
+//! as a dimension-compatible decoy. Each corpus vector is the mean of its text's token rows, L2-normalized as
+//! FastEmbed normalizes. This file's `canonical_fingerprint` computes the manifest fingerprint as a separate
+//! implementation of `host_runtime::local_embeddings::bundle::canonical_fingerprint`, so the committed manifest
+//! is an oracle outside the crate.
+//!
+//! `EIDNARA_REGENERATE_FIXTURES=1 cargo test -p host-runtime --test local_embeddings_fixture` writes the
+//! artifacts into the fixture directory in place of the comparison.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+const REGENERATE_ENV: &str = "EIDNARA_REGENERATE_FIXTURES";
+
+const DIMS: usize = 8;
+const MAX_TOKENS: usize = 8;
+const PAD_TOKEN: &str = "[PAD]";
+const UNK_TOKEN: &str = "[UNK]";
+const UNK_ID: usize = 1;
+const WORDS: [&str; 10] = [
+    "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
+];
+const VOCAB_SIZE: usize = WORDS.len() + 2;
+
+/// The embedding table as IEEE 754 single-precision bit patterns, one row per token id.
+const TABLE_BITS: [[u32; DIMS]; VOCAB_SIZE] = [
+    [
+        0x3f779860, 0x3fccea4a, 0x3e5fbfa2, 0x3f9278b8, 0xbfb61ecc, 0x3dfe3fda, 0x3f778d30,
+        0x3f6e7c95,
+    ],
+    [
+        0x3cf49ae2, 0x401082a4, 0x3fbbf243, 0x3eeb78b8, 0x3f15f26a, 0x3f9e518c, 0x3f851322,
+        0xbfe8b045,
+    ],
+    [
+        0x3ff97160, 0xbfc933ce, 0xbf879f47, 0xbf123a0a, 0x3eff179c, 0xbff17738, 0x3e27c900,
+        0x3ec034a9,
+    ],
+    [
+        0x3e9ed1dc, 0xc00901e5, 0xbf8c284e, 0xbf0a42a7, 0xbf8729cd, 0x3e1a2f5f, 0xbf4512ce,
+        0xbf9059d5,
+    ],
+    [
+        0x3de0d8d9, 0xbf16dfe4, 0x3f875ee4, 0x3ec1ec07, 0x3d4a9825, 0xbe9a990e, 0xbf49b4aa,
+        0x3d919544,
+    ],
+    [
+        0x3f21497f, 0xbf9479f2, 0x3f121f78, 0x3fd7ae35, 0x3f89524f, 0xbd7ea0bb, 0x3fa22733,
+        0x3f396c03,
+    ],
+    [
+        0x3e834cf6, 0xbebbd7b1, 0x3f64cfab, 0x3f2d8a16, 0xbe896203, 0xc00ef4dd, 0x3f4371ab,
+        0xbe462dd2,
+    ],
+    [
+        0x401c0d5c, 0xbfc22b98, 0xbe76221a, 0xbeae3205, 0x3f6577fb, 0x3ef138be, 0xbf3e67ac,
+        0xbdc402ce,
+    ],
+    [
+        0x3fdd7219, 0xbf1a8beb, 0xbec618ea, 0xc0268160, 0x3e89220c, 0xbfacf5cc, 0xbf9de54c,
+        0x3fb288fa,
+    ],
+    [
+        0x40038be0, 0xbf6e83c9, 0xbf32fe5f, 0x3f4e93c1, 0x3f36bc53, 0xbf93467e, 0x3e61c3ae,
+        0x3f1a5b01,
+    ],
+    [
+        0x3f694999, 0xbe90e284, 0x3f97a10b, 0xbf5e3301, 0x3d8c035c, 0x3fb12bcf, 0x3e13b274,
+        0x3f78054a,
+    ],
+    [
+        0xbe0ddb18, 0xbfb223a0, 0xc00040ce, 0xbea72126, 0x3e09df00, 0x4000ab68, 0x3de4c739,
+        0x3ec3c2d9,
+    ],
+];
+
+/// `token_embeddings` has the shape of `last_hidden_state` and differs from it in every component by this offset.
+const OFFSET: [f32; DIMS] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0];
+
+/// The producer and graph names in `model.onnx`. Both enter the model digest and, through it, the fingerprint.
+const PRODUCER_NAME: &str = "synapse-tiny-generator";
+const GRAPH_NAME: &str = "synapse_tiny";
+
+const CORPUS_TEXTS: [&str; 6] = [
+    "alpha beta gamma",
+    "kappa iota theta eta",
+    "alpha",
+    "alpha beta gamma delta epsilon zeta eta theta",
+    "alpha beta gamma delta epsilon zeta eta theta iota kappa",
+    "unknownword alpha",
+];
+
+/// Field numbers and enum values of `onnx.proto`.
+mod onnx {
+    pub const MODEL_IR_VERSION: u32 = 1;
+    pub const MODEL_PRODUCER_NAME: u32 = 2;
+    pub const MODEL_GRAPH: u32 = 7;
+    pub const MODEL_OPSET_IMPORT: u32 = 8;
+    pub const OPSET_DOMAIN: u32 = 1;
+    pub const OPSET_VERSION: u32 = 2;
+    pub const GRAPH_NODE: u32 = 1;
+    pub const GRAPH_NAME: u32 = 2;
+    pub const GRAPH_INITIALIZER: u32 = 5;
+    pub const GRAPH_INPUT: u32 = 11;
+    pub const GRAPH_OUTPUT: u32 = 12;
+    pub const NODE_INPUT: u32 = 1;
+    pub const NODE_OUTPUT: u32 = 2;
+    pub const NODE_OP_TYPE: u32 = 4;
+    pub const NODE_ATTRIBUTE: u32 = 5;
+    pub const ATTRIBUTE_NAME: u32 = 1;
+    pub const ATTRIBUTE_I: u32 = 3;
+    pub const ATTRIBUTE_TYPE: u32 = 20;
+    pub const ATTRIBUTE_TYPE_INT: u64 = 2;
+    pub const TENSOR_DIMS: u32 = 1;
+    pub const TENSOR_DATA_TYPE: u32 = 2;
+    pub const TENSOR_FLOAT_DATA: u32 = 4;
+    pub const TENSOR_NAME: u32 = 8;
+    pub const TENSOR_EXTERNAL_DATA: u32 = 13;
+    pub const TENSOR_DATA_LOCATION: u32 = 14;
+    pub const DATA_LOCATION_EXTERNAL: u64 = 1;
+    pub const ENTRY_KEY: u32 = 1;
+    pub const ENTRY_VALUE: u32 = 2;
+    pub const VALUE_INFO_NAME: u32 = 1;
+    pub const VALUE_INFO_TYPE: u32 = 2;
+    pub const TYPE_TENSOR_TYPE: u32 = 1;
+    pub const TENSOR_TYPE_ELEM_TYPE: u32 = 1;
+    pub const TENSOR_TYPE_SHAPE: u32 = 2;
+    pub const SHAPE_DIM: u32 = 1;
+    pub const DIM_VALUE: u32 = 1;
+    pub const DIM_PARAM: u32 = 2;
+    pub const FLOAT: u64 = 1;
+    pub const INT64: u64 = 7;
+}
+
+#[test]
+fn the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle() {
+    let dir = fixture_dir();
+    let artifacts = bundle();
+    if std::env::var_os(REGENERATE_ENV).is_some_and(|value| value == "1") {
+        for (name, bytes) in &artifacts {
+            std::fs::write(dir.join(name), bytes)
+                .unwrap_or_else(|error| panic!("write {name}: {error}"));
+        }
+        return;
+    }
+    let mut committed: Vec<String> = std::fs::read_dir(&dir)
+        .expect("fixture dir")
+        .map(|entry| {
+            let name = entry.expect("fixture entry").file_name();
+            name.into_string().expect("fixture file names are UTF-8")
+        })
+        .collect();
+    committed.sort_unstable();
+    let mut generated: Vec<&str> = artifacts.iter().map(|(name, _)| *name).collect();
+    generated.sort_unstable();
+    assert_eq!(
+        committed, generated,
+        "the fixture directory holds exactly the generated artifacts"
+    );
+    for (name, bytes) in &artifacts {
+        let on_disk =
+            std::fs::read(dir.join(name)).unwrap_or_else(|error| panic!("read {name}: {error}"));
+        if let Some(offset) = first_difference(&on_disk, bytes) {
+            panic!(
+                "{name} differs from the generated bytes at offset {offset} \
+                 (committed {} bytes, generated {} bytes); regenerate with \
+                 {REGENERATE_ENV}=1 cargo test -p host-runtime --test local_embeddings_fixture",
+                on_disk.len(),
+                bytes.len()
+            );
+        }
+    }
+}
+
+fn fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/local_embeddings-tiny")
+}
+
+fn first_difference(committed: &[u8], generated: &[u8]) -> Option<usize> {
+    committed
+        .iter()
+        .zip(generated)
+        .position(|(left, right)| left != right)
+        .or_else(|| {
+            (committed.len() != generated.len()).then_some(committed.len().min(generated.len()))
+        })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Every artifact of the bundle, named by its file in the fixture directory, in generation order.
+fn bundle() -> Vec<(&'static str, Vec<u8>)> {
+    let embedding: Vec<u8> = table()
+        .iter()
+        .flatten()
+        .flat_map(|value| value.to_le_bytes())
+        .collect();
+    let model = model_onnx(embedding.len());
+    let tokenizer = python_json(&json!({
+        "version": "1.0",
+        "truncation": null,
+        "padding": null,
+        "added_tokens": [],
+        "normalizer": null,
+        "pre_tokenizer": {"type": "Whitespace"},
+        "post_processor": null,
+        "decoder": null,
+        "model": {
+            "type": "WordLevel",
+            "vocab": vocab()
+                .into_iter()
+                .map(|(token, id)| (token.to_owned(), Value::from(id)))
+                .collect::<Map<String, Value>>(),
+            "unk_token": UNK_TOKEN,
+        },
+    }));
+    let config = python_json(&json!({"pad_token_id": 0}));
+    let special_tokens_map = python_json(&json!({"pad_token": PAD_TOKEN, "unk_token": UNK_TOKEN}));
+    let tokenizer_config =
+        python_json(&json!({"model_max_length": MAX_TOKENS, "pad_token": PAD_TOKEN}));
+    let items: Vec<Value> = CORPUS_TEXTS
+        .iter()
+        .map(|text| json!({"text": text, "expected": expected_vector(text).map(f64::from)}))
+        .collect();
+    let corpus = python_json(&json!({"tolerance": 1e-4, "items": items}));
+
+    let artifact = |name: &str, bytes: &[u8]| json!({"name": name, "sha256": sha256_hex(bytes)});
+    let mut manifest = json!({
+        "schema_version": 1,
+        "model": "tiny-test-model",
+        "table_epoch": 1,
+        "dims": DIMS,
+        "pooling": "mean",
+        "quantization": "none",
+        "output": {"name": "last_hidden_state"},
+        "max_tokens": MAX_TOKENS,
+        "provenance": {"source": "local_embeddings-tiny test generator", "production": false},
+        "recommended_batch": {"rows": 16, "token_budget": 8192},
+        "model_file": artifact("model.onnx", &model),
+        "external_initializers": [artifact("embedding.bin", &embedding)],
+        "tokenizer": {
+            "tokenizer": artifact("tokenizer.json", &tokenizer),
+            "config": artifact("config.json", &config),
+            "special_tokens_map": artifact("special_tokens_map.json", &special_tokens_map),
+            "tokenizer_config": artifact("tokenizer_config.json", &tokenizer_config),
+        },
+        "corpus": artifact("corpus.json", &corpus),
+    });
+    manifest["fingerprint"] = Value::from(canonical_fingerprint(&manifest));
+    let manifest = python_json(&manifest);
+
+    vec![
+        ("model.onnx", model),
+        ("embedding.bin", embedding),
+        ("tokenizer.json", tokenizer),
+        ("config.json", config),
+        ("special_tokens_map.json", special_tokens_map),
+        ("tokenizer_config.json", tokenizer_config),
+        ("corpus.json", corpus),
+        ("manifest.json", manifest),
+    ]
+}
+
+fn table() -> [[f32; DIMS]; VOCAB_SIZE] {
+    TABLE_BITS.map(|row| row.map(f32::from_bits))
+}
+
+fn vocab() -> Vec<(&'static str, usize)> {
+    [PAD_TOKEN, UNK_TOKEN]
+        .into_iter()
+        .chain(WORDS)
+        .zip(0..)
+        .collect()
+}
+
+/// Splits `text` as Python's `re.findall(r"\w+|[^\w\s]+", text)` does, into runs of word characters
+/// (alphanumeric or `_`) and runs of other non-whitespace characters, maps each run to its vocabulary id or
+/// `[UNK]`, and keeps the first `MAX_TOKENS` ids. `char::is_alphanumeric` and `char::is_whitespace` agree with
+/// Python's `\w` and `\s` on the corpus's ASCII text.
+fn tokenize(text: &str) -> Vec<usize> {
+    let vocab = vocab();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let chars: Vec<char> = text.chars().collect();
+    let mut ids = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index].is_whitespace() {
+            index += 1;
+            continue;
+        }
+        let word = is_word(chars[index]);
+        let start = index;
+        while index < chars.len() && !chars[index].is_whitespace() && is_word(chars[index]) == word
+        {
+            index += 1;
+        }
+        let token: String = chars[start..index].iter().collect();
+        let id = vocab
+            .iter()
+            .find(|(entry, _)| *entry == token)
+            .map_or(UNK_ID, |&(_, id)| id);
+        ids.push(id);
+    }
+    ids.truncate(MAX_TOKENS);
+    ids
+}
+
+/// The corpus vectors follow numpy's float32 pooling and normalization order: `mean(axis=0)` adds the rows in
+/// sequence and divides by the token count, and `sum()` adds the eight squares pairwise as
+/// `((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))`. The divisor is the norm plus `1e-12`, added in float64
+/// and rounded to float32.
+fn expected_vector(text: &str) -> [f32; DIMS] {
+    let ids = tokenize(text);
+    assert!(
+        !ids.is_empty(),
+        "corpus texts must tokenize to at least one token"
+    );
+    let table = table();
+    let mut sum = [0.0f32; DIMS];
+    for &id in &ids {
+        for (total, value) in sum.iter_mut().zip(table[id]) {
+            *total += value;
+        }
+    }
+    let count = ids.len() as f32;
+    let pooled = sum.map(|total| total / count);
+    let squares = pooled.map(|value| value * value);
+    let squared_norm = ((squares[0] + squares[1]) + (squares[2] + squares[3]))
+        + ((squares[4] + squares[5]) + (squares[6] + squares[7]));
+    let divisor = (f64::from(squared_norm.sqrt()) + 1e-12) as f32;
+    pooled.map(|value| value / divisor)
+}
+
+/// The lane fingerprint: SHA-256 over a versioned, newline-joined `key=value` serialization of the fields that
+/// determine the embedding space. It is a separate implementation of `canonical_fingerprint` in
+/// `src/local_embeddings/bundle.rs`. The fixture comparison fails when this function's result differs from the
+/// committed fingerprint, and the bundle load fails when the crate's result differs from it.
+fn canonical_fingerprint(manifest: &Value) -> String {
+    let output = &manifest["output"];
+    let selector = if let Some(name) = output["name"].as_str() {
+        format!("name:{name}")
+    } else if let Some(index) = output["index"].as_u64() {
+        format!("index:{index}")
+    } else if output["only_one"].as_bool() == Some(true) {
+        "only_one".to_owned()
+    } else {
+        panic!("output selects no tensor")
+    };
+    let mut lines = vec![
+        "eidnara-local-embeddings-fingerprint-v1".to_owned(),
+        format!("model_file={}", field(manifest, "/model_file/sha256")),
+    ];
+    for initializer in manifest["external_initializers"]
+        .as_array()
+        .expect("external initializers")
+    {
+        let name = initializer["name"].as_str().expect("initializer name");
+        let sha256 = initializer["sha256"].as_str().expect("initializer sha256");
+        lines.push(format!(
+            "external_initializer={}:{name}:{sha256}",
+            name.len()
+        ));
+    }
+    for (key, pointer) in [
+        ("tokenizer", "/tokenizer/tokenizer/sha256"),
+        ("config", "/tokenizer/config/sha256"),
+        ("special_tokens_map", "/tokenizer/special_tokens_map/sha256"),
+        ("tokenizer_config", "/tokenizer/tokenizer_config/sha256"),
+        ("pooling", "/pooling"),
+        ("quantization", "/quantization"),
+    ] {
+        lines.push(format!("{key}={}", field(manifest, pointer)));
+    }
+    lines.push(format!("output={selector}"));
+    for (key, pointer) in [
+        ("max_tokens", "/max_tokens"),
+        ("dims", "/dims"),
+        ("table_epoch", "/table_epoch"),
+        ("corpus", "/corpus/sha256"),
+    ] {
+        lines.push(format!("{key}={}", field(manifest, pointer)));
+    }
+    sha256_hex(lines.join("\n").as_bytes())
+}
+
+/// Renders a pre-image value: a manifest string as itself, an unsigned integer in decimal.
+fn field(manifest: &Value, pointer: &str) -> String {
+    match manifest.pointer(pointer) {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) if number.is_u64() => number.to_string(),
+        other => panic!("manifest field {pointer} is {other:?}"),
+    }
+}
+
+/// The ONNX model: `Gather(table, input_ids) -> last_hidden_state` and
+/// `Add(last_hidden_state, offset) -> token_embeddings`, opset 13, IR version 8. The `table` initializer
+/// references `embedding.bin` as external data of `table_len` bytes; the `offset` initializer holds its values.
+fn model_onnx(table_len: usize) -> Vec<u8> {
+    let mut axis = Proto::default();
+    axis.string(onnx::ATTRIBUTE_NAME, "axis")
+        .int(onnx::ATTRIBUTE_I, 0)
+        .int(onnx::ATTRIBUTE_TYPE, onnx::ATTRIBUTE_TYPE_INT);
+    let gather = node(
+        &["table", "input_ids"],
+        &["last_hidden_state"],
+        "Gather",
+        &[axis],
+    );
+    let add = node(
+        &["last_hidden_state", "offset"],
+        &["token_embeddings"],
+        "Add",
+        &[],
+    );
+
+    let mut table = Proto::default();
+    table
+        .int(onnx::TENSOR_DIMS, VOCAB_SIZE as u64)
+        .int(onnx::TENSOR_DIMS, DIMS as u64)
+        .int(onnx::TENSOR_DATA_TYPE, onnx::FLOAT)
+        .string(onnx::TENSOR_NAME, "table");
+    let length = table_len.to_string();
+    for (key, value) in [
+        ("location", "embedding.bin"),
+        ("offset", "0"),
+        ("length", length.as_str()),
+    ] {
+        let mut entry = Proto::default();
+        entry
+            .string(onnx::ENTRY_KEY, key)
+            .string(onnx::ENTRY_VALUE, value);
+        table.message(onnx::TENSOR_EXTERNAL_DATA, &entry);
+    }
+    table.int(onnx::TENSOR_DATA_LOCATION, onnx::DATA_LOCATION_EXTERNAL);
+
+    let offset_data: Vec<u8> = OFFSET
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect();
+    let mut offset = Proto::default();
+    offset
+        .int(onnx::TENSOR_DIMS, DIMS as u64)
+        .int(onnx::TENSOR_DATA_TYPE, onnx::FLOAT)
+        .bytes(onnx::TENSOR_FLOAT_DATA, &offset_data)
+        .string(onnx::TENSOR_NAME, "offset");
+
+    let token_dims = [Dim::Param("batch"), Dim::Param("seq")];
+    let hidden_dims = [
+        Dim::Param("batch"),
+        Dim::Param("seq"),
+        Dim::Value(DIMS as u64),
+    ];
+    let mut graph = Proto::default();
+    graph
+        .message(onnx::GRAPH_NODE, &gather)
+        .message(onnx::GRAPH_NODE, &add)
+        .string(onnx::GRAPH_NAME, GRAPH_NAME)
+        .message(onnx::GRAPH_INITIALIZER, &table)
+        .message(onnx::GRAPH_INITIALIZER, &offset)
+        .message(
+            onnx::GRAPH_INPUT,
+            &value_info("input_ids", onnx::INT64, &token_dims),
+        )
+        .message(
+            onnx::GRAPH_INPUT,
+            &value_info("attention_mask", onnx::INT64, &token_dims),
+        )
+        .message(
+            onnx::GRAPH_OUTPUT,
+            &value_info("last_hidden_state", onnx::FLOAT, &hidden_dims),
+        )
+        .message(
+            onnx::GRAPH_OUTPUT,
+            &value_info("token_embeddings", onnx::FLOAT, &hidden_dims),
+        );
+
+    let mut opset = Proto::default();
+    opset
+        .string(onnx::OPSET_DOMAIN, "")
+        .int(onnx::OPSET_VERSION, 13);
+    let mut model = Proto::default();
+    model
+        .int(onnx::MODEL_IR_VERSION, 8)
+        .string(onnx::MODEL_PRODUCER_NAME, PRODUCER_NAME)
+        .message(onnx::MODEL_GRAPH, &graph)
+        .message(onnx::MODEL_OPSET_IMPORT, &opset);
+    model.0
+}
+
+fn node(inputs: &[&str], outputs: &[&str], op_type: &str, attributes: &[Proto]) -> Proto {
+    let mut node = Proto::default();
+    for input in inputs {
+        node.string(onnx::NODE_INPUT, input);
+    }
+    for output in outputs {
+        node.string(onnx::NODE_OUTPUT, output);
+    }
+    node.string(onnx::NODE_OP_TYPE, op_type);
+    for attribute in attributes {
+        node.message(onnx::NODE_ATTRIBUTE, attribute);
+    }
+    node
+}
+
+enum Dim {
+    Param(&'static str),
+    Value(u64),
+}
+
+fn value_info(name: &str, elem_type: u64, dims: &[Dim]) -> Proto {
+    let mut shape = Proto::default();
+    for dim in dims {
+        let mut entry = Proto::default();
+        match dim {
+            Dim::Param(param) => entry.string(onnx::DIM_PARAM, param),
+            Dim::Value(value) => entry.int(onnx::DIM_VALUE, *value),
+        };
+        shape.message(onnx::SHAPE_DIM, &entry);
+    }
+    let mut tensor_type = Proto::default();
+    tensor_type
+        .int(onnx::TENSOR_TYPE_ELEM_TYPE, elem_type)
+        .message(onnx::TENSOR_TYPE_SHAPE, &shape);
+    let mut type_proto = Proto::default();
+    type_proto.message(onnx::TYPE_TENSOR_TYPE, &tensor_type);
+    let mut info = Proto::default();
+    info.string(onnx::VALUE_INFO_NAME, name)
+        .message(onnx::VALUE_INFO_TYPE, &type_proto);
+    info
+}
+
+/// The encoder preserves call order, so callers determine the fixture bytes by writing fields in ascending
+/// field-number order. A repeated scalar is one field per value; `float_data`, which `onnx.proto` declares
+/// packed, is one length-delimited field holding every value.
+#[derive(Default)]
+struct Proto(Vec<u8>);
+
+impl Proto {
+    fn varint(&mut self, mut value: u64) {
+        while value >= 0x80 {
+            self.0.push((value & 0x7f) as u8 | 0x80);
+            value >>= 7;
+        }
+        self.0.push(value as u8);
+    }
+
+    fn tag(&mut self, field: u32, wire_type: u64) {
+        self.varint((u64::from(field) << 3) | wire_type);
+    }
+
+    fn int(&mut self, field: u32, value: u64) -> &mut Self {
+        self.tag(field, 0);
+        self.varint(value);
+        self
+    }
+
+    fn bytes(&mut self, field: u32, value: &[u8]) -> &mut Self {
+        self.tag(field, 2);
+        self.varint(value.len() as u64);
+        self.0.extend_from_slice(value);
+        self
+    }
+
+    fn string(&mut self, field: u32, value: &str) -> &mut Self {
+        self.bytes(field, value.as_bytes())
+    }
+
+    fn message(&mut self, field: u32, message: &Proto) -> &mut Self {
+        self.bytes(field, &message.0)
+    }
+}
+
+/// Serializes `value` as Python's `json.dump(value, f, indent=1, sort_keys=True)` followed by a newline.
+fn python_json(value: &Value) -> Vec<u8> {
+    let mut out = String::new();
+    write_json(&mut out, value, 0);
+    out.push('\n');
+    out.into_bytes()
+}
+
+fn write_json(out: &mut String, value: &Value, level: usize) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
+        Value::Number(number) if number.is_f64() => {
+            out.push_str(&python_float_repr(number.as_f64().expect("float")));
+        }
+        Value::Number(number) => out.push_str(&number.to_string()),
+        Value::String(text) => write_string(out, text),
+        Value::Array(items) if items.is_empty() => out.push_str("[]"),
+        Value::Array(items) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                write_json(out, item, level + 1);
+            }
+            newline(out, level);
+            out.push(']');
+        }
+        Value::Object(map) if map.is_empty() => out.push_str("{}"),
+        Value::Object(map) => {
+            // Byte order of UTF-8 keys is code point order, the order Python's `sort_keys` uses.
+            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+            entries.sort_unstable_by_key(|(key, _)| *key);
+            out.push('{');
+            for (index, (key, item)) in entries.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                write_string(out, key);
+                out.push_str(": ");
+                write_json(out, item, level + 1);
+            }
+            newline(out, level);
+            out.push('}');
+        }
+    }
+}
+
+fn newline(out: &mut String, level: usize) {
+    out.push('\n');
+    out.push_str(&" ".repeat(level));
+}
+
+/// Writes a JSON string as Python's `ensure_ascii` encoder does: printable ASCII other than `"` and `\` stays
+/// literal, and every other character becomes a short escape or `\uXXXX` UTF-16 code units.
+fn write_string(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            ' '..='~' => out.push(c),
+            _ => {
+                for unit in c.encode_utf16(&mut [0; 2]) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
+/// Formats `value` as Python's `repr(float)`: the shortest digits that round-trip, positional for decimal
+/// exponents from -4 through 15 (`0.0001`, `12.5`, `3.0`) and scientific outside that range, with a signed
+/// exponent of at least two digits (`1e-05`, `1.5e+16`).
+fn python_float_repr(value: f64) -> String {
+    assert!(value.is_finite(), "JSON numbers are finite");
+    let scientific = format!("{value:e}");
+    let (mantissa, exponent) = scientific
+        .split_once('e')
+        .expect("LowerExp writes an exponent");
+    let exponent: i32 = exponent
+        .parse()
+        .expect("LowerExp writes an integer exponent");
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(magnitude) => ("-", magnitude),
+        None => ("", mantissa),
+    };
+    if !(-4..16).contains(&exponent) {
+        let exponent_sign = if exponent < 0 { '-' } else { '+' };
+        return format!(
+            "{sign}{mantissa}e{exponent_sign}{:02}",
+            exponent.unsigned_abs()
+        );
+    }
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let integer_digits = exponent + 1;
+    match usize::try_from(integer_digits) {
+        Ok(0) | Err(_) => {
+            let zeros = "0".repeat(integer_digits.unsigned_abs() as usize);
+            format!("{sign}0.{zeros}{digits}")
+        }
+        Ok(point) if point < digits.len() => {
+            format!("{sign}{}.{}", &digits[..point], &digits[point..])
+        }
+        Ok(point) => {
+            let zeros = "0".repeat(point - digits.len());
+            format!("{sign}{digits}{zeros}.0")
+        }
+    }
+}

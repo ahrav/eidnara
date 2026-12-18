@@ -419,7 +419,7 @@ fn the_committed_fixture_carries_its_canonical_fingerprint() {
     assert_eq!(
         bundle.manifest.fingerprint,
         host_runtime::local_embeddings::bundle::canonical_fingerprint(&bundle.manifest),
-        "regenerate the fixture with generate-local_embeddings-tiny.py"
+        "regenerate with EIDNARA_REGENERATE_FIXTURES=1 and the local_embeddings_fixture test"
     );
     // The literal is the fixture's committed fingerprint. A regenerated fixture whose
     // pre-image changed without a reviewed contract change fails here, not only against
