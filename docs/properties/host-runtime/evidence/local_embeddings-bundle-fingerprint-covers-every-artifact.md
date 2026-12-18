@@ -3,6 +3,7 @@
 ## Discovery trigger
 
 The fingerprint pre-image's first line was renamed at U3 to
+`eidnara-synapse-fingerprint-v1`, which the current tree spells
 `eidnara-local-embeddings-fingerprint-v1`, so the committed tiny fixture's manifest
 fingerprint was regenerated once. The fingerprint is the lane identity under
 which embeddings are served and stored, so it must change whenever any input
@@ -15,10 +16,11 @@ what the fixture tests actually assert.
 
 ## Evidence trail
 
-All references are at `572315a`.
+All references are at `572315a`, except in entries labelled "Current note
+(after `572315a`)", which cite the current tree.
 
 Pre-image. `canonical_fingerprint` (`local_embeddings/bundle.rs:566-614`) starts the
-pre-image with `eidnara-local-embeddings-fingerprint-v1` (`:577`) and appends
+pre-image with `eidnara-synapse-fingerprint-v1` (`:577`) and appends
 newline-separated `key=value` lines (`:578-583`): `model_file` sha256
 (`:584`), one `external_initializer` line per initializer as
 `{name_len}:{name}:{sha256}` (`:585-594`), the four tokenizer artifact
@@ -31,19 +33,41 @@ that `model`, `provenance`, and `recommended_batch` are excluded because
 they cannot change a served vector. Length-prefixing initializer names
 (`:565`) stops a filename containing `:` from forging a field.
 
-Generator mirror. `canonical_fingerprint` in `tests/local_embeddings_fixture.rs`,
-a file added after `572315a`, builds the same lines in the same order as a
-separate implementation, and its doc comment names the Rust function it
-mirrors. The file's one test regenerates every fixture artifact, the manifest
-and its fingerprint included, and compares the bytes with the committed files
-on every CI run.
+Python mirror. At `572315a`, `tests/fixtures/generate-synapse-tiny.py` defined
+`canonical_fingerprint` at lines 115-157 of that revision with the same lines
+in the same order, and its docstring at lines 118-125 named the crate's function
+as the source of truth. The generator wrote the result into the manifest at
+lines 235-244.
 
-Fixture. `tests/fixtures/local_embeddings-tiny/manifest.json` carries `fingerprint`
-`2bba4ff1399076304377c063fbccac0709daf89d183ab90e712a36c06ae42b5f` and lists
-seven artifacts: `model.onnx`, `embedding.bin`, the four tokenizer files,
-and `corpus.json`. The audit reproduced the fingerprint in Python from the
-manifest's fields following the Rust layout, and confirmed each of the seven
-files' SHA-256 matches its manifest entry.
+Current note (after `572315a`). `tests/local_embeddings_fixture.rs` replaces
+the Python generator. Its `canonical_fingerprint`
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:431-476`) builds the
+pre-image for a manifest that selects its output by name and panics on any
+other selector; reading it beside the crate's function
+(`crates/host-runtime/src/local_embeddings/bundle.rs:682-730`) finds the same
+lines in the same order for that selector.
+`the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:154-161`) regenerates
+every fixture artifact, the manifest and its fingerprint included, and compares
+the bytes with the committed files; it does not call the crate. The committed
+manifest selects its output by name and lists one initializer with an ASCII
+name, so this comparison and the bundle load together confirm agreement on that
+one manifest. Both run whenever CI runs the Rust test jobs: every push to
+`main`, merge-group, scheduled, or dispatched run, and a pull request whose
+changed paths match the `test` or `rust` filter, which every path under
+`crates/**` does.
+
+Fixture. At `572315a` the tiny fixture's `manifest.json` carried `fingerprint`
+`2bba4ff1399076304377c063fbccac0709daf89d183ab90e712a36c06ae42b5f`, under the
+`eidnara-synapse-fingerprint-v1` prefix, and listed seven artifacts:
+`model.onnx`, `embedding.bin`, the four tokenizer files, and `corpus.json`. The
+audit reproduced that fingerprint in Python from the manifest's fields following
+the Rust layout, and confirmed each of the seven files' SHA-256 matches its
+manifest entry. Current note (after `572315a`):
+`crates/host-runtime/tests/fixtures/local_embeddings-tiny/manifest.json:13`
+carries `3e126b1b83f890470fd871a3b65a9d6cc7ad4924b986e703b3f30795f0da9afc`
+under the `eidnara-local-embeddings-fingerprint-v1` prefix, and the Python
+reproduction was not repeated for that value.
 
 Load-time verification. `load_bundle` (`:175-281`) optionally checks the
 manifest bytes against a generation-committed digest (`:188-194`), rejects
@@ -64,9 +88,12 @@ binary CI runs via `cargo test --workspace --all-targets`
   loads the fixture with `load_bundle` and asserts
   `bundle.manifest.fingerprint == canonical_fingerprint(&bundle.manifest)`
   (`:384-388`). Because `load_bundle` already enforces that equality at
-  `:262-268`, a successful load implies the assertion; the test's value is
-  that it fails with a fixture-specific message. It does not compare the hex
-  literal.
+  `:262-268`, a successful load implies the assertion, and a stale
+  fingerprint fails at the load before the assertion's fixture-specific
+  message can print. It does not compare the hex literal. Current note (after
+  `572315a`): the test prints the regeneration hint on the load failure
+  (`crates/host-runtime/tests/local_embeddings_bundle.rs:416-417`) and pins the
+  literal (`crates/host-runtime/tests/local_embeddings_bundle.rs:427-431`).
 - `a_bundle_manifest_outside_the_committed_digest_does_not_load`
   (`:395-417`) loads with the fixture manifest's own digest (`:401`) and
   then with a different digest, asserting the rejection text (`:404-416`).
@@ -104,10 +131,21 @@ a new `ArtifactRef` field is folded in.
 None. Both the fingerprint and the artifact checks are synchronous inside
 `load_bundle`, which runs on a blocking task during activation
 (`local_embeddings/mod.rs:1024`). The generator's mirror must move in the same edit
-as the Rust function. The bundle tests detect a Rust-side change because the
-committed manifest then fails to load, and the fixture test in
-`tests/local_embeddings_fixture.rs` detects a generator-side change on every CI
-run because the regenerated manifest then differs from the committed one.
+as the crate's function.
+
+Current note (after `572315a`). The blocking load is at
+`crates/host-runtime/src/local_embeddings/mod.rs:1714-1720`. The bundle tests
+detect a crate-side change that moves the committed manifest's pre-image,
+because that manifest then fails to load. The fixture test compares its
+independently generated manifest with the committed bytes and does not call the
+crate, so it detects a generator-side change that moves those bytes. The two
+tests meet only through the committed `manifest.json`, whose output selector is
+a name and whose one initializer has an ASCII name. Neither covers the `index`
+or `only_one` encodings, a multibyte initializer name, or more than one
+initializer: the crate's mutation test shows that each of those inputs moves
+the fingerprint, and no test pins an exact digest for them. Both tests run
+whenever CI runs the Rust test jobs, as the current note after the Python
+mirror paragraph states.
 
 ## What a test must construct
 
@@ -131,10 +169,13 @@ the function against its generator mirror:
   covers the remaining structural case: a swap of two initializer names with
   every hash held fixed (the pre-image binds `name.len():name:sha256`,
   `bundle.rs:585-594`).
-- `the_committed_fixture_carries_its_canonical_fingerprint` pins the literal
-  `2bba4ff1399076304377c063fbccac0709daf89d183ab90e712a36c06ae42b5f`, so a
-  regenerated fixture whose pre-image changed fails against the literal, not
-  only against the recomputation the manifest also carries.
+- `the_committed_fixture_carries_its_canonical_fingerprint` pins the fixture's
+  fingerprint literal, so a regenerated fixture whose pre-image changed fails
+  against the literal, not only against the recomputation the manifest also
+  carries. The test at `572315a` pinned no literal. Current note (after
+  `572315a`): the literal is
+  `3e126b1b83f890470fd871a3b65a9d6cc7ad4924b986e703b3f30795f0da9afc` at
+  `crates/host-runtime/tests/local_embeddings_bundle.rs:427-431`.
 
 The per-artifact file test still works at the file level and is intercepted
 by the artifact hash check before the fingerprint comparison; it proves
@@ -144,18 +185,29 @@ artifact integrity, not fingerprint coverage.
 
 ### Q: Does any Rust test compare the fingerprint to an external literal?
 
-- Sources examined: `tests/local_embeddings_bundle.rs:375-389`, `:395-417`;
-  `local_embeddings/bundle.rs:262-268`; the fixture manifest.
-- Findings: `the_committed_fixture_carries_its_canonical_fingerprint` pins the
-  hex literal after the recomputation check. The external agreement is that
-  the fixture test regenerates the manifest byte for byte with its own
-  `canonical_fingerprint` and `load_bundle` recomputes the same value in the
-  crate; the literal adds a third point that a fixture regenerated by an
-  edited generator alongside an edited Rust function cannot move silently.
-  The audit's own Python reproduction confirms the value.
+- Sources examined: at `572315a`, lines 375-389 and 395-417 of the bundle test
+  and lines 262-268 of `bundle.rs`; the fixture manifest. Current note (after
+  `572315a`): `crates/host-runtime/tests/local_embeddings_bundle.rs:410-432`,
+  `crates/host-runtime/tests/local_embeddings_fixture.rs:154-161`, and
+  `crates/host-runtime/src/local_embeddings/bundle.rs:285-291`.
+- Findings: at `572315a` the test compared the stored fingerprint with the
+  crate's recomputation and pinned no literal; the audit's Python
+  reproduction confirmed that revision's value
+  `2bba4ff1399076304377c063fbccac0709daf89d183ab90e712a36c06ae42b5f` under the
+  `eidnara-synapse-fingerprint-v1` prefix. Current note (after `572315a`): the
+  fixture test regenerates the manifest byte for byte with its own
+  `canonical_fingerprint` and does not call the crate. The bundle test loads
+  the committed manifest, which `load_bundle` admits only when the crate
+  recomputes the same fingerprint, and pins
+  `3e126b1b83f890470fd871a3b65a9d6cc7ad4924b986e703b3f30795f0da9afc`, so a
+  fixture regenerated by an edited generator alongside an edited crate function
+  cannot move the value silently. The Python reproduction was not repeated for
+  this value.
 - Missing evidence: none.
-- Conclusion: resolved. Agreement is proven through the fixture load and the
-  pinned literal.
+- Conclusion: resolved. At `572315a` agreement rested on the fixture load and
+  the audit's Python reproduction. In the current tree it rests on the fixture
+  comparison, the fixture load, and the pinned literal, for the committed
+  manifest's shape.
 
 ### Q: Does the one-bit artifact test prove the pre-image covers each artifact?
 

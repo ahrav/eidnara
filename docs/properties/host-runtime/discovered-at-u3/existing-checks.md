@@ -208,9 +208,15 @@ reordering" has no test; it holds by construction, because
 `canonical_manifest` (`src/harness_closure.rs:254-259`) serializes the struct
 and sorts the value, so JSON input key order cannot reach the digest. "Changes
 when any field changes" is tested for one field, the `extensions` order at
-`:408-416`. The "oracle outside the crate" the record names is the Python
-`json.dumps(sort_keys=True, indent=2)` run recorded in the evidence file, not
-a check in the tree. `production_closures_from_environment_materialize`
+`:408-416`. At `572315a` the "oracle outside the crate" the record names was
+the Python `json.dumps(sort_keys=True, indent=2)` run recorded in the evidence
+file, not a check in the tree. Current note (after `572315a`):
+`manifest_digest_matches_an_external_canonicalization_of_the_fixture_text`
+(`crates/host-runtime/tests/harness_closure.rs:499`) recomputes the digest from
+the fixture text whenever CI runs the Rust test jobs, through
+`serde_json::to_vec_pretty`, the formatter production uses, so its independence
+covers the typed `Serialize` impl only.
+`production_closures_from_environment_materialize`
 (`:443`) is `#[ignore]` and needs three `EIDNARA_*_CLOSURE_*` roots
 (`:445-452`).
 
@@ -242,18 +248,38 @@ enforced at `:161`.
 | Also bears `duplicate_manifest_key_disables_the_lane` | `tests/local_embeddings_bundle.rs:340` | unaudited |
 | Also bears `fingerprint_binds_initializer_names_to_their_hashes` | `src/local_embeddings/bundle.rs:899` | unaudited |
 | Also bears `a_symlinked_artifact_never_opens` | `src/local_embeddings/bundle.rs:1043` | unaudited |
+| Also bears `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`, added after `572315a` | `crates/host-runtime/tests/local_embeddings_fixture.rs:154` | unaudited |
 
-**Contract-versus-check note.** `:375` compares the fixture manifest's stored
-`fingerprint` with the crate's own `canonical_fingerprint` (`:384-388`). The
-"generator's independent fingerprint function" the record names is
-`canonical_fingerprint` in `tests/local_embeddings_fixture.rs`, a file added
-after `572315a`. Its test regenerates every fixture artifact, the manifest
-fingerprint included, and compares the bytes with the committed files on every
-CI run, so CI exercises the independence. `:282`
-flips the last byte of seven named artifacts (`:283-291`) and asserts `"hash
-mismatch"`; it does not enumerate the pre-image lines at
+**Contract-versus-check note.** At `572315a`, `:375` compared the fixture
+manifest's stored `fingerprint` with the crate's own `canonical_fingerprint`
+(`:384-388`). The "generator's independent fingerprint function" the record
+names was `tests/fixtures/generate-synapse-tiny.py`, which no test executed;
+the independence was exercised only when a human regenerated the fixture.
+`:282` flipped the last byte of seven named artifacts (`:283-291`) and asserted
+`"hash mismatch"`; it did not enumerate the pre-image lines at
 `src/local_embeddings/bundle.rs:577` onward, so an artifact added to the bundle but
 omitted from the pre-image is not what this test detects.
+
+**Current note (after `572315a`).** `tests/local_embeddings_fixture.rs`
+replaces the Python generator. `canonical_fingerprint` in
+`crates/host-runtime/tests/local_embeddings_fixture.rs:431-476` is the
+generator's fingerprint function, and
+`the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:154-161`) regenerates
+every fixture artifact, the manifest fingerprint included, and compares the
+bytes with the committed files. It does not call the crate. The crate's side is
+`the_committed_fixture_carries_its_canonical_fingerprint`
+(`crates/host-runtime/tests/local_embeddings_bundle.rs:410-432`), which loads
+the committed manifest through `load_bundle` and pins its fingerprint literal.
+The two tests meet only through the committed `manifest.json`, which selects
+its output by name and lists one external initializer with an ASCII name, so
+CI exercises the generator's independence for that manifest shape. Both tests
+run whenever CI runs the Rust test jobs: every push to `main`, merge-group,
+scheduled, or dispatched run, and a pull request whose changed paths match the
+`test` or `rust` filter, which every path under `crates/**` does
+(`.github/workflows/ci.yml:147-157`, `:702-709`, `:808-815`). The bit-flip
+test's seven names are now at
+`crates/host-runtime/tests/local_embeddings_bundle.rs:318-326`.
 
 ### model_execution-identical-resends-converge-on-one-run
 
@@ -620,10 +646,13 @@ proves.
   file. `.expect(` labels were printed; `checked_` and `saturating_` sites
   were counted, not read.
 - Whether the release profile enables `debug-assertions` was not read.
-- The fingerprint oracle's role is taken from the record and from the
-  assertion message at `tests/local_embeddings_bundle.rs:387`. The oracle is
-  `tests/local_embeddings_fixture.rs`, a file added after `572315a`, which
-  regenerates and checks the bundle on every CI run.
+- At `572315a`, `tests/fixtures/generate-synapse-tiny.py` was not read. Its
+  role as the fingerprint oracle is taken from the record and from the
+  assertion message at line 387 of the bundle test at that revision.
+- Current note (after `572315a`): `tests/local_embeddings_fixture.rs` replaced
+  that generator. The regeneration hint now prints on the fixture load failure
+  (`crates/host-runtime/tests/local_embeddings_bundle.rs:416-417`), with its
+  text at `crates/host-runtime/tests/local_embeddings_bundle.rs:978-983`.
 
 ## Open questions
 

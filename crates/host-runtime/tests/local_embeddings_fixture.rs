@@ -5,11 +5,20 @@
 //! table stored in `embedding.bin` and is the certified output, and `token_embeddings` adds a fixed offset to it
 //! as a dimension-compatible decoy. Each corpus vector is the mean of its text's token rows, L2-normalized as
 //! FastEmbed normalizes. This file's `canonical_fingerprint` computes the manifest fingerprint as a separate
-//! implementation of `host_runtime::local_embeddings::bundle::canonical_fingerprint`, so the committed manifest
-//! is an oracle outside the crate.
+//! implementation of `host_runtime::local_embeddings::bundle::canonical_fingerprint` for this fixture's manifest
+//! shape, an output selected by name and one external initializer, so the committed manifest is an oracle outside
+//! the crate.
 //!
-//! `EIDNARA_REGENERATE_FIXTURES=1 cargo test -p host-runtime --test local_embeddings_fixture` writes the
-//! artifacts into the fixture directory in place of the comparison.
+//! `EIDNARA_REGENERATE_FIXTURES=1 cargo test --locked -p host-runtime --test local_embeddings_fixture` writes the
+//! artifacts into the fixture directory, creating the directory when it is missing, and then runs the same
+//! comparison. Regeneration stops before writing if the directory contains an unlisted entry.
+//!
+//! The fixture test compares `model.onnx` byte for byte. To validate the graph after any edit to the model bytes,
+//! run the ignored `certified_bundle_loads_and_serves_expected_vectors` test in `tests/local_embeddings_bundle.rs`.
+//! It loads the committed bundle through the ONNX Runtime library that `EIDNARA_LOCAL_EMBEDDINGS_TEST_ORT_LIBRARY`
+//! names and checks the served vectors against `corpus.json`:
+//! `cargo test --locked -p host-runtime --test local_embeddings_bundle -- --ignored --exact
+//! certified_bundle_loads_and_serves_expected_vectors`.
 
 use std::path::{Path, PathBuf};
 
@@ -84,6 +93,9 @@ const TABLE_BITS: [[u32; DIMS]; VOCAB_SIZE] = [
 const OFFSET: [f32; DIMS] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0];
 
 /// The producer and graph names in `model.onnx`. Both enter the model digest and, through it, the fingerprint.
+/// They spell the component `synapse`, unlike the `local_embeddings` name elsewhere, because changing either name
+/// changes the committed model bytes, the model digest, and the fingerprint pinned in
+/// `tests/local_embeddings_bundle.rs`. The producer and graph names are fixture-specific metadata.
 const PRODUCER_NAME: &str = "synapse-tiny-generator";
 const GRAPH_NAME: &str = "synapse_tiny";
 
@@ -143,34 +155,110 @@ fn the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle() {
     let dir = fixture_dir();
     let artifacts = bundle();
     if std::env::var_os(REGENERATE_ENV).is_some_and(|value| value == "1") {
-        for (name, bytes) in &artifacts {
-            std::fs::write(dir.join(name), bytes)
-                .unwrap_or_else(|error| panic!("write {name}: {error}"));
-        }
-        return;
+        write_artifacts(&dir, &artifacts).unwrap_or_else(|error| panic!("{error}"));
     }
-    let mut committed: Vec<String> = std::fs::read_dir(&dir)
-        .expect("fixture dir")
-        .map(|entry| {
-            let name = entry.expect("fixture entry").file_name();
-            name.into_string().expect("fixture file names are UTF-8")
-        })
+    assert_dir_holds(&dir, &artifacts);
+}
+
+#[test]
+fn regeneration_creates_a_missing_directory_and_refuses_an_unlisted_entry() {
+    let artifacts = bundle();
+    let root = tempfile::tempdir().expect("temp dir");
+
+    let missing = root.path().join("absent").join("local_embeddings-tiny");
+    write_artifacts(&missing, &artifacts).expect("regeneration creates a missing directory");
+    assert_dir_holds(&missing, &artifacts);
+
+    let partial = root.path().join("partial");
+    std::fs::create_dir(&partial).expect("create partial dir");
+    std::fs::write(partial.join("manifest.json"), b"stale manifest").expect("write stale manifest");
+    write_artifacts(&partial, &artifacts).expect("regeneration fills a partial directory");
+    assert_dir_holds(&partial, &artifacts);
+
+    let stale = root.path().join("stale");
+    std::fs::create_dir(&stale).expect("create stale dir");
+    std::fs::write(stale.join("manifest.json"), b"stale manifest").expect("write stale manifest");
+    std::fs::write(stale.join("extra.bin"), b"unlisted entry").expect("write unlisted entry");
+    let error =
+        write_artifacts(&stale, &artifacts).expect_err("an unlisted entry stops regeneration");
+    assert!(
+        error.contains("\"extra.bin\""),
+        "the error names the unlisted entry: {error}"
+    );
+    assert_eq!(entry_names(&stale), ["extra.bin", "manifest.json"]);
+    assert_eq!(
+        std::fs::read(stale.join("manifest.json")).expect("read manifest"),
+        b"stale manifest"
+    );
+    assert_eq!(
+        std::fs::read(stale.join("extra.bin")).expect("read unlisted entry"),
+        b"unlisted entry"
+    );
+}
+
+#[test]
+fn the_oracle_tokenizer_accepts_only_lowercase_ascii_words_and_spaces() {
+    assert_eq!(tokenize("unknownword alpha"), [1, 2]);
+    assert_eq!(
+        tokenize("alpha beta gamma delta epsilon zeta eta theta iota kappa"),
+        [2, 3, 4, 5, 6, 7, 8, 9]
+    );
+    for text in [
+        "[PAD] alpha",
+        "[UNK] alpha",
+        "alpha,beta",
+        "Alpha",
+        "alpha\tbeta",
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| tokenize(text)).is_err(),
+            "the oracle refuses {text:?}"
+        );
+    }
+}
+
+fn fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/local_embeddings-tiny")
+}
+
+/// Writes every artifact into `dir`, creating `dir` when it is missing. An unlisted entry in `dir` stops the call
+/// before any write, and the error names the entry.
+fn write_artifacts(dir: &Path, artifacts: &[(&str, Vec<u8>)]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let unlisted: Vec<String> = entry_names(dir)
+        .into_iter()
+        .filter(|entry| artifacts.iter().all(|(name, _)| *name != entry.as_str()))
         .collect();
-    committed.sort_unstable();
+    if !unlisted.is_empty() {
+        return Err(format!(
+            "{} holds entries outside the generated artifacts: {unlisted:?}; remove them before regenerating",
+            dir.display()
+        ));
+    }
+    for (name, bytes) in artifacts {
+        std::fs::write(dir.join(name), bytes).map_err(|error| format!("write {name}: {error}"))?;
+    }
+    Ok(())
+}
+
+/// `assert_dir_holds` performs a read-only check that the entry names and file contents of `dir` match `artifacts`
+/// exactly.
+fn assert_dir_holds(dir: &Path, artifacts: &[(&str, Vec<u8>)]) {
     let mut generated: Vec<&str> = artifacts.iter().map(|(name, _)| *name).collect();
     generated.sort_unstable();
     assert_eq!(
-        committed, generated,
+        entry_names(dir),
+        generated,
         "the fixture directory holds exactly the generated artifacts"
     );
-    for (name, bytes) in &artifacts {
+    for (name, bytes) in artifacts {
         let on_disk =
             std::fs::read(dir.join(name)).unwrap_or_else(|error| panic!("read {name}: {error}"));
         if let Some(offset) = first_difference(&on_disk, bytes) {
             panic!(
                 "{name} differs from the generated bytes at offset {offset} \
                  (committed {} bytes, generated {} bytes); regenerate with \
-                 {REGENERATE_ENV}=1 cargo test -p host-runtime --test local_embeddings_fixture",
+                 {REGENERATE_ENV}=1 cargo test --locked -p host-runtime --test local_embeddings_fixture",
                 on_disk.len(),
                 bytes.len()
             );
@@ -178,8 +266,16 @@ fn the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle() {
     }
 }
 
-fn fixture_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/local_embeddings-tiny")
+fn entry_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("list {}: {error}", dir.display()))
+        .map(|entry| {
+            let name = entry.expect("fixture entry").file_name();
+            name.into_string().expect("fixture file names are UTF-8")
+        })
+        .collect();
+    names.sort_unstable();
+    names
 }
 
 fn first_difference(committed: &[u8], generated: &[u8]) -> Option<usize> {
@@ -207,7 +303,7 @@ fn bundle() -> Vec<(&'static str, Vec<u8>)> {
         .flat_map(|value| value.to_le_bytes())
         .collect();
     let model = model_onnx(embedding.len());
-    let tokenizer = python_json(&json!({
+    let tokenizer = fixture_json(&json!({
         "version": "1.0",
         "truncation": null,
         "padding": null,
@@ -225,15 +321,15 @@ fn bundle() -> Vec<(&'static str, Vec<u8>)> {
             "unk_token": UNK_TOKEN,
         },
     }));
-    let config = python_json(&json!({"pad_token_id": 0}));
-    let special_tokens_map = python_json(&json!({"pad_token": PAD_TOKEN, "unk_token": UNK_TOKEN}));
+    let config = fixture_json(&json!({"pad_token_id": 0}));
+    let special_tokens_map = fixture_json(&json!({"pad_token": PAD_TOKEN, "unk_token": UNK_TOKEN}));
     let tokenizer_config =
-        python_json(&json!({"model_max_length": MAX_TOKENS, "pad_token": PAD_TOKEN}));
+        fixture_json(&json!({"model_max_length": MAX_TOKENS, "pad_token": PAD_TOKEN}));
     let items: Vec<Value> = CORPUS_TEXTS
         .iter()
         .map(|text| json!({"text": text, "expected": expected_vector(text).map(f64::from)}))
         .collect();
-    let corpus = python_json(&json!({"tolerance": 1e-4, "items": items}));
+    let corpus = fixture_json(&json!({"tolerance": 1e-4, "items": items}));
 
     let artifact = |name: &str, bytes: &[u8]| json!({"name": name, "sha256": sha256_hex(bytes)});
     let mut manifest = json!({
@@ -258,7 +354,7 @@ fn bundle() -> Vec<(&'static str, Vec<u8>)> {
         "corpus": artifact("corpus.json", &corpus),
     });
     manifest["fingerprint"] = Value::from(canonical_fingerprint(&manifest));
-    let manifest = python_json(&manifest);
+    let manifest = fixture_json(&manifest);
 
     vec![
         ("model.onnx", model),
@@ -284,36 +380,24 @@ fn vocab() -> Vec<(&'static str, usize)> {
         .collect()
 }
 
-/// Splits `text` as Python's `re.findall(r"\w+|[^\w\s]+", text)` does, into runs of word characters
-/// (alphanumeric or `_`) and runs of other non-whitespace characters, maps each run to its vocabulary id or
-/// `[UNK]`, and keeps the first `MAX_TOKENS` ids. `char::is_alphanumeric` and `char::is_whitespace` agree with
-/// Python's `\w` and `\s` on the corpus's ASCII text.
+/// The oracle accepts lowercase ASCII words separated by spaces and returns at most `MAX_TOKENS` ids. It panics on
+/// any byte outside `a` to `z` and the ASCII space, so a text containing `[PAD]` or `[UNK]` fails the assertion.
 fn tokenize(text: &str) -> Vec<usize> {
+    assert!(
+        text.bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b' '),
+        "corpus text {text:?} is outside the oracle's domain of lowercase ASCII words and spaces"
+    );
     let vocab = vocab();
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let chars: Vec<char> = text.chars().collect();
-    let mut ids = Vec::new();
-    let mut index = 0;
-    while index < chars.len() {
-        if chars[index].is_whitespace() {
-            index += 1;
-            continue;
-        }
-        let word = is_word(chars[index]);
-        let start = index;
-        while index < chars.len() && !chars[index].is_whitespace() && is_word(chars[index]) == word
-        {
-            index += 1;
-        }
-        let token: String = chars[start..index].iter().collect();
-        let id = vocab
-            .iter()
-            .find(|(entry, _)| *entry == token)
-            .map_or(UNK_ID, |&(_, id)| id);
-        ids.push(id);
-    }
-    ids.truncate(MAX_TOKENS);
-    ids
+    text.split_ascii_whitespace()
+        .take(MAX_TOKENS)
+        .map(|word| {
+            vocab
+                .iter()
+                .find(|(entry, _)| *entry == word)
+                .map_or(UNK_ID, |&(_, id)| id)
+        })
+        .collect()
 }
 
 /// The corpus vectors follow numpy's float32 pooling and normalization order: `mean(axis=0)` adds the rows in
@@ -335,28 +419,25 @@ fn expected_vector(text: &str) -> [f32; DIMS] {
     }
     let count = ids.len() as f32;
     let pooled = sum.map(|total| total / count);
-    let squares = pooled.map(|value| value * value);
-    let squared_norm = ((squares[0] + squares[1]) + (squares[2] + squares[3]))
-        + ((squares[4] + squares[5]) + (squares[6] + squares[7]));
+    // The array pattern enforces `DIMS == 8` at compile time.
+    let [s0, s1, s2, s3, s4, s5, s6, s7] = pooled.map(|value| value * value);
+    let squared_norm = ((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7));
     let divisor = (f64::from(squared_norm.sqrt()) + 1e-12) as f32;
     pooled.map(|value| value / divisor)
 }
 
 /// The lane fingerprint: SHA-256 over a versioned, newline-joined `key=value` serialization of the fields that
-/// determine the embedding space. It is a separate implementation of `canonical_fingerprint` in
-/// `src/local_embeddings/bundle.rs`. The fixture comparison fails when this function's result differs from the
-/// committed fingerprint, and the bundle load fails when the crate's result differs from it.
+/// determine the embedding space.
 fn canonical_fingerprint(manifest: &Value) -> String {
-    let output = &manifest["output"];
-    let selector = if let Some(name) = output["name"].as_str() {
-        format!("name:{name}")
-    } else if let Some(index) = output["index"].as_u64() {
-        format!("index:{index}")
-    } else if output["only_one"].as_bool() == Some(true) {
-        "only_one".to_owned()
-    } else {
-        panic!("output selects no tensor")
-    };
+    assert_eq!(
+        manifest["output"].as_object().map(Map::len),
+        Some(1),
+        "the fixture manifest selects its output by name alone"
+    );
+    let output_name = manifest
+        .pointer("/output/name")
+        .and_then(Value::as_str)
+        .expect("the fixture manifest names its output");
     let mut lines = vec![
         "eidnara-local-embeddings-fingerprint-v1".to_owned(),
         format!("model_file={}", field(manifest, "/model_file/sha256")),
@@ -382,7 +463,7 @@ fn canonical_fingerprint(manifest: &Value) -> String {
     ] {
         lines.push(format!("{key}={}", field(manifest, pointer)));
     }
-    lines.push(format!("output={selector}"));
+    lines.push(format!("output=name:{output_name}"));
     for (key, pointer) in [
         ("max_tokens", "/max_tokens"),
         ("dims", "/dims"),
@@ -581,8 +662,9 @@ impl Proto {
     }
 }
 
-/// Serializes `value` as Python's `json.dump(value, f, indent=1, sort_keys=True)` followed by a newline.
-fn python_json(value: &Value) -> Vec<u8> {
+/// Serializes `value` in the layout of the committed fixture JSON: one space of indentation per level, object keys
+/// in sorted order, and a trailing newline.
+fn fixture_json(value: &Value) -> Vec<u8> {
     let mut out = String::new();
     write_json(&mut out, value, 0);
     out.push('\n');
@@ -594,7 +676,7 @@ fn write_json(out: &mut String, value: &Value, level: usize) {
         Value::Null => out.push_str("null"),
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
         Value::Number(number) if number.is_f64() => {
-            out.push_str(&python_float_repr(number.as_f64().expect("float")));
+            out.push_str(&fixture_float(number.as_f64().expect("float")));
         }
         Value::Number(number) => out.push_str(&number.to_string()),
         Value::String(text) => write_string(out, text),
@@ -637,8 +719,6 @@ fn newline(out: &mut String, level: usize) {
     out.push_str(&" ".repeat(level));
 }
 
-/// Writes a JSON string as Python's `ensure_ascii` encoder does: printable ASCII other than `"` and `\` stays
-/// literal, and every other character becomes a short escape or `\uXXXX` UTF-16 code units.
 fn write_string(out: &mut String, text: &str) {
     out.push('"');
     for c in text.chars() {
@@ -661,10 +741,7 @@ fn write_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-/// Formats `value` as Python's `repr(float)`: the shortest digits that round-trip, positional for decimal
-/// exponents from -4 through 15 (`0.0001`, `12.5`, `3.0`) and scientific outside that range, with a signed
-/// exponent of at least two digits (`1e-05`, `1.5e+16`).
-fn python_float_repr(value: f64) -> String {
+fn fixture_float(value: f64) -> String {
     assert!(value.is_finite(), "JSON numbers are finite");
     let scientific = format!("{value:e}");
     let (mantissa, exponent) = scientific

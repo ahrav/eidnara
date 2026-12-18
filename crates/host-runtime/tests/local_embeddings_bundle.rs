@@ -414,12 +414,12 @@ fn the_committed_fixture_carries_its_canonical_fingerprint() {
         ..LocalEmbeddingsLimits::default()
     };
     let bundle = host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &limits, None)
-        .expect("the committed fixture bundle loads");
+        .unwrap_or_else(|error| panic!("{error}; {FIXTURE_LOAD_HINT}"));
     assert_eq!(bundle.max_text_bytes, limits.max_text_bytes);
     assert_eq!(
         bundle.manifest.fingerprint,
         host_runtime::local_embeddings::bundle::canonical_fingerprint(&bundle.manifest),
-        "regenerate with EIDNARA_REGENERATE_FIXTURES=1 and the local_embeddings_fixture test"
+        "load_bundle admits a manifest only when it carries the crate's fingerprint"
     );
     // The literal is the fixture's committed fingerprint. A regenerated fixture whose
     // pre-image changed without a reviewed contract change fails here, not only against
@@ -974,3 +974,10 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
         }
     });
 }
+
+/// Regeneration writes the fingerprint that `canonical_fingerprint` in
+/// `tests/local_embeddings_fixture.rs` computes.
+const FIXTURE_LOAD_HINT: &str = "when the fingerprint pre-image changes on purpose, \
+    update canonical_fingerprint in tests/local_embeddings_fixture.rs \
+    to match the crate, then run EIDNARA_REGENERATE_FIXTURES=1 \
+    cargo test --locked -p host-runtime --test local_embeddings_fixture";
