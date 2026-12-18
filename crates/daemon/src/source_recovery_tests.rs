@@ -234,7 +234,12 @@ async fn outage_below_the_cap(usage: (u64, u64)) {
         fired["history_summarizer"]["fired"], true,
         "{usage:?}: {fired}"
     );
-    wait_for_idle(&store).await;
+    // The failure assertions require the history summarizer to finish the reported firing.
+    wait_for_history_summarizer_state(&store, |state| {
+        state.firing_seq > before.meta.history_summarizer.firing_seq
+            && state.state == HistorySummarizerPhase::Idle
+    })
+    .await;
     assert_the_source_failure_advanced_nothing(&store, &before);
     for _ in 0..3 {
         let held = usage_pass(&handler, &below, usage).await;
