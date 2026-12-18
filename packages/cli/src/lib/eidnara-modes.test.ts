@@ -162,15 +162,12 @@ describe("projectModeOverrides", () => {
         admission: { status: "admitted" } as const,
     };
 
-    it("reports enabled and memory disagreements, not the stripped compaction mode", () => {
+    it("reports a project memory opt-out, not the stripped enabled or compaction modes", () => {
         const project = write(
             "p.jsonc",
             `{"enabled":false,"compaction":{"enabled":true},"memory":{"enabled":false}}`,
         );
-        expect(projectModeOverrides(project, shared)).toEqual([
-            "enabled: false",
-            "memory.enabled: false",
-        ]);
+        expect(projectModeOverrides(project, shared)).toEqual(["memory.enabled: false"]);
     });
 
     it("stays silent when the project agrees or says nothing", () => {
@@ -178,11 +175,43 @@ describe("projectModeOverrides", () => {
             projectModeOverrides(write("q.jsonc", `{"compaction":{"enabled":false}}`), shared),
         ).toEqual([]);
         expect(projectModeOverrides(join(tmpdir(), "missing.jsonc"), shared)).toEqual([]);
+        expect(
+            projectModeOverrides(write("s.jsonc", `{"memory":{"enabled":false}}`), {
+                ...shared,
+                memoryEnabled: false,
+            }),
+        ).toEqual([]);
+    });
+
+    it("stays silent for a project top-level enabled in either direction, which the loaders strip", () => {
+        expect(projectModeOverrides(write("e.jsonc", `{"enabled":false}`), shared)).toEqual([]);
+        expect(
+            projectModeOverrides(write("f.jsonc", `{"enabled":true}`), {
+                ...shared,
+                enabled: false,
+                memoryEnabled: false,
+            }),
+        ).toEqual([]);
     });
 
     it("stays silent when the project turns memory on, which the loaders ignore over a shared false", () => {
         const project = write("r.jsonc", `{"memory":{"enabled":true}}`);
         expect(projectModeOverrides(project, { ...shared, memoryEnabled: false })).toEqual([]);
         expect(projectModeOverrides(project, shared)).toEqual([]);
+    });
+
+    it("stays silent for a non-boolean project memory.enabled, which the loaders never apply as false", () => {
+        for (const value of [`"no"`, "0", "null"]) {
+            const project = write("n.jsonc", `{"memory":{"enabled":${value}}}`);
+            expect([value, projectModeOverrides(project, shared)]).toEqual([value, []]);
+        }
+    });
+
+    it("reports a project file it cannot parse instead of dropping it", () => {
+        const project = write("c.jsonc", `{"constructor":{},"memory":{"enabled":false}}`);
+        const overrides = projectModeOverrides(project, shared);
+        expect(overrides).toHaveLength(1);
+        expect(overrides[0]).toStartWith("settings this check cannot read (");
+        expect(overrides[0]).toContain("unsafe prototype-pollution key at constructor");
     });
 });

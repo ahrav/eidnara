@@ -8,10 +8,11 @@ Ticket #1062; PR #1069. Surface: Pi.
 ## Evidence trail
 
 All references are verified at `07ea883b5`, the head of #1071, which holds
-#1068 to #1071.
+#1068 to #1071. A Pi loader reference also names its line at HEAD.
 
 - An unresolved admission withdraws fold authority in the Pi loader
-  (`packages/pi-plugin/src/config/index.ts:480-515`), so the session's
+  (`packages/pi-plugin/src/config/index.ts:492-527` at HEAD; lines
+  480-515 at `07ea883b5`), so the session's
   project resolves compaction off, and `eidnaraFolds` is false at
   `packages/pi-plugin/src/index.ts:571`. The pipeline then runs only while
   `deps.projectIdentity` is non-empty (`:572`); an unresolved home-directory

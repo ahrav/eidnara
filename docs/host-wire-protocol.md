@@ -1724,7 +1724,9 @@ called.
 Abandoned sources count as `failed`, not `pending`. Completed sources may
 contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
-permit capture. `memory.statement_reading.enabled`, `.model`, and `.changes`
+permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
+`false`, the daemon and each plugin ignore a project `true` with a warning.
+`memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`
 object from the project tier, and each plugin leaves a `.model` value that

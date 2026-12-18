@@ -21,7 +21,11 @@ The absent source-catalog `CONFIGURATION.md` is not current evidence.
 `ConfigKey::pointer()` (`config.rs:588-618`) names 25 consumed keys.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
-implementation, not the expected policy used by the check.
+source snapshot, not the expected policy used by the check. At HEAD,
+`tier_class()` (`crates/daemon/src/config.rs:1379-1439`) assigns 30 of 41 keys
+to `UserOnly`, seven to `ProjectAllowed`, and four to `ProjectRaiseOnly`:
+`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`, and
+`user_memories.enabled`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
 examines each supplied project key. A user-only key warns without calling
@@ -31,7 +35,18 @@ holds. A changed but rejected candidate warns; an unchanged candidate does not.
 The effective threshold is clamped to `[1, 90]` after the merge.
 
 The predicates at `:682-692` require a higher threshold or a gate transition
-from open to closed. The schedule is user-only (`:667`), so a project cannot
+from open to closed. At HEAD the predicates for `memory.enabled`
+and `memory.auto_promote` (`crates/daemon/src/config.rs:1424-1431`) require the
+switch to go from true to false, and a rejected value warns with "project tier
+may only turn it off" (`crates/daemon/src/config.rs:1460`). The TypeScript
+loaders apply the same rule before the merge through
+`constrainProjectMemorySwitches`
+(`packages/opencode-plugin/src/config/project-security.ts:641-657`), and
+`keepMemorySwitchOptOuts` (`packages/opencode-plugin/src/config/project-security.ts:664-681`)
+keeps a literal `false` of either tier after a schema recovery that falls back
+to defaults.
+
+The schedule is user-only (`config.rs:667`), so a project cannot
 reopen the gate through `memory_classifier.tasks.review-user-memories.schedule`.
 `memory_classifier.inject_docs` is also user-only (`:669`), in agreement with the
 catalog's configuration-table row. `smart_drops` and `temporal_awareness` are
@@ -94,6 +109,13 @@ Existing checks remain `unaudited`:
 - `:1820-1855` checks pointer registration and prohibits raw `.pointer("`
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
+- At HEAD, `project_tier_may_only_turn_memory_and_auto_promote_off`
+  (`crates/daemon/src/config.rs:2705-2750`) asserts, for both memory switches,
+  the four combinations of a user value with a project value and the exact
+  warning for a rejected `true`. The OpenCode and Pi loader tests named
+  "project memory switches" assert the same rule, a non-boolean project value,
+  both switches in one project block, and the opt-outs after a schema recovery
+  that falls back to defaults.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 
@@ -147,8 +169,9 @@ claim; the current disposition follows them.
   `:710-755`; the tests listed above.
 - Findings: the policy explicitly permits both flags, denies project docs
   injection and schedules, and only lets a project close the user-memory gate.
-  The catalog's explicit permissions are the expected contract; the class table
-  is the implementation checked against it.
+  At HEAD it also lets a project only turn `memory.enabled` and
+  `memory.auto_promote` off. The catalog's explicit permissions are the expected
+  contract; the class table is the implementation checked against it.
 - Missing evidence: a full independent per-key policy regression check.
 - Conclusion: resolved with answer for policy intent. Exercise remains partial;
   existing tests are recorded as unaudited rather than claimed as full proof.

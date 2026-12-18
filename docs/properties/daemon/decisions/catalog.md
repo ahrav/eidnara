@@ -156,8 +156,9 @@ filed as "absent everywhere", which is true of `crates/daemon/src` and false of
 the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:676` and
 threaded through `:1297`, `:1313`, `:1332`; `history_budget_percentage` at
 `pi-plugin/src/index.ts:693` and `:1229`; `output_reserve` at
-`pi-plugin/src/config/index.ts:427` and `:600`. "Absent" was a statement about one
-crate wearing the clothes of a statement about the product.
+`pi-plugin/src/config/index.ts:30` and `:486`, the `setOutputReserveConfig` import and call
+(corrected by symbol from lines 427 and 600, which no longer name them). "Absent"
+was a statement about one crate wearing the clothes of a statement about the product.
 
 The replacement is a **route-aware matrix**. The axis that matters is *which
 channel carries the key to the Rust reader*, because that is what the migration
@@ -333,11 +334,11 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
 | `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
-| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, both tiers (`config.rs:817-821`, `config.rs:717-733`) |
+| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1424-1427` at HEAD) |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`) | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). **Divergent**: neither documented bound exists |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`) | Yes, user-only and privileged (`config.rs:627-693`), with a deprecation warning (`config.rs:858-863`); project warns and ignores (`config.rs:729-732`) |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | `.max(1.0)` (`config.rs:865-869`) | Yes, user-only (`config.rs:666-672`); project warns (`config.rs:729-732`) |
-| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, both tiers (`config.rs:870-874`, `config.rs:717-733`) |
+| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1428-1431` at HEAD) |
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
@@ -369,14 +370,17 @@ families and the schedule/legacy-flag pair each combine two keys in one row.
 The 22 parsed display rows represent all 25 registered keys
 (`config.rs:560-586`). Nine display rows describe a shape or key this reader
 does not parse. That is a parser census, not a product-wide defect count.
+The snapshot columns count the census at `74044960e`; the last column counts
+`tier_class()` at HEAD, where `memory.enabled` and
+`memory.auto_promote` are project-raise-only.
 
-| Reader classification | Keys | Evidence |
-| --- | --- | --- |
-| User-only | 14 | `config.rs:659-672` |
-| Project-allowed | 9 | `config.rs:673-681` |
-| Project-raise-only | 2 | `config.rs:682-692` |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` |
-| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above |
+| Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys at HEAD |
+| --- | --- | --- | --- |
+| User-only | 14 | `config.rs:659-672` | 30 (`crates/daemon/src/config.rs:1381-1410`) |
+| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs:1411-1417`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 4 (`crates/daemon/src/config.rs:1418-1437`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 41 (`crates/daemon/src/config.rs:1231-1273`) |
+| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 27 (`crates/daemon/src/config.rs:1335-1361`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
 historical framing, preserved in the
@@ -573,19 +577,27 @@ Status: active
 Exercised: partial - the hostile fixture at `config.rs:1705-1815` supplies all
 25 consumed keys and asserts selected effective values, but derives its expected
 ignored-key count from `tier_class`. The pointer inventory at `:1820-1855` checks
-registration, not policy. No single independent per-key oracle covers this whole
-contract.
-Guarantee: A project may override only `memory.enabled`,
-`memory.auto_search.enabled`, `memory.auto_search.score_threshold`,
-`memory.auto_search.min_prompt_chars`, `terse_text_compression.enabled`,
-`terse_text_compression.min_chars`, `memory.auto_promote`, `smart_drops`, and
-`temporal_awareness`, raise `execute_threshold_percentage`, or close the
+registration, not policy. At HEAD,
+`project_tier_may_only_turn_memory_and_auto_promote_off`
+(`crates/daemon/src/config.rs:2705-2750`) asserts the turn-off-only rule for
+both memory switches with literal expectations. No single independent per-key
+oracle covers this whole contract.
+Guarantee: A project may override only `memory.auto_search.enabled`,
+`memory.auto_search.score_threshold`, `memory.auto_search.min_prompt_chars`,
+`terse_text_compression.enabled`, `terse_text_compression.min_chars`,
+`smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`,
+turn `memory.enabled` or `memory.auto_promote` off, or close the
 `user_memories.enabled` gate; all other consumed keys are user-tier only.
 Check: `always` - compare user-only and user-plus-project resolutions against
 the fixed permissions above, not against `tier_class()` or `privileged()`.
-For valid project values, assert the nine allowed leaves take the parsed project
-value, the effective threshold never decreases, and a closed user-memory gate
-never opens. Assert that `history_summarizer.module_model`,
+For valid project values, assert the seven allowed leaves take the parsed
+project value, the effective threshold never decreases, and a closed
+user-memory gate never opens. For `memory.enabled` and `memory.auto_promote`,
+which both default to true, assert that a project true over a user false keeps
+false and emits one warning, a project false over a user true applies with no
+warning, a project value equal to the user's emits none, and an unset user tier
+with a project true reads the default true. Assert that
+`history_summarizer.module_model`,
 `history_summarizer.module_fallback_models`, `history_summarizer.model`, `history_summarizer.fallback_models`,
 `compaction.enabled`,
 `memory.injection_budget_tokens`, `memory.budget_tokens`,
@@ -605,23 +617,30 @@ from `.eidnara/eidnara.jsonc`; no injected fault is required.
 Confidence: high - [evidence](evidence/dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list.md).
 Verified against the working tree based on
 `74044960ee91641dec95c8552f15282844a18b13`: the classifications at
-`config.rs:657-693` match the explicit policy, and `:710-755` applies the tiers
-through them. The build-time assertion at `:696-708` rejects privileged keys
-classified as project-allowed; it does not pin the exact permissions of every
-key. The evidence separates these implementation facts from the independent
-contract and retains the discovery history as historical evidence only.
+`config.rs:657-693` match the policy that tree implemented, and `:710-755`
+applies the tiers through them. The build-time assertion at `:696-708` rejects
+privileged keys classified as project-allowed; it does not pin the exact
+permissions of every key. Verified at HEAD: `tier_class()`
+(`crates/daemon/src/config.rs:1379-1439`) classifies the seven allowed leaves as
+`ProjectAllowed`, the threshold, both memory switches, and
+`user_memories.enabled` as `ProjectRaiseOnly`, and every other key as
+`UserOnly`, which matches the policy above. The evidence separates these
+implementation facts from the independent contract and retains the discovery
+history as historical evidence only.
 Existing check: `config.rs:1297-1302` covers raising and clamping the threshold;
 `:1317-1350` covers injection-budget rejection and the user-tier legacy fallback;
 `:1458-1480` covers docs-injection rejection and a temporal-flag override;
 `:1637-1666` covers attempts to open a closed gate and the unchanged closed gate;
 `:1671-1700` pins all twelve privileged key names, including all four budget
 keys; `:1705-1815` and `:1820-1855` are the hostile fixture and pointer
-inventory described above. Status `unaudited` for
+inventory described above. The loader tests named "project memory switches" in
+the OpenCode and Pi `config/index.test.ts` files cover the same rule in the
+plugins. Status `unaudited` for
 each check; their presence is not a full independent policy oracle.
 Impact: a policy regression can let repository configuration select a model,
-widen an input budget, change unattended-task controls, or replace trusted
-guidance without the user's consent. Deriving the oracle from the same
-classification can hide that regression.
+widen an input budget, change unattended-task controls, replace trusted
+guidance, or turn memory or auto-promotion back on without the user's consent.
+Deriving the oracle from the same classification can hide that regression.
 Open questions: None.
 
 ### dec-a-config-value-clamps-and-zero-rejection-are-invisible-to-the-caller

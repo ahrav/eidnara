@@ -37,17 +37,12 @@ export function readEidnaraModes(
  * and only reports a project-tier disagreement.
  */
 export function projectModeOverrides(projectConfigPath: string, shared: EidnaraModes): string[] {
-    const project = readJsoncLenient(projectConfigPath).value;
-    const overrides: string[] = [];
-    if (typeof project.enabled === "boolean" && project.enabled !== shared.enabled) {
-        overrides.push(`enabled: ${project.enabled}`);
-    }
-    // A project-tier compaction mode is not compared: `project-security.ts` strips it before the config is resolved.
+    const { value: project, parseError } = readJsoncLenient(projectConfigPath);
+    if (parseError !== undefined) return [`settings this check cannot read (${parseError})`];
+    // `project-security.ts` strips a project-tier `enabled` and compaction mode before the config is resolved, so the shared config alone decides both.
+    // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project `false` over a shared `true` changes the memory mode.
     const memory = isRecord(project.memory) ? project.memory.enabled : undefined;
-    if (memory === false && shared.memoryEnabled) {
-        overrides.push("memory.enabled: false");
-    }
-    return overrides;
+    return memory === false && shared.memoryEnabled ? ["memory.enabled: false"] : [];
 }
 
 /** With `enabled: false` the plugin skips every hook, so a native manager must stay on whatever the compaction setting says. */

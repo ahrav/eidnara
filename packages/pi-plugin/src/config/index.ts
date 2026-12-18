@@ -14,6 +14,7 @@ import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
+    keepMemorySwitchOptOuts,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
 import { pruneNestedConfigLeaf } from "@eidnara/opencode/config/prune-config-leaf";
@@ -444,6 +445,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
     const trustedBaseConfig = parsePiConfig(userRaw ?? {}).config;
     let userTierFallback: Map<string, unknown> | undefined;
+    let projectRaw: Record<string, unknown> = {};
 
     for (const loaded of mergeFiles) {
         const prefix = loaded.scope === "user" ? "[user config]" : "[project config]";
@@ -455,7 +457,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
         if (loaded.scope === "project") {
             assertKnownConfigKeys(loaded.config);
-            const projectRaw = { ...loaded.config };
+            projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
@@ -484,6 +486,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     setOutputReserveConfig(parsed.config.output_reserve);
     setWindowOverlayPath(parsed.config.models?.window_overlay_path);
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
+    for (const warning of keepMemorySwitchOptOuts(parsed.config, [userRaw ?? {}, projectRaw])) {
+        warnings.push(`[merged config] ${warning}`);
+    }
     const admission = admissionOf(loadedFiles);
     warnings.push(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(

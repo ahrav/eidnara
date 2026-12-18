@@ -631,9 +631,12 @@ const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote"] as con
 
 /**
  * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
- * project leaf (`memory.enabled` or `memory.auto_promote`) unless it is `false`, and returns one
- * warning per removed leaf, so the merged leaf keeps the user's `false` even when the project
- * value is invalid.
+ * leaf (`memory.enabled` or `memory.auto_promote`) of an object-valued project `memory` block
+ * unless it is `false`, and returns one warning per removed leaf, so the merged leaf keeps the
+ * user's `false` even when the project leaf is invalid.
+ *
+ * Precondition: `projectRaw.memory` is an object when present. `stripUnsafeProjectConfigFields`
+ * establishes it, because `USER_ONLY_LEAF_PARENTS` lists `memory`.
  */
 export function constrainProjectMemorySwitches(args: {
     projectRaw: Record<string, unknown>;
@@ -646,7 +649,33 @@ export function constrainProjectMemorySwitches(args: {
         if (!(leaf in memory) || memory[leaf] === false) continue;
         if (args.trustedBaseConfig.memory?.[leaf] !== false) continue;
         delete memory[leaf];
-        warnings.push(`ignoring /memory/${leaf} from project tier; project tier may only raise it`);
+        warnings.push(
+            `ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`,
+        );
+    }
+    return warnings;
+}
+
+/**
+ * A literal `false` for `memory.enabled` or `memory.auto_promote` in any of `tiers` survives a
+ * schema recovery that falls back to defaults: `config` takes that `false`, with one warning per
+ * restored switch.
+ */
+export function keepMemorySwitchOptOuts(
+    config: { memory: { enabled: boolean; auto_promote: boolean } },
+    tiers: readonly Record<string, unknown>[],
+): string[] {
+    const warnings: string[] = [];
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+        if (config.memory[leaf] === false) continue;
+        const optedOut = tiers.some(
+            (tier) => isPlainObject(tier.memory) && tier.memory[leaf] === false,
+        );
+        if (!optedOut) continue;
+        config.memory[leaf] = false;
+        warnings.push(
+            `Config recovery kept memory.${leaf} false because a config file sets it to false.`,
+        );
     }
     return warnings;
 }

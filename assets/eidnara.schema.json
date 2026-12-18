@@ -862,7 +862,7 @@
       "properties": {
         "enabled": {
           "default": true,
-          "description": "Enable cross-session memory (default: true)",
+          "description": "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning.",
           "type": "boolean"
         },
         "injection_budget_tokens": {
@@ -889,7 +889,7 @@
         },
         "auto_promote": {
           "default": true,
-          "description": "Automatically promote eligible session facts into memory (default: true). Capture, and with it the named-file records of a Pi session, needs this switch on.",
+          "description": "Automatically promote eligible session facts into memory (default: true). Capture, and with it the named-file records of a Pi session, needs this switch on. A project value may only turn it off: a project true over a user false is ignored with a warning.",
           "type": "boolean"
         },
         "auto_capture": {

@@ -77,11 +77,11 @@ code named, and states the intended reachability. Every existing check named in 
 - `default-production`: reached with the shipped configuration. Memory
   capture runs when `memory_enabled`, `auto_promote`, and
   `memory_auto_capture` are on (`crates/daemon/src/memory_capture.rs:1883`),
-  and all three default to on (`crates/daemon/src/config.rs:199-199`, `:201`, `:207`).
+  and all three default to on (`crates/daemon/src/config.rs:200-200`, `:202-202`, `:208`).
 - `explicit-config-only`: reached only when source capture is enabled, or,
   where a record says so, when `memory.statement_reading.enabled` is set
   (default off);
-  `source_capture_enabled` defaults to off (`crates/daemon/src/config.rs:202`).
+  `source_capture_enabled` defaults to off (`crates/daemon/src/config.rs:203`).
 - `test-only`: no production caller at the branch tip. Nothing outside
   `crates/kernel` calls `evaluate_batch` or builds an `ApplicabilityRequest`.
 

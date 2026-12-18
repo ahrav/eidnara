@@ -921,7 +921,7 @@ enabled sweep runs;
 drives `pass_then_sweep`
 (`crates/daemon/src/memory_reviewer/lifecycle.rs:482`) with the flag off and
 then on. The key is `/contradiction_candidates/enabled`
-(`crates/daemon/src/config.rs:1268`), user-only and default false
+(`crates/daemon/src/config.rs:1270`), user-only and default false
 (`contradiction_candidates_default_off_and_only_the_user_tier_enables_them`,
 `config.rs:2654`); a configuration resolved before a user-tier rewrite keeps
 its value

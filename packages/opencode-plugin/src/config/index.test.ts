@@ -972,9 +972,26 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
 });
 
 describe("loadPluginConfigDetailed: project memory switches", () => {
-    it("applies a project false for memory.enabled and memory.auto_promote and keeps a user-tier false over a project true", () => {
-        for (const leaf of ["enabled", "auto_promote"] as const) {
-            const load = (user: boolean | undefined, project: boolean) => {
+    type Switches = { enabled: boolean; auto_promote: boolean };
+    const switches = (enabled: boolean, auto_promote: boolean): Switches => ({
+        enabled,
+        auto_promote,
+    });
+    const bothLeaves = ["enabled", "auto_promote"] as const;
+    const rejection = (leaf: string) =>
+        `[project config] ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`;
+    const keptWarning = (leaf: string) =>
+        `[config] Config recovery kept memory.${leaf} false because a config file sets it to false.`;
+    const switchWarnings = (warnings: readonly string[] | undefined) =>
+        (warnings ?? []).filter(
+            (warning) => warning.includes("/memory/") && warning.includes("from project tier"),
+        );
+    const recoveryKept = (warnings: readonly string[] | undefined) =>
+        (warnings ?? []).filter((warning) => warning.includes("Config recovery kept"));
+
+    it("applies a project false for memory.enabled and memory.auto_promote and keeps a user-tier false over a project true or a non-boolean", () => {
+        for (const leaf of bothLeaves) {
+            const load = (user: boolean | undefined, project: unknown) => {
                 const { config } = loadDetailedWithTierFiles(
                     user === undefined
                         ? {}
@@ -983,23 +1000,134 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                 );
                 return {
                     leaf,
+                    project,
                     value: config.memory[leaf],
                     warnings: (config.configWarnings ?? []).filter((warning) =>
                         warning.includes(`/memory/${leaf}`),
                     ),
+                    kept: recoveryKept(config.configWarnings),
                 };
             };
 
-            expect(load(false, true)).toEqual({
-                leaf,
-                value: false,
-                warnings: [
-                    `[project config] ignoring /memory/${leaf} from project tier; project tier may only raise it`,
-                ],
+            for (const project of [true, "yes", 1, null]) {
+                expect(load(false, project)).toEqual({
+                    leaf,
+                    project,
+                    value: false,
+                    warnings: [rejection(leaf)],
+                    kept: [],
+                });
+            }
+            const accepted = { leaf, project: false, value: false, warnings: [], kept: [] };
+            expect(load(false, false)).toEqual(accepted);
+            expect(load(true, false)).toEqual(accepted);
+            expect(load(undefined, false)).toEqual(accepted);
+            expect(load(undefined, true)).toEqual({ ...accepted, project: true, value: true });
+        }
+    });
+
+    it("constrains each switch of one project memory block on its own and keeps the block's other leaves", () => {
+        const off = switches(false, false);
+        const rows: [Switches, Switches, Switches, readonly string[]][] = [
+            [switches(false, true), switches(true, false), off, ["enabled"]],
+            [switches(true, false), switches(false, true), off, ["auto_promote"]],
+            [off, switches(true, true), off, bothLeaves],
+            [switches(true, false), switches(true, true), switches(true, false), ["auto_promote"]],
+        ];
+        for (const [user, project, expected, rejected] of rows) {
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: user }) },
+                {
+                    "eidnara.jsonc": JSON.stringify({
+                        memory: { ...project, auto_search: { enabled: false } },
+                    }),
+                },
+            );
+
+            expect({
+                user,
+                project,
+                switches: switches(config.memory.enabled, config.memory.auto_promote),
+                autoSearch: config.memory.auto_search.enabled,
+                warnings: switchWarnings(config.configWarnings),
+                kept: recoveryKept(config.configWarnings),
+            }).toEqual({
+                user,
+                project,
+                switches: expected,
+                autoSearch: false,
+                warnings: rejected.map(rejection),
+                kept: [],
             });
-            expect(load(true, false)).toEqual({ leaf, value: false, warnings: [] });
-            expect(load(undefined, true)).toEqual({ leaf, value: true, warnings: [] });
-            expect(load(undefined, false)).toEqual({ leaf, value: false, warnings: [] });
+        }
+    });
+
+    it("marks the project source when it ignores a project memory switch and keeps it ok when the switch applies", () => {
+        const load = (user: boolean, project: boolean) =>
+            loadDetailedWithUserAndProjectConfig(
+                JSON.stringify({ memory: { enabled: user } }),
+                JSON.stringify({ memory: { enabled: project } }),
+            );
+
+        const rejected = load(false, true);
+        expect(rejected.sources).toEqual({ userConfig: "ok", projectConfig: "schema-recovery" });
+        expect(rejected.loadOutcome).toBe("schema-recovery");
+        expect(rejected.recoveredTopLevelKeys).toEqual([]);
+
+        for (const user of [true, false]) {
+            const applied = load(user, false);
+            expect({
+                user,
+                sources: applied.sources,
+                loadOutcome: applied.loadOutcome,
+                warnings: switchWarnings(applied.config.configWarnings),
+            }).toEqual({
+                user,
+                sources: { userConfig: "ok", projectConfig: "ok" },
+                loadOutcome: "ok",
+                warnings: [],
+            });
+        }
+    });
+
+    it("keeps each literal false of either tier when recovery of an unrelated project command falls back to all defaults", () => {
+        const rows: [Partial<Switches>, Partial<Switches>, Switches, readonly string[]][] = [
+            [switches(false, false), {}, switches(false, false), bothLeaves],
+            [{ enabled: false }, {}, switches(false, true), ["enabled"]],
+            [{}, { auto_promote: false }, switches(true, false), ["auto_promote"]],
+            [switches(true, true), {}, switches(true, true), []],
+        ];
+        for (const entry of [{ description: "no template" }, { template: 7 }]) {
+            for (const [user, project, expected, kept] of rows) {
+                const { config } = loadDetailedWithTierFiles(
+                    { "eidnara.jsonc": JSON.stringify({ memory: user }) },
+                    {
+                        "eidnara.jsonc": JSON.stringify({
+                            memory: project,
+                            command: { review: entry },
+                        }),
+                    },
+                );
+                const warnings = config.configWarnings ?? [];
+
+                expect({
+                    entry,
+                    user,
+                    project,
+                    fellBack: warnings.includes(
+                        "[config] Config recovery failed, using all defaults.",
+                    ),
+                    switches: switches(config.memory.enabled, config.memory.auto_promote),
+                    kept: recoveryKept(warnings),
+                }).toEqual({
+                    entry,
+                    user,
+                    project,
+                    fellBack: true,
+                    switches: expected,
+                    kept: kept.map(keptWarning),
+                });
+            }
         }
     });
 });

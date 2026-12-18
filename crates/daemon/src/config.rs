@@ -1167,9 +1167,10 @@ pub enum TierClass {
     /// The project tier may only raise the bar: a higher threshold or a closed
     /// gate. `tighter(before, after)` decides whether the project's value moved
     /// the effective config in that direction; any other change is ignored with
-    /// a warning.
+    /// a warning that ends with `refusal`.
     ProjectRaiseOnly {
         tighter: fn(&DaemonConfig, &DaemonConfig) -> bool,
+        refusal: &'static str,
     },
 }
 
@@ -1418,17 +1419,21 @@ impl ConfigKey {
                 tighter: |before, after| {
                     after.execute_threshold_percentage > before.execute_threshold_percentage
                 },
+                refusal: RAISE_ONLY_REFUSAL,
             },
             Self::MemoryEnabled => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.memory_enabled && !after.memory_enabled,
+                refusal: TURN_OFF_ONLY_REFUSAL,
             },
             Self::MemoryAutoPromote => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.auto_promote && !after.auto_promote,
+                refusal: TURN_OFF_ONLY_REFUSAL,
             },
             Self::UserMemoriesEnabled => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| {
                     before.user_memory_collection_enabled && !after.user_memory_collection_enabled
                 },
+                refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
     }
@@ -1447,6 +1452,12 @@ const _: () = {
         index += 1;
     }
 };
+
+/// When a project threshold is below the effective one, the warning ends with `RAISE_ONLY_REFUSAL`.
+const RAISE_ONLY_REFUSAL: &str = "project tier may only raise it";
+/// When a project value would enable a gate disabled in the effective config, the warning ends
+/// with `TURN_OFF_ONLY_REFUSAL`.
+const TURN_OFF_ONLY_REFUSAL: &str = "project tier may only turn it off";
 
 pub(crate) fn merge_tiers_with_warnings(
     user: Option<&Value>,
@@ -1472,14 +1483,14 @@ pub(crate) fn merge_tiers_with_warnings(
                     key.pointer()
                 )),
                 TierClass::ProjectAllowed => apply_key(&mut cfg, project, *key, &mut warnings),
-                TierClass::ProjectRaiseOnly { tighter } => {
+                TierClass::ProjectRaiseOnly { tighter, refusal } => {
                     let mut candidate = cfg.clone();
                     apply_key(&mut candidate, project, *key, &mut warnings);
                     if tighter(&cfg, &candidate) {
                         cfg = candidate;
                     } else if candidate != cfg {
                         warnings.push(format!(
-                            "ignoring {} from project tier; project tier may only raise it",
+                            "ignoring {} from project tier; {refusal}",
                             key.pointer()
                         ));
                     }
@@ -2694,14 +2705,10 @@ mod tests {
     fn project_tier_may_only_turn_memory_and_auto_promote_off() {
         type Switch = (&'static str, &'static str, fn(&DaemonConfig) -> bool);
         let switches: [Switch; 2] = [
-            ("enabled", "/memory/enabled", |cfg: &DaemonConfig| {
-                cfg.memory_enabled
+            ("enabled", "/memory/enabled", |cfg| cfg.memory_enabled),
+            ("auto_promote", "/memory/auto_promote", |cfg| {
+                cfg.auto_promote
             }),
-            (
-                "auto_promote",
-                "/memory/auto_promote",
-                |cfg: &DaemonConfig| cfg.auto_promote,
-            ),
         ];
         for (leaf, pointer, read) in switches {
             let tier = |value: bool| serde_json::json!({ "memory": { leaf: value } });
@@ -2711,10 +2718,12 @@ mod tests {
                 !read(&cfg),
                 "user false and project true read false: {pointer}"
             );
-            assert_eq!(warnings.len(), 1, "{pointer}: {warnings:?}");
-            assert!(
-                warnings[0].contains(pointer) && warnings[0].contains("project tier"),
-                "{warnings:?}"
+            assert_eq!(
+                warnings,
+                [format!(
+                    "ignoring {pointer} from project tier; project tier may only turn it off"
+                )],
+                "{pointer}"
             );
 
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&tier(true)), Some(&tier(false)));

@@ -689,7 +689,7 @@ describe("runSetup", () => {
         expect(config.enabled).toBe(false);
     });
 
-    it("warns about a project-level disable without changing the shared-config modes", async () => {
+    it("reports a project memory opt-out, not a project-level disable, without changing the shared-config modes", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -699,7 +699,7 @@ describe("runSetup", () => {
         mkdirSync(join(project, ".eidnara"), { recursive: true });
         writeFileSync(
             join(project, ".eidnara", "eidnara.jsonc"),
-            JSON.stringify({ enabled: false }),
+            JSON.stringify({ enabled: false, memory: { enabled: false } }),
         );
         const originalCwd = process.cwd();
         process.chdir(project);
@@ -738,14 +738,14 @@ describe("runSetup", () => {
             expect(code).toBe(0);
             expect(seen?.enabled).toBe(true);
             expect(prompts.messages.join("\n")).toContain(
-                `warn:Project config ${join(project, ".eidnara", "eidnara.jsonc")} overrides enabled: false;`,
+                `warn:Project config ${join(project, ".eidnara", "eidnara.jsonc")} overrides memory.enabled: false;`,
             );
         } finally {
             process.chdir(originalCwd);
         }
     });
 
-    it("warns when the project config re-enables modes the shared config turned off", async () => {
+    it("stays silent when the project config re-enables modes the shared config turned off", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -800,8 +800,7 @@ describe("runSetup", () => {
                 memoryEnabled: false,
                 admission: { status: "admitted" },
             });
-            expect(prompts.messages.join("\n")).toContain("overrides enabled: true;");
-            expect(prompts.messages.join("\n")).not.toContain("memory.enabled: true");
+            expect(prompts.messages.join("\n")).not.toContain("overrides");
         } finally {
             process.chdir(originalCwd);
         }

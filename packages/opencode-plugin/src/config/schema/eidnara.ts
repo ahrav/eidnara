@@ -788,7 +788,9 @@ export const EidnaraConfigSchema = z
                 enabled: z
                     .boolean()
                     .default(true)
-                    .describe("Enable cross-session memory (default: true)"),
+                    .describe(
+                        "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning.",
+                    ),
                 injection_budget_tokens: z
                     .number()
                     .min(500)
@@ -814,7 +816,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Automatically promote eligible session facts into memory (default: true). Capture, and with it the named-file records of a Pi session, needs this switch on.",
+                        "Automatically promote eligible session facts into memory (default: true). Capture, and with it the named-file records of a Pi session, needs this switch on. A project value may only turn it off: a project true over a user false is ignored with a warning.",
                     ),
                 auto_capture: z
                     .boolean()

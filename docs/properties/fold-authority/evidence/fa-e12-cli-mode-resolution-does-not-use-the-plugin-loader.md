@@ -16,18 +16,21 @@ Package references are verified at `d7b330113`, the package tree of #859
 PR C's head; no file under `packages/` changes after it. Between #904 (`57a820bb6`) and `d7b330113` the package tree takes the
 review changes merged through `main` (fold-authority warning delivery and
 reconciliation); `d7b330113` itself changes only comments and generated TUI
-source, and package contents are equal across the three #859 slices.
+source, and package contents are equal across the three #859 slices. A
+reference into the OpenCode loader or the CLI mode reader names its line at
+HEAD, with its line at `d7b330113` in parentheses.
 
 Clauses and their disposition at HEAD:
 
 - "CLI mode resolution reads raw lenient JSONC": replaced.
   `readEidnaraModes` (`packages/cli/src/lib/eidnara-modes.ts:17-33`) calls
   `loadUserTierConfigDetailed` (`:21`), the plugin's user-tier pipeline
-  (`packages/opencode-plugin/src/config/index.ts:638-642`), and returns its
-  `admission`. Raw lenient JSONC remains for editing and for the project-tier
-  disagreement report (`projectModeOverrides`, `eidnara-modes.ts:39-51`).
+  (`packages/opencode-plugin/src/config/index.ts:645-649`, lines 638-642), and
+  returns its `admission`. Raw lenient JSONC remains for editing and for the
+  project-tier disagreement report (`projectModeOverrides`,
+  `eidnara-modes.ts:39-46`, lines 39-51).
 - "Forwards only the compaction block": replaced. `compactionEnabledFor`
-  (`:54-64`) forwards `compaction` and `history_summarizer` to
+  (`:49-59`, lines 54-64) forwards `compaction` and `history_summarizer` to
   `isCompactionEnabled`; `enabled: false` still answers `false`.
 - "Off-mode setup leaves native compaction untouched": replaced for the
   native path. Native folds write `NATIVE_FOLDS_COMPACTION = { auto: true }`
@@ -43,8 +46,8 @@ Clauses and their disposition at HEAD:
   the proposed document (`:603-613`; FA-N08). `modes` still gates enablement
   and OMO reach (`:65-66`, `:630`).
 
-Spec citations at `265df096` that moved: `lib/eidnara-modes.ts:15-48` is now
-`:17-64`; `commands/setup-opencode.ts:99-101,150-168` (the new-file and
+Spec citations at `265df096` that moved: `lib/eidnara-modes.ts` lines 15-48
+are now `lib/eidnara-modes.ts:17-59` (lines 17-64); `commands/setup-opencode.ts:99-101,150-168` (the new-file and
 existing-file compaction writes) is now `:112-114` and `:163-175`. The existing checks: `lib/eidnara-modes.test.ts:21` ("derives
 every mode from the shared config and defaults to enabled") is now `:24`,
 renamed "derives every mode from the shared config through the plugin

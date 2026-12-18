@@ -22,6 +22,7 @@ import type { LoadOutcome } from "./load-outcome";
 import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
+    keepMemorySwitchOptOuts,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 import { pruneNestedConfigLeaf } from "./prune-config-leaf";
@@ -559,6 +560,9 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
                 return `[project config] ${w}`;
             }),
         );
+    }
+    for (const warning of keepMemorySwitchOptOuts(config, [userLoaded?.config ?? {}, projectRaw])) {
+        allWarnings.push(`[config] ${warning}`);
     }
 
     const admission = admissionOf(userLoaded, projectLoaded);
