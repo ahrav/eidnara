@@ -203,6 +203,33 @@ fn digest(text: &str) -> String {
 mod tests {
     use super::*;
 
+    /// One pass waits at most [`changes::WAIT`] for the history reader and can
+    /// come back without an answer. A later pass at the same tree can list the
+    /// document. Each retry gets its own [`changes::WAIT`] budget. A pass
+    /// repeats while its listing is empty or is the one row naming `partial`,
+    /// a bare path. After each pass that meets the retry condition, the helper
+    /// checks the 30-second cutoff, and at the cutoff it returns that listing.
+    fn listing_past_partial_passes(
+        store: &kernel::KernelStore,
+        project: &ProjectBinding,
+        tip: i64,
+        partial: Option<&str>,
+    ) -> Vec<CanonicalMemory> {
+        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let listed = lines(store, project, tip, &changes::PassWait::default()).unwrap();
+            let repeats = match listed.as_slice() {
+                [] => true,
+                [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
+                _ => false,
+            };
+            if !repeats || std::time::Instant::now() >= read_by {
+                return listed;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
     #[test]
     fn a_secret_name_is_not_governed_and_three_lines_is_the_cap() {
         let secret = format!("sk-ant-api03-{}.md", "A1b2C3d4E5f6G7h8".repeat(6));
@@ -246,6 +273,7 @@ mod tests {
     fn changed_docs_lists_only_root_files_when_openat2_is_refused() {
         use crate::confined_path::with_test_openat2;
         use crate::named_files::change_fixtures::{check_out, commit, repository_at};
+        use rustix::fs::{Mode, OFlags};
 
         let dir = tempfile::tempdir().unwrap();
         let store_dir = tempfile::tempdir().unwrap();
@@ -277,9 +305,51 @@ mod tests {
         assert!(candidates.iter().any(|path| path == "docs/Details.md"));
 
         let tip = store.tip().unwrap();
+        let root = crate::named_files::open_root(project.root()).unwrap();
+        let strict = rustix::fs::openat2(
+            &root,
+            "docs/Details.md",
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+            crate::confined_path::RESOLVE,
+        );
+        match strict {
+            Ok(_) => {
+                let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
+                let paths: Vec<Option<&str>> = listed
+                    .iter()
+                    .map(|row| row.content.split_once(' ').map(|(path, _)| path))
+                    .collect();
+                assert!(
+                    matches!(
+                        paths.as_slice(),
+                        [Some("docs/Details.md")] | [Some("Guide.md"), Some("docs/Details.md")]
+                    ),
+                    "{listed:?}"
+                );
+            }
+            Err(errno) if crate::confined_path::openat2_refused(errno) => {
+                eprintln!("openat2 returned {errno}; the real-opener control did not run");
+            }
+            Err(errno) => panic!("strict open of docs/Details.md: {errno}"),
+        }
+
         let listed = with_test_openat2(
             || Err(rustix::io::Errno::NOSYS),
-            || lines(&store, &project, tip, &changes::PassWait::default()).unwrap(),
+            || {
+                assert_eq!(
+                    changes::last_changes(
+                        changes::History::shared(),
+                        project.root(),
+                        root.as_fd(),
+                        &["docs/Details.md"],
+                        &changes::PassWait::default(),
+                    ),
+                    [None],
+                    "the refused open samples no docs/Details.md",
+                );
+                listing_past_partial_passes(&store, &project, tip, None)
+            },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
@@ -320,9 +390,9 @@ mod tests {
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
         let tip = store.tip().unwrap();
-        let listed = lines(&store, &project, tip, &changes::PassWait::default()).unwrap();
+        let listed = listing_past_partial_passes(&store, &project, tip, None);
         assert!(
-            listed.iter().any(|row| row.content.starts_with(last)),
+            matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"
         );
     }
