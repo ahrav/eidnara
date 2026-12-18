@@ -248,7 +248,7 @@ enforced at `:161`.
 | Also bears `duplicate_manifest_key_disables_the_lane` | `tests/local_embeddings_bundle.rs:340` | unaudited |
 | Also bears `fingerprint_binds_initializer_names_to_their_hashes` | `src/local_embeddings/bundle.rs:899` | unaudited |
 | Also bears `a_symlinked_artifact_never_opens` | `src/local_embeddings/bundle.rs:1043` | unaudited |
-| Also bears `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`, added after `572315a` | `crates/host-runtime/tests/local_embeddings_fixture.rs:162` | unaudited |
+| Also bears `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`, added after `572315a` | `crates/host-runtime/tests/local_embeddings_fixture.rs:189` | unaudited |
 
 **Contract-versus-check note.** At `572315a`, `:375` compared the fixture
 manifest's stored `fingerprint` with the crate's own `canonical_fingerprint`
@@ -262,10 +262,10 @@ omitted from the pre-image is not what this test detects.
 
 **Current note (after `572315a`).** `tests/local_embeddings_fixture.rs`
 replaces the Python generator. `canonical_fingerprint` in
-`crates/host-runtime/tests/local_embeddings_fixture.rs:497-542` is the
+`crates/host-runtime/tests/local_embeddings_fixture.rs:586-631` is the
 generator's fingerprint function, and
 `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
-(`crates/host-runtime/tests/local_embeddings_fixture.rs:162-169`) regenerates
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:189-196`) regenerates
 every fixture artifact, the manifest fingerprint included, and compares the
 bytes with the committed files. It does not call the crate. The crate's side is
 `the_committed_fixture_carries_its_canonical_fingerprint`

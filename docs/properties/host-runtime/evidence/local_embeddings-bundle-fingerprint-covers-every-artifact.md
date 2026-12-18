@@ -17,7 +17,10 @@ what the fixture tests actually assert.
 ## Evidence trail
 
 All references are at `572315a`, except in entries labelled "Current note
-(after `572315a`)", which cite the current tree.
+(after `572315a`)", which cite the current tree. At `572315a`,
+`crates/host-runtime/src/local_embeddings/` was
+`crates/host-runtime/src/synapse/`, `tests/local_embeddings_bundle.rs` was
+`tests/synapse_bundle.rs`, and the fixture directory was `synapse-tiny`.
 
 Pre-image. `canonical_fingerprint` (`local_embeddings/bundle.rs:566-614`) starts the
 pre-image with `eidnara-synapse-fingerprint-v1` (`:577`) and appends
@@ -41,13 +44,13 @@ lines 235-244.
 
 Current note (after `572315a`). `tests/local_embeddings_fixture.rs` replaces
 the Python generator. Its `canonical_fingerprint`
-(`crates/host-runtime/tests/local_embeddings_fixture.rs:497-542`) builds the
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:586-631`) builds the
 pre-image for a manifest that selects its output by name and panics on any
 other selector; reading it beside the crate's function
 (`crates/host-runtime/src/local_embeddings/bundle.rs:682-730`) finds the same
 lines in the same order for that selector.
 `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
-(`crates/host-runtime/tests/local_embeddings_fixture.rs:162-169`) regenerates
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:189-196`) regenerates
 every fixture artifact, the manifest and its fingerprint included, and compares
 the bytes with the committed files; it does not call the crate. The committed
 manifest selects its output by name and lists one initializer with an ASCII
@@ -158,10 +161,12 @@ Two checks test the pre-image in code rather than by reading the function
 against its generator mirror. The mutation test establishes participation only
 for the inputs it varies:
 
-- `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint`
-  (the `#[cfg(test)]` module of `bundle.rs`) builds one synthetic manifest
-  with two external initializers and a placeholder fingerprint. It changes
-  each artifact `sha256` of that manifest alone (`model_file`, both
+- Current note (after `572315a`):
+  `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint`
+  (`crates/host-runtime/src/local_embeddings/bundle.rs:1114`) builds one
+  synthetic manifest with two external initializers and, as its stored
+  fingerprint, a well-formed digest that is not the canonical fingerprint. It
+  changes each artifact `sha256` of that manifest alone (`model_file`, both
   `external_initializers`, the four tokenizer artifacts, `corpus`), each
   external-initializer `name` alone (one rename to `wëights.bin`, whose byte
   length differs from its character count, so a character-counted length
@@ -176,16 +181,23 @@ for the inputs it varies:
   input added to `BundleManifest` but omitted from the pre-image fails the
   test once its mutation is listed.
   `fingerprint_binds_initializer_names_to_their_hashes`
-  covers the remaining structural case: a swap of two initializer names with
-  every hash held fixed (the pre-image binds `name.len():name:sha256`,
-  `bundle.rs:585-594`).
-- `the_committed_fixture_carries_its_canonical_fingerprint` pins the fixture's
-  fingerprint literal, so a regenerated fixture whose pre-image changed fails
-  against the literal, not only against the recomputation the manifest also
-  carries. The test at `572315a` pinned no literal. Current note (after
-  `572315a`): the literal is
+  (`crates/host-runtime/src/local_embeddings/bundle.rs:1087`) covers one more
+  structural case: a swap of the two initializer names with every hash held
+  fixed. The pre-image binds `name.len():name:sha256` per initializer in the
+  loop at `crates/host-runtime/src/local_embeddings/bundle.rs:701-711`,
+  mirrored at `crates/host-runtime/tests/local_embeddings_fixture.rs:600-610`.
+  Neither test changes the initializer count or an initializer past the second
+  slot, so the participation of those inputs rests on reading that loop.
+- `the_committed_fixture_carries_its_canonical_fingerprint` at `572315a`
+  pinned no literal. Current note (after `572315a`): the test pins
   `3e126b1b83f890470fd871a3b65a9d6cc7ad4924b986e703b3f30795f0da9afc` at
-  `crates/host-runtime/tests/local_embeddings_bundle.rs:427-431`.
+  `crates/host-runtime/tests/local_embeddings_bundle.rs:427-431`, for the
+  committed manifest with a name-selected output and one ASCII-named
+  initializer. `load_bundle` reads the manifest in the fixture directory. A
+  regenerated fixture whose data changed, with both encoders computing the
+  same new digest, loads and fails at the literal. A regenerated manifest
+  whose stored fingerprint the crate's encoding does not reproduce fails at
+  the load, before the literal is compared.
 
 The per-artifact file test still works at the file level and is intercepted
 by the artifact hash check before the fingerprint comparison; it proves
@@ -198,7 +210,7 @@ artifact integrity, not fingerprint coverage.
 - Sources examined: at `572315a`, lines 375-389 and 395-417 of the bundle test
   and lines 262-268 of `bundle.rs`; the fixture manifest. Current note (after
   `572315a`): `crates/host-runtime/tests/local_embeddings_bundle.rs:410-432`,
-  `crates/host-runtime/tests/local_embeddings_fixture.rs:162-169`, and
+  `crates/host-runtime/tests/local_embeddings_fixture.rs:189-196`, and
   `crates/host-runtime/src/local_embeddings/bundle.rs:285-291`.
 - Findings: at `572315a` the test compared the stored fingerprint with the
   crate's recomputation and pinned no literal; the audit's Python
@@ -227,15 +239,32 @@ artifact integrity, not fingerprint coverage.
   fingerprint comparison, so the disabling reason is `hash mismatch`, which
   the test asserts. The fingerprint line for that artifact is never reached.
   The test proves load-time artifact integrity, not pre-image coverage.
-- Missing evidence: no test changes an initializer past the second slot or
-  the initializer count.
-  `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint`
-  mutates, in one synthetic manifest with two initializers, each `sha256`
-  field, each initializer name, and each embedding-space scalar alone and
-  asserts the fingerprint moves.
-- Conclusion: resolved. The one-bit test proves load-time artifact
-  integrity. The struct-level mutation test shows that each field it mutates
-  participates in the pre-image, on a manifest with two initializers; the
-  participation of every initializer position rests on reading the loop at
-  `:585-594` against the mirror, and the reading of `:584-612` corroborates
-  the rest.
+- Missing evidence: none for this question; the initializer gap is the next
+  question.
+- Conclusion: resolved. The one-bit test proves load-time artifact integrity,
+  not pre-image coverage.
+
+### Q: Which tests show that every initializer position and the initializer count enter the fingerprint?
+
+- Sources examined: current note (after `572315a`):
+  `crates/host-runtime/src/local_embeddings/bundle.rs:1114` (the mutation
+  test), `crates/host-runtime/src/local_embeddings/bundle.rs:1087` (the name
+  swap), `crates/host-runtime/src/local_embeddings/bundle.rs:701-711` (the
+  initializer loop), and
+  `crates/host-runtime/tests/local_embeddings_fixture.rs:600-610` (its mirror).
+- Findings: current note (after `572315a`): the mutation test changes, in one
+  synthetic manifest with two initializers, each `sha256` field, each
+  initializer name, and each embedding-space scalar alone and asserts that the
+  fingerprint moves. The name-swap test swaps the two names with every hash
+  held fixed. The loop emits one `external_initializer` line per manifest
+  entry, and the mirror emits the same line for the committed manifest's one
+  initializer.
+- Missing evidence: no test changes the name or the hash of an initializer
+  past the second slot, or adds or removes an initializer, and checks that the
+  fingerprint moves.
+- Conclusion: unresolved, needs a mutation test over a manifest with at least
+  three initializers that changes a slot past the second and changes the
+  initializer count. Until then the participation of those inputs rests on
+  reading the loop at
+  `crates/host-runtime/src/local_embeddings/bundle.rs:701-711` against the
+  mirror at `crates/host-runtime/tests/local_embeddings_fixture.rs:600-610`.

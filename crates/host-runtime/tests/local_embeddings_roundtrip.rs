@@ -3,7 +3,7 @@
 //!
 //! Vector-serving tests require a native ONNX Runtime library in `EIDNARA_LOCAL_EMBEDDINGS_TEST_ORT_LIBRARY`.
 //! Those tests are `#[ignore]`d so a default `cargo test` reports them as ignored rather than passed.
-//! Run them with `cargo test -p host-runtime --test local_embeddings_roundtrip -- --ignored` after setting the variable.
+//! The module doc of `tests/local_embeddings_fixture.rs` lists the ONNX Runtime tests.
 //! The degraded-bundle path runs without an ONNX Runtime library.
 
 mod support;
