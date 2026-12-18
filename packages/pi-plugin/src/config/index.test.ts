@@ -668,6 +668,39 @@ describe("loadPiConfig", () => {
         expect(result.warnings.join("\n")).toContain("execute_threshold_percentage");
     });
 
+    it("applies a PROJECT false for memory.enabled and memory.auto_promote and keeps a USER false over a PROJECT true", () => {
+        for (const leaf of ["enabled", "auto_promote"] as const) {
+            const load = (user: boolean | undefined, project: boolean) => {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                if (user !== undefined) {
+                    writeUserConfig(home, JSON.stringify({ memory: { [leaf]: user } }));
+                }
+                writeProjectConfig(cwd, JSON.stringify({ memory: { [leaf]: project } }));
+                const result = loadPiConfig({ cwd });
+                return {
+                    leaf,
+                    value: result.config.memory[leaf],
+                    warnings: result.warnings.filter((warning) =>
+                        warning.includes(`/memory/${leaf}`),
+                    ),
+                };
+            };
+
+            expect(load(false, true)).toEqual({
+                leaf,
+                value: false,
+                warnings: [
+                    `[project config] ignoring /memory/${leaf} from project tier; project tier may only raise it`,
+                ],
+            });
+            expect(load(true, false)).toEqual({ leaf, value: false, warnings: [] });
+            expect(load(undefined, true)).toEqual({ leaf, value: true, warnings: [] });
+            expect(load(undefined, false)).toEqual({ leaf, value: false, warnings: [] });
+        }
+    });
+
     it("reports schema-recovery when a source rejected a prototype-pollution key", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

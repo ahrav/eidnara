@@ -20,6 +20,7 @@ import {
 } from "./fold-authority";
 import type { LoadOutcome } from "./load-outcome";
 import {
+    constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
@@ -526,14 +527,16 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
+        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        projectSanitized = stripWarnings.length > 0 || thresholdWarnings.length > 0;
-        for (const warning of [...stripWarnings, ...thresholdWarnings]) {
+        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        projectSanitized = sanitizerWarnings.length > 0;
+        for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);
         }
     }

@@ -44,8 +44,8 @@ export function projectModeOverrides(projectConfigPath: string, shared: EidnaraM
     }
     // A project-tier compaction mode is not compared: `project-security.ts` strips it before the config is resolved.
     const memory = isRecord(project.memory) ? project.memory.enabled : undefined;
-    if (typeof memory === "boolean" && memory !== shared.memoryEnabled) {
-        overrides.push(`memory.enabled: ${memory}`);
+    if (memory === false && shared.memoryEnabled) {
+        overrides.push("memory.enabled: false");
     }
     return overrides;
 }

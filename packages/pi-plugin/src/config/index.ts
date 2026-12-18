@@ -12,6 +12,7 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
+    constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
@@ -456,6 +457,12 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             assertKnownConfigKeys(loaded.config);
             const projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
+                warnings.push(`${prefix} ${warning}`);
+            }
+            for (const warning of constrainProjectMemorySwitches({
+                projectRaw,
+                trustedBaseConfig,
+            })) {
                 warnings.push(`${prefix} ${warning}`);
             }
             userTierFallback = userTierFallbackFor(projectRaw, userRaw, trustedBaseConfig);

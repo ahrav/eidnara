@@ -179,4 +179,10 @@ describe("projectModeOverrides", () => {
         ).toEqual([]);
         expect(projectModeOverrides(join(tmpdir(), "missing.jsonc"), shared)).toEqual([]);
     });
+
+    it("stays silent when the project turns memory on, which the loaders ignore over a shared false", () => {
+        const project = write("r.jsonc", `{"memory":{"enabled":true}}`);
+        expect(projectModeOverrides(project, { ...shared, memoryEnabled: false })).toEqual([]);
+        expect(projectModeOverrides(project, shared)).toEqual([]);
+    });
 });

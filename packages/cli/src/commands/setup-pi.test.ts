@@ -800,9 +800,8 @@ describe("runSetup", () => {
                 memoryEnabled: false,
                 admission: { status: "admitted" },
             });
-            expect(prompts.messages.join("\n")).toContain(
-                "overrides enabled: true, memory.enabled: true;",
-            );
+            expect(prompts.messages.join("\n")).toContain("overrides enabled: true;");
+            expect(prompts.messages.join("\n")).not.toContain("memory.enabled: true");
         } finally {
             process.chdir(originalCwd);
         }

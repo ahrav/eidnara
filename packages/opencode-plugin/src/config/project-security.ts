@@ -627,6 +627,30 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     return warnings;
 }
 
+const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote"] as const;
+
+/**
+ * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
+ * project leaf (`memory.enabled` or `memory.auto_promote`) unless it is `false`, and returns one
+ * warning per removed leaf, so the merged leaf keeps the user's `false` even when the project
+ * value is invalid.
+ */
+export function constrainProjectMemorySwitches(args: {
+    projectRaw: Record<string, unknown>;
+    trustedBaseConfig: { memory?: { enabled?: unknown; auto_promote?: unknown } };
+}): string[] {
+    const memory = args.projectRaw.memory;
+    if (!isPlainObject(memory)) return [];
+    const warnings: string[] = [];
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+        if (!(leaf in memory) || memory[leaf] === false) continue;
+        if (args.trustedBaseConfig.memory?.[leaf] !== false) continue;
+        delete memory[leaf];
+        warnings.push(`ignoring /memory/${leaf} from project tier; project tier may only raise it`);
+    }
+    return warnings;
+}
+
 /**
  * The merged threshold is always rewritten from the trusted value plus any project raises, so
  * `mergedRaw` never carries a project value the sanitizer did not recognize.

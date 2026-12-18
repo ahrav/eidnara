@@ -971,6 +971,39 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: project memory switches", () => {
+    it("applies a project false for memory.enabled and memory.auto_promote and keeps a user-tier false over a project true", () => {
+        for (const leaf of ["enabled", "auto_promote"] as const) {
+            const load = (user: boolean | undefined, project: boolean) => {
+                const { config } = loadDetailedWithTierFiles(
+                    user === undefined
+                        ? {}
+                        : { "eidnara.jsonc": JSON.stringify({ memory: { [leaf]: user } }) },
+                    { "eidnara.jsonc": JSON.stringify({ memory: { [leaf]: project } }) },
+                );
+                return {
+                    leaf,
+                    value: config.memory[leaf],
+                    warnings: (config.configWarnings ?? []).filter((warning) =>
+                        warning.includes(`/memory/${leaf}`),
+                    ),
+                };
+            };
+
+            expect(load(false, true)).toEqual({
+                leaf,
+                value: false,
+                warnings: [
+                    `[project config] ignoring /memory/${leaf} from project tier; project tier may only raise it`,
+                ],
+            });
+            expect(load(true, false)).toEqual({ leaf, value: false, warnings: [] });
+            expect(load(undefined, true)).toEqual({ leaf, value: true, warnings: [] });
+            expect(load(undefined, false)).toEqual({ leaf, value: false, warnings: [] });
+        }
+    });
+});
+
 describe("loadPluginConfig — raw merge preserves user fields not set in project", () => {
     it("still applies project context_researcher model overrides", () => {
         const result = loadWithUserAndProjectConfig(
