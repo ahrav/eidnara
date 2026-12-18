@@ -205,7 +205,10 @@ mod tests {
 
     /// One pass waits at most [`changes::WAIT`] for the history reader and can
     /// come back without an answer. A later pass at the same tree can list the
-    /// document.
+    /// document. Each retry gets its own [`changes::WAIT`] budget. A pass
+    /// repeats while its listing is empty or is the one row naming `partial`,
+    /// a bare path. After each pass that meets the retry condition, the helper
+    /// checks the 30-second cutoff, and at the cutoff it returns that listing.
     fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
@@ -389,9 +392,7 @@ mod tests {
         let tip = store.tip().unwrap();
         let listed = listing_past_partial_passes(&store, &project, tip, None);
         assert!(
-            listed
-                .iter()
-                .any(|row| row.content.starts_with(&format!("{last} "))),
+            matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"
         );
     }
