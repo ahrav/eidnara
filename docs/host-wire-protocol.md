@@ -342,7 +342,7 @@ Before filesystem work or handler bind, host MUST enforce these UTF-8 byte limit
 | `admission_facts` | at most 8,192 encoded bytes and 32 nesting levels |
 | `identity.credential_fingerprints` | optional object; keys only `amazon-bedrock`, `anthropic`, `google`, `openai`; at most 4 entries; each value exactly 64 lowercase hex |
 
-Malformed JSON, duplicate recognized fields, invalid UTF-8, invalid field type, excessive nesting, out-of-range field, or relative project root receives terminal `invalid_control_request` for that correlation. Unknown fields are ignored for published serde forward compatibility but still count toward body and nesting limits. `admission_facts` size is its compact UTF-8 JSON serialization; collection depth is 1 at the subtree root and increases for each nested object/array. No handler callback or filesystem work runs on rejection. `BindIdentity` still grants no authority. Host MAY verify an absolute project root against its real filesystem when handler semantics require it; caller and handler MUST NOT derive privilege from existence or path spelling. Error `code` is stable; `message` is diagnostic unless this document states exact text.
+Malformed JSON, duplicate recognized fields, invalid UTF-8, invalid field type, excessive nesting, out-of-range field, or relative project root receives terminal `invalid_control_request` for that correlation. Extensible control shapes ignore unknown fields, which still count toward body and nesting limits. Closed shapes such as `route.retired` (Section 9.4) refuse unknown fields. `admission_facts` size is its compact UTF-8 JSON serialization; collection depth is 1 at the subtree root and increases for each nested object/array. No handler callback or filesystem work runs on rejection. `BindIdentity` still grants no authority. Host MAY verify an absolute project root against its real filesystem when handler semantics require it; caller and handler MUST NOT derive privilege from existence or path spelling. Error `code` is stable; `message` is diagnostic unless this document states exact text.
 
 ### 7.2 `route.open`
 
@@ -385,7 +385,7 @@ Requests MAY omit `module_id` to list all entries or supply a filter. Unknown fi
 ```
 
 ```json
-{"op":"catalog.list","generation":1,"modules":[],"host_ops":["route.open","catalog.list","host.shutdown","host.status"]}
+{"op":"catalog.list","generation":1,"modules":[],"host_ops":["route.open","catalog.list","host.shutdown","host.status","route.retired"]}
 ```
 
 An unfiltered request MUST return exactly three entries (`context`, then `local_embeddings`, then `model_execution`, in that deterministic order), and an exact-module filter MUST return that one entry, each derived without lossy rewriting from its startup manifest:
@@ -398,13 +398,13 @@ An unfiltered request MUST return exactly three entries (`context`, then `local_
 | `modules[i].module_version` | that manifest's exact build version |
 | `modules[i].roles` | that manifest's complete `provides` array, including tool schemas |
 | `modules[i].control_ops` | implemented module control operations only; the direct profile never includes `wake.create` |
-| `host_ops` | `route.open`, `catalog.list`, `host.shutdown`, `host.status` |
+| `host_ops` | `route.open`, `catalog.list`, `host.shutdown`, `host.status`, `route.retired` |
 
 The LocalEmbeddings and ModelExecution entries are immutable identity, not readiness: each stays in the catalog even when its component cannot currently serve a bind (Section 7.5.1). The direct host is final-decision unsupported for `wake.create`: an advertised `wake.create` entry is an ownership certificate for the complete scheduled-wake lifecycle (durable scheduling, agent-callable lifecycle operations, backlog adoption, and readiness withdrawal), not a readiness hint, and the direct profile owns none of it. Wake-plane probing therefore remains fail-open against this profile; only a future host that owns the complete lifecycle may advertise the capability. `generation` changes only when catalog content changes and is unrelated to connection generation.
 
 ### 7.4 Operation classification
 
-`route.open`, `catalog.list`, `host.shutdown` (Section 7.6), and `host.status` (Section 7.6) are the only required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only closed component states and sanitized metrics, never handler detail text.
+`route.open`, `catalog.list`, `host.shutdown` and `host.status` (Section 7.6), and `route.retired` (Section 9.4) are the required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only closed component states and sanitized metrics, never handler detail text.
 
 Canonical error body:
 
@@ -828,7 +828,7 @@ stateDiagram-v2
 
 Producers publish before signaling readiness. Consumers arm by generation, recheck after arming, block only when still empty, drain the coalesced token, and recheck the pool. Capacity readiness uses the same lost-wake-safe order and is signaled twice per frame: once when the consumer acknowledges the descriptor, and once when the payload's final owner returns the block. Doorbell EOF proves the peer closed its doorbell holders, not that it unmapped the pool. No timed pool poll, prefault, runtime scheduling selector, or fallback path exists.
 
-`transport.negotiate`, `transport.activate`, and `transport.commit` are not operations of this protocol. A host advertises exactly four channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, and `host.status`. Any other operation receives terminal `unsupported_operation` while the host stays connected if framing remains valid.
+`transport.negotiate`, `transport.activate`, and `transport.commit` are not operations of this protocol. A host advertises five channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, `host.status`, and `route.retired`. Any other operation receives terminal `unsupported_operation` while the host stays connected if framing remains valid.
 
 ### 7.8 Context application protocol
 
@@ -3588,7 +3588,7 @@ A host process that the system stops, freezes, or stalls (job control, a cgroup 
 
 ### 9.4 Route and connection `Goodbye`
 
-Route close is pure-header `Goodbye` on nonzero channel and current epoch with correlation 0. Host stops new dispatch, settles/cancels route work within its close budget, calls route-gone exactly once, then permits cleanup-gated channel reuse. A request whose interrupted settlement gave up its terminal credit receives `cancelled` only when a credit frees before the close's emission deadline (the remainder of the post-abort budget when the work stops inside it, or one more close budget after deferred work stops), and otherwise stays `outcome_unknown` while the connection keeps serving. Request work that keeps running past the close budget (one budget after cancel, one more after abort) keeps that route closing and its channel reserved; once that work stops, the host settles the route's still-unsettled requests as `cancelled` and calls route-gone, and every other route and connection keeps serving meanwhile, subject to the shared admission limits: the request keeps its pending-request slot until it settles. The host bounds the total work it waits on this way; past that bound the host stops with a fatal lifecycle error. Duplicate route Goodbye is idempotent.
+Route close is pure-header `Goodbye` on nonzero channel and current epoch with correlation 0. Host stops new dispatch, settles/cancels route work within its close budget, calls route-gone exactly once, then permits cleanup-gated channel reuse. A request whose interrupted settlement gave up its terminal credit receives `cancelled` only when a credit frees before the close's emission deadline (the remainder of the post-abort budget when the work stops inside it, or one more close budget after deferred work stops), and otherwise stays `outcome_unknown` while the connection keeps serving. Request work that keeps running past the close budget (one budget after cancel, one more after abort) keeps that route closing and its channel reserved; once that work stops, the host settles the route's still-unsettled requests as `cancelled` and calls route-gone, and every other route and connection keeps serving meanwhile, subject to the shared admission limits: the request keeps its pending-request slot until it settles. The host bounds the total work it waits on this way; past that bound the host stops with a fatal lifecycle error. Duplicate route Goodbye is idempotent. After the tracked work and route-gone callback finish and the route is finalized, the host sends route Goodbye on the same channel and epoch. This acknowledges physical route retirement. It follows terminals queued by the route’s admitted work, including those queued after deferred work stops. A frame refused before dispatch can receive its rejection later. A failed route-gone callback sends no acknowledgement. The host withholds its channel from reuse and retirement proof stays false for that epoch. Matching a client-side close with this host frame proves the binding is gone. After connection loss, a client authenticated to the same daemon may query the old handle with `{"op":"route.retired","channel":7,"epoch":77}`. The closed request shape requires nonzero `u16` channel and nonzero `u32` epoch. The tagged response echoes `channel` and `epoch` and carries a Boolean `retired`. The host answers true only for an allocated epoch whose slot has since advanced or whose exact epoch has completed cleanup and is vacant. An unknown or future epoch answers false. This is a read of the host registry; it creates no route, invokes no handler, and grants no authority. A true answer proves route retirement, not the outcome of any request on that route. A client that needs this proof before a successor starts waits within the successor's deadline or refuses the successor. A local flush only confirms publication of the client Goodbye.
 
 Connection close is Goodbye on channel 0, epoch 0, correlation 0, followed by joined ring teardown and setup-socket close. Unexpected setup-socket EOF has equivalent retirement effect but no peer drain guarantee. Any published request lacking an observed terminal at close is `outcome_unknown`; queued requests proven unpublished are `not_sent`.
 
@@ -3645,6 +3645,7 @@ Managed Rust and TypeScript client defaults:
 | reserved pure-header `Pong`, `Cancel`, and `Goodbye` frames | 32 slots |
 | TypeScript data frames waiting for pool capacity | 64 frames, each holding its byte charge |
 | TypeScript pure-header `Cancel` and `Goodbye` frames waiting for pool capacity | 32 frames, at most 16 of them `Cancel`, each holding its byte charge |
+| TypeScript routes awaiting retirement acknowledgement | 1,024 distinct channel and epoch pairs; a further close retires the generation |
 | TypeScript binary unary responses held by the caller | one maximum body plus 1 MiB, and 64 leases, charged until the caller releases each lease |
 
 Data and reserved-control frames share one queued-byte budget; reserved admission is not a byte-budget bypass. Data traffic cannot consume control slots. Exhausting control reserve retires the generation and deterministically settles pending work. Backoff counts the first attempt, and retry delay or a later stage never resets the owning deadline.
@@ -3702,6 +3703,7 @@ An authenticated `host.shutdown` (Section 7.6) initiates this same graceful orde
 7. Host dispatches once and returns one terminal on `(7,77,3)`.
 8. Client sends route Goodbye `(7,77,0)`.
 9. Host blocks reuse until task settlement and exactly one route-gone callback complete; any reuse of channel 7 has epoch greater than 77.
+10. The host acknowledges retirement with route Goodbye `(7,77,0)` after finalization.
 
 ### 13.2 Storage opening
 

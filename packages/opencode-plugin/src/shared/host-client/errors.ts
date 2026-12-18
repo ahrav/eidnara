@@ -34,6 +34,18 @@ export function isHostCallError(error: unknown): error is HostCallError {
  * - `terminal`: a matching terminal Error (or non-retryable setup failure)
  *   was observed; it applies only to that correlation.
  */
+export const SESSION_CLOSED_CODE = "session_closed";
+
+export function isUnconfirmedCommitTerminal(error: unknown): boolean {
+    return (
+        isHostCallError(error) &&
+        error.kind === "terminal" &&
+        (error.code === "cancelled" ||
+            error.code === "request_cancelled" ||
+            error.code === "output_unavailable")
+    );
+}
+
 export type HostCallErrorKind = "not_sent" | "outcome_unknown" | "terminal";
 
 /* */

@@ -33,6 +33,7 @@ import {
     sourceBinding,
     sourceClaimVersion,
 } from "../../shared/host-client";
+import { isUnconfirmedCommitTerminal, SESSION_CLOSED_CODE } from "../../shared/host-client/errors";
 import {
     type ConnectionOrigin,
     createManagedLifecyclePolicy,
@@ -55,6 +56,9 @@ export const TRANSFORM_SEND_TIMEOUT_MS = 5_000;
 /** Consumers use this deadline for the module's exported `history_summarizer::MAX_WRAPUP_REQUEST_BUDGET`. */
 export const MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000;
 const SERIAL_LANE_MAX_WAITERS = 16;
+const MAX_ROUTE_OPENINGS = 64;
+const MAX_OWNED_ROUTES = 1_024;
+const MAX_FOREIGN_RETIREMENT_PROBES = 4;
 const SERIAL_LANE_MAX_WAITERS_PER_SESSION = 8;
 const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
@@ -348,7 +352,6 @@ function isStaleOrDeadRouteFailure(error: unknown): boolean {
                 "route_closed",
                 "unknown_channel",
                 "unrecognized_channel",
-                "route_gone",
             ].includes(code) ||
             name === "StaleRouteHandleError" ||
             /route handle \(\d+,\s*\d+\) is not live on the current connection/i.test(message) ||
@@ -361,14 +364,18 @@ function isStaleOrDeadRouteFailure(error: unknown): boolean {
 const LOCAL_NOT_SENT_CODES = new Set([
     "memory_cap",
     "ring_full",
+    "pending_capacity",
     "deadline_expired",
     "aborted",
     "control_body_too_large",
     "frame_body_too_large",
     "invalid_max_stream_items",
+    "route_open_withdrawn",
 ]);
 
 function isConnectionFailure(error: unknown): boolean {
+    if (hostCallErrorKind(error) === "terminal" || errorCodeOf(error) === "route_gone")
+        return false;
     // One caller's own deadline or abort is not a connection failure. It carries ETIMEDOUT so
     // callers classifying retryability on `code` see a timeout, but treating it as a
     // connection failure would invalidate the shared connection and bump the generation,
@@ -404,6 +411,7 @@ function isConnectionFailure(error: unknown): boolean {
                 "EPIPE",
                 "ETIMEDOUT",
                 "request_deadline",
+                "generation_retired",
                 "deadline_exceeded_no_drop_observed",
                 "connection_dropped",
                 DAEMON_GENERATION_CHANGED_CODE,
@@ -429,7 +437,6 @@ function errorCodeOf(error: unknown): string | undefined {
     return undefined;
 }
 
-/** The facade throws `HostCallError` only before any body write. */
 function isStaleRouteHandleFailure(error: unknown): boolean {
     if (error instanceof StaleRouteHandleError) return true;
     return (
@@ -468,6 +475,7 @@ interface CachedRoute {
     route: RouteHandle;
     generation: number;
     credentialSourceVersion?: string;
+    releasePreparation?: () => void;
 }
 
 interface EnsuredRoute {
@@ -523,8 +531,10 @@ interface SerialLaneWaiter {
 interface SerialLane {
     active: boolean;
     waiters: SerialLaneWaiter[];
-    /** Incremented by `closeSession`; a call that observes a change must not replay its body. */
+    /** A close advances the epoch to fence route preparation and requests from the old session. */
     closeEpoch: number;
+    /** The route on which the active call may have dispatched its body. */
+    dispatch?: EnsuredRoute;
 }
 
 interface OpeningRoute {
@@ -536,6 +546,8 @@ interface OpeningRoute {
         closed: boolean;
     };
     promise: Promise<EnsuredRoute>;
+    settled: Promise<void>;
+    join(): () => void;
 }
 
 export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): boolean {
@@ -559,6 +571,15 @@ export class HostModuleTransport {
     private routeOpenings = new Map<string, OpeningRoute>();
     // The teardown of each client this transport has retired, so a later failure on that client fences its lane on the same teardown.
     private readonly teardowns = new WeakMap<HostClient, Promise<void>>();
+    private readonly closedRoutes = new WeakSet<RouteHandle>();
+    private readonly closingSessions = new Map<string, Set<Promise<void>>>();
+    private readonly unconfirmedCloses = new Map<string, Map<RouteHandle, Uint8Array>>();
+    private unconfirmedRouteCount = 0;
+    private retirementProbeOffset = 0;
+    private pendingRetirements = 0;
+    private liveOpenReservations = 0;
+    private readonly closeTickets = new WeakMap<RouteHandle, Promise<void>>();
+
     private canonicalRootCache = new Map<string, string>();
     // `sessionLanes` preserves request order within each session while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
@@ -573,6 +594,7 @@ export class HostModuleTransport {
     /** Consecutive dials whose connection-file snapshot deadline expired since the last success. */
     private snapshotExpiries = 0;
     private connectionGeneration = 0;
+    private explicitDaemonId: Uint8Array | undefined;
     /**
      * `connectionCertification` is `null` until a demand settles for the live connection.
      * An absent `expectedDaemonId` marks a passive connection with no lifecycle owner.
@@ -618,11 +640,19 @@ export class HostModuleTransport {
         return error;
     }
 
+    private routeOpeningWithdrawn(): HostCallError {
+        return new HostCallError(
+            "not_sent",
+            "module route opening was withdrawn",
+            "route_open_withdrawn",
+        );
+    }
+
     private sessionClosedError(sessionId: string): Error & { code?: string } {
         const error = new Error(
             `module transport session ${sessionId} was closed while the call was in flight`,
         ) as Error & { code?: string };
-        error.code = "session_closed";
+        error.code = SESSION_CLOSED_CODE;
         return error;
     }
 
@@ -657,6 +687,11 @@ export class HostModuleTransport {
         }
     }
 
+    private sessionCloseFence(sessionId: string): () => boolean {
+        const epoch = this.sessionLanes.get(sessionId)?.closeEpoch ?? 0;
+        return () => (this.sessionLanes.get(sessionId)?.closeEpoch ?? 0) !== epoch;
+    }
+
     private cleanupLane(sessionId: string, lane: SerialLane): void {
         if (
             !lane.active &&
@@ -673,6 +708,7 @@ export class HostModuleTransport {
             if (released) return;
             released = true;
             lane.active = false;
+            delete lane.dispatch;
             this.dispatchNextLaneWaiter(sessionId, lane);
         };
     }
@@ -816,9 +852,8 @@ export class HostModuleTransport {
             else this.wrapupSessions.delete(args.sessionId);
         };
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
-        const closeEpoch = this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0;
-        const sessionClosedSinceStart = (): boolean =>
-            (this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0) !== closeEpoch;
+        const sessionClosedSinceStart = this.sessionCloseFence(args.sessionId);
+        const projectRoot = this.canonicalRoot(args.projectRoot);
         let releaseLane: (() => void) | undefined;
         try {
             releaseLane = await this.acquireCorrectnessLane(args.sessionId, args.signal, deadline);
@@ -829,6 +864,7 @@ export class HostModuleTransport {
         // A post-write abort creates a bounded cleanup ticket.
         // A post-write abort settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation on expiry.
         let cleanupTicket: Promise<void> | null = null;
+        const lane = this.sessionLanes.get(args.sessionId);
         try {
             // This layer uses the facade's replay-free routeOpen/request primitives and solely decides whether to resend a body.
             // This layer uses only the facade's replay-free `routeOpen`/`request` primitives, so it alone decides whether to resend a body.
@@ -845,11 +881,12 @@ export class HostModuleTransport {
                     }
                     ensuredRoute = await this.ensureRoute(
                         args.sessionId,
-                        args.projectRoot,
+                        projectRoot,
                         deadline,
                         args.signal,
                         sessionClosedSinceStart,
                         connected,
+                        "request",
                     );
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
@@ -868,15 +905,29 @@ export class HostModuleTransport {
                     }
                     if (
                         args.expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== args.expectedGeneration
+                        this.connectionGeneration !== args.expectedGeneration
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
                             previous_generation: args.expectedGeneration,
-                            current_generation: ensuredRoute.generation,
+                            current_generation: this.connectionGeneration,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    if (
+                        this.client !== ensuredRoute.client ||
+                        this.connectionGeneration !== ensuredRoute.generation
+                    ) {
+                        throw new HostCallError(
+                            "not_sent",
+                            "connection changed before dispatch",
+                            DAEMON_GENERATION_CHANGED_CODE,
+                        );
+                    }
+                    if (this.closedRoutes.has(ensuredRoute.route)) {
+                        throw this.routeOpeningWithdrawn();
+                    }
                     requestInvoked = true;
+                    if (lane) lane.dispatch = ensuredRoute;
                     const response = await this.beforeDeadline(
                         ensuredRoute.client.request(ensuredRoute.route, args.body, {
                             priority: Priority.Background,
@@ -910,6 +961,15 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    if (
+                        !requestInvoked &&
+                        args.signal?.aborted &&
+                        Object.is(error, args.signal.reason)
+                    ) {
+                        if (sessionClosedSinceStart())
+                            throw this.sessionClosedError(args.sessionId);
+                        throw error;
+                    }
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
                     const callerAborted = args.signal?.aborted === true;
@@ -917,30 +977,76 @@ export class HostModuleTransport {
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
                     // The code treats a facade `not_sent`, a stale handle rejected before write, a request refused by a closed client, or a failure before `request()` as proven pre-send.
+                    const staleHandle =
+                        (!requestInvoked || kind !== "terminal") &&
+                        isStaleRouteHandleFailure(error);
                     const provenNotSent =
                         kind === "not_sent" ||
-                        isStaleRouteHandleFailure(error) ||
+                        staleHandle ||
                         isClosedClientRefusal(error) ||
                         (!requestInvoked && isConnectionFailure(error));
                     const replayEligible = unknownChannel || provenNotSent;
+                    if (replayEligible && lane) delete lane.dispatch;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
-                    if (unknownChannel || isStaleRouteHandleFailure(error)) {
+                    const goodbye =
+                        errorCodeOf(error) === "route_gone" &&
+                        (kind === "not_sent" || kind === "outcome_unknown");
+                    if (unknownChannel || staleHandle || goodbye) {
+                        if (goodbye && ensuredRoute) {
+                            if (lane?.dispatch === ensuredRoute) delete lane.dispatch;
+                            if (!provenNotSent)
+                                cleanupTicket ??= this.teardowns.get(ensuredRoute.client) ?? null;
+                        }
                         // Route-level proof evicts the dead route while retaining the connection; the facade reconnects internally when its generation retires.
                         if (ensuredRoute) {
+                            if (staleHandle && !unknownChannel && !goodbye) {
+                                this.accountForLostRoute(
+                                    args.sessionId,
+                                    ensuredRoute.client,
+                                    ensuredRoute.route,
+                                );
+                            }
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                             turnedOver = true;
                         }
-                    } else if (cleanupTicket === null && isConnectionFailure(error)) {
+                    } else if (
+                        requestInvoked &&
+                        ensuredRoute &&
+                        errorCodeOf(error) === "request_deadline" &&
+                        this.closeTickets.has(ensuredRoute.route)
+                    ) {
+                        cleanupTicket ??= this.closeTickets.get(ensuredRoute.route) ?? null;
+                        throw new HostCallError(
+                            "outcome_unknown",
+                            "withdrawn route reached the request deadline",
+                            sessionClosedSinceStart() ? SESSION_CLOSED_CODE : "route_gone",
+                            error,
+                        );
+                    } else if (
+                        cleanupTicket === null &&
+                        (!requestInvoked || kind !== "terminal") &&
+                        isConnectionFailure(error)
+                    ) {
                         // A possible send invalidates the route without resending the body.
                         // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
                         // After a possible send, a post-write abort uses Cancel and the cleanup ticket rather than resending the body.
                         let teardown: Promise<void>;
-                        if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
+                        if (ensuredRoute) {
+                            this.accountForLostRoute(
+                                args.sessionId,
+                                ensuredRoute.client,
+                                ensuredRoute.route,
+                            );
+                            this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
+                        }
                         const failed = ensuredRoute?.client ?? connected.client;
                         if (failed) {
                             // The failure belongs to the client this attempt connected with, which is retired by identity: a client that has replaced it since stays open.
-                            teardown = this.invalidateConnection(failed);
+                            teardown =
+                                !requestInvoked && this.client !== failed
+                                    ? Promise.resolve()
+                                    : this.invalidateConnection(failed);
                         } else if (this.connectionGeneration === attemptGeneration) {
                             teardown = this.invalidateConnection();
                         } else {
@@ -951,9 +1057,26 @@ export class HostModuleTransport {
                         // A body that may have reached the daemon has no cleanup ticket of its own, so the superseded connection's teardown fences the lane until the daemon has seen the connection go.
                         if (!provenNotSent) cleanupTicket = teardown;
                     }
-                    // A local close wins over recovery: neither a rebuild hint nor a replay may dispatch this body after `closeSession`.
                     if (sessionClosedSinceStart()) {
-                        throw this.sessionClosedError(args.sessionId);
+                        const closed = this.sessionClosedError(args.sessionId);
+                        const cancelledCommit =
+                            args.method === "kernel.commit" &&
+                            isRecord(args.body) &&
+                            args.body.preview !== true &&
+                            isUnconfirmedCommitTerminal(error);
+                        if (
+                            requestInvoked &&
+                            !replayEligible &&
+                            (kind !== "terminal" || cancelledCommit)
+                        ) {
+                            throw new HostCallError(
+                                "outcome_unknown",
+                                closed.message,
+                                closed.code,
+                                error,
+                            );
+                        }
+                        throw closed;
                     }
                     if (replayEligible && args.generationSensitive && !callerAborted) {
                         // Recovery does not cross a route or connection generation.
@@ -995,6 +1118,38 @@ export class HostModuleTransport {
         });
     }
 
+    /**
+     * `prepareSession` opens the session's route before its first call.
+     * One `requestTimeoutMs` deadline covers lane admission and route setup.
+     * Aborting this preparation fences any pending bind it started. An abort
+     * while joining another bind detaches this preparation's wait.
+     */
+    async prepareSession(
+        sessionId: string,
+        projectRoot: string,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        const deadline = Deadline.start(this.requestTimeoutMs);
+        const sessionClosed = this.sessionCloseFence(sessionId);
+        const releaseLane = await this.acquireCorrectnessLane(sessionId, signal, deadline);
+        try {
+            await this.ensureRoute(
+                sessionId,
+                this.canonicalRoot(projectRoot),
+                deadline,
+                signal,
+                sessionClosed,
+                undefined,
+                "preparation",
+            );
+        } catch (error) {
+            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+            throw error;
+        } finally {
+            releaseLane();
+        }
+    }
+
     hasSessionRoute(sessionId: string): boolean {
         const prefix = `${sessionId}\0`;
         return (
@@ -1009,164 +1164,368 @@ export class HostModuleTransport {
         const lane = this.sessionLanes.get(sessionId);
         if (lane) lane.closeEpoch += 1;
         // Closing the session fences in-flight opens so a late `route.open` success cannot repopulate the cache.
-        let closedOpenings = false;
         for (const [key, opening] of [...this.routeOpenings.entries()]) {
             if (!key.startsWith(prefix)) continue;
-            opening.state.closed = true;
-            this.routeOpenings.delete(key);
-            closedOpenings = true;
+            this.withdrawOpening(sessionId, opening);
         }
         const routes = [...this.routes.entries()].filter(([key]) => key.startsWith(prefix));
         for (const [key, cachedRoute] of routes) {
             this.routes.delete(key);
-            if (client) {
-                void client.closeRoute(cachedRoute.route).catch((error: unknown) => {
-                    if (this.client === client && isConnectionFailure(error)) {
-                        void this.invalidateConnection(client);
-                    }
-                });
-            }
+            cachedRoute.releasePreparation?.();
+            if (client) this.closeCachedRoute(sessionId, client, cachedRoute.route);
         }
-        if (routes.length === 0 && !closedOpenings && lane?.active) {
-            void this.invalidateConnection(client);
+        if (client && lane?.dispatch?.client === client) {
+            const route = lane.dispatch.route;
+            if (
+                client.isRouteLive?.(route) !== false ||
+                typeof client.hasAcknowledgedRouteRetirement === "function"
+            ) {
+                this.closeCachedRoute(sessionId, client, route);
+                if (lane.dispatch) {
+                    delete lane.dispatch;
+                    void this.invalidateConnection(client);
+                }
+            } else {
+                delete lane.dispatch;
+            }
         }
     }
 
     private async ensureRoute(
         sessionId: string,
-        rawProjectRoot: string,
+        projectRoot: string,
         deadline: Deadline = Deadline.start(this.requestTimeoutMs),
         signal?: AbortSignal,
         sessionClosed: () => boolean = () => false,
         /** Receives the client the route is opened on, so a caller whose opening fails knows which client failed. */
         connected?: { client?: HostClient },
+        purpose: "request" | "preparation" = "request",
     ): Promise<EnsuredRoute> {
+        const preparing = purpose === "preparation";
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
-        const projectRoot = this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
-        // The cache reads a route only after connection settlement, and its generation must match the current connection.
-        const { client, expectedDaemonId } = await this.ensureConnected(deadline, signal);
-        if (connected) connected.client = client;
-        // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
-        const credentialSourceVersion = managedCredentialSourceVersion(process.env);
-        // `closeSession` fences a registered opening through `state.closed`; a close that landed before registration is observed here, so no replacement route is opened for a closed session.
-        if (sessionClosed()) {
-            throw this.sessionClosedError(sessionId);
-        }
-        // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
-        const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
-        const generation = this.connectionGeneration;
-        const existing = this.routes.get(routeKey);
-        if (
-            existing?.generation === generation &&
-            (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
-        ) {
-            return { client, route: existing.route, routeKey, generation, ...fence };
-        }
-        if (existing) {
-            this.routes.delete(routeKey);
-            const closeRoute = (client as Partial<HostClient>).closeRoute;
-            if (typeof closeRoute === "function") {
-                // `closeRoute` flushes under the facade's own shutdown deadline; awaiting it would add up to that budget to the caller's operation deadline.
-                void closeRoute.call(client, existing.route).catch(() => undefined);
+        let reclaimed = false;
+        for (;;) {
+            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+            signal?.throwIfAborted();
+            for (;;) {
+                const closing = this.closingSessions.get(sessionId);
+                if (!closing?.size) break;
+                await this.waitForRetirement(Promise.all([...closing]), deadline, signal);
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
             }
-        }
-        const opening = this.routeOpenings.get(routeKey);
-        if (opening?.client === client && opening.generation === generation) {
-            if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
-                // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
-                return await this.beforeDeadline(
-                    untilAborted(opening.promise, signal),
+            // The cache reads a route only after connection settlement, and its generation must match the current connection.
+            const { client, expectedDaemonId } = await this.ensureConnected(
+                deadline,
+                signal,
+                purpose,
+            );
+            if (connected) connected.client = client;
+            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+
+            let routeDaemonId = expectedDaemonId;
+            if (this.unconfirmedRouteCount) {
+                const current =
+                    client.authenticated?.daemonId ??
+                    (await this.beforeDeadline(
+                        untilAborted(client.authenticateBefore(deadline, expectedDaemonId), signal),
+                        deadline,
+                        "authenticating for route retirement",
+                        () => new WaiterDetachedError("deadline"),
+                    ));
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                signal?.throwIfAborted();
+                if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                if (this.client !== client)
+                    throw this.connectionChangedError(
+                        "daemon changed during route retirement check",
+                    );
+                routeDaemonId = expectedDaemonId ?? current;
+                for (const [session, routes] of this.unconfirmedCloses) {
+                    for (const [handle, old] of routes) {
+                        if (!sameDaemonId(old, current))
+                            this.forgetUnconfirmedClose(session, routes, handle);
+                    }
+                }
+                const uncertain = this.unconfirmedCloses.get(sessionId);
+                if (typeof client.routeRetired === "function") {
+                    if (uncertain) {
+                        for (const [handle, daemon] of uncertain) {
+                            const retired = await this.proveRetirement(
+                                client,
+                                handle,
+                                daemon,
+                                deadline,
+                                signal,
+                            );
+                            if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                            if (!retired) break;
+                            this.forgetUnconfirmedClose(sessionId, uncertain, handle);
+                        }
+                    }
+                }
+                if (this.unconfirmedCloses.has(sessionId)) {
+                    throw new HostCallError(
+                        "not_sent",
+                        "prior route retirement was not confirmed",
+                        "route_open_withdrawn",
+                    );
+                }
+            }
+            signal?.throwIfAborted();
+            if (this.closingSessions.get(sessionId)?.size) {
+                continue;
+            }
+            // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
+            const credentialSourceVersion = managedCredentialSourceVersion(process.env);
+            // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
+            let fence = routeDaemonId === undefined ? {} : { expectedDaemonId: routeDaemonId };
+            const generation = this.connectionGeneration;
+            const existing = this.routes.get(routeKey);
+            if (
+                existing?.generation === generation &&
+                (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
+            ) {
+                if (!preparing) existing.releasePreparation?.();
+                return { client, route: existing.route, routeKey, generation, ...fence };
+            }
+            if (existing) {
+                this.routes.delete(routeKey);
+                existing.releasePreparation?.();
+                this.closedRoutes.add(existing.route);
+                await this.waitForRetirement(
+                    this.retireRoute(sessionId, client, existing.route),
+                    deadline,
+                    signal,
+                );
+                continue;
+            }
+            const opening = this.routeOpenings.get(routeKey);
+            if (opening?.client === client && opening.generation === generation) {
+                if (
+                    !opening.state.closed &&
+                    (opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
+                ) {
+                    // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
+                    const leave = opening.join();
+                    const ownerExpired = Symbol("shared bind deadline");
+                    const joined = await this.beforeDeadline(
+                        untilAborted(
+                            opening.promise.catch((error: unknown) => {
+                                if (
+                                    error instanceof WaiterDetachedError &&
+                                    error.cause_kind === "deadline"
+                                )
+                                    return ownerExpired;
+                                throw error;
+                            }),
+                            signal,
+                        ),
+                        deadline,
+                        "opening the module route",
+                        () => new WaiterDetachedError("deadline"),
+                    ).finally(leave);
+                    if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                    signal?.throwIfAborted();
+                    if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                    if (typeof joined !== "symbol") {
+                        const entry = this.routes.get(joined.routeKey);
+                        if (!preparing && entry?.route === joined.route)
+                            entry.releasePreparation?.();
+                        return joined;
+                    }
+                    if (opening.state.closed) throw this.routeOpeningWithdrawn();
+                    if (this.client !== client || this.connectionGeneration !== generation) {
+                        throw this.connectionChangedError(
+                            "daemon connection changed while joining a module route",
+                        );
+                    }
+                    if (this.routeOpenings.get(routeKey) === opening)
+                        this.routeOpenings.delete(routeKey);
+                    continue;
+                }
+                // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
+                this.withdrawOpening(sessionId, opening);
+                await this.waitForRetirement(opening.settled, deadline, signal);
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                continue;
+            }
+
+            if (this.routeOpenings.size >= MAX_ROUTE_OPENINGS) throw this.queueFullError();
+            if (this.ownedRouteCount() >= MAX_OWNED_ROUTES) {
+                if (!reclaimed) {
+                    reclaimed = true;
+                    await this.reclaimRetirement(client, sessionId, deadline, signal);
+                    continue;
+                }
+                throw this.queueFullError();
+            }
+            const state = { closed: false };
+            let joiners = 0;
+            const routeOpening = {
+                client,
+                generation,
+                credentialSourceVersion,
+                state,
+                join: () => {
+                    joiners += 1;
+                    return () => {
+                        joiners -= 1;
+                    };
+                },
+            } as OpeningRoute;
+            this.liveOpenReservations += 1;
+            routeOpening.promise = (async (): Promise<EnsuredRoute> => {
+                const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
+                const identity: BindIdentity = {
+                    project_root: projectRoot,
+                    harness: getHarness(),
+                    session: sessionId,
+                };
+                // Momentary target unavailability retries with the facade's managed-route backoff, all inside the caller's deadline.
+                let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
+                let route: RouteHandle;
+                let bindVersion: string;
+                for (;;) {
+                    // One credential-source snapshot, so `bindVersion` identifies the credentials sent to `routeOpen`.
+                    const credentialSource = snapshotCredentialSource(process.env);
+                    bindVersion = managedCredentialSourceVersion(credentialSource);
+                    routeOpening.credentialSourceVersion = bindVersion;
+                    if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                    if (this.client !== client || this.connectionGeneration !== generation) {
+                        throw this.connectionChangedError("daemon connection changed before bind");
+                    }
+                    const open = client.routeOpen(target, identity, {
+                        ...fence,
+                        credentialSource,
+                        awsSource: managedAwsSource(process.env),
+                    });
+                    void open.catch((error: unknown) => {
+                        if (isConnectionFailure(error) && !isStaleOrDeadRouteFailure(error)) {
+                            void this.invalidateConnection(client);
+                        }
+                    });
+                    try {
+                        route = await open;
+                        break;
+                    } catch (error) {
+                        const retryable =
+                            isHostCallError(error) &&
+                            error.kind === "terminal" &&
+                            isRetryableRouteOpenCode(error.code);
+                        if (!retryable || preparing || state.closed || this.client !== client)
+                            throw error;
+                        await new Promise<void>((resolve) =>
+                            setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
+                        );
+                        delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
+                        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                        // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
+                        if (state.closed) throw this.routeOpeningWithdrawn();
+                        if (this.client !== client || generation !== this.connectionGeneration) {
+                            throw this.connectionChangedError(
+                                "daemon connection changed while opening module route",
+                            );
+                        }
+                    }
+                }
+                const withdrawn =
+                    state.closed ||
+                    (joiners === 0 && deadline.isExpired()) ||
+                    (preparing && signal?.aborted);
+                if (
+                    withdrawn ||
+                    this.client !== client ||
+                    generation !== this.connectionGeneration
+                ) {
+                    await this.retireRoute(sessionId, client, route, false);
+                    if (withdrawn) {
+                        throw this.routeOpeningWithdrawn();
+                    }
+                    throw this.connectionChangedError(
+                        "daemon connection changed while opening module route",
+                    );
+                }
+                if (this.connectionOrigin !== "managed-default") {
+                    const actual =
+                        client.authenticatedRouteDaemon?.(route) ?? client.authenticated?.daemonId;
+                    const pinned = (this.explicitDaemonId ??= actual);
+                    if (pinned && actual && !sameDaemonId(pinned, actual)) {
+                        await this.retireRoute(sessionId, client, route, false);
+                        throw new HostCallError(
+                            "not_sent",
+                            "authenticated daemon changed while binding",
+                            DAEMON_GENERATION_CHANGED_CODE,
+                        );
+                    }
+                    if (pinned) fence = { expectedDaemonId: pinned };
+                }
+                const entry: CachedRoute = {
+                    route,
+                    generation,
+                    credentialSourceVersion: bindVersion,
+                };
+                if (preparing && signal) {
+                    const withdraw = () => {
+                        if (this.routes.get(routeKey) !== entry) return;
+                        this.routes.delete(routeKey);
+                        entry.releasePreparation?.();
+                        this.closeCachedRoute(sessionId, client, route);
+                    };
+                    entry.releasePreparation = () => {
+                        signal.removeEventListener("abort", withdraw);
+                        delete entry.releasePreparation;
+                    };
+                    signal.addEventListener("abort", withdraw, { once: true });
+                }
+                this.routes.set(routeKey, entry);
+                return { client, route, routeKey, generation, ...fence };
+            })();
+            this.routeOpenings.set(routeKey, routeOpening);
+            const clear = () => {
+                this.liveOpenReservations -= 1;
+                if (this.routeOpenings.get(routeKey) === routeOpening)
+                    this.routeOpenings.delete(routeKey);
+            };
+            routeOpening.settled = routeOpening.promise.then(clear, clear);
+            try {
+                const route = await this.beforeDeadline(
+                    untilAborted(routeOpening.promise, signal),
                     deadline,
                     "opening the module route",
                     () => new WaiterDetachedError("deadline"),
                 );
+                if (sessionClosed()) throw this.sessionClosedError(sessionId);
+                signal?.throwIfAborted();
+                if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+                return route;
+            } catch (error) {
+                if (
+                    preparing &&
+                    signal?.aborted &&
+                    this.routeOpenings.get(routeKey) === routeOpening
+                ) {
+                    this.withdrawOpening(sessionId, routeOpening);
+                }
+                throw error;
             }
-            // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
-            opening.state.closed = true;
-            this.routeOpenings.delete(routeKey);
         }
+    }
 
-        const state = { closed: false };
-        const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
-        routeOpening.promise = (async (): Promise<EnsuredRoute> => {
-            const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
-            const identity: BindIdentity = {
-                project_root: projectRoot,
-                harness: getHarness(),
-                session: sessionId,
-            };
-            // Momentary target unavailability retries with the facade's managed-route backoff, all inside the caller's deadline.
-            let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
-            let route: RouteHandle;
-            let bindVersion: string;
-            for (;;) {
-                // One credential-source snapshot, so `bindVersion` identifies the credentials sent to `routeOpen`.
-                const credentialSource = snapshotCredentialSource(process.env);
-                bindVersion = managedCredentialSourceVersion(credentialSource);
-                routeOpening.credentialSourceVersion = bindVersion;
-                const open = client.routeOpen(target, identity, {
-                    ...fence,
-                    credentialSource,
-                    awsSource: managedAwsSource(process.env),
-                });
-                try {
-                    route = await this.beforeDeadline(open, deadline, "opening the module route");
-                    break;
-                } catch (error) {
-                    // The facade's own route-open deadline outlives this wait; a bind that succeeds after it would install a handle nobody owns.
-                    void open.then(
-                        (late) => void client.closeRoute(late).catch(() => undefined),
-                        () => undefined,
-                    );
-                    const retryable =
-                        isHostCallError(error) &&
-                        error.kind === "terminal" &&
-                        isRetryableRouteOpenCode(error.code);
-                    if (!retryable || state.closed || this.client !== client) throw error;
-                    await new Promise<void>((resolve) =>
-                        setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
-                    );
-                    delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
-                    if (deadline.isExpired()) throw error;
-                    // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
-                    if (
-                        state.closed ||
-                        this.client !== client ||
-                        generation !== this.connectionGeneration
-                    ) {
-                        throw this.connectionChangedError(
-                            "daemon connection changed while opening module route",
-                        );
-                    }
-                }
-            }
-            if (
-                state.closed ||
-                this.client !== client ||
-                generation !== this.connectionGeneration
-            ) {
-                // `closeRoute` flushes under the facade's shutdown deadline; the error is returned without waiting on it.
-                void client.closeRoute(route).catch(() => undefined);
-                throw this.connectionChangedError(
-                    "daemon connection changed while opening module route",
-                );
-            }
-            this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            return { client, route, routeKey, generation, ...fence };
-        })();
-        this.routeOpenings.set(routeKey, routeOpening);
-        const promise = routeOpening.promise;
-        // The opening outlives an aborted waiter: its settlement, not the waiter's, retires the map entry, so a late success is cached rather than duplicated by the next caller.
-        void promise
-            .catch(() => undefined)
-            .finally(() => {
-                if (this.routeOpenings.get(routeKey) === routeOpening) {
-                    this.routeOpenings.delete(routeKey);
-                }
-            });
-        return await untilAborted(routeOpening.promise, signal);
+    private async waitForRetirement(
+        settled: Promise<unknown>,
+        deadline: Deadline,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        await this.beforeDeadline(
+            untilAborted(settled, signal),
+            deadline,
+            "waiting for route retirement",
+            () => new WaiterDetachedError("deadline"),
+        );
+        signal?.throwIfAborted();
+        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */
@@ -1196,26 +1555,181 @@ export class HostModuleTransport {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
         const existing = this.routes.get(routeKey);
         this.routes.delete(routeKey);
+        existing?.releasePreparation?.();
         // Fencing the in-flight open keeps a late `route.open` success from
         // restoring the route this call evicts.
         const opening = this.routeOpenings.get(routeKey);
-        if (opening) opening.state.closed = true;
-        this.routeOpenings.delete(routeKey);
+        if (opening) this.withdrawOpening(sessionId, opening);
         const client = this.client;
         if (!existing || !client) return;
+        this.closeCachedRoute(sessionId, client, existing.route);
+    }
+
+    private closeCachedRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
+        this.closedRoutes.add(route);
         const closeRoute = (client as Partial<HostClient>).closeRoute;
         if (typeof closeRoute !== "function") return;
-        void closeRoute.call(client, existing.route).catch((error: unknown) => {
-            if (this.client === client && isConnectionFailure(error)) {
-                this.invalidateConnection(client);
+        const lane = this.sessionLanes.get(sessionId);
+        if (lane?.dispatch?.client === client && lane.dispatch.route === route) {
+            delete lane.dispatch;
+        }
+        void this.retireRoute(sessionId, client, route);
+    }
+
+    private retireRoute(
+        sessionId: string,
+        client: HostClient,
+        route: RouteHandle,
+        charge = true,
+    ): Promise<void> {
+        const daemon = client.authenticatedRouteDaemon?.(route);
+        const fail = (error: unknown) => {
+            if (isStaleRouteHandleFailure(error)) {
+                this.accountForLostRoute(sessionId, client, route);
+                return;
+            }
+            if (this.client === client) {
+                return this.invalidateConnection(client);
+            }
+        };
+        try {
+            if (typeof client.closeRouteUntilGone !== "function") {
+                return client.closeRoute(route).catch(fail);
+            }
+            const close = client.closeRouteUntilGone(route);
+            const settled = close.settled.then((ack) => {
+                if (ack === false && daemon)
+                    this.rememberUnconfirmedClose(sessionId, route, daemon);
+            });
+            this.closeTickets.set(route, settled);
+            this.trackRetirement(sessionId, settled, charge);
+            void close.sent.catch(fail);
+            return settled;
+        } catch (error) {
+            return Promise.resolve(fail(error));
+        }
+    }
+
+    private accountForLostRoute(sessionId: string, client: HostClient, route: RouteHandle): void {
+        if (client.hasAcknowledgedRouteRetirement?.(route)) return;
+        const daemon = client.authenticatedRouteDaemon?.(route);
+        if (daemon) this.rememberUnconfirmedClose(sessionId, route, daemon);
+    }
+
+    private rememberUnconfirmedClose(
+        sessionId: string,
+        route: RouteHandle,
+        daemon: Uint8Array,
+    ): void {
+        const lost = this.unconfirmedCloses.get(sessionId);
+        if (lost?.has(route)) return;
+        const routes = lost ?? new Map<RouteHandle, Uint8Array>();
+        routes.set(route, daemon);
+        this.unconfirmedCloses.set(sessionId, routes);
+        this.unconfirmedRouteCount += 1;
+    }
+
+    private ownedRouteCount(): number {
+        return (
+            this.routes.size +
+            this.liveOpenReservations +
+            this.pendingRetirements +
+            this.unconfirmedRouteCount
+        );
+    }
+
+    private async proveRetirement(
+        client: HostClient,
+        handle: RouteHandle,
+        daemon: Uint8Array,
+        deadline: Deadline,
+        signal?: AbortSignal,
+    ): Promise<boolean> {
+        let retired = false;
+        try {
+            retired = await this.beforeDeadline(
+                untilAborted(client.routeRetired(handle, deadline, daemon), signal),
+                deadline,
+                "proving prior route retirement",
+                () => new WaiterDetachedError("deadline"),
+            );
+        } catch (error) {
+            if (!isHostCallError(error) || error.kind !== "terminal") throw error;
+        }
+        signal?.throwIfAborted();
+        if (deadline.isExpired()) throw new WaiterDetachedError("deadline");
+        if (this.client !== client)
+            throw this.connectionChangedError("daemon changed during route retirement proof");
+        return retired;
+    }
+
+    private async reclaimRetirement(
+        client: HostClient,
+        sessionId: string,
+        deadline: Deadline,
+        signal?: AbortSignal,
+    ): Promise<boolean> {
+        if (typeof client.routeRetired !== "function") return false;
+        const records = [...this.unconfirmedCloses].flatMap(([owner, routes]) =>
+            owner === sessionId
+                ? []
+                : [...routes].map(([handle, daemon]) => ({ owner, routes, handle, daemon })),
+        );
+        if (records.length === 0) return false;
+        for (let n = 0; n < Math.min(MAX_FOREIGN_RETIREMENT_PROBES, records.length); n += 1) {
+            const offset = this.retirementProbeOffset % records.length;
+            this.retirementProbeOffset = (offset + 1) % records.length;
+            const record = records[offset];
+            if (this.ownedRouteCount() < MAX_OWNED_ROUTES) return true;
+            if (!record || !record.routes.has(record.handle)) continue;
+            if (
+                await this.proveRetirement(client, record.handle, record.daemon, deadline, signal)
+            ) {
+                this.forgetUnconfirmedClose(record.owner, record.routes, record.handle);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private forgetUnconfirmedClose(
+        sessionId: string,
+        routes: Map<RouteHandle, Uint8Array>,
+        handle: RouteHandle,
+    ): void {
+        if (!routes.delete(handle)) return;
+        this.unconfirmedRouteCount -= 1;
+        if (routes.size === 0 && this.unconfirmedCloses.get(sessionId) === routes) {
+            this.unconfirmedCloses.delete(sessionId);
+        }
+    }
+
+    private trackRetirement(sessionId: string, settled: Promise<void>, charge: boolean): void {
+        const pending = this.closingSessions.get(sessionId) ?? new Set<Promise<void>>();
+        this.closingSessions.set(sessionId, pending);
+        if (pending.has(settled)) return;
+        pending.add(settled);
+        if (charge) this.pendingRetirements += 1;
+        void settled.then(() => {
+            if (charge) this.pendingRetirements -= 1;
+            pending.delete(settled);
+            if (pending.size === 0 && this.closingSessions.get(sessionId) === pending) {
+                this.closingSessions.delete(sessionId);
             }
         });
+    }
+
+    private withdrawOpening(sessionId: string, opening: OpeningRoute): void {
+        if (opening.state.closed) return;
+        opening.state.closed = true;
+        this.trackRetirement(sessionId, opening.settled, false);
     }
 
     private dropRoute(routeKey: string, route?: RouteHandle): void {
         const existing = this.routes.get(routeKey);
         if (!existing || (route && existing.route !== route)) return;
         this.routes.delete(routeKey);
+        existing.releasePreparation?.();
     }
 
     /** `canonicalRoot` resolves symlinks on every call so a retargeted link keys its new target. Missing roots retain their last resolution, or the input spelling, to avoid request failure or route-key rebinding. The method is public so clients built over this transport can key state by the same root bound to the route. */
@@ -1331,14 +1845,19 @@ export class HostModuleTransport {
     private async ensureConnected(
         deadline?: Deadline,
         signal?: AbortSignal,
+        purpose: "request" | "preparation" = "request",
     ): Promise<CertifiedConnection> {
         const cached = this.client;
         if (cached) {
             if (this.connectionOrigin !== "managed-default") {
-                return { client: cached };
+                const actual = cached.authenticated?.daemonId;
+                const pinned = (this.explicitDaemonId ??= actual);
+                if (!pinned || !actual || sameDaemonId(actual, pinned)) {
+                    return { client: cached, ...(pinned ? { expectedDaemonId: pinned } : {}) };
+                }
             }
             const certified = this.connectionCertification;
-            if (certified) {
+            if (this.connectionOrigin === "managed-default" && certified) {
                 const expected = certified.expectedDaemonId;
                 if (expected === undefined) return { client: cached };
                 const actual = cached.authenticated?.daemonId;
@@ -1361,11 +1880,10 @@ export class HostModuleTransport {
         try {
             expectedDaemonId = await this.demandManagedReadiness(deadline, signal);
         } catch (error) {
-            //
-            // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
-            // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
-            // is healthy.
-            if (!(error instanceof WaiterDetachedError)) {
+            if (
+                !(error instanceof WaiterDetachedError) &&
+                (purpose === "request" || errorCodeOf(error) !== "storage_starting")
+            ) {
                 this.nextProbeMs = performance.now() + this.backoffMs;
                 this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
             }
@@ -1387,7 +1905,11 @@ export class HostModuleTransport {
         const joined: CertifiedConnection | null = raced
             ? await this.waitForSharedConnection(raced, deadline, signal)
             : live
-              ? { client: live, ...certification }
+              ? {
+                    client: live,
+                    ...certification,
+                    ...(this.explicitDaemonId ? { expectedDaemonId: this.explicitDaemonId } : {}),
+                }
               : null;
         if (joined) {
             if (
@@ -1425,12 +1947,20 @@ export class HostModuleTransport {
                     throw this.connectionChangedError("daemon connection attempt was superseded");
                 }
                 this.client = candidate;
+                this.explicitDaemonId =
+                    this.connectionOrigin === "managed-default"
+                        ? undefined
+                        : candidate.authenticated?.daemonId;
                 this.clientCacheOptions = options;
                 this.routes.clear();
                 this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
                 this.nextProbeMs = 0;
                 this.snapshotExpiries = 0;
-                return { client: candidate, ...certification };
+                return {
+                    client: candidate,
+                    ...certification,
+                    ...(this.explicitDaemonId ? { expectedDaemonId: this.explicitDaemonId } : {}),
+                };
             } catch (error) {
                 if (generation === this.connectionGeneration) void this.invalidateConnection();
                 // One expired snapshot deadline is the caller's budget running out, often across
@@ -1470,10 +2000,16 @@ export class HostModuleTransport {
         }
         this.connectionGeneration += 1;
         this.connectionCertification = null;
+        this.explicitDaemonId = undefined;
         const superseded = this.client;
         const supersededOptions = this.clientCacheOptions;
         this.client = null;
         this.clientCacheOptions = null;
+        for (const [key, route] of this.routes) {
+            route.releasePreparation?.();
+            if (superseded)
+                this.accountForLostRoute(key.slice(0, key.indexOf("\0")), superseded, route.route);
+        }
         this.routes.clear();
         this.routeOpenings.clear();
         // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and `handshakeTimeoutMs` is deadline-derived, so reconnects do not reuse one entry.
@@ -1516,6 +2052,8 @@ export function createHostModuleClient(connectionFile: string | undefined): Host
     return {
         call: (args) => transport.call(args),
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
+        prepareSession: (sessionId, projectRoot, signal) =>
+            transport.prepareSession(sessionId, projectRoot, signal),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         disconnect: () => transport.disconnect(),

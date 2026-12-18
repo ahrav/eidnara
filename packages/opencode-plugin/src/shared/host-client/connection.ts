@@ -28,6 +28,7 @@ import {
     type FrameChannelCloseReason,
     type FrameChannelHandlers,
     type FrameMeta,
+    type FrameSendHooks,
     type FrameSendTicket,
     ReceiveLease,
     type SetupFrameChannel,
@@ -44,6 +45,7 @@ import { ShmFrameChannel } from "./shm-frame-channel";
 import { AdmissionClass, Priority } from "./types";
 
 const DEFAULT_CLEANUP_TICKET_MS = 5_000;
+const MAX_CLOSING_ROUTES = 1_024;
 /**
  * How long setup lets a retired channel's `start()` settle before the
  * retirement cause wins the race: long enough for a rejection triggered by
@@ -276,6 +278,11 @@ interface CleanupTicket {
     timer: ReturnType<typeof setTimeout> | null;
 }
 
+interface RouteClose {
+    sent: Promise<void>;
+    settled: Promise<boolean>;
+}
+
 interface PendingEntry {
     key: string;
     channel: number;
@@ -284,6 +291,8 @@ interface PendingEntry {
     mode: PendingMode;
     maxStreamItems: number;
     responseMode: ResponseMode;
+    deadline: Deadline;
+    cancelCloseTimer: (() => void) | null;
     writeInvoked: boolean;
     callerSettled: boolean;
     sawStream: boolean;
@@ -378,6 +387,10 @@ export class ConnectionGeneration {
     private hostPingWatermark = 0n;
 
     private readonly pending = new Map<string, PendingEntry>();
+    private readonly closingRoutes = new Map<
+        string,
+        RouteClose & { resolve(ack: boolean): void; fail(): void }
+    >();
     private droppedFrameCount = 0;
 
     // `pendingHeld` tracks the pending-retention share of the aggregate budget.
@@ -619,6 +632,8 @@ export class ConnectionGeneration {
             mode: params.mode ?? "unary",
             maxStreamItems,
             responseMode: params.responseMode ?? "json",
+            deadline: params.deadline,
+            cancelCloseTimer: null,
             writeInvoked: false,
             callerSettled: false,
             sawStream: false,
@@ -716,15 +731,93 @@ export class ConnectionGeneration {
     }
 
     /* */
-    enqueueRouteGoodbye(channel: number, epoch: number): void {
-        this.enqueueControlHeader({
-            len: 0,
-            ty: FrameType.Goodbye,
-            flags: buildFlags(false, Priority.Passive, false, AdmissionClass.Normal),
-            channel,
-            epoch,
-            corr: 0n,
+    enqueueRouteGoodbye(channel: number, epoch: number, hooks?: FrameSendHooks): boolean {
+        return this.enqueueControlHeader(
+            {
+                len: 0,
+                ty: FrameType.Goodbye,
+                flags: buildFlags(false, Priority.Passive, false, AdmissionClass.Normal),
+                channel,
+                epoch,
+                corr: 0n,
+            },
+            hooks,
+        );
+    }
+
+    closeRoutedRequests(channel: number, epoch: number, deadline: Deadline): RouteClose {
+        const unavailable = () => ({
+            sent: Promise.reject(new SocketClosedError("route Goodbye was not sent")),
+            settled: Promise.resolve(false),
         });
+        if (this.retiredInfo) return unavailable();
+        const key = pendingKey(channel, epoch, 0n);
+        const inFlight = this.closingRoutes.get(key);
+        if (inFlight) return inFlight;
+        if (this.closingRoutes.size >= MAX_CLOSING_ROUTES) {
+            this.retire("control_exhausted");
+            return unavailable();
+        }
+        const closed = Promise.withResolvers<boolean>();
+        const publication = Promise.withResolvers<void>();
+        let published = false;
+        const cancel = this.armDeadlineTimer(deadline, () => {
+            if (!published)
+                this.retire(
+                    "write_failed",
+                    new SocketTimeoutError("route Goodbye publication deadline"),
+                );
+        });
+        const close = {
+            sent: publication.promise,
+            settled: closed.promise,
+            resolve: closed.resolve,
+            fail: () => {
+                cancel();
+                if (!published)
+                    publication.reject(new SocketClosedError("route Goodbye was not sent"));
+                closed.resolve(false);
+            },
+        };
+        this.closingRoutes.set(key, close);
+        if (
+            !this.enqueueRouteGoodbye(channel, epoch, {
+                onComplete: () => {
+                    published = true;
+                    cancel();
+                    publication.resolve();
+                },
+            })
+        ) {
+            this.retire("write_failed", new SocketClosedError("route Goodbye could not be queued"));
+            return close;
+        }
+        for (const entry of this.pending.values()) {
+            if (entry.channel !== channel || entry.epoch !== epoch) continue;
+            if (entry.ticket?.timer != null) {
+                this.disarmTimer(entry.ticket.timer);
+                entry.ticket.timer = null;
+            }
+            entry.cancelCloseTimer = this.armDeadlineTimer(
+                entry.deadline.stage(this.cleanupTicketMs),
+                () => this.onCloseDeadline(entry),
+            );
+        }
+        return close;
+    }
+
+    private onCloseDeadline(entry: PendingEntry): void {
+        if (this.pending.get(entry.key) !== entry) return;
+        const unsent = !entry.writeInvoked && this.cancelQueuedFrame(entry);
+        this.settleCallerReject(
+            entry,
+            new HostCallError(
+                unsent ? "not_sent" : "outcome_unknown",
+                "route close reached its settlement deadline",
+                "route_gone",
+            ),
+        );
+        this.finishEntry(entry);
     }
 
     /* */
@@ -778,6 +871,8 @@ export class ConnectionGeneration {
         }
         this.pending.clear();
         this.pendingHeld = 0;
+        for (const closed of this.closingRoutes.values()) closed.fail();
+        this.closingRoutes.clear();
         try {
             this.channel.close(
                 error instanceof Error
@@ -1257,6 +1352,13 @@ export class ConnectionGeneration {
             }
             this.finishEntry(entry);
         }
+        const key = pendingKey(channel, epoch, 0n);
+        const close = this.closingRoutes.get(key);
+        if (close) {
+            this.closingRoutes.delete(key);
+            close.resolve(true);
+            return;
+        }
         try {
             this.onRouteGoodbyeHook?.(channel, epoch);
         } catch {}
@@ -1284,6 +1386,8 @@ export class ConnectionGeneration {
 
     /* */
     private finishEntry(entry: PendingEntry): void {
+        entry.cancelCloseTimer?.();
+        entry.cancelCloseTimer = null;
         if (this.pending.get(entry.key) === entry) {
             this.pending.delete(entry.key);
         }
@@ -1331,6 +1435,10 @@ export class ConnectionGeneration {
 
     private onRequestDeadline(entry: PendingEntry): void {
         if (this.pending.get(entry.key) !== entry || entry.callerSettled) return;
+        if (entry.cancelCloseTimer) {
+            this.onCloseDeadline(entry);
+            return;
+        }
         if (!entry.writeInvoked && this.cancelQueuedFrame(entry)) {
             this.settleCallerReject(
                 entry,
@@ -1399,12 +1507,14 @@ export class ConnectionGeneration {
             settled: false,
             timer: null,
         };
-        ticket.timer = this.armTimer(this.cleanupTicketMs, () =>
-            this.retire(
-                "cleanup_deadline",
-                new SocketTimeoutError("cleanup ticket deadline expired without a terminal"),
-            ),
-        );
+        if (!this.closingRoutes.has(pendingKey(entry.channel, entry.epoch, 0n))) {
+            ticket.timer = this.armTimer(this.cleanupTicketMs, () =>
+                this.retire(
+                    "cleanup_deadline",
+                    new SocketTimeoutError("cleanup ticket deadline expired without a terminal"),
+                ),
+            );
+        }
         entry.ticket = ticket;
         return { cleanup: promise };
     }
@@ -1418,15 +1528,15 @@ export class ConnectionGeneration {
      * Any other refused publication is counted as a dropped frame; refused
      * publications do not unwind the inbound dispatch that requested them.
      */
-    private enqueueControlHeader(header: EnvelopeHeader): void {
-        if (this.retiredInfo) return;
+    private enqueueControlHeader(header: EnvelopeHeader, hooks?: FrameSendHooks): boolean {
+        if (this.retiredInfo) return false;
         try {
-            this.channel.sendControl(header);
+            this.channel.sendControl(header, hooks);
         } catch {
             this.droppedFrameCount++;
-            return;
+            return false;
         }
-        if (this.retiredInfo) return;
+        if (this.retiredInfo) return false;
         this.emitDiagnostic("enqueue", {
             ty: header.ty,
             channel: header.channel,
@@ -1434,6 +1544,7 @@ export class ConnectionGeneration {
             corr: header.corr,
             len: 0,
         });
+        return true;
     }
 
     /**

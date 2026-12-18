@@ -326,6 +326,9 @@ async fn jobs_survive_route_loss_and_serve_a_fresh_route() {
         .send_frame(support::raw_client::TY_GOODBYE, 0, channel, epoch, 0, b"")
         .await
         .expect("route goodbye");
+    client
+        .expect_route_retired(channel, epoch, Duration::from_secs(5))
+        .await;
 
     let (channel, epoch) = open_local_embeddings_route(&mut client).await;
     let body = wait_ready(&mut client, channel, epoch, &job_id, &key).await;

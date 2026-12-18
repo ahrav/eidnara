@@ -56,6 +56,8 @@ export interface RustModeModuleClient {
         timeoutMs?: number;
     }): Promise<unknown>;
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
+    /** `prepareSession` opens the session's route before its first call. */
+    prepareSession?(sessionId: string, projectRoot: string, signal?: AbortSignal): Promise<void>;
     closeSession?(sessionId: string): void;
     hasSessionRoute?(sessionId: string): boolean;
 }

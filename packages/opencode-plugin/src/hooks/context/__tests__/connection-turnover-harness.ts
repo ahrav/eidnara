@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { HostClient } from "../../../shared/host-client";
-import { FakeDaemon, writeConnectionFile } from "../../../shared/host-client/__tests__/fake-daemon";
+import {
+    DAEMON_ID,
+    FakeDaemon,
+    writeConnectionFile,
+} from "../../../shared/host-client/__tests__/fake-daemon";
 import { type EnvelopeHeader, FrameType } from "../../../shared/host-client/protocol";
 import { FakeKernel } from "../../../shared/kernel-client-testing/fake-kernel";
 import { resetKernelClientsForTest } from "../kernel-transport";
@@ -33,6 +37,7 @@ export class ConnectionTurnoverHarness {
     /** Every client the plugin dialed, oldest first. */
     readonly clients: HostClient[] = [];
     private nextChannel = 7;
+    private daemonId = DAEMON_ID;
 
     private constructor(
         readonly root: string,
@@ -158,6 +163,8 @@ export class ConnectionTurnoverHarness {
 
     /** Sends a transform the daemon leaves pending, and resolves once its deadline has expired, to the error that expiry raises. */
     async expiringTransform(call: ModuleCall, sessionId: string): Promise<unknown> {
+        this.daemonId = Uint8Array.from(this.daemonId, (byte) => byte + 1);
+        await writeConnectionFile(this.connectionFile, this.daemonId);
         const expired = call({
             method: "transform",
             sessionId,

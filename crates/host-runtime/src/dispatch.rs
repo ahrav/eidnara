@@ -1411,30 +1411,35 @@ pub async fn open_route<H: HostHandler>(
 }
 
 /// Runs the handler's `route_gone` callback once per route under the lifecycle deadline.
-/// `true` tells the caller to finalize the route.
 #[must_use]
-async fn run_route_gone<H: HostHandler>(shared: &Arc<HostShared<H>>, handle: RouteHandle) -> bool {
+async fn run_route_gone<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+) -> Option<bool> {
     if !shared.registry.mark_gone_started(handle) {
-        return false;
+        return None;
     }
     let handler = Arc::clone(&shared.handler);
     let deadline = shared.timing.lifecycle_callback_deadline;
     let watchdog = Arc::clone(shared);
     let task = shared.spawn_lifecycle(async move {
         let callback = crate::panic_boundary::redact_sync(|| handler.route_gone(handle));
-        if crate::lifecycle_deadline::within(deadline, crate::panic_boundary::redact(callback))
-            .await
-            .is_err()
-        {
+        let completed =
+            crate::lifecycle_deadline::within(deadline, crate::panic_boundary::redact(callback))
+                .await
+                .is_ok();
+        if !completed {
             watchdog.fatal.trip(
                 &watchdog.shutdown,
                 "route_gone callback deadline expired".to_owned(),
             );
         }
+        completed
     });
     match shared.lifecycle_join("route_gone", task).await {
-        Ok(()) => true,
-        Err(failure) => failure.running.is_none(),
+        Ok(completed) => Some(completed),
+        Err(failure) if failure.running.is_none() => Some(false),
+        Err(_) => None,
     }
 }
 
@@ -1442,6 +1447,22 @@ async fn run_route_gone<H: HostHandler>(shared: &Arc<HostShared<H>>, handle: Rou
 async fn close_unpublished_bind<H: HostHandler>(shared: &Arc<HostShared<H>>, handle: RouteHandle) {
     shared.registry.take_rejected_bind(handle);
     finish_route_close(shared, handle).await;
+}
+
+pub(crate) async fn acknowledge_route_close<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+    decision: CloseDecision,
+) {
+    let CloseDecision::Owner { generation, .. } = &decision else {
+        return;
+    };
+    let generation = Arc::clone(generation);
+    if settle_route_work_inner(shared, handle, decision, true).await
+        && finish_route_close(shared, handle).await
+    {
+        send_route_goodbye(&generation, handle).await;
+    }
 }
 
 pub(crate) async fn close_route_decision<H: HostHandler>(
@@ -1458,11 +1479,13 @@ pub(crate) async fn finish_route_close<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     handle: RouteHandle,
 ) -> bool {
-    let finalize = run_route_gone(shared, handle).await;
-    if finalize {
-        shared.registry.finalize_close(handle);
+    let completion = run_route_gone(shared, handle).await;
+    match completion {
+        Some(true) => shared.registry.finalize_close(handle),
+        Some(false) => shared.registry.finalize_failed_close(handle),
+        None => {}
     }
-    finalize
+    completion == Some(true)
 }
 
 /// Returns whether the caller owes `finish_route_close`. It returns `false` when another owner
@@ -1472,6 +1495,15 @@ pub(crate) async fn settle_route_work<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     handle: RouteHandle,
     decision: CloseDecision,
+) -> bool {
+    settle_route_work_inner(shared, handle, decision, false).await
+}
+
+async fn settle_route_work_inner<H: HostHandler>(
+    shared: &Arc<HostShared<H>>,
+    handle: RouteHandle,
+    decision: CloseDecision,
+    acknowledge: bool,
 ) -> bool {
     match decision {
         CloseDecision::AlreadyGone | CloseDecision::DeferredToBind => false,
@@ -1508,7 +1540,14 @@ pub(crate) async fn settle_route_work<H: HostHandler>(
                 {
                     // Request code still runs, so route-gone and the route's terminals follow the
                     // end of its tracked work.
-                    spawn_deferred_route_close(shared, handle, generation, entries, tracker);
+                    spawn_deferred_route_close(
+                        shared,
+                        handle,
+                        generation,
+                        entries,
+                        tracker,
+                        acknowledge,
+                    );
                     return false;
                 }
                 settle_stopped_route_work(
@@ -1613,6 +1652,7 @@ fn spawn_deferred_route_close<H: HostHandler>(
     generation: Arc<GenerationCore>,
     entries: Vec<(PendingKey, Arc<Settlement>)>,
     tracker: TaskTracker,
+    acknowledge: bool,
 ) {
     let owner = Arc::clone(shared);
     let deferred_at = Instant::now();
@@ -1626,6 +1666,9 @@ fn spawn_deferred_route_close<H: HostHandler>(
         settle_stopped_route_work(&owner, handle, &generation, &entries, deadline).await;
         remove_route_pending(&generation, &entries);
         let outcome = if finish_route_close(&owner, handle).await {
+            if acknowledge {
+                send_route_goodbye(&generation, handle).await;
+            }
             "route-gone ran"
         } else {
             "route-gone belongs to another owner or is still running"
@@ -1728,6 +1771,30 @@ pub async fn force_close_all_routes<H: HostHandler>(shared: &Arc<HostShared<H>>)
         });
     }
     while drains.join_next().await.is_some() {}
+}
+
+async fn send_route_goodbye(generation: &GenerationCore, handle: RouteHandle) {
+    if generation.token.is_cancelled() {
+        return;
+    }
+    let bytes = encode_owned_frame(
+        FrameType::Goodbye,
+        pure_header_flags(),
+        FrameId::routed(handle, 0),
+        Vec::new(),
+    )
+    .expect("header-only Goodbye always encodes");
+    let _ = generation
+        .writer
+        .send(OutboundFrame {
+            bytes,
+            tail: Vec::new(),
+            direct: None,
+            charge: crate::wire::ByteCharge::none(),
+            written: None,
+            credit: None,
+        })
+        .await;
 }
 
 /// Best-effort connection `Goodbye` (0/0/0), queued after drain terminals so

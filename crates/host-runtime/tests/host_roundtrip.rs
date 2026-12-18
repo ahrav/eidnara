@@ -101,6 +101,7 @@ async fn the_full_profile_composes_over_one_connection() {
         .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, channel, epoch, 0, &[])
         .await
         .expect("route goodbye");
+    client.expect_route_retired(channel, epoch, BUDGET).await;
     client
         .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, 0, 0, 0, &[])
         .await

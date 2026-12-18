@@ -55,6 +55,18 @@ async fn authenticates_attaches_ring_routes_unary_and_closes() {
     assert_eq!(response.body, body);
 
     client.close_route(route).await.expect("route closes");
+    let successor = client
+        .open_route(target(), identity("happy"))
+        .await
+        .expect("the Rust peer accepts the route retirement acknowledgement");
+    assert_eq!(
+        client
+            .request(successor, body.clone(), RequestOptions::default())
+            .await
+            .unwrap()
+            .body,
+        body
+    );
     client.close().await.expect("client closes");
     host.shutdown_gracefully().await;
 }

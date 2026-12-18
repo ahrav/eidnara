@@ -293,6 +293,149 @@ impl DaemonHost {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_pass_can_change_authority_after_the_prepared_route_retires() {
+    let mut host = DaemonHost::start(Box::new(|| {})).await;
+    let first = host
+        .client
+        .request(host.route, host.transform_body(), RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&first.body).unwrap()["status"],
+        "ok"
+    );
+    let adopted = host.store.load("ses").unwrap().meta.eidnara_folds.unwrap();
+    let mut replacement = host
+        .core
+        .bindings
+        .lock()
+        .unwrap()
+        .get(&host.route.handle())
+        .unwrap()
+        .clone();
+    replacement.config.model_chain.clear();
+    if !adopted {
+        replacement.config.model_chain = default_test_config().model_chain;
+    }
+    let next_root = host._dir.path().join("replacement");
+    std::fs::create_dir_all(&next_root).unwrap();
+    let next = || {
+        host.client.open_route(
+            RouteTarget {
+                module_id: DEFAULT_MODULE_ID.to_owned(),
+                kind: TargetKind::ToolProvider,
+            },
+            RouteIdentity {
+                project_root: next_root.clone(),
+                harness: "daemon-test".to_owned(),
+                session: "ses".to_owned(),
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: Default::default(),
+            },
+        )
+    };
+    host.client.close_route(host.route).await.unwrap();
+    let (removed, _) = watchdog(&mut host.gone).await.unwrap();
+    assert_eq!(removed, host.route.handle());
+    let route = next().await.unwrap();
+    replacement.project_root = next_root;
+    host.core.bind_route(route.handle(), replacement);
+    let response = host
+        .client
+        .request(route, host.transform_body(), RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&response.body).unwrap()["status"],
+        "ok"
+    );
+    assert_eq!(
+        host.store.load("ses").unwrap().meta.eidnara_folds,
+        Some(!adopted)
+    );
+    host.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_host_commit_can_have_a_durable_receipt() {
+    let mut host =
+        DaemonHost::start_with(Box::new(|| {}), default_test_config(), true, "daemon-test").await;
+    let binding = host
+        .core
+        .bindings
+        .lock()
+        .unwrap()
+        .get(&host.route.handle())
+        .unwrap()
+        .clone();
+    let spec = json!({"op": "insert_decision", "spec": {
+        "decision_id": "closed-commit", "object_id": "closed-commit-object",
+        "domain_id": crate::kernel_route_fixtures::MEMORY_DOMAIN, "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "Keep the receipt after route cancellation.", "rationale": ""},
+        "source_id": "closed-commit-source", "source_revision": 1,
+    }});
+    let request = crate::kernel_route_fixtures::commit_request(
+        &binding.project_root,
+        "ses",
+        "closed-commit",
+        vec![spec],
+        Vec::new(),
+    );
+    let bytes = serde_json::to_vec(&request).unwrap();
+    let kernel = host.core.kernel.kernel_store().unwrap();
+    let before = kernel.tip().unwrap();
+    let (settled, _hold_response) = host.hold_next_settled();
+    let call = host
+        .client
+        .request(host.route, bytes.clone(), RequestOptions::default());
+    let close = async {
+        watchdog(settled).await.unwrap();
+        assert!(kernel.tip().unwrap() > before);
+        host.client.close_route(host.route).await.unwrap();
+    };
+    let (outcome, ()) = tokio::join!(call, close);
+    let error = outcome.unwrap_err();
+    assert_eq!(error.outcome(), SendOutcome::OutcomeUnknown);
+    assert_eq!(error.code(), "route_gone");
+    let (removed, _) = watchdog(&mut host.gone).await.unwrap();
+    assert_eq!(removed, host.route.handle());
+    let successor = host
+        .client
+        .open_route(
+            RouteTarget {
+                module_id: DEFAULT_MODULE_ID.to_owned(),
+                kind: TargetKind::ToolProvider,
+            },
+            RouteIdentity {
+                project_root: binding.project_root,
+                harness: binding.harness,
+                session: "ses".to_owned(),
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: Default::default(),
+            },
+        )
+        .await
+        .unwrap();
+    let tip = kernel.tip().unwrap();
+    let receipt = host
+        .client
+        .request(successor, bytes, RequestOptions::default())
+        .await
+        .unwrap();
+    let receipt: Value = serde_json::from_slice(&receipt.body).unwrap();
+    assert_eq!(receipt["state"]["kind"], "available", "{receipt}");
+    assert_eq!(receipt["receipt"]["replayed"], true, "{receipt}");
+    assert_eq!(kernel.tip().unwrap(), tip);
+    host.stop().await;
+}
+
 #[derive(Clone, Copy)]
 enum Interruption {
     RouteClose,

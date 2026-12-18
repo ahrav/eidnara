@@ -53,7 +53,13 @@ async fn catalog_is_truthful_and_filters_exactly() {
     );
     assert_eq!(
         json["host_ops"],
-        serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status"])
+        serde_json::json!([
+            "route.open",
+            "catalog.list",
+            "host.shutdown",
+            "host.status",
+            "route.retired"
+        ])
     );
     assert!(
         !unfiltered
@@ -447,6 +453,7 @@ async fn closed_route_requests_are_unknown_and_cleanup_is_idempotent() {
         .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, channel, epoch, 0, &[])
         .await
         .expect("route goodbye");
+    client.expect_route_retired(channel, epoch, BUDGET).await;
 
     // Requests on a closed epoch are never dispatched.
     let before = host.handler.dispatch_count();

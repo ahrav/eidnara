@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HostCallError } from "../../shared/host-client";
+import { HostCallError, HostClient } from "../../shared/host-client";
+import {
+    DAEMON_ID,
+    FakeDaemon,
+    writeConnectionFile,
+} from "../../shared/host-client/__tests__/fake-daemon";
+import { FrameType } from "../../shared/host-client/protocol";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -69,6 +75,262 @@ function recordingTransport(kernelTransport: KernelTransport): {
 function client(transport: KernelTransport): KernelClient {
     return new KernelClient({ transport, enabled: true, sessionId: SESSION, projectRoot: PROJECT });
 }
+
+describe("Kernel transport over the routed facade", () => {
+    const spec = {
+        decision_id: "decision-1",
+        object_id: "decision-object-1",
+        domain_id: "memory",
+        decision_kind: "memory",
+        payload: { summary: "s", rationale: "r" },
+        source_id: "memory-lineage",
+        source_revision: 1,
+    };
+    const intent = { actor: "assistant", operationId: "op-1", cause: "insert memory" };
+
+    test.each([
+        "cancelled",
+        "request_cancelled",
+        "output_unavailable",
+        "route Goodbye",
+    ] as const)("a dispatched write stopped by %s stays unknown", async (end) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-route-"));
+        const daemon = new FakeDaemon();
+        const path = await writeConnectionFile(join(root, "connection.json"));
+        const facade = await HostClient.connect({
+            connectionFile: path,
+            channelFactory: daemon.channelFactory,
+        });
+        const config = { host: { connection_file: path } };
+        try {
+            const kernel = createKernelClient({ sessionId: SESSION, projectRoot: PROJECT, config });
+            const module = sharedStateForTest(config)?.module;
+            if (!module) throw new Error("missing shared module");
+            Object.assign(module, { client: facade });
+            const pending = kernel.create(spec, intent);
+            await daemon.acceptRouteOpen();
+            const commit = await daemon.nextRequest();
+            expect(commit.json.method).toBe("kernel.commit");
+            if (end !== "route Goodbye") {
+                closeKernelSession(config, SESSION);
+                expect((await daemon.next()).header.ty).toBe(FrameType.Goodbye);
+                daemon.fail(commit.header, { code: end, message: "request cancelled" });
+            }
+            const acknowledge = () =>
+                daemon.send({
+                    ty: FrameType.Goodbye,
+                    channel: commit.header.channel,
+                    epoch: commit.header.epoch,
+                });
+            if (end === "route Goodbye") acknowledge();
+            const waiting = Symbol("terminal not observed");
+            const outcome = await Promise.race([pending, Bun.sleep(200).then(() => waiting)]);
+            expect(typeof outcome).not.toBe("symbol");
+            if (typeof outcome === "symbol")
+                throw new Error("Kernel result did not follow the terminal");
+            if (end !== "route Goodbye") acknowledge();
+            expect(outcome.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+            closeKernelSession(config, SESSION);
+            expect(module.generation).toBe(0);
+            expect(daemon.drain()).toBeNull();
+        } finally {
+            await facade.closeAsync();
+            resetKernelClientsForTest();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("session close after peer Goodbye leaves the peer's other route live", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-peer-close-"));
+        const daemon = new FakeDaemon();
+        const path = await writeConnectionFile(join(root, "connection.json"));
+        const facade = await HostClient.connect({
+            connectionFile: path,
+            channelFactory: daemon.channelFactory,
+        });
+        const instance = new HostModuleTransport(path);
+        Object.assign(instance, { client: facade });
+        const abort = new AbortController();
+        const adapter = createKernelTransport(instance);
+        const call = (sessionId: string, signal?: AbortSignal) =>
+            adapter.call({
+                sessionId,
+                projectRoot: PROJECT,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+                ...(signal ? { signal } : {}),
+            });
+        try {
+            const a = call("a", abort.signal).catch((error: unknown) => {
+                instance.closeSession("a");
+                return error;
+            });
+            await daemon.acceptRouteOpen();
+            const held = await daemon.nextRequest();
+            const b = call("b");
+            const open = await daemon.nextRequest();
+            daemon.respond(open.header, {
+                op: "route.open",
+                route_channel: held.header.channel + 1,
+                route_epoch: held.header.epoch,
+            });
+            const peer = await daemon.nextRequest();
+            daemon.send({
+                ty: FrameType.Goodbye,
+                channel: held.header.channel,
+                epoch: held.header.epoch,
+            });
+            queueMicrotask(() => abort.abort());
+            expect(await a).toMatchObject({ kind: "outcome_unknown", code: "route_gone" });
+            daemon.respond(peer.header, { ok: true });
+            expect(await b).toEqual({ ok: true });
+            expect(instance.generation).toBe(0);
+            expect(daemon.links).toHaveLength(1);
+        } finally {
+            await facade.closeAsync();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test.each([
+        "stale request",
+        "invalidate before close",
+        "acknowledged before close",
+        "settled via the same daemon",
+        "wrong channel proof",
+        "wrong epoch proof",
+        "non-Boolean proof",
+    ] as const)("%s keeps an unretired route fenced on the same daemon", async (how) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-unretired-"));
+        const daemon = new FakeDaemon();
+        const path = await writeConnectionFile(join(root, "connection.json"));
+        const facade = await HostClient.connect({
+            connectionFile: path,
+            channelFactory: daemon.channelFactory,
+        });
+        const instance = new HostModuleTransport(path);
+        const attach = (client: HostClient) => Object.assign(instance, { client });
+        attach(facade);
+        const adapter = createKernelTransport(instance);
+        const call = (projectRoot: string) =>
+            adapter.call({
+                sessionId: SESSION,
+                projectRoot,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+            });
+        const connected: HostClient[] = [facade];
+        try {
+            const first = call(PROJECT);
+            await daemon.acceptRouteOpen();
+            const served = await daemon.nextRequest();
+            daemon.respond(served.header, { ok: true });
+            await first;
+            if (how === "acknowledged before close") {
+                daemon.send({
+                    ty: FrameType.Goodbye,
+                    channel: served.header.channel,
+                    epoch: served.header.epoch,
+                });
+                await Bun.sleep(0);
+            }
+            daemon.send({ ty: FrameType.Goodbye });
+            await Bun.sleep(0);
+            if (how === "stale request") {
+                const result = await call(PROJECT).catch((error: unknown) => error);
+                expect(result).toBeInstanceOf(ConnectionIdentityChangedError);
+            } else {
+                instance.disconnect();
+                instance.closeSession(SESSION);
+            }
+            const same = await HostClient.connect({
+                connectionFile: path,
+                channelFactory: daemon.channelFactory,
+            });
+            connected.push(same);
+            attach(same);
+            const next = call("/new-project");
+            void next.catch(() => {});
+            if (how !== "acknowledged before close") {
+                const query = await daemon.nextRequest();
+                expect(query.json).toEqual({
+                    op: "route.retired",
+                    channel: served.header.channel,
+                    epoch: served.header.epoch,
+                });
+                const malformed =
+                    how === "wrong channel proof"
+                        ? { channel: served.header.channel + 1, retired: true }
+                        : how === "wrong epoch proof"
+                          ? { epoch: served.header.epoch + 1, retired: true }
+                          : how === "non-Boolean proof"
+                            ? { retired: "true" }
+                            : { retired: how === "settled via the same daemon" };
+                daemon.respond(query.header, { ...query.json, ...malformed });
+            }
+            if (how === "acknowledged before close" || how === "settled via the same daemon") {
+                await daemon.acceptRouteOpen();
+                await daemon.answerRouted({ ok: true });
+                expect(await next).toEqual({ ok: true });
+            } else {
+                await expect(next).rejects.toMatchObject({ code: "route_open_withdrawn" });
+            }
+            expect(daemon.drain()).toBeNull();
+        } finally {
+            for (const client of connected) await client.closeAsync();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("an explicit path pins the daemon through an idle facade reconnect", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-kernel-turnover-"));
+        const daemon = new FakeDaemon();
+        const path = await writeConnectionFile(join(root, "connection.json"));
+        const facade = await HostClient.connect({
+            connectionFile: path,
+            channelFactory: daemon.channelFactory,
+        });
+        const instance = new HostModuleTransport(path);
+        Object.assign(instance, { client: facade });
+        const adapter = createKernelTransport(instance);
+        const body = { method: "kernel.commit", tokens: ["old-token"] };
+        try {
+            const oldIdentity = adapter.connectionIdentity?.();
+            const read = adapter.call({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+                connectionIdentity: oldIdentity,
+            });
+            await daemon.acceptRouteOpen();
+            await daemon.answerRouted({ state: { kind: "available" } });
+            await read;
+            daemon.send({ ty: FrameType.Goodbye });
+            await Bun.sleep(0);
+            expect(facade.authenticated).toBeNull();
+            await writeConnectionFile(
+                path,
+                Uint8Array.from(DAEMON_ID, (byte) => byte + 1),
+            );
+            const result = adapter.call({
+                sessionId: "uncached",
+                projectRoot: PROJECT,
+                method: "kernel.commit",
+                body,
+                connectionIdentity: oldIdentity,
+            });
+            await expect(result).rejects.toBeInstanceOf(ConnectionIdentityChangedError);
+            expect(adapter.connectionIdentity?.()).not.toBe(oldIdentity);
+            expect(daemon.links).toHaveLength(2);
+            expect(daemon.drain()).toBeNull();
+        } finally {
+            instance.disconnect();
+            await facade.closeAsync();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("createKernelTransport reachability gate", () => {
     test("a managed transport with demand start is reachable before its connection file exists", () => {

@@ -6,6 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
+import { isUnconfirmedCommitTerminal, SESSION_CLOSED_CODE } from "../host-client/errors";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -472,7 +473,17 @@ export class KernelClient {
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
                 // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request.
+                const cancelledWrite = options.mutating && isUnconfirmedCommitTerminal(error);
                 const unknownOutcome = isHostCallError(error) && error.kind === "outcome_unknown";
+                if (
+                    cancelledWrite ||
+                    (options.mutating &&
+                        unknownOutcome &&
+                        (errorCodeOf(error) === "route_gone" ||
+                            errorCodeOf(error) === SESSION_CLOSED_CODE))
+                ) {
+                    return failed(unavailable("outcome_unknown"));
+                }
                 if (options.signal?.aborted || options.deadline.isExpired()) {
                     return interrupted(unknownOutcome);
                 }
@@ -480,7 +491,7 @@ export class KernelClient {
                 if (isHostCallError(error)) {
                     if (error.kind === "not_sent") return absent();
                     if (error.kind === "outcome_unknown") {
-                        if (options.reissuable && !reissued) {
+                        if (options.reissuable && !reissued && error.code !== SESSION_CLOSED_CODE) {
                             reissued = true;
                             continue;
                         }

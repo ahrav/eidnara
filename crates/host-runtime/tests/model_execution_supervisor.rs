@@ -2423,6 +2423,9 @@ async fn transport_detach_paths_leave_the_run_untouched() {
         .frames_until_corr(corr, support::model_execution::BUDGET)
         .await
         .expect("the goodbye'd subscription settles");
+    client
+        .expect_route_retired(gone_ch, gone_ep, support::model_execution::BUDGET)
+        .await;
 
     // A subscriber whose connection drops entirely (no Goodbye) detaches the same way: its waiter is released without cancelling the run.
     {

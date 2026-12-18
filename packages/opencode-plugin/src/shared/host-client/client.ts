@@ -431,6 +431,8 @@ export class HostClient {
     private readonly channelFactory: ConnectionGenerationOptions["channelFactory"];
 
     private active: ActiveConnection | null = null;
+    private readonly routePeers = new WeakMap<RouteHandle, Uint8Array>();
+    private readonly retiredRoutes = new WeakSet<RouteHandle>();
     private connecting: SetupFlight<ActiveConnection> | null = null;
     private readonly routes = new Map<string, CachedManagedRoute>();
     /** Owner close bounds draining in-flight `route.open` attempts. */
@@ -740,19 +742,58 @@ export class HostClient {
         return parseHostStatusResponse(parsed);
     }
 
-    /**
-     * Route teardown removes exactly the supplied route generation.
-     * Route teardown evicts caches, sends route Goodbye, and awaits the write within the shutdown deadline.
-     */
+    async routeRetired(
+        handle: RouteHandle,
+        deadline: Deadline,
+        expectedDaemonId: Uint8Array,
+    ): Promise<boolean> {
+        const active = await this.ensureConnection(deadline, expectedDaemonId);
+        const parsed = await this.controlRequest(
+            active,
+            JSON.stringify({
+                op: "route.retired",
+                channel: handle.channel,
+                epoch: handle.epoch,
+            }),
+            "route.retired",
+            deadline,
+            { expectedDaemonId },
+        );
+        if (
+            parsed.channel !== handle.channel ||
+            parsed.epoch !== handle.epoch ||
+            typeof parsed.retired !== "boolean"
+        ) {
+            throw new HostCallError(
+                "terminal",
+                "route.retired response did not name the requested route",
+                "malformed_control_response",
+            );
+        }
+        return parsed.retired;
+    }
+
     async closeRoute(handle: RouteHandle): Promise<void> {
+        const { sent } = this.closeRouteUntilGone(handle);
+        await sent;
+    }
+
+    closeRouteUntilGone(handle: RouteHandle): { sent: Promise<void>; settled: Promise<boolean> } {
         const conn = this.requireLiveHandle(handle);
         conn.liveRoutes.delete(handle.channel);
         for (const [key, cached] of this.detachCachedHandle(handle)) {
             cached.closed = true;
             this.routes.delete(key);
         }
-        conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
-        await conn.generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+        const close = conn.generation.closeRoutedRequests(
+            handle.channel,
+            handle.epoch,
+            Deadline.start(this.shutdownDeadlineMs, this.clock),
+        );
+        void close.settled.then((acknowledged) => {
+            if (acknowledged) this.retiredRoutes.add(handle);
+        });
+        return close;
     }
 
     /**
@@ -921,6 +962,7 @@ export class HostClient {
             if (this.pendingRouteOpens.size > 0) conn.earlyRouteGoodbyes.set(channel, epoch);
             return;
         }
+        this.retiredRoutes.add(handle);
         conn.liveRoutes.delete(channel);
         this.detachCachedHandle(handle);
     }
@@ -943,6 +985,28 @@ export class HostClient {
     private isPrimaryLiveHandle(handle: RouteHandle): boolean {
         const conn = this.connectionFor(handle);
         return conn !== null && conn === this.active;
+    }
+
+    authenticatedRouteDaemon(handle: RouteHandle): Uint8Array | undefined {
+        return this.routePeers.get(handle)?.slice();
+    }
+
+    hasAcknowledgedRouteRetirement(handle: RouteHandle): boolean {
+        return this.retiredRoutes.has(handle);
+    }
+
+    async authenticateBefore(
+        deadline: Deadline,
+        expectedDaemonId?: Uint8Array,
+    ): Promise<Uint8Array> {
+        const connection = await this.ensureConnection(deadline, expectedDaemonId);
+        const peer = connection.generation.authenticatedDaemonId;
+        if (peer === null) throw new HostClientError("connection has no authenticated daemon");
+        return peer.slice();
+    }
+
+    isRouteLive(handle: RouteHandle): boolean {
+        return this.connectionFor(handle) !== null;
     }
 
     private requireLiveHandle(handle: RouteHandle): ActiveConnection {
@@ -1228,6 +1292,8 @@ export class HostClient {
                 "route_closed",
             );
         }
+        const peer = active.generation.authenticatedDaemonId;
+        if (peer) this.routePeers.set(handle, peer.slice());
         active.liveRoutes.set(handle.channel, handle);
         return handle;
     }
@@ -1659,6 +1725,7 @@ const PROTOCOL_HOST_OPS: readonly string[] = [
     "catalog.list",
     "host.shutdown",
     "host.status",
+    "route.retired",
 ];
 /** Wire doc 7.3: an unfiltered `catalog.list` returns exactly these modules in this order. */
 const PROTOCOL_MODULE_IDS: readonly string[] = ["context", "local_embeddings", "model_execution"];

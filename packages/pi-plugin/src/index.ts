@@ -57,6 +57,7 @@ import {
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
+import { TimeoutError, withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
@@ -91,6 +92,13 @@ import { piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inpu
 import { createPiTransform, type PiEviction } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
+/**
+ * The first context event allows up to 1,000 ms for route preparation.
+ * Discovery then has its own 1,000 ms allowance. These budgets cover the two
+ * waits; transform work and event-loop scheduling have separate costs.
+ */
+export const FIRST_PASS_ROUTE_WAIT_MS = 1_000;
+
 /**
  * The Pi `context` handler folds history through the daemon's window protocol and serves
  * `§N§` tags, so the compaction setting decides whether Eidnara owns compaction on Pi.
@@ -568,6 +576,38 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         return branch;
     }
     const piTransform = createPiTransform({ moduleClient, branchOf });
+    interface RoutePreparation {
+        root: string;
+        pending?: Promise<void>;
+        abort: AbortController;
+    }
+    const routePreparations = new Map<string, RoutePreparation>();
+    function releaseRoutePreparation(sessionId: string): void {
+        const preparation = routePreparations.get(sessionId);
+        if (!preparation) return;
+        preparation.abort.abort(new Error(`pi session ${sessionId} released`));
+        routePreparations.delete(sessionId);
+    }
+    pi.on("session_start", (_event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        if (!sessionId || !moduleClient.prepareSession) return;
+        releaseRoutePreparation(sessionId);
+        try {
+            const deps = resolveCurrentProjectDeps(ctx);
+            if (!isCompactionEnabled(deps.config) && !deps.projectIdentity) return;
+            const abort = new AbortController();
+            const preparation: RoutePreparation = { root: deps.projectDir, abort };
+            preparation.pending = moduleClient
+                .prepareSession(sessionId, deps.projectDir, abort.signal)
+                .catch((error: unknown) => info(`session route not prepared: ${String(error)}`))
+                .finally(() => {
+                    delete preparation.pending;
+                });
+            routePreparations.set(sessionId, preparation);
+        } catch (error) {
+            info(`session route not prepared: ${String(error)}`);
+        }
+    });
     // Sessions whose latest context pass served daemon messages under fold authority, the only
     // passes that tag blocks; any other turn's answer streams and saves as written.
     const taggedSessions = new Set<string>();
@@ -579,10 +619,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     >();
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
-        if (!sessionId) return;
+        const turn = ctx.signal;
+        if (!sessionId || turn?.aborted) return;
         taggedSessions.delete(sessionId);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
+            const previous = routePreparations.get(sessionId);
+            if (previous && previous.root !== deps.projectDir) releaseRoutePreparation(sessionId);
             const eidnaraFolds = isCompactionEnabled(deps.config);
             if (!eidnaraFolds && !deps.projectIdentity) return undefined;
             const model = ctx.model;
@@ -596,6 +639,41 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
                 modelKey,
             );
             const reader = ctx.sessionManager;
+            const preparation = routePreparations.get(sessionId);
+            if (preparation?.pending) {
+                const pending = preparation.pending;
+                delete preparation.pending;
+                const started = performance.now();
+                const deadline = started + FIRST_PASS_ROUTE_WAIT_MS;
+                const cancelled = Promise.withResolvers<false>();
+                const onAbort = () => cancelled.resolve(false);
+                turn?.addEventListener("abort", onAbort, { once: true });
+                let settledOnTime: boolean;
+                try {
+                    settledOnTime = await withTimeout(
+                        Promise.race([
+                            pending.then(() => performance.now() < deadline),
+                            cancelled.promise,
+                        ]),
+                        FIRST_PASS_ROUTE_WAIT_MS,
+                        "session route preparation",
+                    );
+                } catch (error) {
+                    if (!(error instanceof TimeoutError)) throw error;
+                    settledOnTime = false;
+                } finally {
+                    turn?.removeEventListener("abort", onAbort);
+                }
+                if (routePreparations.get(sessionId) !== preparation || turn?.aborted)
+                    return undefined;
+                if (!settledOnTime) {
+                    piTransform.declinePass(sessionId);
+                    info(
+                        `first context pass serves the host's messages: route_wait_timeout session=${sessionId} wait_ms=${Math.round(performance.now() - started)}`,
+                    );
+                    return undefined;
+                }
+            }
             const forced = runPromptModes.get(reader) === true;
             const systemPromptHash = observePiSystemPrompt(
                 sessionId,
@@ -1048,6 +1126,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
     function releaseSessionResources(sessionId: string): void {
+        releaseRoutePreparation(sessionId);
         checkpointedLeafBySession.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
@@ -1063,6 +1142,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        const closing = sessionIdFromContext(ctx);
+        if (closing) releaseRoutePreparation(closing);
         // The transport disconnects below, so no drain starts here.
         await checkpointMemory(ctx);
         // Closing cancels the batch in flight and releases its lease on the still-connected

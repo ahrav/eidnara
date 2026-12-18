@@ -508,7 +508,7 @@ export interface FrameChannel {
         hooks?: FrameSendHooks,
     ): BoundedFrameProducer;
     send(frame: OutboundFrame, hooks?: FrameSendHooks): FrameSendTicket;
-    sendControl(header: EnvelopeHeader): void;
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void;
     flush(deadline: Deadline): Promise<void>;
     close(error?: unknown): void;
     isClosed(): boolean;

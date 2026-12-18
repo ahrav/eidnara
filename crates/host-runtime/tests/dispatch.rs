@@ -1534,6 +1534,14 @@ async fn work_offered_while_the_route_drains_is_joined_or_refused() {
             host.handler.blocking_started_at_route_gone(),
             "round {round}: blocking work started after route-gone ran"
         );
+        let (_, ack) = client
+            .frames_until_corr(0, BUDGET)
+            .await
+            .expect("route retirement");
+        assert_eq!(
+            (ack.ty, ack.channel, ack.epoch),
+            (TY_GOODBYE, channel, epoch)
+        );
     }
     host.shutdown_gracefully().await;
 }
@@ -1688,6 +1696,28 @@ async fn a_dropped_connection_with_work_past_the_close_budget_keeps_the_host_ser
     );
 }
 
+#[tokio::test]
+async fn a_failed_route_gone_callback_does_not_acknowledge_retirement() {
+    let host = TestHost::start().await;
+    let mut client = host.client().await;
+    let (channel, epoch) = client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "failed-close")
+        .await
+        .unwrap();
+    host.handler.panic_route_gone();
+    client
+        .send_frame(TY_GOODBYE, FLAGS_PURE_HEADER, channel, epoch, 0, &[])
+        .await
+        .unwrap();
+    let frames = client.drain_until_close(BUDGET).await;
+    assert!(
+        frames
+            .iter()
+            .all(|frame| (frame.ty, frame.channel, frame.epoch) != (TY_GOODBYE, channel, epoch))
+    );
+    assert!(host.shutdown().await.is_err());
+}
+
 /// A route `Goodbye` whose blocking work outlives twice `route_close_budget` settles the
 /// request as cancelled after the work stops; the connection serves its other routes meanwhile.
 #[tokio::test]
@@ -1704,6 +1734,18 @@ async fn a_route_goodbye_with_work_past_the_close_budget_keeps_the_connection_se
         .await
         .expect("route goodbye");
     assert_silent(&mut client, PAST_BOTH_CLOSE_WINDOWS, "route goodbye").await;
+
+    let mut verifier = host.client().await;
+    let query = serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch});
+    let corr_query = verifier.control(&query).await.unwrap();
+    let (_, observed) = verifier
+        .frames_until_corr(corr_query, BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(
+        observed.json(),
+        serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": false})
+    );
 
     let (other_channel, other_epoch) = client
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", "slow-goodbye-other")
@@ -1733,7 +1775,24 @@ async fn a_route_goodbye_with_work_past_the_close_budget_keeps_the_connection_se
         .await
         .expect("terminal for the closed route's work");
     assert_eq!(frame.error_code(), "cancelled");
-    await_route_gone_once(&host, channel).await;
+    let (_, ack) = client
+        .frames_until_corr(0, BUDGET)
+        .await
+        .expect("route retirement");
+    assert_eq!(
+        (ack.ty, ack.channel, ack.epoch),
+        (TY_GOODBYE, channel, epoch)
+    );
+    assert_route_gone_count(&host.handler, channel);
+    let corr_query = verifier.control(&query).await.unwrap();
+    let (_, observed) = verifier
+        .frames_until_corr(corr_query, BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(
+        observed.json(),
+        serde_json::json!({"op": "route.retired", "channel": channel, "epoch": epoch, "retired": true})
+    );
     let handler = host.handler.clone();
     host.shutdown_gracefully().await;
     assert_route_gone_count(&handler, channel);

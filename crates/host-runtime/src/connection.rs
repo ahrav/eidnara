@@ -518,7 +518,7 @@ pub(crate) async fn read_loop<H: HostHandler>(
                             let shared_task = Arc::clone(shared);
                             let close = async move {
                                 let _close_fence = close_fence;
-                                crate::dispatch::close_route_decision(
+                                crate::dispatch::acknowledge_route_close(
                                     &shared_task,
                                     handle,
                                     decision,
@@ -625,6 +625,30 @@ async fn handle_control<H: HostHandler>(
                     &gen_task,
                     FrameId::control(corr),
                     body,
+                )
+                .await
+                .is_err()
+                {
+                    gen_task.token.cancel();
+                }
+            }));
+        }
+        ControlAction::RouteRetired(handle) => {
+            let shared_task = Arc::clone(shared);
+            let gen_task = Arc::clone(generation);
+            shared.spawn_tracked(generation.read_tasks.track_future(async move {
+                let _pending_permit = pending_permit;
+                let body = serde_json::json!({
+                    "op": crate::control::OP_ROUTE_RETIRED,
+                    "channel": handle.channel,
+                    "epoch": handle.epoch,
+                    "retired": shared_task.registry.retirement_confirmed(handle),
+                });
+                if emit_catalog_response(
+                    &shared_task.egress_budget,
+                    &gen_task,
+                    FrameId::control(corr),
+                    body.to_string().as_bytes(),
                 )
                 .await
                 .is_err()
