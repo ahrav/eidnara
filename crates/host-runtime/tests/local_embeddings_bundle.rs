@@ -1,9 +1,9 @@
 //! These tests validate bundle handling and certified-inference conformance for the local_embeddings-tiny fixture.
-//! local_embeddings-tiny fixture.
 //!
 //! Native-inference tests require an ONNX Runtime shared library at `EIDNARA_LOCAL_EMBEDDINGS_TEST_ORT_LIBRARY`.
 //! Those tests are `#[ignore]`d so a default `cargo test` reports them as ignored rather than passed.
-//! Run them with `cargo test -p host-runtime --test local_embeddings_bundle -- --ignored` after setting the variable.
+//! Set the variable and run the tiny-fixture tests with `cargo test --locked -p host-runtime --features test-support
+//! --test local_embeddings_bundle -- --ignored --skip production_bundle_from_environment_certifies_offline`.
 
 mod support;
 
@@ -427,7 +427,7 @@ fn the_committed_fixture_carries_its_canonical_fingerprint() {
     assert_eq!(
         bundle.manifest.fingerprint,
         "3e126b1b83f890470fd871a3b65a9d6cc7ad4924b986e703b3f30795f0da9afc",
-        "the committed fixture fingerprint changed; review the pre-image before regenerating"
+        "the committed fixture fingerprint changed; {PINNED_FINGERPRINT_HINT}"
     );
 }
 
@@ -979,5 +979,13 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
 /// `tests/local_embeddings_fixture.rs` computes.
 const FIXTURE_LOAD_HINT: &str = "when the fingerprint pre-image changes on purpose, \
     update canonical_fingerprint in tests/local_embeddings_fixture.rs \
-    to match the crate, then run EIDNARA_REGENERATE_FIXTURES=1 \
-    cargo test --locked -p host-runtime --test local_embeddings_fixture";
+    to match the crate and run EIDNARA_REGENERATE_FIXTURES=1 \
+    cargo test --locked -p host-runtime --test local_embeddings_fixture; \
+    when regeneration changes an input that inference reads, run the ONNX Runtime tests \
+    that the module doc of tests/local_embeddings_fixture.rs names; \
+    then review the fixture diff and, only if the new digest is intended, update the \
+    fingerprint literal in the_committed_fixture_carries_its_canonical_fingerprint by hand";
+
+const PINNED_FINGERPRINT_HINT: &str = "when an input that inference reads changed, run the ONNX Runtime tests \
+    that the module doc of tests/local_embeddings_fixture.rs names, then review the fixture diff \
+    and update this literal by hand only if the new digest is intended";

@@ -41,13 +41,13 @@ lines 235-244.
 
 Current note (after `572315a`). `tests/local_embeddings_fixture.rs` replaces
 the Python generator. Its `canonical_fingerprint`
-(`crates/host-runtime/tests/local_embeddings_fixture.rs:431-476`) builds the
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:497-542`) builds the
 pre-image for a manifest that selects its output by name and panics on any
 other selector; reading it beside the crate's function
 (`crates/host-runtime/src/local_embeddings/bundle.rs:682-730`) finds the same
 lines in the same order for that selector.
 `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
-(`crates/host-runtime/tests/local_embeddings_fixture.rs:154-161`) regenerates
+(`crates/host-runtime/tests/local_embeddings_fixture.rs:162-169`) regenerates
 every fixture artifact, the manifest and its fingerprint included, and compares
 the bytes with the committed files; it does not call the crate. The committed
 manifest selects its output by name and lists one initializer with an ASCII
@@ -119,8 +119,11 @@ binary CI runs via `cargo test --workspace --all-targets`
    lane serves different vectors under the same identity.
 3. As written, the pre-image covers all seven artifact hashes and every
    embedding-space scalar. A one-bit change to any artifact is caught first
-   by its own hash at load; a manifest edit that changes an artifact hash
-   without updating `fingerprint` is caught at `:262-268`.
+   by its own hash at load. A manifest edit that changes an artifact hash
+   without updating `fingerprint` fails that artifact's own hash check
+   (`:693-695`) while the file keeps its bytes; the fingerprint comparison at
+   `:262-268` catches the edit only when the file is also replaced with bytes
+   that match the new hash.
 
 The exposure the record names is real for any future artifact: nothing but
 review of `canonical_fingerprint` against the manifest struct enforces that
@@ -142,30 +145,37 @@ crate, so it detects a generator-side change that moves those bytes. The two
 tests meet only through the committed `manifest.json`, whose output selector is
 a name and whose one initializer has an ASCII name. Neither covers the `index`
 or `only_one` encodings, a multibyte initializer name, or more than one
-initializer: the crate's mutation test shows that each of those inputs moves
-the fingerprint, and no test pins an exact digest for them. Both tests run
-whenever CI runs the Rust test jobs, as the current note after the Python
+initializer. The crate's mutation test runs on one synthetic manifest with two
+initializers, changes the `index` and `only_one` selectors and a multibyte
+name alone there, and shows that the fingerprint moves; it never calls
+`load_bundle`, and no test pins an exact digest for those inputs. Both tests
+run whenever CI runs the Rust test jobs, as the current note after the Python
 mirror paragraph states.
 
 ## What a test must construct
 
-Two checks establish the pre-image's coverage in code rather than by reading
-the function against its generator mirror:
+Two checks test the pre-image in code rather than by reading the function
+against its generator mirror. The mutation test establishes participation only
+for the inputs it varies:
 
 - `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint`
-  (the `#[cfg(test)]` module of `bundle.rs`) changes each artifact `sha256`
-  of the test manifest alone (`model_file`, both `external_initializers`, the
-  four tokenizer artifacts, `corpus`), each external-initializer `name`
-  alone (one rename to `wëights.bin`, whose byte length differs from its
-  character count, so a character-counted length prefix diverges), and each
-  embedding-space scalar alone
-  (`pooling`, `quantization`, each `output` selector form and the numeric
-  `output.index` value under an unchanged tag, `max_tokens`, `dims`,
-  `table_epoch`), validates each mutated manifest so every case is a loadable
-  bundle, and asserts `canonical_fingerprint` changes and
-  that no two mutations produce the same fingerprint. An input added to
-  `BundleManifest` but omitted from the pre-image fails the test once its
-  mutation is listed. `fingerprint_binds_initializer_names_to_their_hashes`
+  (the `#[cfg(test)]` module of `bundle.rs`) builds one synthetic manifest
+  with two external initializers and a placeholder fingerprint. It changes
+  each artifact `sha256` of that manifest alone (`model_file`, both
+  `external_initializers`, the four tokenizer artifacts, `corpus`), each
+  external-initializer `name` alone (one rename to `wëights.bin`, whose byte
+  length differs from its character count, so a character-counted length
+  prefix diverges), and each embedding-space scalar alone (`pooling`,
+  `quantization`, each `output` selector form and the numeric `output.index`
+  value under an unchanged tag, `max_tokens`, `dims`, `table_epoch`). It
+  requires each mutated manifest to pass `validate_manifest`, which checks
+  manifest fields only, and asserts `canonical_fingerprint` changes and that
+  no two mutations produce the same fingerprint. It does not call
+  `load_bundle`, change the initializer count, or change an initializer past
+  the second, although `validate_manifest` admits up to 16 initializers. An
+  input added to `BundleManifest` but omitted from the pre-image fails the
+  test once its mutation is listed.
+  `fingerprint_binds_initializer_names_to_their_hashes`
   covers the remaining structural case: a swap of two initializer names with
   every hash held fixed (the pre-image binds `name.len():name:sha256`,
   `bundle.rs:585-594`).
@@ -188,7 +198,7 @@ artifact integrity, not fingerprint coverage.
 - Sources examined: at `572315a`, lines 375-389 and 395-417 of the bundle test
   and lines 262-268 of `bundle.rs`; the fixture manifest. Current note (after
   `572315a`): `crates/host-runtime/tests/local_embeddings_bundle.rs:410-432`,
-  `crates/host-runtime/tests/local_embeddings_fixture.rs:154-161`, and
+  `crates/host-runtime/tests/local_embeddings_fixture.rs:162-169`, and
   `crates/host-runtime/src/local_embeddings/bundle.rs:285-291`.
 - Findings: at `572315a` the test compared the stored fingerprint with the
   crate's recomputation and pinned no literal; the audit's Python
@@ -217,10 +227,15 @@ artifact integrity, not fingerprint coverage.
   fingerprint comparison, so the disabling reason is `hash mismatch`, which
   the test asserts. The fingerprint line for that artifact is never reached.
   The test proves load-time artifact integrity, not pre-image coverage.
-- Missing evidence: none.
+- Missing evidence: no test changes an initializer past the second slot or
+  the initializer count.
   `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint`
-  mutates each manifest `sha256` field, each external-initializer name, and
-  each embedding-space scalar alone and asserts the fingerprint moves.
-- Conclusion: resolved. Coverage of every artifact by the pre-image is proven
-  by the struct-level mutation test; the reading of `:584-612` against the
-  mirror is corroboration.
+  mutates, in one synthetic manifest with two initializers, each `sha256`
+  field, each initializer name, and each embedding-space scalar alone and
+  asserts the fingerprint moves.
+- Conclusion: resolved. The one-bit test proves load-time artifact
+  integrity. The struct-level mutation test shows that each field it mutates
+  participates in the pre-image, on a manifest with two initializers; the
+  participation of every initializer position rests on reading the loop at
+  `:585-594` against the mirror, and the reading of `:584-612` corroborates
+  the rest.
