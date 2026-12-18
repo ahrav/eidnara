@@ -22,6 +22,7 @@ import {
 import { pruneNestedConfigLeaf } from "@eidnara/opencode/config/prune-config-leaf";
 import {
     assertKnownConfigKeys,
+    type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
@@ -63,8 +64,7 @@ export interface LoadPiConfigResultDetailed extends LoadPiConfigResult {
     recoveredTopLevelKeys: string[];
 }
 
-interface LoadedConfigFile {
-    path: string;
+interface LoadedConfigFile extends ConfigKeySource {
     scope: "user" | "project";
     config: Record<string, unknown>;
     warnings: string[];
@@ -119,6 +119,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         );
         return {
             path,
+            writtenText: rawText,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -140,6 +141,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
         return {
             path,
+            writtenText: "",
             scope,
             config: {},
             warnings: [warning],
@@ -484,11 +486,15 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
-    const userRaw = mergeFiles.find((f) => f.scope === "user")?.config;
-    if (userRaw) {
+    const userLoaded = mergeFiles.find((f) => f.scope === "user");
+    const userRaw = userLoaded?.config;
+    if (userLoaded) {
         warnings.push(
-            ...dropRemovedConfigKeys(userRaw).map((warning) => `[user config] ${warning}`),
+            ...dropRemovedConfigKeys(userLoaded.config).map(
+                (warning) => `[user config] ${warning}`,
+            ),
         );
+        assertKnownConfigKeys(userLoaded.config, userLoaded);
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
     const trustedBaseConfig = parsePiConfig(userRaw ?? {}).config;
@@ -504,7 +510,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         );
 
         if (loaded.scope === "project") {
-            assertKnownConfigKeys(loaded.config);
+            assertKnownConfigKeys(loaded.config, loaded);
             projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
@@ -557,7 +563,6 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
-    const userLoaded = loadedFiles.find((loaded) => loaded.scope === "user");
     const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),

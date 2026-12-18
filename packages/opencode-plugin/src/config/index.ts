@@ -30,6 +30,7 @@ import {
 import { pruneNestedConfigLeaf } from "./prune-config-leaf";
 import {
     assertKnownConfigKeys,
+    type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
@@ -74,7 +75,7 @@ export interface LoadResultDetailed {
     recoveredTopLevelKeys: string[];
 }
 
-interface LoadedConfigFileDetailed extends LoadedConfigFile {
+interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     outcome: LoadOutcome;
     source: "user" | "project";
     /**
@@ -97,11 +98,14 @@ function describeRejectedKeyPath(path: readonly (string | number)[]): string {
 }
 
 function failedLoad(
+    configPath: string,
     source: "user" | "project",
     warning: string,
     outcome: LoadOutcome,
 ): LoadedConfigFileDetailed {
     return {
+        path: configPath,
+        writtenText: "",
         config: {},
         warnings: [warning],
         outcome,
@@ -124,6 +128,7 @@ function loadConfigFileDetailed(
         rawText = readRegularFileSync(configPath);
     } catch (error) {
         return failedLoad(
+            configPath,
             source,
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
@@ -170,6 +175,8 @@ function loadConfigTextDetailed(
             ),
         );
         return {
+            path: configPath,
+            writtenText: rawText,
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -191,6 +198,7 @@ function loadConfigTextDetailed(
         };
     } catch (error) {
         return failedLoad(
+            configPath,
             source,
             `${configPath}: failed to load config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-parse-error",
@@ -529,6 +537,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
         );
+        assertKnownConfigKeys(userLoaded.config, userLoaded);
     }
     const trustedBaseConfig = parsePluginConfig(userLoaded?.config ?? {}, userRecoveries);
 
@@ -545,7 +554,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         allWarnings.push(
             ...dropRemovedConfigKeys(projectLoaded.config).map((w) => `[project config] ${w}`),
         );
-        assertKnownConfigKeys(projectLoaded.config);
+        assertKnownConfigKeys(projectLoaded.config, projectLoaded);
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);

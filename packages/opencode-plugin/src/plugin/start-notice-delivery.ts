@@ -1,6 +1,6 @@
 import { type ConfigWarningDelivery, createConfigWarningDelivery } from "./config-warning";
 
-const START_NOTICE_HEADING = "## ⚠️ Eidnara is off";
+export const START_NOTICE_HEADING = "## ⚠️ Eidnara is off";
 
 export function createStartNoticeDelivery(client: unknown) {
     let held: ConfigWarningDelivery[] = [];

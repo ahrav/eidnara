@@ -954,7 +954,6 @@ export const EidnaraConfigSchema = z
         };
     });
 
-/** Unknown owned keys fail before project filtering or tool registration; invalid known values retain their existing recovery policy. */
 /**
  * Keys that used to exist and no longer mean anything. `transform_mode` selected between the
  * daemon transform and a TypeScript pipeline that no longer exists; the daemon transform is
@@ -977,12 +976,67 @@ export function dropRemovedConfigKeys(raw: Record<string, unknown>): string[] {
     return warnings;
 }
 
-export function assertKnownConfigKeys(raw: Record<string, unknown>): void {
-    const result = EidnaraConfigSchema.safeParse(raw);
-    if (
-        !result.success &&
-        result.error.issues.some((issue) => issue.code === "unrecognized_keys")
-    ) {
-        throw new Error("Unknown Eidnara configuration key; update configuration before startup.");
+/** The config file a raw config object was parsed from. */
+export interface ConfigKeySource {
+    path: string;
+    /** The file's text before `{env:}` and `{file:}` substitution. */
+    writtenText: string;
+}
+
+export class UnknownConfigKeyError extends Error {
+    readonly configPath: string | undefined;
+    readonly keys: readonly string[];
+
+    constructor(configPath: string | undefined, keys: readonly string[]) {
+        super(unknownConfigKeyMessage(configPath, keys));
+        this.name = "UnknownConfigKeyError";
+        this.configPath = configPath;
+        this.keys = keys;
     }
+}
+
+function unknownConfigKeyMessage(configPath: string | undefined, keys: readonly string[]): string {
+    const plural = keys.length > 1;
+    const noun = plural ? "keys" : "key";
+    const named = keys.length > 0 ? ` ${keys.map((key) => `"${key}"`).join(", ")}` : "";
+    const where = configPath === undefined ? "" : ` in ${configPath}`;
+    return (
+        `Unknown Eidnara configuration ${noun}${named}${where}. ` +
+        `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
+    );
+}
+
+/**
+ * `{env:}` and `{file:}` substitution can put a secret in a key. `shownKeyPath` reveals a
+ * nonnumeric segment only when `writtenText` contains its JSON-quoted string.
+ */
+function shownKeyPath(path: readonly PropertyKey[], writtenText: string): string {
+    return path
+        .map((segment) => {
+            if (typeof segment === "number") return `[${segment}]`;
+            const key = String(segment);
+            return writtenText.includes(JSON.stringify(key)) ? key : "<key>";
+        })
+        .join(".");
+}
+
+/**
+ * Throws `UnknownConfigKeyError` when `raw` holds a key the schema does not recognize; invalid
+ * values of known keys keep their recovery policy. With a `source`, the error reports
+ * `source.path` and the key paths formatted by `shownKeyPath`.
+ */
+export function assertKnownConfigKeys(
+    raw: Record<string, unknown>,
+    source?: ConfigKeySource,
+): void {
+    const result = EidnaraConfigSchema.safeParse(raw);
+    if (result.success) return;
+    const unknown = result.error.issues.flatMap((issue) =>
+        issue.code === "unrecognized_keys" ? issue.keys.map((key) => [...issue.path, key]) : [],
+    );
+    if (unknown.length === 0) return;
+    throw new UnknownConfigKeyError(
+        source?.path,
+        source === undefined ? [] : unknown.map((path) => shownKeyPath(path, source.writtenText)),
+    );
 }

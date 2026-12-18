@@ -17,9 +17,10 @@ import type {
     SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
-import type {
-    ContextResearcherConfig,
-    EidnaraConfig,
+import {
+    type ContextResearcherConfig,
+    type EidnaraConfig,
+    UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
@@ -67,7 +68,7 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { loadPiConfig } from "./config";
+import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -108,10 +109,18 @@ const managedDemandStart = createLazyManagedDemandStart({
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
 });
 
-/** Shows the daemon start refusals queued since the last hook that had a UI. */
+/** Shows the daemon start refusals and config refusals queued since the last hook that had a UI. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     if (!ctx.hasUI || pendingStartNotices.length === 0) return;
     for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
+}
+
+/** A refused config file leaves Eidnara off for the session. */
+function announceConfigRefusal(pi: ExtensionAPI, error: UnknownConfigKeyError): void {
+    const notice = `Eidnara is off: ${error.message}`;
+    warn(notice);
+    if (!pendingStartNotices.includes(notice)) pendingStartNotices.push(notice);
+    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
 }
 
 // ---------------------------------------------------------------------------
@@ -376,9 +385,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
-    const { config, warnings, loadedFromPaths, registrationPromptSurface } = loadPiConfig({
-        cwd: projectDir,
-    });
+    let loaded: LoadPiConfigResult;
+    try {
+        loaded = loadPiConfig({ cwd: projectDir });
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        announceConfigRefusal(pi, error);
+        return false;
+    }
+    const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });

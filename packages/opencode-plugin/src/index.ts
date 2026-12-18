@@ -6,8 +6,9 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { loadPluginConfigDetailed } from "./config";
+import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
+import { UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import {
@@ -24,6 +25,7 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
 } from "./hooks/context/module-transport";
+import { createConfigRefusalHooks } from "./plugin/config-refusal";
 import {
     type ConfigWarningDelivery,
     createConfigWarningDelivery,
@@ -83,7 +85,13 @@ const server: Plugin = async (ctx) => {
         log(`[eidnara] ${notice}`);
         void startNotices.announce(notice);
     });
-    const loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+    let loadedPluginConfig: LoadResultDetailed;
+    try {
+        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        return createConfigRefusalHooks(ctx.client, error);
+    }
     const pluginConfig = loadedPluginConfig.config;
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

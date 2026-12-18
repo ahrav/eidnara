@@ -9,6 +9,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     REMOVED_CONFIG_KEYS,
+    UnknownConfigKeyError,
 } from "./eidnara";
 
 describe("EidnaraConfigSchema", () => {
@@ -341,6 +342,44 @@ describe("EidnaraConfigSchema", () => {
             expect(dropRemovedConfigKeys(raw)).toEqual([REMOVED_CONFIG_KEYS.transform_mode]);
             expect(raw).toEqual({ enabled: true });
             expect(dropRemovedConfigKeys(raw)).toEqual([]);
+        });
+
+        it("names the file and every unknown key path the written file spells", () => {
+            const raw = { memory: { future_memory_option: 1 }, future_flag: true };
+            let error: unknown;
+            try {
+                assertKnownConfigKeys(raw, {
+                    path: "/home/u/.config/eidnara/eidnara.jsonc",
+                    writtenText: JSON.stringify(raw),
+                });
+            } catch (caught) {
+                error = caught;
+            }
+            expect(error).toBeInstanceOf(UnknownConfigKeyError);
+            const refusal = error as UnknownConfigKeyError;
+            expect(refusal.configPath).toBe("/home/u/.config/eidnara/eidnara.jsonc");
+            expect([...refusal.keys].sort()).toEqual([
+                "future_flag",
+                "memory.future_memory_option",
+            ]);
+            expect(refusal.message).toMatch(
+                /^Unknown Eidnara configuration keys "[^"]+", "[^"]+" in \/home\/u\/\.config\/eidnara\/eidnara\.jsonc\. Remove or rename the keys, or update Eidnara to a version that recognizes them\.$/,
+            );
+        });
+
+        it("withholds a key the written file does not spell", () => {
+            expect(() =>
+                assertKnownConfigKeys(
+                    { "resolved-secret-value": 1 },
+                    { path: "/c/eidnara.jsonc", writtenText: '{"{env:SECRET_NAME}": 1}' },
+                ),
+            ).toThrow(
+                'Unknown Eidnara configuration key "<key>" in /c/eidnara.jsonc. Remove or rename the key',
+            );
+            expect(() => assertKnownConfigKeys({ "resolved-secret-value": 1 })).toThrow(
+                /^Unknown Eidnara configuration key\. Remove or rename the key/,
+            );
+            expect(() => assertKnownConfigKeys({ enabled: "yes" })).not.toThrow();
         });
 
         it("rejects removed configuration keys", () => {
