@@ -2692,7 +2692,8 @@ mod tests {
 
     #[test]
     fn project_tier_may_only_turn_memory_and_auto_promote_off() {
-        let switches: [(&str, &str, fn(&DaemonConfig) -> bool); 2] = [
+        type Switch = (&'static str, &'static str, fn(&DaemonConfig) -> bool);
+        let switches: [Switch; 2] = [
             ("enabled", "/memory/enabled", |cfg: &DaemonConfig| {
                 cfg.memory_enabled
             }),
