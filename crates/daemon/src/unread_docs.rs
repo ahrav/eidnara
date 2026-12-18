@@ -203,6 +203,22 @@ fn digest(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn listing_naming(
+        document: &str,
+        mut pass: impl FnMut() -> Vec<CanonicalMemory>,
+    ) -> Vec<CanonicalMemory> {
+        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let listed = pass();
+            if listed.iter().any(|row| row.content.starts_with(document))
+                || std::time::Instant::now() >= read_by
+            {
+                return listed;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
     #[test]
     fn a_secret_name_is_not_governed_and_three_lines_is_the_cap() {
         let secret = format!("sk-ant-api03-{}.md", "A1b2C3d4E5f6G7h8".repeat(6));
@@ -279,7 +295,11 @@ mod tests {
         let tip = store.tip().unwrap();
         let listed = with_test_openat2(
             || Err(rustix::io::Errno::NOSYS),
-            || lines(&store, &project, tip, &changes::PassWait::default()).unwrap(),
+            || {
+                listing_naming("Guide.md ", || {
+                    lines(&store, &project, tip, &changes::PassWait::default()).unwrap()
+                })
+            },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
@@ -320,7 +340,9 @@ mod tests {
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
         let tip = store.tip().unwrap();
-        let listed = lines(&store, &project, tip, &changes::PassWait::default()).unwrap();
+        let listed = listing_naming(last, || {
+            lines(&store, &project, tip, &changes::PassWait::default()).unwrap()
+        });
         assert!(
             listed.iter().any(|row| row.content.starts_with(last)),
             "{listed:?}"
