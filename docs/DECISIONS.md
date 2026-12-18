@@ -281,3 +281,31 @@ repository, on the evaluation host.
 - Limits: against the tree before it, which read 0.703 and 0.036 on the held-out rules set, the listing moves stale
   statements followed from 0.036 to 0.052; against the reference that row reads within run-to-run variation. The
   grade ran on Pi 0.80.2 (D18).
+
+### D20. The outside run's capture candidate stays off `main` until its guard loss has a named cause
+
+- State: in force from 2026-12-17.
+- Choice: `main` takes none of the four changes of the outside run's hill-climb candidate: the colon and lead-in
+  scope of capture, the scope of lists, quotations and reported words, the untouched sentences of a corrected joined
+  statement, and a person's preference served only in that person's sessions. The queued branches that carry reworked
+  forms of them wait with it.
+- Evidence, 2026-12-17: the campaign's grader read the candidate, ported onto the shipped tree, against that tree's
+  stored held-out results, paired item by item, under the rule fixed before the grade: no loss on any guard row or on
+  instructions followed or answered. On the 54-project long held-out set, delivered statements under the pressure
+  budget read a loss in every replicate (plus 386, minus 495, p 0.00027). On the held-out rules set, instructions
+  followed read 0.657 against 0.678, a loss on the items both arms scored (p 0.0017). On the held-out capture set,
+  delivered statements read 0.588 against 0.546, a gain in every replicate (p 0.0003).
+- Next: the loss's cause is sought on development sets alone. Reproducing it there needs about 870 discordant pairs
+  at its size, and the largest development set with a pressure budget yields about 12 a replicate, so the next read
+  compares the served blocks of the two arms probe by probe. A repair passes when that mechanism's count falls and
+  the capture gain holds, and then takes one held-out look with a margin fixed before it.
+
+### D21. The first-request route (#1298) waits for a narrowed design
+
+- State: in force from 2026-12-17.
+- Choice: #1298 stays a draft. The next attempt starts from a written design of the smallest mechanism that gives a
+  session's first request a warm route, which states what a later route on the session may assume about an earlier
+  one, what proves it, and what the client reports for a write whose outcome it cannot know. A reader on another
+  model family reads the design before code.
+- Evidence, 2026-12-17: the review round at `07c7186ae` confirmed 17 high findings on added lines, all in the route
+  retirement added after the round at `0badcf7e4`, which had confirmed 10.

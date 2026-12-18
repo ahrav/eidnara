@@ -56,7 +56,8 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    shorter or the rules come first. Claude Code followed them in 37 to 44 of 44. The rules are captured and then
    refused at approval: in `crates/daemon/src/memory_capture.rs`, `prose_paragraphs` refuses every block of a message
    after a line that ends in a colon, and `bounds_sentences` refuses a quote that starts after the first colon of
-   its own paragraph. The same reads gate the replacement of an older statement.
+   its own paragraph. The same reads gate the replacement of an older statement. The outside run's candidate for this
+   item and for item 4 stays off `main` until its held-out guard loss has a named cause (D20).
 2. Remarks about one piece of work stored as standing rules: over 48 sessions the block grew from about 5,400 to
    12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
 3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
@@ -64,7 +65,9 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    carry no block. Each turn's first `memory.capture.next` holds the session's serial lane in the module transport
    while the daemon publishes frozen capture plans, and the pass's discovery read waits behind it inside its
    1,000 ms budget. A separate lane for capture calls removes the wait but can deliver a statement published on that
-   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is.
+   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is. A sum of the
+   warm path's per-operation costs, an estimate and not a measurement, is about 0.1 ms, so nearly all of the 1.33 s
+   difference is waiting. #1298 waits for a narrowed design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
    cells, against 53 for Claude Code. A statement carries no speaker scope.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
@@ -93,6 +96,10 @@ unsized.
 
 ## Maintenance debts
 
+- No CI job runs clippy for aarch64, so a lint error on that target reached `main` and was fixed by #1299. A
+  cross-target job needs a change to `.github/workflows/ci.yml`.
+- The docs of the copy-in prefetch in `crates/shm-transport/src/lease.rs` leave out that it runs on x86_64 outside
+  Miri alone.
 - One OpenCode 1.18.22 turn with Opus 5.5 thinking failed with "Invalid `signature` in `thinking` block" after the
   plugin rewrote earlier message content.
 - Two OpenCode plugin tests fail under load and pass on a rerun: `promptSyncWithModelSuggestionRetry > timeout path
