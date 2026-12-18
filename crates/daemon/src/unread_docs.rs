@@ -65,13 +65,6 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
 /// The rows the block lists for `project` at `tip`. Empty when the tree has
 /// no candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
-/// `wait` bounds the history reads of the whole pass ([`changes::PassWait`]).
-/// The pass lists a candidate only when the history reader returns a
-/// qualifying commit for it within that wait, and the reader's worker gives
-/// each file's walk an equal share of the time it has left for the pass, so
-/// one pass can list fewer candidates or none. A later pass at the same root,
-/// HEAD, and file bytes can list a candidate an earlier pass left out, from
-/// the settled answers the reader kept.
 pub(crate) fn lines(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -210,36 +203,23 @@ fn digest(text: &str) -> String {
 mod tests {
     use super::*;
 
-    /// One pass can miss a committed document: it waits at most
-    /// [`changes::WAIT`] for the history reader, and the reader's worker gives
-    /// each file's walk an equal share of the time it has left for the pass.
-    /// The reader keeps the answers a walk settles, so a later pass at the same
-    /// root, HEAD, and file bytes can list the document from them; that pass
-    /// can also miss it. Each pass gets a new [`changes::PassWait`], since one
-    /// wait keeps the deadline its first ask set.
-    ///
-    /// A row matches a name when its content starts with that name. The helper
-    /// repeats a listing that is empty or whose rows all match `others`, and
-    /// returns any other listing at once for the caller's assertions.
-    /// Repeating only those listings relies on these fixtures, where every
-    /// candidate other than `document` and `others` is ineligible; with no
-    /// `others`, only an empty listing repeats. The 30 second bound is checked
-    /// after each pass, and at the bound the caller gets that pass's listing,
-    /// even without a match.
-    fn listing_naming(
+    /// One pass waits at most [`changes::WAIT`] for the history reader and can
+    /// come back without an answer. A later pass at the same tree can list the
+    /// document.
+    fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
         tip: i64,
-        document: &str,
-        others: &[&str],
+        partial: Option<&str>,
     ) -> Vec<CanonicalMemory> {
         let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        let matches = |row: &CanonicalMemory, name: &str| row.content.starts_with(name);
         loop {
             let listed = lines(store, project, tip, &changes::PassWait::default()).unwrap();
-            let repeats = listed.iter().all(|row| {
-                !matches(row, document) && others.iter().any(|&other| matches(row, other))
-            });
+            let repeats = match listed.as_slice() {
+                [] => true,
+                [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
+                _ => false,
+            };
             if !repeats || std::time::Instant::now() >= read_by {
                 return listed;
             }
@@ -332,16 +312,22 @@ mod tests {
         );
         match strict {
             Ok(_) => {
-                let listed =
-                    listing_naming(&store, &project, tip, "docs/Details.md ", &["Guide.md "]);
+                let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
+                let paths: Vec<Option<&str>> = listed
+                    .iter()
+                    .map(|row| row.content.split_once(' ').map(|(path, _)| path))
+                    .collect();
                 assert!(
-                    listed
-                        .iter()
-                        .any(|row| row.content.starts_with("docs/Details.md ")),
+                    matches!(
+                        paths.as_slice(),
+                        [Some("docs/Details.md")] | [Some("Guide.md"), Some("docs/Details.md")]
+                    ),
                     "{listed:?}"
                 );
             }
-            Err(errno) if crate::confined_path::openat2_refused(errno) => {}
+            Err(errno) if crate::confined_path::openat2_refused(errno) => {
+                eprintln!("openat2 returned {errno}; the real-opener control did not run");
+            }
             Err(errno) => panic!("strict open of docs/Details.md: {errno}"),
         }
 
@@ -352,14 +338,14 @@ mod tests {
                     changes::last_changes(
                         changes::History::shared(),
                         project.root(),
-                        std::os::fd::AsFd::as_fd(&root),
+                        root.as_fd(),
                         &["docs/Details.md"],
                         &changes::PassWait::default(),
                     ),
                     [None],
                     "the refused open samples no docs/Details.md",
                 );
-                listing_naming(&store, &project, tip, "Guide.md ", &[])
+                listing_past_partial_passes(&store, &project, tip, None)
             },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
@@ -401,9 +387,11 @@ mod tests {
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
         let tip = store.tip().unwrap();
-        let listed = listing_naming(&store, &project, tip, last, &[]);
+        let listed = listing_past_partial_passes(&store, &project, tip, None);
         assert!(
-            listed.iter().any(|row| row.content.starts_with(last)),
+            listed
+                .iter()
+                .any(|row| row.content.starts_with(&format!("{last} "))),
             "{listed:?}"
         );
     }

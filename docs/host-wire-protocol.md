@@ -2129,8 +2129,7 @@ they take no place from another session's facts. The read loads at most
 eight pages of that size, the payloads of up to 64 MiB of a session's own
 newer facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and
 leaves the older facts out of the block. A fact whose stored payload alone
-passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a
-beginning and the history read of the pass (the reader, below) finds a
+passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a beginning and a
 governed markdown file committed after it, is `<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">`:
 at most three paths, newest commit first, each the path and the day of
 that commit, and none of the file's text. A path is a markdown file at
