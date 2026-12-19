@@ -25,11 +25,8 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
 } from "./hooks/context/module-transport";
-import {
-    type ConfigWarningDelivery,
-    createConfigWarningDelivery,
-    formatConfigWarning,
-} from "./plugin/config-warning";
+import { showTuiToast } from "./hooks/context/send-session-notification";
+import { formatConfigWarning } from "./plugin/config-warning";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -39,7 +36,6 @@ import { createEventHandler } from "./plugin/event";
 import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
-import { createStartNoticeDelivery } from "./plugin/start-notice-delivery";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import {
@@ -58,6 +54,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const START_NOTICE_HEADING = "## ⚠️ Eidnara is off";
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -89,10 +86,10 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    const startNotices = createStartNoticeDelivery(ctx.client);
+    // Startup notices are display-only.
     startRefusals.listen((notice) => {
         log(`[eidnara] ${notice}`);
-        void startNotices.announce(notice);
+        showTuiToast(`${START_NOTICE_HEADING}\n\n${notice}`);
     });
     const pluginConfig = loadedPluginConfig.config;
     const foldAuthority = pluginFoldAuthority(
@@ -122,24 +119,11 @@ const server: Plugin = async (ctx) => {
     });
     setKeepSubagents(pluginConfig.keep_subagents === true);
 
-    let configWarning: ConfigWarningDelivery | null = null;
     if (pluginConfig.configWarnings?.length) {
         for (const w of pluginConfig.configWarnings) {
             log(`[eidnara] config warning: ${w}`);
         }
-        configWarning = createConfigWarningDelivery(
-            ctx.client,
-            formatConfigWarning(pluginConfig.configWarnings),
-        );
-        // sendIgnoredMessage routes TUI notifications to toasts and Desktop notifications to ignored messages via isTuiConnected().
-        // Passing no agent, model, or variant records the ignored message with the defaults.
-        // Using the defaults attributes the notice to the default agent rather than the session agent.
-        // Using the defaults switches the model on the next user turn and invalidates the prefix cache.
-        // `resolvePromptContext` reads real session messages and returns `null` for fresh or empty sessions.
-        // A project with no session yet keeps the warning pending; the `chat.message` hook delivers it to the first session the user prompts.
-        setTimeout(() => {
-            void configWarning?.deliverToFirstSession();
-        }, 3000);
+        showTuiToast(formatConfigWarning(pluginConfig.configWarnings));
     }
 
     // Pass `resolvedCompaction` explicitly because `detectConflicts` does not re-derive it from config files.
@@ -307,11 +291,6 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
-            // Fire-and-forget: a pending delivery must not delay the user's prompt.
-            if (input.sessionID) {
-                if (configWarning?.pending) void configWarning.deliverTo(input.sessionID);
-                void startNotices.deliverTo(input.sessionID);
-            }
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

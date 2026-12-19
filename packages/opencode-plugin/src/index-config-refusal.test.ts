@@ -8,7 +8,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "./features/context/project-identity";
 import * as moduleTransport from "./hooks/context/module-transport";
-import * as startNoticeDelivery from "./plugin/start-notice-delivery";
+import * as sessionNotification from "./hooks/context/send-session-notification";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 
@@ -93,7 +93,6 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     let rpcStartSpy: ReturnType<typeof spyOn>;
     let logErrorSpy: ReturnType<typeof spyOn>;
     let demandStartSpy: ReturnType<typeof spyOn>;
-    let startNoticeSpy: ReturnType<typeof spyOn>;
     let directory: string;
     let configHome: string;
     let dataHome: string;
@@ -114,14 +113,12 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         );
         logErrorSpy = spyOn(logger.log, "error").mockImplementation(() => {});
         demandStartSpy = spyOn(moduleTransport, "configureManagedDemandStart");
-        startNoticeSpy = spyOn(startNoticeDelivery, "createStartNoticeDelivery");
     });
 
     afterEach(() => {
         rpcStartSpy.mockRestore();
         logErrorSpy.mockRestore();
         demandStartSpy.mockRestore();
-        startNoticeSpy.mockRestore();
         __setProjectIdentityTestHooks({});
         __resetProjectIdentityForTests();
         for (const [key, value] of Object.entries(savedEnv)) {
@@ -156,7 +153,6 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(refusedClient.promptAsync).not.toHaveBeenCalled();
         expect(rpcStartSpy).not.toHaveBeenCalled();
         expect(demandStartSpy).not.toHaveBeenCalled();
-        expect(startNoticeSpy).not.toHaveBeenCalled();
         expect(refusalLogLines()).toEqual([
             "[eidnara] Eidnara is off: " +
                 `Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
@@ -174,7 +170,6 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             ).toBeGreaterThan(0);
             expect(enabledClient.accessed.length).toBeGreaterThan(0);
             expect(demandStartSpy).toHaveBeenCalledTimes(1);
-            expect(startNoticeSpy).toHaveBeenCalledTimes(1);
             expect(refusalLogLines()).toHaveLength(1);
         } finally {
             await dispose(enabled, directory);
@@ -202,28 +197,21 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
-    test("the timer recorder sees the 3000 ms delivery timer of an admitted factory with a config warning", async () => {
-        writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), { transform_mode: "ts" });
+    test("the timer recorder sees the 2000 ms resolved-config timer of an admitted factory", async () => {
         const server = await freshPluginServer();
         const fake = fakeClient();
         const [enabled, delays] = await withRecordedTimers(() =>
             server({ directory, client: fake.client }),
         );
         try {
-            expect(delays).toContain(3000);
+            expect(delays).toContain(2000);
         } finally {
             await dispose(enabled, directory);
         }
     });
 
     test("a refused instance leaves a healthy instance's daemon refusal listener in place", async () => {
-        const announced: Array<[unknown, string]> = [];
-        startNoticeSpy.mockImplementation((client: unknown) => ({
-            announce: async (notice: string) => {
-                announced.push([client, notice]);
-            },
-            deliverTo: async () => {},
-        }));
+        const toastSpy = spyOn(sessionNotification, "showTuiToast").mockImplementation(() => true);
         const createLazy = moduleTransport.createLazyManagedDemandStart;
         let onRefusal: ((reason: string, remediation: string | null) => void) | undefined;
         const lazySpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
@@ -248,14 +236,16 @@ describe("plugin factory with a config file that holds an unknown key", () => {
                 expect(onRefusal).toBeDefined();
                 onRefusal?.("fresh_persistent_refusal", null);
 
-                expect(announced).toHaveLength(1);
-                expect(announced[0]?.[0]).toBe(healthyClient.client);
-                expect(announced[0]?.[1]).toContain("fresh_persistent_refusal");
+                const shown = toastSpy.mock.calls
+                    .map(([message]) => String(message))
+                    .filter((message) => message.includes("fresh_persistent_refusal"));
+                expect(shown).toHaveLength(1);
                 expect(refusedClient.accessed).toEqual([]);
             } finally {
                 await dispose(healthy, directory);
             }
         } finally {
+            toastSpy.mockRestore();
             lazySpy.mockRestore();
             rmSync(other, { recursive: true, force: true });
         }

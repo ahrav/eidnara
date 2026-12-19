@@ -1,5 +1,6 @@
 import { getErrorMessage } from "../../shared/error-message";
 import { sessionLog } from "../../shared/logger";
+import { isTuiConnected, pushNotification } from "../../shared/rpc-notifications";
 import type { SafeTargetOptions } from "../../shared/safe-notification-target";
 import { TimeoutError, withTimeout } from "../../shared/with-timeout";
 import { isMidTurn } from "./read-session-db";
@@ -73,6 +74,32 @@ function requeueFlushBatch(sessionId: string, batch: IgnoredNotification[]): voi
 
 export const TUI_TOAST_MAX_CHARS = 200;
 
+/**
+ * The RPC path delivers a transient toast. A toast without `sessionId` reaches every connected
+ * Eidnara TUI.
+ */
+export function showTuiToast(
+    text: string,
+    params: NotificationParams = {},
+    sessionId?: string,
+): boolean {
+    if (!isTuiConnected(sessionId)) return false;
+    pushNotification(
+        "toast",
+        {
+            title: extractToastTitle(text),
+            message:
+                text.length > TUI_TOAST_MAX_CHARS ? `${text.slice(0, TUI_TOAST_MAX_CHARS)}…` : text,
+            variant: inferToastVariant(text),
+            // The TUI treats a present `duration` as a per-call override; omitting it applies the
+            // configured `toast_duration_ms`.
+            ...(params.toastDurationMs === undefined ? {} : { duration: params.toastDurationMs }),
+        },
+        sessionId,
+    );
+    return true;
+}
+
 async function trySendTuiToast(
     sessionId: string,
     text: string,
@@ -80,30 +107,8 @@ async function trySendTuiToast(
     forcePersist: boolean,
 ): Promise<boolean> {
     if (forcePersist) return false;
-
-    const title = extractToastTitle(text);
-    const message =
-        text.length > TUI_TOAST_MAX_CHARS ? `${text.slice(0, TUI_TOAST_MAX_CHARS)}…` : text;
-    const toastVariant = inferToastVariant(text);
-    const { isTuiConnected: checkTui } = await import("../../shared/rpc-notifications");
-    if (!checkTui(sessionId)) return false;
-
     try {
-        const { pushNotification } = await import("../../shared/rpc-notifications");
-        // The TUI treats a present `duration` as a per-call override; omitting it applies the configured `toast_duration_ms`.
-        pushNotification(
-            "toast",
-            {
-                title,
-                message,
-                variant: toastVariant,
-                ...(params.toastDurationMs === undefined
-                    ? {}
-                    : { duration: params.toastDurationMs }),
-            },
-            sessionId,
-        );
-        return true;
+        return showTuiToast(text, params, sessionId);
     } catch {
         // An RPC enqueue failure falls through to the persisted ignored-message path.
         sessionLog(sessionId, "TUI RPC toast enqueue failed, falling back to ignored message");
