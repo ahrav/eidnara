@@ -15,9 +15,10 @@ use std::path::Path;
 use std::process::Command;
 
 use host_runtime::{Client, ClientRoute, RouteIdentity, RouteTarget, TargetKind};
-use portable_contract::{BindAnswer, BindBody, BindRequest, Operation, Refusal};
+use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, SeedError, SeedStatement, internal_session, seed, unmapped_root,
+    Denied, Gateway, GatewayConfig, SeedError, SeedStatement, Written, internal_session, seed,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -312,6 +313,15 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
     assert_eq!(
         serde_json::to_value(&second).unwrap(),
         json!({"request_id": "b-2", "refusal": "already_bound"})
+    );
+    let malformed = BindRequest {
+        existing_project: Some(true),
+        ..bind_request("b-3", &[1], "ws-beta", "p-2")
+    };
+    assert_eq!(
+        refusal_of(&gateway.bind(&malformed).await),
+        Refusal::MalformedRequest,
+        "a malformed Bind is refused as malformed ahead of already_bound"
     );
     let mut unknown = handle.clone().into_bytes();
     unknown[63] = if unknown[63] == b'0' { b'1' } else { b'0' };
@@ -722,6 +732,20 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let first = seed(&config, &request, &put).await.expect("put");
     assert_eq!(first.revision, 1);
     assert_eq!(seed(&config, &request, &put).await.expect("replay"), first);
+    assert!(
+        !format!("{put:?}").contains("tabs"),
+        "the debug form holds no memory text"
+    );
+    let other_text = SeedStatement::Put {
+        name: "style",
+        category: "DECISION",
+        text: "a reused name with other text",
+        writer: "agent:test",
+    };
+    assert!(matches!(
+        seed(&config, &request, &other_text).await,
+        Err(SeedError::Rejected(_))
+    ));
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
@@ -776,16 +800,21 @@ async fn bind_is_refused_where_no_daemon_runs() {
     let missing = scratch.path().join("missing");
     let statement_alone = BindRequest {
         existing_project: Some(true),
-        ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[7], "ws-alpha", "p-1")
     };
     let statement_false = BindRequest {
         existing_project: Some(false),
         ..mapped("b-1", "ws-alpha", &missing)
     };
-    let relative = BindRequest {
-        directory: Some("relative/project".to_owned()),
+    let with_directory = |directory: String| BindRequest {
+        directory: Some(directory),
         ..mapped("b-1", "ws-alpha", &missing)
     };
+    let relative = with_directory("relative/project".to_owned());
+    let with_nul = with_directory("/a\0b".to_owned());
+    let too_long = with_directory(format!("/{}", "a".repeat(4096)));
+    let longest = with_directory(format!("/{}", "a".repeat(4095)));
+    let empty_workspace = bind_request("b-1", &[1], "", "p-1");
     let unknown_version = BindRequest {
         versions: vec![7],
         ..mapped("b-1", "ws-alpha", &missing)
@@ -796,7 +825,11 @@ async fn bind_is_refused_where_no_daemon_runs() {
         (statement_alone, &config, "malformed_request"),
         (statement_false, &config, "malformed_request"),
         (relative, &config, "malformed_request"),
+        (with_nul, &config, "malformed_request"),
+        (too_long, &config, "malformed_request"),
+        (empty_workspace, &config, "malformed_request"),
         (unknown_version, &config, "unsupported_version"),
+        (longest, &config, "directory_unresolved"),
         (
             mapped("b-1", "ws-alpha", &missing),
             &config,
@@ -815,6 +848,26 @@ async fn bind_is_refused_where_no_daemon_runs() {
     }
     assert!(!connection_file.exists());
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
+
+    let at_the_bound = Written {
+        object_id: "mem_0".to_owned(),
+        revision: MAX_REVISION,
+    };
+    let correct = SeedStatement::Correct {
+        predecessor: &at_the_bound,
+        category: "DECISION",
+        text: "past the range",
+        writer: "agent:test",
+    };
+    assert_eq!(
+        seed(
+            &config,
+            &bind_request("s", &[1], "ws-alpha", "p-1"),
+            &correct
+        )
+        .await,
+        Err(SeedError::Rejected("revision_out_of_range".to_owned()))
+    );
 }
 
 /// The production constructor probes `/eidnara-workspace` itself and takes the home directory from `HOME`.

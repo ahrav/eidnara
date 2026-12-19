@@ -9,7 +9,7 @@ use portable_contract::{BindRequest, Refusal};
 use serde_json::Value;
 
 use crate::GatewayConfig;
-use crate::identity::{Identity, internal_session, reserved_path_present};
+use crate::identity::{Identity, internal_session};
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
@@ -17,9 +17,12 @@ const MODULE: &str = "context";
 /// The harness every route of the gateway is bound with, as any command-line client binds.
 const HARNESS: &str = "cli";
 
+/// The host's error codes that the wire defines as answered before any dispatch.
+const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
+
 /// Why a request through a route gave no answer to read.
 pub(crate) enum Failure {
-    /// The request was not sent, or the daemon answered it with an error: it took no effect.
+    /// The request was not sent, or the host refused it before dispatching it: it took no effect.
     NoEffect(String),
     /// The request may have reached the daemon and taken effect.
     Unknown(String),
@@ -83,9 +86,9 @@ impl Route {
             project_root,
             session,
         };
-        if identity.is_unmapped() && reserved_path_present(config.reserved_probe()) {
+        if let Err(refusal) = identity.check_reserved(config) {
             route.close().await;
-            return Err(Refusal::ReservedPathPresent);
+            return Err(refusal);
         }
         Ok(route)
     }
@@ -111,10 +114,14 @@ impl Route {
                 RequestOptions::default(),
             )
             .await
-            .map_err(|error| match error.outcome() {
-                SendOutcome::OutcomeUnknown => Failure::Unknown(error.code().to_owned()),
-                SendOutcome::NotSent | SendOutcome::Terminal => {
-                    Failure::NoEffect(error.code().to_owned())
+            .map_err(|error| {
+                let code = error.code().to_owned();
+                if error.outcome() == SendOutcome::NotSent
+                    || NOT_DISPATCHED.contains(&code.as_str())
+                {
+                    Failure::NoEffect(code)
+                } else {
+                    Failure::Unknown(code)
                 }
             })?;
         serde_json::from_slice(&response.body)

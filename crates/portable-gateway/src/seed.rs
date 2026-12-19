@@ -65,7 +65,8 @@ impl fmt::Debug for SeedStatement<'_> {
     }
 }
 
-/// The memory a statement wrote, or retired.
+/// The memory a statement wrote, or retired. A correct writes on the memory tool's lineage at `revision` plus one
+/// whatever the stored row holds, so a predecessor is a value the seeding function returned.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
     pub object_id: String,
@@ -77,9 +78,9 @@ pub struct Written {
 pub enum SeedError {
     /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
     Refused(Refusal),
-    /// The statement was not sent or the daemon wrote nothing; the words say what it answered.
+    /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
     Rejected(String),
-    /// No answer came, so the commit may have taken effect; sending the statement again replays it.
+    /// The commit may have taken effect; sending the statement again replays it.
     Unknown(String),
 }
 
@@ -89,21 +90,25 @@ pub enum SeedError {
 /// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
 /// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
 /// session and the statement, so a repeated statement replays the first commit, and one that reuses a name with
-/// other content is rejected.
+/// other content is rejected. A correct whose predecessor stands at the contract's highest revision is rejected
+/// before anything is sent.
 pub async fn seed(
     config: &GatewayConfig,
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
+    if let SeedStatement::Correct { predecessor, .. } = statement
+        && predecessor.revision >= MAX_REVISION
+    {
+        return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
+    }
     let route = Route::open(config, bind)
         .await
         .map_err(SeedError::Refused)?;
-    let answer = match commit_of(&route, statement) {
-        Some(commit) => send(&route, &commit, writer_of(statement))
-            .await
-            .map(|()| commit.written),
-        None => Err(SeedError::Rejected("revision_out_of_range".to_owned())),
-    };
+    let commit = commit_of(&route, statement);
+    let answer = send(&route, &commit, writer_of(statement))
+        .await
+        .map(|()| commit.written);
     route.close().await;
     answer
 }
@@ -123,17 +128,16 @@ struct Commit {
     written: Written,
 }
 
-/// The commit of `statement` on `route`; `None` where a correct's revision would pass the contract's range. Ids
-/// and keys derive from the route's root and session, so they differ between workspaces, principals, host
-/// sessions and roots: an object id is unique across the whole store.
-fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Option<Commit> {
+/// The commit of `statement` on `route`. Ids and keys derive from the route's root and session, so they differ
+/// between workspaces, principals, host sessions and roots: an object id is unique across the whole store.
+fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
     let root = route.project_root().to_string_lossy();
     let digest = |parts: &[&str]| {
         let mut all = vec![root.as_ref(), route.session()];
         all.extend_from_slice(parts);
         tagged_digest(SEED_TAG, &all)
     };
-    Some(match *statement {
+    match *statement {
         SeedStatement::Put {
             name,
             category,
@@ -155,10 +159,7 @@ fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Option<Commit> {
             text,
             ..
         } => {
-            let revision = predecessor
-                .revision
-                .checked_add(1)
-                .filter(|revision| *revision <= MAX_REVISION)?;
+            let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
             let (spec, written) = decision(&key, category, text, revision);
             let operation = json!({
@@ -177,7 +178,7 @@ fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Option<Commit> {
             key: digest(&["retire", &memory.object_id]),
             written: memory.clone(),
         },
-    })
+    }
 }
 
 /// A memory decision as the memory tool writes it, with ids taken from `key`.

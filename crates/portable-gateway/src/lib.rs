@@ -82,7 +82,9 @@ impl GatewayConfig {
         }
     }
 
-    /// The same configuration with `home` as the home directory of the user the gateway runs as, or none.
+    /// The same configuration with `home` as the home directory of the user the gateway runs as, or none, so a test
+    /// can construct the home directory's cases.
+    #[cfg(feature = "test-support")]
     pub fn with_home(self, home: Option<PathBuf>) -> Self {
         Self { home, ..self }
     }

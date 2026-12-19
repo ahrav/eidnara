@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, Refusal};
+use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, NAME_BYTES, Refusal};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -68,11 +68,24 @@ pub(crate) enum Identity<'a> {
 }
 
 impl<'a> Identity<'a> {
-    /// Reads the statement. `existing_project` other than `true`, without `directory`, or with a directory that is
-    /// not absolute, holds a NUL or passes its bound, is malformed: the contract crate's decoding refuses each,
-    /// and a request built in code is held to the same rule, so a relative directory never resolves against the
-    /// process's working directory.
+    /// Reads the statement. A workspace, principal or host session outside its bounds is malformed, and so is
+    /// `existing_project` other than `true`, without `directory`, or with a directory that is not absolute, holds
+    /// a NUL or passes its bound: the contract crate's decoding refuses each, and a request built in code is held
+    /// to the same rules, so an identity no decoded Bind reaches is never derived, and a relative directory never
+    /// resolves against the process's working directory.
     pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Refusal> {
+        let (fewest, most) = NAME_BYTES;
+        let names = [
+            &request.workspace,
+            &request.principal,
+            &request.host_session,
+        ];
+        if !names
+            .iter()
+            .all(|name| (fewest..=most).contains(&name.len()))
+        {
+            return Err(Refusal::MalformedRequest);
+        }
         match (request.existing_project, request.directory.as_deref()) {
             (None, _) => Ok(Self::Unmapped(&request.workspace)),
             (Some(true), Some(directory))
@@ -86,23 +99,24 @@ impl<'a> Identity<'a> {
         }
     }
 
-    pub(crate) fn is_unmapped(&self) -> bool {
-        matches!(self, Self::Unmapped(_))
+    /// Refuses an unmapped identity while anything stands at the configured probe.
+    pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
+        match self {
+            Self::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
+                Err(Refusal::ReservedPathPresent)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The root the daemon's route is opened with, or the refusal that applies.
     pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
+        self.check_reserved(config)?;
         match *self {
             Self::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
-            Self::Unmapped(workspace) => {
-                if reserved_path_present(config.reserved_probe()) {
-                    Err(Refusal::ReservedPathPresent)
-                } else {
-                    Ok(unmapped_root(workspace))
-                }
-            }
+            Self::Unmapped(workspace) => Ok(unmapped_root(workspace)),
         }
     }
 }
@@ -133,6 +147,6 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
 
 /// Whether anything stands at `probe`, a link whose target is absent among it. A probe that fails for another
 /// reason than absence counts as present, so an unreadable parent refuses the Bind rather than admitting it.
-pub(crate) fn reserved_path_present(probe: &Path) -> bool {
+fn reserved_path_present(probe: &Path) -> bool {
     !matches!(std::fs::symlink_metadata(probe), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
