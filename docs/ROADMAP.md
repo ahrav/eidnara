@@ -144,6 +144,7 @@ unsized.
 
 Any harness that can call a tool or a library reaches Eidnara's memory through a versioned public contract. The
 first milestone is a release that publishes the contract, shared fixtures, a reference client, conformance tests,
-and a pinned build, through which a caller binds behind a trusted gateway and finds and reads existing memory.
+and a pinned build that installs, through which a caller binds behind a trusted gateway and finds and reads
+existing memory (D24).
 What follows, in no set order: a tool-only harness and a native host, ranking over a host's own records, retention
 classes, explicit writes and corrections, scopes and sharing, optional capabilities, and an evaluation.
