@@ -15,8 +15,10 @@
 //! or written while the scan runs changes no page.
 //!
 //! These tests hold that stop rule to the answer of the scan that reads every row, over the real route and over
-//! generated surfaces. The wrong rule they reject stops once `limit` rows hold any term: a newer row that holds
-//! one term then keeps the place of an older row that holds two.
+//! generated surfaces. One wrong rule they reject stops once `limit` rows hold any term: a newer row that holds
+//! one term then keeps the place of an older row that holds two. Another stops with the page ended inside a held
+//! row's commit: where the ranking orders a commit's rows otherwise than the route serves them, an unread row of
+//! that commit then ranks ahead of a held one.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -262,6 +264,8 @@ impl Scan {
                     None
                 }
             }
+            // A page that leaves rows out serves at least one, or no cursor leads past it.
+            None if page.truncated => panic!("a truncated page served no row"),
             _ => Some(Coverage::Complete),
         };
     }
