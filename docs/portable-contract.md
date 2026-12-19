@@ -133,15 +133,19 @@ operations `find` and `read`.
 - `sources` and `operations` list what the host allows this binding. A Find or Read outside either answers
   `denied`. A source or an operation word the build does not serve is allowed here and served nowhere, so a host
   of a later version can bind to an earlier build with the words it knows.
-- `directory` tells where the host's session runs. It identifies nothing: no build derives an identity, a scope
-  or the visibility of a record from it, with or without the statement below, and it is never sent to the
-  daemon.
+- `directory` without `existing_project` tells where the host's session runs and identifies nothing: no build
+  derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
 - `existing_project: true` states that the workspace is the existing project at `directory`. This statement
-  alone maps a workspace to an existing project: the binding then reaches the memory that project already holds,
-  under the identity the project already has, and the directory must resolve. A statement with no `directory`
-  is refused with `malformed_request`. Since the statement maps the workspace to the project at that directory,
-  a host sets the directory and the statement from its own trusted configuration, never from a tool caller's
-  input.
+  alone maps a workspace to an existing project, and with it the directory names which one: the project that the
+  product's own integrations bind when started in that directory. The provider resolves the directory's real
+  path and takes the nearest directory at or above it that holds an entry named `.git`, a directory or a file,
+  or the real path itself where none does; the binding reaches the memory of the project at that root, under the
+  identity the project already has. A directory anywhere inside a checkout thus reaches the checkout's project,
+  and a subdirectory maps to no other project. A directory that does not resolve is refused with
+  `directory_unresolved`, and a statement with no `directory` is refused with `malformed_request`.
+- The two members carry authority together: a binding with the statement reaches whatever existing project the
+  named directory lies in. A host sets the directory and the statement from its own trusted configuration,
+  never from a tool caller's input.
 
 A workspace that no statement maps gets an identity of its own, a function of its workspace id alone that no
 directory produces. Its memory is apart from every project and from every other workspace. While a directory
