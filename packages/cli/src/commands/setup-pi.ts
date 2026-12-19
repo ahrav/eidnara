@@ -1,16 +1,13 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { loadProjectTierAdmission, loadUserTierConfigText } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
-import { type EidnaraModes, eidnaraModesOf, projectModeWarning } from "../lib/eidnara-modes";
+import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { pickModel } from "../lib/model-picker";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
@@ -204,7 +201,7 @@ export function removePiSettingsPackage(
     return true;
 }
 
-export function proposePiEidnaraConfig(
+export function writeEidnaraConfig(
     configPath: string,
     options: {
         history_summarizerModel: string;
@@ -215,8 +212,9 @@ export function proposePiEidnaraConfig(
         modelRefToCanonical?: (ref: string) => string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
     },
-): string {
+): void {
     const config = readJsoncConfigForUpdate(configPath);
+    ensureDir(dirname(configPath));
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
         const removed = pruneInvalidAgentFields(kind, block);
         if (removed.length > 0) options.onInvalidAgentFields?.(kind, removed);
@@ -252,11 +250,7 @@ export function proposePiEidnaraConfig(
     context_researcher.enabled = undefined;
     reportInvalid("context-researcher", compactObject(context_researcher));
     config.context_researcher = context_researcher;
-    return `${stringifyJsonc(config, null, 2)}\n`;
-}
-
-function readSourceText(path: string): string | null {
-    return existsSync(path) ? readRegularFileSync(path) : null;
+    writeFileAtomic(configPath, `${stringifyJsonc(config, null, 2)}\n`);
 }
 
 /**
@@ -400,45 +394,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         ? await pickCopilotThinkingLevel(prompts, "context-researcher", context_researcherModel)
         : undefined;
 
-    const proposalOptions = {
-        history_summarizerModel,
-        history_summarizerThinkingLevel,
-        context_researcherEnabled,
-        context_researcherModel,
-        context_researcherThinkingLevel,
-        modelRefToCanonical: host.modelRefToCanonical,
-        onInvalidAgentFields: (kind: AgentBlockKind, fields: string[]) =>
-            prompts.log.warn(
-                `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-            ),
-    };
-    // Setup derives the modes and the user-tier admission from the same proposal it passes to
-    // writeFileAtomic, and checks project-tier admission at the project root resolved from
-    // process.cwd().
-    let source: string | null;
-    let proposal: string;
-    try {
-        source = readSourceText(configPath);
-        proposal = proposePiEidnaraConfig(configPath, proposalOptions);
-    } catch (error) {
-        prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
-        return 1;
-    }
-    const proposed = loadUserTierConfigText(configPath, proposal);
-    const projectAdmission = loadProjectTierAdmission(resolveProjectRootDirectory(process.cwd()));
-    const rejection =
-        proposed.admission.status === "unresolved"
-            ? `the proposed ${configPath} does not load: ${proposed.admission.reason}`
-            : projectAdmission.status === "unresolved"
-              ? `the project Eidnara config does not load: ${projectAdmission.reason}`
-              : null;
-    if (rejection !== null) {
-        prompts.log.error(`Setup edits no host setting because ${rejection}`);
-        prompts.outro("Setup stopped: fix the Eidnara config and rerun setup.");
-        return 1;
-    }
-    const eidnara = eidnaraModesOf(proposed);
+    const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
     if (!eidnara.enabled) {
         prompts.log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting and leaves ${host.displayName}'s native context-manager settings as they are.`,
@@ -475,13 +431,18 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 if (!registration.ok) throw new Error(registration.message);
                 prompts.log.success(registration.message);
             }
-            if (readSourceText(configPath) !== source) {
-                throw new Error(
-                    `${configPath} changed while setup was running; setup did not write it, so that edit is kept. Rerun setup to build a proposal from the current file.`,
-                );
-            }
-            ensureDir(dirname(configPath));
-            writeFileAtomic(configPath, proposal);
+            writeEidnaraConfig(configPath, {
+                history_summarizerModel,
+                history_summarizerThinkingLevel,
+                context_researcherEnabled,
+                context_researcherModel,
+                context_researcherThinkingLevel,
+                modelRefToCanonical: host.modelRefToCanonical,
+                onInvalidAgentFields: (kind, fields) =>
+                    prompts.log.warn(
+                        `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
+                    ),
+            });
             prompts.log.success(`Config written to ${configPath}`);
         }
     } catch (error) {

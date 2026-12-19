@@ -66,15 +66,19 @@ export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
 }
 
-function resolveWriterModes(
+/**
+ * With `enabled: false` the plugin skips its context-management hooks, so setup leaves OpenCode's
+ * compaction settings as found. Setup reports the modes of the admitted proposal.
+ */
+function reportWriterModes(
     sharedConfigPath: string,
     directory: string,
+    modes: EidnaraModes,
     log: PromptLog,
-): EidnaraModes {
-    const modes = readEidnaraModes(sharedConfigPath);
+): void {
     if (!modes.enabled) {
         log.warn(
-            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are. When \`compaction.auto\` is false, OpenCode runs no compaction; \`eidnara doctor --force\` turns it back on.`,
+            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are. When \`compaction.auto\` is false, OpenCode runs no compaction; set it to \`true\` to turn OpenCode's native compaction back on. \`eidnara doctor --harness opencode\` names the config file it finds setting it.`,
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
@@ -84,7 +88,6 @@ function resolveWriterModes(
         "OpenCode's native settings follow the shared config, and Eidnara memory is off in this project. Adjust one of the configs if that is not intended.",
     );
     if (warning !== undefined) log.warn(warning);
-    return modes;
 }
 
 function ensureDir(dir: string): void {
@@ -600,7 +603,7 @@ export async function runSetup(
     const paths = { ...detected, eidnaraConfig: detected.eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(paths.eidnaraConfig, process.cwd(), log);
+    const modes = readEidnaraModes(paths.eidnaraConfig);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
@@ -676,6 +679,17 @@ export async function runSetup(
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
     }
+    reportWriterModes(
+        paths.eidnaraConfig,
+        process.cwd(),
+        {
+            enabled,
+            compactionEnabled: authority.kind === "eidnara",
+            memoryEnabled: enabled && proposed.config.memory.enabled !== false,
+            admission: proposed.admission,
+        },
+        log,
+    );
     if (omoRepairReachable && !modes.enabled) {
         try {
             assertJsoncConfigsParseable(omoConfigs);

@@ -6,7 +6,10 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    UnknownConfigKeyError,
+} from "@eidnara/opencode/config/schema/eidnara";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
@@ -105,7 +108,9 @@ function selfVersion(): string {
         try {
             const pkg = req(relPath) as { version?: unknown };
             if (typeof pkg.version === "string") return pkg.version;
-        } catch {}
+        } catch {
+            // `req` throws for a candidate path with no readable package.json.
+        }
     }
     return "unknown";
 }
@@ -125,6 +130,7 @@ const LOG_TAIL_BYTES = 64 * 1024;
 const SESSION_LABEL_MAX_LENGTH = 120;
 /** Upper bound for the last log line echoed into the doctor output. */
 const LOG_LINE_MAX_LENGTH = 300;
+const LOADER_REFUSAL_MAX_LENGTH = 600;
 
 function readLastNonEmptyLine(path: string): string | undefined {
     return readLogTailLines(path, LOG_TAIL_BYTES)
@@ -285,8 +291,14 @@ async function runHealthChecks(options: {
         else add(results, "pass", `${label} ${fileName} is valid JSONC: ${detected.path}`);
     }
 
-    const loadedConfig = loadPiConfig({ cwd: options.cwd });
-    if (loadedConfig.warnings.length > 0) {
+    let loadedConfig: ReturnType<typeof loadPiConfig> | null = null;
+    try {
+        loadedConfig = loadPiConfig({ cwd: options.cwd });
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        add(results, "fail", printableLine(error.message, LOADER_REFUSAL_MAX_LENGTH));
+    }
+    if (loadedConfig !== null && loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);
         if (loadedConfig.warnings.length > 4) {
             add(
@@ -295,12 +307,12 @@ async function runHealthChecks(options: {
                 `... and ${loadedConfig.warnings.length - 4} more config warning(s)`,
             );
         }
-    } else {
+    } else if (loadedConfig !== null) {
         add(results, "pass", "Pi Eidnara config loads successfully");
     }
 
-    const history_summarizerModel = loadedConfig.config.history_summarizer?.model?.trim() ?? "";
-    const history_summarizerThinkingLevel = loadedConfig.config.history_summarizer?.thinking_level;
+    const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";
+    const history_summarizerThinkingLevel = loadedConfig?.config.history_summarizer?.thinking_level;
     if (history_summarizerModel.startsWith("github-copilot/") && !history_summarizerThinkingLevel) {
         add(
             results,

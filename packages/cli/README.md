@@ -40,7 +40,11 @@ writes:
   Eidnara does not fold (no summarizer model, or `compaction.enabled` is
   `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true`, after
   asking when OpenCode is already set up, and leaves `compaction.prune` as
-  it is. With `enabled: false`, setup leaves both fields as they are.
+  it is. With `enabled: false`, setup leaves both fields as they are. When
+  you confirm, setup also removes the `@tarquinen/opencode-dcp` plugin entry
+  and adds `context-window-monitor`, `preemptive-compaction`, and
+  `anthropic-context-window-limit-recovery` to oh-my-opencode's
+  `disabled_hooks`.
 - Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
 - OMP: the plugin enabled through `omp`, with `compaction.enabled` and
   `memory.backend` turned off while the matching Eidnara mode is on, so two
@@ -48,12 +52,6 @@ writes:
   stays off.
 - All three: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
-
-Before it changes a host setting, setup loads the `eidnara.jsonc` text it is
-about to write and the project's `.eidnara/eidnara.jsonc` the way the plugin
-loads them. When either one does not load, for example because it holds an
-unknown key, setup stops with the reason and writes nothing; a dry run stops
-the same way.
 
 Setup reads only local files and the harness binaries. It makes no network
 requests itself, with one exception: when OMP does not yet have `@eidnara/pi`
@@ -79,19 +77,29 @@ it repairs depends on the harness:
   minimum, an off-pin release, and a missing local server plugin entry each
   make `--force` withhold the repairs that turn off native compaction, remove
   DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs. With `enabled: false`, doctor leaves DCP and OMO hooks
-  as they are and warns when `compaction.auto` is `false`, which leaves no
-  compaction manager; `--force` turns it back on.
+  folds still runs. With `enabled: false`, doctor leaves DCP, OMO hooks,
+  and `compaction.auto` as they are, and warns when `compaction.auto` is
+  `false`, which leaves no compaction manager; the warning names the config
+  file that sets it. Doctor reads the user config files, the
+  `OPENCODE_CONFIG` file, the project files in the current directory,
+  `OPENCODE_CONFIG_CONTENT`, and the `OPENCODE_DISABLE_*` flags, and lists
+  the files it read; `opencode debug config` shows the value OpenCode
+  resolves. [Turning Eidnara off or removing it](../../README.md#turning-eidnara-off-or-removing-it)
+  lists the OpenCode and OMP settings to restore by hand.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
   missing default `eidnara.jsonc`, and turns off `compaction.enabled` and
   `memory.backend`. A plugin that is not installed is reported; install it
   with `omp plugin install @eidnara/pi`. When Eidnara compaction is off and
-  `compaction.enabled` is `false`, doctor warns and `--force` turns OMP
+  OMP's `compaction.enabled` is `false` or its `compaction.strategy` is
+  `off`, doctor warns and names the `omp config set` command that turns OMP
   compaction back on. When Eidnara memory is off and `memory.backend` is
   `off`, doctor warns and names `omp config set memory.backend <backend>`;
   run it with the backend setup named when it asked to turn memory off.
+  These commands write the global OMP config, and the warnings name a
+  project `.omp/config.yml` or `PI_CONFIG_FILES` file that can still set
+  the value. `--force` changes neither setting.
 
 `doctor --issue` writes `eidnara-issue-*.md`,
 `eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory

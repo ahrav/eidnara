@@ -108,7 +108,11 @@ export interface DiagnosticReport {
     conflicts: {
         disposition: ConflictDisposition;
         reasons: string[];
-        /** With `enabled: false` no integration is a conflict, since the plugin skips every hook. */
+        /**
+         * With `enabled: false`, `reasons` includes `NO_FOLD_AUTHORITY_REASON` and the entries of
+         * `conflictResult.unresolved` when detection confirms that `compaction.auto=false` leaves
+         * compaction unmanaged.
+         */
         eidnaraEnabled: boolean;
         /** `compactionEnabled` stores the resolved Eidnara compaction mode used by the writer and fixer. */
         compactionEnabled: boolean;
@@ -200,7 +204,9 @@ function getSelfVersion(): string {
             if (typeof pkg.version === "string" && pkg.version.length > 0) {
                 return pkg.version;
             }
-        } catch {}
+        } catch {
+            // `require` throws for a candidate path with no readable package.json.
+        }
     }
     return "unknown";
 }
@@ -436,7 +442,9 @@ function querySessions(
     } finally {
         try {
             db?.close();
-        } catch {}
+        } catch {
+            // Catching a `db.close()` error preserves the pending return value: `sessions` or `null`.
+        }
     }
 }
 
@@ -524,19 +532,28 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             nativeCompaction: { auto: false, prune: false },
         };
     }
-    // With `enabled: false` the plugin skips every hook, so DCP and the OMO
-    // hooks are not conflicts; the doctor skips this detector in that mode too.
-    // The native-folds warning and its repair targets assume a resolved authority.
+    // Diagnostics report DCP and OMO hook conflicts only while Eidnara runs its context-management
+    // hooks. With `enabled: false`, they warn when detection confirms that `compaction.auto=false`
+    // leaves compaction unmanaged. The native-folds warning and its repair targets assume a
+    // resolved authority.
     const authorityKnown = foldAuthority.kind !== "unresolved";
+    const disabledWithoutCompaction =
+        !eidnaraEnabled &&
+        authorityKnown &&
+        conflictsError === undefined &&
+        conflictResult.reasons.includes(NO_FOLD_AUTHORITY_REASON);
     const reasons = !eidnaraEnabled
-        ? []
+        ? disabledWithoutCompaction
+            ? [NO_FOLD_AUTHORITY_REASON, ...conflictResult.unresolved]
+            : []
         : authorityKnown
           ? [...conflictResult.reasons, ...conflictResult.unresolved]
           : conflictResult.reasons.filter((reason) => reason !== NO_FOLD_AUTHORITY_REASON);
-    const disposition =
-        !eidnaraEnabled || (!authorityKnown && conflictResult.disposition === "warn")
-            ? "none"
-            : conflictResult.disposition;
+    const disposition = disabledWithoutCompaction
+        ? "warn"
+        : !eidnaraEnabled || (!authorityKnown && conflictResult.disposition === "warn")
+          ? "none"
+          : conflictResult.disposition;
     const discovery = await collectRecentSessions();
     const recentSessions = discovery.sessions;
     const opencodeInstallations = describeOpenCodeInstallations(detectOpenCodeInstallations());

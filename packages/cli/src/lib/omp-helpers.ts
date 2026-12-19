@@ -189,10 +189,13 @@ export function listOmpPlugins(ompPath: string): OmpPluginInfo[] | null {
 }
 
 export function getOmpSetting(ompPath: string, key: "compaction.enabled"): boolean | null;
-export function getOmpSetting(ompPath: string, key: "memory.backend"): string | null;
 export function getOmpSetting(
     ompPath: string,
-    key: "compaction.enabled" | "memory.backend",
+    key: "compaction.strategy" | "memory.backend",
+): string | null;
+export function getOmpSetting(
+    ompPath: string,
+    key: "compaction.enabled" | "compaction.strategy" | "memory.backend",
 ): boolean | string | null {
     const result = runOmpCommand(ompPath, ["config", "get", key, "--json"], 10_000);
     if (!result.ok) return null;

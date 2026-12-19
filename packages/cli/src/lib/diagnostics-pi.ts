@@ -6,6 +6,7 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import { UnknownConfigKeyError } from "@eidnara/opencode/config/schema/eidnara";
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
@@ -354,7 +355,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
             return false;
         }
     });
-    if (blocking.length === 0) return loadPiConfig({ cwd });
+    if (blocking.length === 0) {
+        try {
+            return loadPiConfig({ cwd });
+        } catch (error) {
+            if (!(error instanceof UnknownConfigKeyError)) throw error;
+            return { loadedFromPaths: [], warnings: [error.message] };
+        }
+    }
     return {
         loadedFromPaths: [],
         warnings: blocking.map(

@@ -27,7 +27,7 @@ sessions, and a long session keeps working inside its context window.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` leaves the context window
   to the harness's own compaction and keeps the memory layer on. A native compaction setting that setup turned off
-  stays off until `eidnara doctor --force` turns it back on; see
+  stays off after Eidnara is turned off; see
   [Turning Eidnara off or removing it](#turning-eidnara-off-or-removing-it).
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
@@ -136,24 +136,40 @@ What a fresh install does:
 
 While Eidnara manages the context window, setup turns off OpenCode's `compaction.auto` and OMP's
 `compaction.enabled`, and while Eidnara memory is on it sets OMP's `memory.backend` to `off`. These settings stay
-off after Eidnara is turned off or removed, so no compaction manager runs. Restore them before removing anything:
+off after Eidnara is turned off or removed, and while they are off no compaction manager runs. Restore them by hand
+before removing anything:
 
-1. Set `"enabled": false` in `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`.
-2. Run `eidnara doctor --force`. It sets OpenCode's `compaction.auto` and OMP's `compaction.enabled` back to
-   `true`. Setup also set OpenCode's `compaction.prune` to `false`, OpenCode's default; set it back to `true` by
-   hand if you used it.
-3. For OMP memory, run `omp config set memory.backend <backend>` with the backend setup named when it asked to
-   turn memory off. `eidnara doctor` names this step while it is open.
+1. Set `"enabled": false` in the active user config: `eidnara/eidnara.jsonc` under `$XDG_CONFIG_HOME`, or under
+   `~/.config` when that variable is unset, or `eidnara/eidnara.json` there when no `.jsonc` exists. Keep this
+   setting until every registration below is gone.
+2. OpenCode: set `compaction.auto` to `true` in the config file that sets it to `false`, or unset
+   `OPENCODE_DISABLE_AUTOCOMPACT`. `eidnara doctor --harness opencode`, run from the project directory, names the
+   file it finds. Setup also set `compaction.prune` to `false`, OpenCode's default; set it back to `true` if you
+   used it. If setup removed your `@tarquinen/opencode-dcp` plugin entry, restore it. If setup added
+   `context-window-monitor`, `preemptive-compaction`, and `anthropic-context-window-limit-recovery` to an
+   oh-my-opencode `disabled_hooks` list (nested under `"[opencode]"` in `omo.json(c)`), remove the names you did
+   not disable yourself.
+3. OMP: run `omp config set compaction.enabled true`, and when `compaction.strategy` is `off`, also
+   `omp config set compaction.strategy <strategy>`. For memory, run `omp config set memory.backend <backend>` with
+   the backend setup named when it asked to turn memory off. These commands write the global OMP config; a project
+   `.omp/config.yml` or a `PI_CONFIG_FILES` file can still set the value, and `eidnara doctor --harness omp` names
+   those files.
+4. Restart the harness and check the value it resolves: `opencode debug config`, run in each project directory,
+   shows `compaction.auto`, and `omp config get compaction.enabled --json` shows OMP's flag. `eidnara doctor`
+   reads only some of the config sources a harness loads, so a run without warnings does not show that native
+   compaction is on.
 
-Pi needs no restore step: setup writes only its package entry. To remove Eidnara once `eidnara doctor` shows no
-`No compaction manager is active` warning:
+Pi needs no restore step: setup writes only its package entry. To remove Eidnara:
 
-- OpenCode: delete the `file://` entry of `@eidnara/opencode` from the `plugin` list of `opencode.jsonc` and
-  `tui.jsonc`.
-- Pi: delete the Eidnara entry from `packages` in `~/.pi/agent/settings.json`.
+- OpenCode: remove the `@eidnara/opencode` entry from every `plugin` list OpenCode loads: `opencode.json` or
+  `opencode.jsonc` and `tui.json` or `tui.jsonc` in the OpenCode config directory, project configs, the
+  `OPENCODE_CONFIG` file, and `OPENCODE_CONFIG_CONTENT`.
+- Pi: remove the Eidnara entry from `packages` in `settings.json` in the Pi agent directory, which is
+  `$PI_CODING_AGENT_DIR` when it is set and `~/.pi/agent` otherwise.
 - OMP: run `omp plugin uninstall @eidnara/pi`.
-- Run `eidnara daemon stop`. Deleting `$XDG_DATA_HOME/eidnara` also deletes the stored memory, and deleting
-  `$XDG_CONFIG_HOME/eidnara` deletes the configuration.
+- Run `eidnara daemon stop`. Once no harness loads the plugin, deleting `eidnara/` under `$XDG_DATA_HOME`, or
+  under `~/.local/share` when that variable is unset, deletes the stored memory, and deleting the user config's
+  `eidnara/` directory deletes the configuration, including `enabled: false`.
 
 ## Configuration
 

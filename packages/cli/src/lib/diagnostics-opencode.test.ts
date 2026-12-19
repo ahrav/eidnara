@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync 
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { NO_FOLD_AUTHORITY_REASON } from "@eidnara/opencode/shared/conflict-detector";
 import {
     collectDiagnostics,
     collectHistorySummarizerDumps,
@@ -487,6 +488,30 @@ describe("collectDiagnostics conflicts and the Eidnara enabled flag", () => {
         expect(report.conflicts.compactionEnabled).toBe(false);
         expect(report.conflicts.disposition).toBe("none");
         expect(report.conflicts.reasons).toEqual([]);
+    });
+
+    it("warns about the missing compaction manager, and omits DCP, when Eidnara is disabled and compaction.auto is false", async () => {
+        const { configHome, cwd } = isolatedRoot();
+        writeFileSync(
+            join(configHome, "opencode", "opencode.jsonc"),
+            JSON.stringify({
+                plugin: ["@eidnara/opencode", "@tarquinen/opencode-dcp"],
+                compaction: { auto: false },
+            }),
+        );
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ enabled: false }),
+        );
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.conflicts.eidnaraEnabled).toBe(false);
+        expect(report.conflicts.disposition).toBe("warn");
+        expect(report.conflicts.reasons).toEqual([NO_FOLD_AUTHORITY_REASON]);
+        expect(renderDiagnosticsMarkdown(report)).toContain(
+            `- Conflicts detected: warn: ${NO_FOLD_AUTHORITY_REASON}`,
+        );
     });
 
     it("still reports the DCP conflict when Eidnara is enabled", async () => {

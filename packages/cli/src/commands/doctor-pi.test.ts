@@ -1232,6 +1232,33 @@ describe("Pi doctor", () => {
         expect(stderr.join("\n")).toContain("Multiple Eidnara entries in Pi packages[]");
     });
 
+    it("reports an unknown project config key as a failed check and runs the remaining checks", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memroy: true }));
+        const prompts = new MockPrompts();
+        const originalConsoleError = console.error;
+        const stderr: string[] = [];
+        console.error = (...args: unknown[]) => {
+            stderr.push(args.map(String).join(" "));
+        };
+
+        let code: number;
+        try {
+            code = await runDoctor(baseOptions(root, cwd, prompts));
+        } finally {
+            console.error = originalConsoleError;
+        }
+
+        expect(code).toBe(1);
+        expect(stderr.join("\n")).toContain("FAIL Unknown Eidnara configuration key");
+        const output = prompts.messages.join("\n");
+        expect(output).not.toContain("Pi Eidnara config loads successfully");
+        expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
+    });
+
     it("exits non-zero when --force cannot write the default user config", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

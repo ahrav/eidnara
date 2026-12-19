@@ -427,24 +427,32 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(prompts.transcript()).not.toContain("Eidnara is disabled");
     });
 
-    it("a disabled setup leaves compaction.auto=false as found and names the doctor repair", async () => {
-        writeFileSync(
-            opencodeConfig,
-            JSON.stringify({ compaction: { auto: false, prune: false } }),
-        );
+    it("a file disabled before the proposal is built gets the disabled-mode warning", async () => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false, prune: true } }));
+        const prompts = new ScriptedPrompts([false, false], ["remove"], (message) => {
+            if (message === "History summarizer") {
+                writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+            }
+        });
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
+        expect(prompts.transcript()).toContain("warn:Eidnara is disabled (`enabled: false`)");
+    });
+
+    it("a disabled setup leaves both compaction settings as found and names the manual setting", async () => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false, prune: true } }));
         writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
-        const transcript = prompts.transcript();
-        expect(transcript).toContain(
-            "setup keeps that setting and leaves OpenCode's compaction settings as they are",
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
+        expect(prompts.messages).toContain(
+            `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are. When \`compaction.auto\` is false, OpenCode runs no compaction; set it to \`true\` to turn OpenCode's native compaction back on. \`eidnara doctor --harness opencode\` names the config file it finds setting it.`,
         );
-        expect(transcript).toContain("`eidnara doctor --force` turns it back on");
-        expect(transcript).not.toContain("native compaction on");
     });
 
     it("OMO repair follows the proposal's enablement", async () => {

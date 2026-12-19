@@ -14,13 +14,18 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { type ConflictResult, detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import {
+    type ConflictResult,
+    detectConflicts,
+    openCodeConfigLayerPaths,
+} from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
+import { detectConfigFile, readJsoncFile } from "@eidnara/opencode/shared/jsonc-parser";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse } from "comment-json";
@@ -63,6 +68,24 @@ import {
 } from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
+
+/**
+ * The highest-precedence file in `openCodeConfigLayerPaths` that sets `compaction.auto` to a
+ * boolean supplies the value for doctor's file-based check.
+ */
+function compactionAutoFile(cwd: string): string | null {
+    for (const path of openCodeConfigLayerPaths(cwd).reverse()) {
+        const config = readJsoncFile<unknown>(path);
+        if (
+            isRecord(config) &&
+            isRecord(config.compaction) &&
+            typeof config.compaction.auto === "boolean"
+        ) {
+            return path;
+        }
+    }
+    return null;
+}
 
 function nativeEnablementOnly(result: ConflictResult): ConflictResult {
     return {
@@ -535,20 +558,17 @@ export async function runDoctor(
     log.info(
         `A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, ${RESTART_OTHER_INSTANCES_STEP}. If an OpenCode instance started the daemon from a different configuration root, ${DAEMON_RESTART_STEP}.`,
     );
-    // When `enabled` is false, doctor limits conflict repair to enabling OpenCode auto-compaction.
+    // With `enabled: false` Eidnara skips its context-management hooks, so DCP and the OMO hooks
+    // keep their configured behavior. If `compaction.auto` resolves to false in that mode, doctor
+    // warns that no compaction manager is active and leaves the OpenCode config as found.
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
     let disabledWithoutCompaction: ConflictResult | null = null;
     let conflictDetectionError: string | null = null;
     if (authority.kind !== "unresolved") {
         try {
-            if (enabled) {
-                conflictResult = detectConflicts(cwd, { compactionEnabled });
-            } else {
-                const detected = detectConflicts(cwd, { compactionEnabled: false });
-                if (detected.conflicts.noFoldAuthority) {
-                    disabledWithoutCompaction = nativeEnablementOnly(detected);
-                }
-            }
+            const detected = detectConflicts(cwd, { compactionEnabled });
+            if (enabled) conflictResult = detected;
+            else if (detected.conflicts.noFoldAuthority) disabledWithoutCompaction = detected;
         } catch (error) {
             // `detectConflicts` reads `~/.omo`, which has no home to resolve against here.
             conflictDetectionError = error instanceof Error ? error.message : String(error);
@@ -556,8 +576,9 @@ export async function runDoctor(
     }
 
     // Doctor uses the file-based compaction check because it has no OpenCode server handle.
+    const readLayers = openCodeConfigLayerPaths(cwd).filter((path) => existsSync(path));
     log.info(
-        "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative",
+        `Compaction check: file-based; doctor reads ${readLayers.length > 0 ? readLayers.join(", ") : "no OpenCode config file"}, OPENCODE_CONFIG_CONTENT, and the OPENCODE_DISABLE_AUTOCOMPACT and OPENCODE_DISABLE_PRUNE flags. OpenCode can load other config files, so \`opencode debug config\` shows the value it resolves.`,
     );
 
     for (const source of (conflictResult ?? disabledWithoutCompaction)?.unresolved ?? []) {
@@ -570,30 +591,12 @@ export async function runDoctor(
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (disabledWithoutCompaction !== null) {
+        const source = compactionAutoFile(cwd);
         warn(
-            "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode auto-compaction is disabled (compaction.auto=false)",
+            source === null || disabledWithoutCompaction.unresolved.length > 0
+                ? "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode's compaction.auto resolves to false; change the source named above so compaction.auto is true, then restart OpenCode"
+                : `No compaction manager is active: Eidnara is disabled (enabled: false) and ${source} sets OpenCode's compaction.auto to false; set it to true in that file, then restart OpenCode`,
         );
-        if (options.force) {
-            try {
-                const actions = fixConflicts(cwd, disabledWithoutCompaction);
-                for (const action of actions) {
-                    pass(`Fixed: ${action}`);
-                    fixed++;
-                }
-                if (actions.length > 0) {
-                    warn("Restart OpenCode for conflict fixes to take effect");
-                }
-            } catch (error) {
-                fail(
-                    `Conflict repair failed: ${error instanceof Error ? error.message : String(error)}`,
-                );
-            }
-            if (detectConflicts(cwd, { compactionEnabled: false }).conflicts.noFoldAuthority) {
-                warn("Still unresolved after repair: OpenCode's compaction.auto is false");
-            }
-        } else {
-            log.info("  Run 'doctor --force' to turn OpenCode's compaction.auto back on");
-        }
     } else if (conflictResult === null) {
         pass(
             "Eidnara is disabled (enabled: false); native compaction, DCP, and OMO hooks are left in place",

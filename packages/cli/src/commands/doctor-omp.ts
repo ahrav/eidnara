@@ -7,7 +7,10 @@ import {
     eidnaraUserConfigBasePath,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    UnknownConfigKeyError,
+} from "@eidnara/opencode/config/schema/eidnara";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -57,7 +60,6 @@ interface RepairPlan {
     installPlugin: boolean;
     disableCompaction: boolean;
     disableMemory: boolean;
-    enableCompaction: boolean;
     /** The `memory.backend` value a failed repair restores; set with `disableMemory`. */
     priorMemoryBackend: string | null;
     writeUserConfig: boolean;
@@ -158,7 +160,6 @@ async function runHealthChecks(options: {
         installPlugin: false,
         disableCompaction: false,
         disableMemory: false,
-        enableCompaction: false,
         priorMemoryBackend: null,
         writeUserConfig: false,
         hostSupported: true,
@@ -178,7 +179,16 @@ async function runHealthChecks(options: {
             "Project config overrides memory.enabled: false; OMP's native settings follow the shared config, so this project may run neither Eidnara memory nor the native memory manager.",
         );
     }
-    const loaded = loadPiConfig({ cwd: options.cwd });
+    // Doctor reports an `UnknownConfigKeyError` from `loadPiConfig` as a failed check and
+    // continues probing OMP.
+    let loaderWarnings: readonly string[] | null = null;
+    let loaderRefusal: string | null = null;
+    try {
+        loaderWarnings = loadPiConfig({ cwd: options.cwd }).warnings;
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        loaderRefusal = error.message;
+    }
     // OMP's config root hangs off the home directory; without one the derived paths would be
     // relative to the working directory, so they are neither compared, reported, nor scanned.
     const ompPathsAvailable = hasHomeDir();
@@ -221,32 +231,72 @@ async function runHealthChecks(options: {
             }
         }
 
+        const nonGlobalSources = getOmpNonGlobalConfigSources(options.cwd);
+        // `omp config set` writes the global OMP config, and a project or overlay file listed in
+        // `nonGlobalSources` can still set the value OMP uses.
+        const manualStep = (commands: string): string =>
+            nonGlobalSources.length === 0
+                ? `run ${commands}`
+                : `run ${commands}, which writes the global OMP config; when the value stays off, change it in ${nonGlobalSources.join(", ")}`;
+        const sharedReason =
+            eidnara.admission.status === "unresolved" ? eidnara.admission.reason : null;
+
         const compaction = options.deps.getOmpSetting(omp.path, "compaction.enabled");
-        if (compaction === false && !eidnara.compactionEnabled) {
+        if (compaction === null) {
+            add(results, "fail", "Could not read OMP compaction.enabled");
+        } else if (sharedReason !== null) {
+            // The loader turns Eidnara compaction off when shared-config admission is unresolved,
+            // so doctor treats `eidnara.compactionEnabled` as inconclusive here.
             add(
                 results,
-                "warn",
-                "No compaction manager is active: OMP native compaction is disabled and Eidnara compaction is off in the shared config; `doctor --force` turns OMP compaction back on",
+                "fail",
+                `The shared Eidnara config does not load, so doctor cannot tell whether OMP compaction.enabled=${compaction} conflicts with Eidnara or leaves no compaction manager: ${printableLine(sharedReason, LOADER_WARNING_MAX_LENGTH)}`,
             );
-            repairPlan.enableCompaction = true;
-        } else if (compaction === false) add(results, "pass", "OMP native compaction is disabled");
-        else if (compaction === true && !eidnara.compactionEnabled) {
-            add(
-                results,
-                "pass",
-                "OMP native compaction stays enabled because Eidnara compaction is off in the shared config",
-            );
-        } else if (compaction === true) {
-            add(results, "fail", "OMP native compaction is enabled and conflicts with Eidnara");
-            repairPlan.disableCompaction = true;
-        } else add(results, "fail", "Could not read OMP compaction.enabled");
+        } else if (eidnara.compactionEnabled) {
+            if (compaction) {
+                add(results, "fail", "OMP native compaction is enabled and conflicts with Eidnara");
+                repairPlan.disableCompaction = true;
+            } else add(results, "pass", "OMP native compaction is disabled");
+        } else {
+            // OMP runs automatic compaction only when compaction.enabled is true and
+            // compaction.strategy is a value other than "off".
+            const strategy = options.deps.getOmpSetting(omp.path, "compaction.strategy");
+            const steps = [
+                ...(compaction ? [] : ["`omp config set compaction.enabled true`"]),
+                ...(strategy === "off" ? ["`omp config set compaction.strategy <strategy>`"] : []),
+            ];
+            if (steps.length > 0) {
+                const offSettings = [
+                    ...(compaction ? [] : ["compaction.enabled=false"]),
+                    ...(strategy === "off" ? ["compaction.strategy=off"] : []),
+                ].join(" and ");
+                add(
+                    results,
+                    "warn",
+                    `No compaction manager is active: OMP has ${offSettings} and Eidnara compaction is off in the shared config; to turn OMP native compaction back on, ${manualStep(steps.join(" and "))}${strategy === "off" ? ", choosing a strategy other than off" : ""}`,
+                );
+            }
+            if (strategy === null) {
+                add(
+                    results,
+                    "warn",
+                    "Could not read OMP compaction.strategy, so doctor cannot tell whether OMP native compaction runs while Eidnara compaction is off",
+                );
+            } else if (steps.length === 0) {
+                add(
+                    results,
+                    "pass",
+                    `OMP native compaction stays enabled because Eidnara compaction is off in the shared config (compaction.strategy=${printableLine(strategy, LOADER_WARNING_MAX_LENGTH)})`,
+                );
+            }
+        }
 
         const memory = options.deps.getOmpSetting(omp.path, "memory.backend");
-        if (memory === "off" && !eidnara.memoryEnabled) {
+        if (memory === "off" && sharedReason === null && !eidnara.memoryEnabled) {
             add(
                 results,
                 "warn",
-                "No automatic memory is active: OMP memory.backend=off and Eidnara memory is off in the shared config; run `omp config set memory.backend <backend>` to turn an OMP backend back on",
+                `No automatic memory is active: OMP memory.backend=off and Eidnara memory is off in the shared config; to turn an OMP backend back on, ${manualStep("`omp config set memory.backend <backend>`")}`,
             );
         } else if (memory === "off") {
             add(results, "pass", "OMP automatic memory backend is disabled");
@@ -266,7 +316,6 @@ async function runHealthChecks(options: {
             repairPlan.priorMemoryBackend = memory;
         } else add(results, "fail", "Could not read OMP memory.backend");
 
-        const nonGlobalSources = getOmpNonGlobalConfigSources(options.cwd);
         if (
             nonGlobalSources.length > 0 &&
             (repairPlan.disableCompaction || repairPlan.disableMemory)
@@ -346,12 +395,15 @@ async function runHealthChecks(options: {
             add(results, "pass", `Eidnara ${label} config parses: ${basename(detected.path)}`);
         }
     }
-    if (loaded.warnings.length === 0)
+    if (loaderRefusal !== null) {
+        add(results, "fail", printableLine(loaderRefusal, LOADER_WARNING_MAX_LENGTH));
+    } else if (loaderWarnings !== null && loaderWarnings.length === 0) {
         add(results, "pass", "Eidnara runtime config loads successfully");
-    else
-        for (const warning of loaded.warnings.slice(0, 5)) {
+    } else {
+        for (const warning of (loaderWarnings ?? []).slice(0, 5)) {
             add(results, "warn", printableLine(warning, LOADER_WARNING_MAX_LENGTH));
         }
+    }
 
     if (!ompPathsAvailable) {
         add(results, "fail", "OMP user-level paths are unavailable: HOME is unset or not absolute");
@@ -454,22 +506,6 @@ async function repair(
     }
     const omp = deps.detectOmpBinary();
     if (!omp) return { fixed, failed };
-    // Enabling native compaction requires only the OMP binary, so doctor runs that repair before
-    // the Eidnara plugin checks.
-    if (plan.enableCompaction) {
-        const result = deps.runOmpCommand(
-            omp.path,
-            ["config", "set", "compaction.enabled", "true"],
-            10_000,
-        );
-        if (result.ok) {
-            prompts.log.success("Set OMP compaction.enabled=true");
-            fixed += 1;
-        } else {
-            failed += 1;
-            prompts.log.error(result.stderr || "Could not set OMP compaction.enabled");
-        }
-    }
     // Enabling the plugin on an unverified host would run it beside both
     // native managers, which stay on below.
     if (!plan.hostSupported) {
@@ -670,13 +706,7 @@ export async function runDoctor(options: RunOmpDoctorOptions = {}): Promise<numb
     const first = await runHealthChecks({ cwd, prompts, deps });
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
     if (!options.force) return first.fail === 0 ? 0 : 1;
-    if (
-        first.fail === 0 &&
-        !first.repairPlan.writeUserConfig &&
-        !first.repairPlan.enableCompaction
-    ) {
-        return 0;
-    }
+    if (first.fail === 0 && !first.repairPlan.writeUserConfig) return 0;
     const repaired = await repair(first.repairPlan, deps, prompts, cwd);
     prompts.log.info(
         repaired.failed > 0

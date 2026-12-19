@@ -5,15 +5,13 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
-    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { __test, runSetup } from "./setup-omp";
-import type { SetupEnvironment } from "./setup-pi";
+import { __test } from "./setup-omp";
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
@@ -450,113 +448,5 @@ describe("OMP setup transaction", () => {
             memory: "mnemopi",
         });
         expect(prompts.messages.join("\n")).toContain(join(cwd, "settings", "omp.yml"));
-    });
-});
-
-describe("OMP setup admission", () => {
-    const ENABLED_PLUGIN = JSON.stringify({
-        npm: [{ name: "@eidnara/pi", version: "0.1.0", enabled: true }],
-        marketplace: [],
-    });
-
-    function ompEnv(binary: string, configPath: string): SetupEnvironment {
-        return {
-            detectPiBinary: () => ({ path: binary }),
-            getPiVersion: () => "17.1.7",
-            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-            paths: {
-                getPiAgentConfigDir: () => dirname(configPath),
-                getPiUserConfigPath: () => configPath,
-                getPiUserExtensionsPath: () => join(dirname(configPath), "omp-plugins.lock.json"),
-            },
-        };
-    }
-
-    async function inProject<T>(directory: string, run: () => Promise<T>): Promise<T> {
-        const previous = process.cwd();
-        process.chdir(directory);
-        try {
-            return await run();
-        } finally {
-            process.chdir(previous);
-        }
-    }
-
-    it("turns OMP compaction and memory off for an admitted config", async () => {
-        const { root, binary, state } = makeFakeOmp({ pluginListPayload: ENABLED_PLUGIN });
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-        // Confirms: configure OMP, no context_researcher, disable compaction, disable memory.
-        const prompts = new MockPrompts([true, false, true, true]);
-
-        const code = await inProject(root, () =>
-            runSetup({ prompts, env: ompEnv(binary, configPath) }),
-        );
-
-        expect(code).toBe(0);
-        expect(JSON.parse(readFileSync(state, "utf-8"))).toEqual({
-            compaction: false,
-            memory: "off",
-        });
-        expect(existsSync(configPath)).toBe(true);
-    });
-
-    it.each([
-        false,
-        true,
-    ])("refuses an unknown key in the shared config before any OMP change (dry run %p)", async (dryRun) => {
-        const { root, binary, state, pluginLog } = makeFakeOmp();
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-        mkdirSync(dirname(configPath), { recursive: true });
-        const original = JSON.stringify({ memory: { enabled: true }, memroy: true });
-        writeFileSync(configPath, original);
-        // Only the setup questions are answered; an OMP setting prompt would find none queued.
-        const prompts = new MockPrompts([true, false]);
-
-        const code = await inProject(root, () =>
-            runSetup({ prompts, env: ompEnv(binary, configPath), dryRun }),
-        );
-
-        expect(code).toBe(1);
-        expect(JSON.parse(readFileSync(state, "utf-8"))).toEqual({
-            compaction: true,
-            memory: "mnemopi",
-        });
-        expect(existsSync(pluginLog)).toBe(false);
-        expect(readFileSync(configPath, "utf-8")).toBe(original);
-        const error = prompts.messages.find((message) => message.startsWith("error:"));
-        expect(error).toContain(`Setup edits no host setting because the proposed ${configPath}`);
-        expect(error).toContain("Unknown Eidnara configuration key");
-        expect(prompts.messages.join("\n")).not.toContain("would run `omp config set");
-    });
-
-    it("refuses an unknown key in the project config at the checkout root of a subdirectory", async () => {
-        const { root, binary, state, pluginLog } = makeFakeOmp();
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const project = join(root, "project");
-        const nested = join(project, "src", "deep");
-        mkdirSync(join(project, ".git"), { recursive: true });
-        mkdirSync(join(project, ".eidnara"), { recursive: true });
-        mkdirSync(nested, { recursive: true });
-        const projectConfig = join(project, ".eidnara", "eidnara.jsonc");
-        writeFileSync(projectConfig, JSON.stringify({ memroy: true }));
-        const prompts = new MockPrompts([true, false]);
-
-        const code = await inProject(nested, () =>
-            runSetup({ prompts, env: ompEnv(binary, configPath) }),
-        );
-
-        expect(code).toBe(1);
-        expect(JSON.parse(readFileSync(state, "utf-8"))).toEqual({
-            compaction: true,
-            memory: "mnemopi",
-        });
-        expect(existsSync(pluginLog)).toBe(false);
-        expect(existsSync(configPath)).toBe(false);
-        const error = prompts.messages.find((message) => message.startsWith("error:"));
-        expect(error).toContain(
-            "Setup edits no host setting because the project Eidnara config does not load",
-        );
-        expect(error).toContain(`${realpathSync(project)}/.eidnara/eidnara.jsonc`);
-        expect(error).toContain("Unknown Eidnara configuration key");
     });
 });

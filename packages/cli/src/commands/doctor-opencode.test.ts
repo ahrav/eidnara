@@ -688,17 +688,23 @@ describe("doctor OpenCode read-only checks", () => {
     it("leaves DCP and OMO hooks in place under --force when Eidnara is disabled", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, {
-            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp"],
+            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp", "oh-my-opencode"],
             compaction: { auto: true },
         });
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const omoPath = join(configDir, "oh-my-opencode.jsonc");
+        writeJsonc(omoPath, { disabled_hooks: [] });
+        const originalOmo = readFileSync(omoPath);
         const eidnaraDir = join(configDir, "..", "eidnara");
         mkdirSync(eidnaraDir, { recursive: true });
         writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { enabled: false });
         const { errors, successes, restore } = captureDoctorLog();
 
         try {
-            const code = await runDoctor({ force: true });
+            const code = await runDoctor({
+                force: true,
+                cwd: makeTempDir("eidnara-doctor-project-"),
+            });
 
             expect(code).toBe(0);
             expect(errors.some((message) => message.startsWith("Conflict:"))).toBe(false);
@@ -712,51 +718,86 @@ describe("doctor OpenCode read-only checks", () => {
                 plugin?: unknown[];
             };
             expect(untouched.plugin).toContain("@tarquinen/opencode-dcp");
+            expect(readFileSync(omoPath)).toEqual(originalOmo);
         } finally {
             restore();
         }
     });
 
-    it("warns when Eidnara is disabled and compaction.auto is false, and turns auto back on only under --force", async () => {
+    it("warns when Eidnara is disabled and compaction.auto is false, names the file, and --force edits nothing", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, {
-            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp"],
-            compaction: { auto: false, prune: false },
+            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp", "oh-my-opencode"],
+            compaction: { auto: false, prune: true },
         });
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
-        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
-            enabled: false,
-            history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+        const omoPath = join(configDir, "oh-my-opencode.jsonc");
+        writeJsonc(omoPath, { disabled_hooks: [] });
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), { enabled: false });
+        const originalOpenCode = readFileSync(opencodeConfigPath);
+        const originalOmo = readFileSync(omoPath);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const warnings: string[] = [];
+        const infos: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
         });
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            expect(await runDoctor({ force: false, cwd })).toBe(0);
+            expect(warnings).toContain(
+                `No compaction manager is active: Eidnara is disabled (enabled: false) and ${opencodeConfigPath} sets OpenCode's compaction.auto to false; set it to true in that file, then restart OpenCode`,
+            );
+            expect(infos).toContain(
+                `Compaction check: file-based; doctor reads ${opencodeConfigPath}, OPENCODE_CONFIG_CONTENT, and the OPENCODE_DISABLE_AUTOCOMPACT and OPENCODE_DISABLE_PRUNE flags. OpenCode can load other config files, so \`opencode debug config\` shows the value it resolves.`,
+            );
+            expect(errors.some((message) => message.startsWith("Conflict:"))).toBe(false);
+            expect(
+                successes.some((message) =>
+                    message.startsWith("Eidnara is disabled (enabled: false)"),
+                ),
+            ).toBe(false);
+
+            expect(await runDoctor({ force: true, cwd })).toBe(0);
+            expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
+            expect(readFileSync(opencodeConfigPath)).toEqual(originalOpenCode);
+            expect(readFileSync(omoPath)).toEqual(originalOmo);
+        } finally {
+            warnSpy.mockRestore();
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("names OPENCODE_DISABLE_AUTOCOMPACT when it leaves no compaction manager while Eidnara is disabled", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { plugin: [PLUGIN_ENTRY], compaction: { auto: true } });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), { enabled: false });
+        process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
+        const original = readFileSync(opencodeConfigPath);
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
             warnings.push(message);
         });
         const { successes, restore } = captureDoctorLog();
-        const readCompaction = () =>
-            (parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as { compaction?: unknown })
-                .compaction;
 
         try {
-            expect(await runDoctor({ force: false })).toBe(0);
-            expect(warnings).toContain(
-                "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode auto-compaction is disabled (compaction.auto=false)",
-            );
             expect(
-                successes.some((m) => m.startsWith("Eidnara is disabled (enabled: false)")),
-            ).toBe(false);
-            expect(readCompaction()).toEqual({ auto: false, prune: false });
-
-            expect(await runDoctor({ force: true })).toBe(0);
-            expect(successes).toContain("Fixed: Enabled auto-compaction");
-            expect(warnings.some((m) => m.startsWith("Still unresolved after repair:"))).toBe(
-                false,
+                await runDoctor({ force: true, cwd: makeTempDir("eidnara-doctor-project-") }),
+            ).toBe(0);
+            expect(warnings).toContain(
+                "Not repairable by a config file edit: compaction.auto is set by OPENCODE_DISABLE_AUTOCOMPACT; a config file edit cannot change it to true",
             );
-            expect(readCompaction()).toEqual({ auto: true, prune: false });
-            const repaired = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
-                plugin?: unknown[];
-            };
-            expect(repaired.plugin).toContain("@tarquinen/opencode-dcp");
+            expect(warnings).toContain(
+                "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode's compaction.auto resolves to false; change the source named above so compaction.auto is true, then restart OpenCode",
+            );
+            expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
+            expect(readFileSync(opencodeConfigPath)).toEqual(original);
         } finally {
             warnSpy.mockRestore();
             restore();
