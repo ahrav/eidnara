@@ -386,6 +386,315 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
     );
 }
 
+/// A chunk read by the commits of a scope serves, in the full read's order, every row whose scope can match the
+/// term: a decision and an observation of an exact, a set and a redacted term, also inside a commit that another
+/// scope shares and after a position inside a commit. It leaves out a commit that holds no such row, so a row
+/// with no scope and a row whose scope has no term on the dimension are served only where they share a commit.
+/// The expected rows are listed by hand from the commits below.
+#[test]
+fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
+    use kernel::{
+        AdmissionEvent, AdmissionRequest, DecisionPayload, DecisionSpec, Dimension, EventKind,
+        ObservationPayload, ObservationSpec, ScopeTermFilter, ServingPosition, SourceClass,
+        Surface, TaintClass, VisibleRow,
+    };
+
+    fn scope_with(scope_id: &str, term: ScopeTermSpec) -> ScopeSpec {
+        ScopeSpec {
+            scope_id: scope_id.to_string(),
+            object_id: format!("scope-object-{scope_id}"),
+            domain_id: "domain".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: format!("scope-{scope_id}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+            terms: vec![term],
+        }
+    }
+    fn exact(dimension: &str, value: &str) -> ScopeTermSpec {
+        ScopeTermSpec {
+            dimension: dimension.to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some(value.to_string()),
+            ..ScopeTermSpec::default()
+        }
+    }
+    fn decision(object: &str, scope_id: Option<&str>) -> DecisionSpec {
+        DecisionSpec {
+            decision_id: format!("decision-{object}"),
+            object_id: object.to_string(),
+            domain_id: "domain".to_string(),
+            proposition_id: None,
+            scope_id: scope_id.map(str::to_string),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "architecture".to_string(),
+            payload: DecisionPayload {
+                summary: format!("decision {object}"),
+                rationale: format!("because {object}"),
+            },
+            source_kind: "fixture".to_string(),
+            source_id: object.to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        }
+    }
+    fn observation(object: &str, scope_id: &str) -> ObservationSpec {
+        ObservationSpec {
+            observation_id: format!("observation-{object}"),
+            object_id: object.to_string(),
+            domain_id: "domain".to_string(),
+            proposition_id: None,
+            scope_id: Some(scope_id.to_string()),
+            anchor_id: None,
+            evidence_id: None,
+            observation_kind: "implementation".to_string(),
+            payload: ObservationPayload {
+                summary: format!("observed {object}"),
+                classification: "implemented".to_string(),
+                detail: None,
+            },
+            observed_at: 1,
+            dependencies: Vec::new(),
+            source_kind: "fixture".to_string(),
+            source_id: object.to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        }
+    }
+    fn admitted(object: &str) -> AdmissionRequest {
+        AdmissionRequest {
+            candidate_id: None,
+            subject_object_id: Some(object.to_string()),
+            source_class: Some(SourceClass::TrustedLocalCode),
+            taint_class: Some(TaintClass::CurrentCode),
+            event: AdmissionEvent {
+                kind: EventKind::Other,
+                trigger_object_id: None,
+                approval_object_id: None,
+                evidence_id: None,
+                reason: "fixture".to_string(),
+            },
+        }
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("scopes", '1'), |envelope| {
+            envelope.insert_scope(scope_with("one", exact("project", "one")))?;
+            envelope.insert_scope(scope_with("two", exact("project", "two")))?;
+            envelope.insert_scope(scope_with(
+                "either",
+                ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "set".to_string(),
+                    set_values: Some(vec!["one".to_string(), "three".to_string()]),
+                    ..ScopeTermSpec::default()
+                },
+            ))?;
+            envelope.insert_scope(scope_with("redacted", exact("project", SECRET)))?;
+            envelope.insert_scope(scope_with("branch", exact("branch", "main")))?;
+            envelope.insert_scope(scope_with("filler", exact("project", "filler")))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    // The rows of another project outnumber the rows of every scope read below, so each read seeks its
+    // commits; a store without them is read by the walk, which serves the full read's rows.
+    for commit in 0..2 {
+        store
+            .commit(intent(&format!("filler-{commit}"), '1'), |envelope| {
+                for index in 0..20 {
+                    let object = format!("d-filler-{commit}-{index}");
+                    envelope.insert_decision(decision(&object, Some("filler")))?;
+                    envelope.record_admission(admitted(&object))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    // Each inner list is one commit, oldest first: the object, its scope, and whether it is an observation.
+    let commits: [&[(&str, Option<&str>, bool)]; 8] = [
+        &[
+            ("d-one-1", Some("one"), false),
+            ("d-two-1", Some("two"), false),
+        ],
+        &[("d-two-2", Some("two"), false)],
+        &[("d-none-1", None, false)],
+        &[
+            ("d-either-1", Some("either"), false),
+            ("d-none-2", None, false),
+        ],
+        &[("d-redacted-1", Some("redacted"), false)],
+        &[("d-branch-1", Some("branch"), false)],
+        &[("o-one-1", Some("one"), true)],
+        &[
+            ("d-one-2", Some("one"), false),
+            ("d-one-3", Some("one"), false),
+        ],
+    ];
+    for (index, rows) in commits.iter().enumerate() {
+        store
+            .commit(intent(&format!("rows-{index}"), '1'), |envelope| {
+                for (object, scope_id, is_observation) in rows.iter() {
+                    if *is_observation {
+                        envelope.insert_observation(observation(object, scope_id.unwrap()))?;
+                    } else {
+                        envelope.insert_decision(decision(object, *scope_id))?;
+                    }
+                    envelope.record_admission(admitted(object))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    let before_retirement = store.tip().unwrap();
+    store
+        .commit(intent("retire", '1'), |envelope| {
+            envelope.retire_decision("d-one-2")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("newest", '1'), |envelope| {
+            envelope.insert_decision(decision("d-two-3", Some("two")))?;
+            envelope.record_admission(admitted("d-two-3"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let tip = store.tip().unwrap();
+
+    // Every row of a read, chunk after chunk from the last row served.
+    let read = |by_commits: bool, requested: i64, value: &str, min_rows: usize| {
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value,
+        };
+        let mut served: Vec<VisibleRow> = Vec::new();
+        loop {
+            let after = served.last().map(|row| ServingPosition {
+                created_commit_seq: row.object.created_commit_seq,
+                object_id: &row.object.object_id,
+            });
+            let chunk = if by_commits {
+                store.visible_chunk_as_of_naming_scope(
+                    Surface::ExplicitSearch,
+                    requested,
+                    after,
+                    min_rows,
+                    u64::MAX,
+                    term,
+                )
+            } else {
+                store.visible_chunk_as_of_in_scope(
+                    Surface::ExplicitSearch,
+                    requested,
+                    after,
+                    min_rows,
+                    u64::MAX,
+                    Some(term),
+                )
+            }
+            .unwrap();
+            let exhausted = chunk.exhausted;
+            served.extend(chunk.rows.into_iter().map(|entry| entry.row));
+            if exhausted {
+                return served;
+            }
+        }
+    };
+    let ids = |rows: &[VisibleRow]| -> Vec<String> {
+        rows.iter()
+            .map(|row| row.object.object_id.clone())
+            .collect()
+    };
+
+    // The full read keeps the rows with no scope and the scope with no project term; the read by commits
+    // serves them only from a commit a matching row shares, which `d-none-2` does.
+    let full = [
+        "d-one-3",
+        "o-one-1",
+        "d-branch-1",
+        "d-redacted-1",
+        "d-either-1",
+        "d-none-2",
+        "d-none-1",
+        "d-one-1",
+    ];
+    let by_commits = [
+        "d-one-3",
+        "o-one-1",
+        "d-redacted-1",
+        "d-either-1",
+        "d-none-2",
+        "d-one-1",
+    ];
+    for min_rows in [1, 2, 3, 100] {
+        assert_eq!(
+            ids(&read(false, tip, "one", min_rows)),
+            full,
+            "min_rows {min_rows}"
+        );
+        assert_eq!(
+            ids(&read(true, tip, "one", min_rows)),
+            by_commits,
+            "min_rows {min_rows}"
+        );
+    }
+    // Before the retirement the snapshot holds `d-one-2`, ahead of `d-one-3` in its commit.
+    assert_eq!(
+        ids(&read(true, before_retirement, "one", 1)),
+        [
+            "d-one-2",
+            "d-one-3",
+            "o-one-1",
+            "d-redacted-1",
+            "d-either-1",
+            "d-none-2",
+            "d-one-1"
+        ]
+    );
+    // The scopes whose term can match each value, and the rows of those scopes in serving order.
+    let matching: [(&str, &[&str], &[&str]); 3] = [
+        (
+            "two",
+            &["two", "redacted"],
+            &["d-two-3", "d-redacted-1", "d-two-2", "d-two-1"],
+        ),
+        (
+            "three",
+            &["either", "redacted"],
+            &["d-redacted-1", "d-either-1"],
+        ),
+        ("absent", &["redacted"], &["d-redacted-1"]),
+    ];
+    for (value, scopes, expected) in matching {
+        for min_rows in [1, 100] {
+            let of_scope = |rows: Vec<VisibleRow>| -> Vec<String> {
+                rows.into_iter()
+                    .filter(|row| {
+                        row.scope_id
+                            .as_deref()
+                            .is_some_and(|id| scopes.contains(&id))
+                    })
+                    .map(|row| row.object.object_id)
+                    .collect()
+            };
+            assert_eq!(
+                of_scope(read(true, tip, value, min_rows)),
+                expected,
+                "{value}"
+            );
+            assert_eq!(
+                of_scope(read(false, tip, value, min_rows)),
+                expected,
+                "{value}"
+            );
+        }
+    }
+}
+
 #[test]
 fn insert_scope_refuses_terms_the_scope_algebra_cannot_canonicalize() {
     use kernel::CanonicalScope;

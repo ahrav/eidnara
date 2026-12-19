@@ -297,7 +297,7 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.tip()?,
     };
-    // The kernel keeps rows whose scope names another project out of each chunk, so the page decodes and judges the project's rows alone.
+    // The kernel reads the commits that hold a row whose scope can name the project, so the page's cost follows the project's rows and not the rows other projects keep in the store. A row `ScopeFilter` serves names the project, so it stands in such a commit.
     let scope = project.scope_term();
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
@@ -308,13 +308,13 @@ fn newest_page(
     let mut payload_bytes: u64 = 0;
     let mut position = before;
     let read_chunk = |position: Option<&ReadCursor>, rows: usize, payload_bytes: u64| {
-        store.visible_chunk_as_of_in_scope(
+        store.visible_chunk_as_of_naming_scope(
             surface,
             requested,
             position.map(ReadCursor::position),
             (MAX_READ_ROWS + 1 - rows).max(MIN_CHUNK_ROWS),
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
-            Some(scope),
+            scope,
         )
     };
     let mut chunk = read_chunk(position.as_ref(), 0, 0)?;

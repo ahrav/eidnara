@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "026dd283fc3212b258854a0747a3e7e4aba5aeb3777032f01fffaaaac219b927";
+    "9ceb196bb5f290aae137b47a810d4cf8086a5e8af6255afece992a7352b41243";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3264,6 +3264,45 @@ impl KernelStore {
                 after,
                 min_rows,
                 payload_budget,
+                ChunkScope::Walk(scope),
+            )
+        })?;
+        Ok(VisibleChunk {
+            known_as_of: requested,
+            tip,
+            rows,
+            exhausted,
+        })
+    }
+
+    /// Rows of [`Self::visible_chunk_as_of_in_scope`] under the same bounds and in the same order, with every row
+    /// whose own scope can match `scope` among them. A row that read keeps for another reason, one with no scope
+    /// or with a scope that has no term on the dimension, may be left out. Where the rows that name a matching
+    /// scope are few beside the store, the read seeks the commits that created them, so its cost follows those
+    /// rows whatever else the store holds; otherwise it walks the commits as that read does.
+    pub fn visible_chunk_as_of_naming_scope(
+        &self,
+        surface: Surface,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        min_rows: usize,
+        payload_budget: u64,
+        scope: ScopeTermFilter<'_>,
+    ) -> Result<VisibleChunk, KernelError> {
+        let min_rows = min_rows.max(1);
+        let (tip, (rows, exhausted)) = self.read_snapshot(requested, |tx, _| {
+            let scope = if scope_rows_are_few(tx, scope, min_rows)? {
+                ChunkScope::Commits(scope)
+            } else {
+                ChunkScope::Walk(Some(scope))
+            };
+            served_chunk(
+                tx,
+                surface,
+                requested,
+                after,
+                min_rows,
+                payload_budget,
                 scope,
             )
         })?;
@@ -3619,6 +3658,32 @@ fn visible_row(
     }
 }
 
+/// Which commits a chunk read visits, and the scope term its rows are restricted to.
+#[derive(Debug, Clone, Copy)]
+enum ChunkScope<'a> {
+    /// Every commit, newest first. With a term, rows whose scope cannot match it are left out.
+    Walk(Option<ScopeTermFilter<'a>>),
+    /// The commits that created a decision or an observation whose scope can match the term.
+    Commits(ScopeTermFilter<'a>),
+}
+
+impl<'a> ChunkScope<'a> {
+    fn term(self) -> Option<ScopeTermFilter<'a>> {
+        match self {
+            Self::Walk(term) => term,
+            Self::Commits(term) => Some(term),
+        }
+    }
+
+    /// The page statement for the objects created at or before `newest`.
+    fn selection(self, newest: i64) -> ServedSelection<'static> {
+        match self {
+            Self::Walk(_) => ServedSelection::Page(newest),
+            Self::Commits(_) => ServedSelection::ScopedPage(newest),
+        }
+    }
+}
+
 /// The visible rows of `surface` that follow `after` in serving order, and whether the snapshot holds none after
 /// them. Commits are read whole from the newest one at or before `after`: the page statement orders objects by
 /// commit, so the rows of each commit are sorted by `object_id` here. Reading stops at the first commit boundary
@@ -3630,7 +3695,7 @@ fn served_chunk(
     after: Option<ServingPosition<'_>>,
     min_rows: usize,
     payload_budget: u64,
-    scope: Option<ScopeTermFilter<'_>>,
+    scope: ChunkScope<'_>,
 ) -> Result<(Vec<ChunkRow>, bool), KernelError> {
     let newest = after.map_or(requested, |after| after.created_commit_seq);
     // Drafts are finished in batches so that one approval lookup covers every commit of a batch. Returns the
@@ -3672,8 +3737,8 @@ fn served_chunk(
     served_query(
         tx,
         requested,
-        ServedSelection::Page(newest),
-        scope,
+        scope.selection(newest),
+        scope.term(),
         |rows| {
             let reserved = min_rows.min(CHUNK_ROWS_RESERVED);
             let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
@@ -3769,6 +3834,10 @@ pub(crate) enum ServedSelection<'a> {
     /// One page read: the objects created at or before `:created_at_or_before` in the page statement's order,
     /// each with the decision columns a page serves.
     Page(i64),
+    /// [`Self::Page`] over the commits that created a decision or an observation whose scope can match the
+    /// bound scope term. The statement seeks those commits in the registry's commit index, so its cost follows
+    /// the rows of that scope and not the rows of the store.
+    ScopedPage(i64),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
     /// The decision objects of one domain, bound as `:domain_id`.
@@ -3831,17 +3900,26 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     let s_trigger = trigger_sensitivity_sql("s.trigger_object_id");
     let s_trigger_evidence = trigger_evidence_sensitivity_sql("s.trigger_object_id");
     let support_evidence = strictest_support_evidence_sql("dec.decision_id");
-    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that row for the caller exactly as it keeps a row whose operator is not `exact` or `set`.
     // A scope with no term on the requested dimension matches every value of it in `scope_matches`, so the filter keeps that row too.
-    let exact_redacted = crate::redaction::sql_contains_redaction_placeholder("t.exact_value");
-    let set_redacted = crate::redaction::sql_contains_redaction_placeholder("value");
-    // A redacted context value decodes to `Uncertain` against every exact or
-    // set term in the scope algebra, so the prefilter keeps every scope
-    // constrained on the dimension for the caller to judge.
-    let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
+    let matching_scopes = matching_scopes_sql();
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
     // every index column, so the rows of one object are adjacent whatever plan serves the order.
+    // A row the scope predicate keeps for a matching scope is a decision or an observation that names it, so
+    // the commits that created those rows hold every such row. Rows the predicate keeps for another reason, a
+    // row with no scope or a scope with no term on the dimension, are read only where they share such a commit.
+    let scoped_commits = format!(
+        "o.created_commit_seq IN (
+                    SELECT n.created_commit_seq FROM decisions nd
+                    JOIN object_registry n ON n.object_id=nd.object_id
+                    WHERE nd.scope_id IN ({matching_scopes})
+                      AND n.created_commit_seq<=:created_at_or_before
+                    UNION
+                    SELECT n.created_commit_seq FROM observations nb
+                    JOIN object_registry n ON n.object_id=nb.object_id
+                    WHERE nb.scope_id IN ({matching_scopes})
+                      AND n.created_commit_seq<=:created_at_or_before) AND"
+    );
     let (ids_predicate, decision_columns, order) = match selection {
         ServedSelection::Named(_) => (
             "o.object_id IN (SELECT value FROM json_each(:ids)) AND",
@@ -3854,8 +3932,12 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             String::new(),
             "",
         ),
-        ServedSelection::Page(_) => (
-            "o.created_commit_seq<=:created_at_or_before AND",
+        ServedSelection::Page(_) | ServedSelection::ScopedPage(_) => (
+            if matches!(selection, ServedSelection::ScopedPage(_)) {
+                scoped_commits.as_str()
+            } else {
+                "o.created_commit_seq<=:created_at_or_before AND"
+            },
             format!(
                 ",dec.created_commit_seq AS dec_created_commit_seq,
                     dec.invalidated_commit_seq AS dec_invalidated_commit_seq,
@@ -3873,7 +3955,10 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             "dec.scope_id",
             "dec.evidence_id",
         ),
-        ServedSelection::Named(_) | ServedSelection::All | ServedSelection::Page(_) => (
+        ServedSelection::Named(_)
+        | ServedSelection::All
+        | ServedSelection::Page(_)
+        | ServedSelection::ScopedPage(_) => (
             "LEFT JOIN observations obs ON obs.object_id=o.object_id
              LEFT JOIN evidence_meta ev ON ev.object_id=o.object_id",
             "COALESCE(dec.scope_id,obs.scope_id)",
@@ -3937,7 +4022,26 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     OR :governing_as_of<o.invalidated_commit_seq)
                AND (:scope_dimension IS NULL
                     OR {scope_expr} IN (
+                        {matching_scopes})
+                    OR {scope_expr} IS NULL
+                    OR {scope_expr} NOT IN (
                         SELECT t.scope_id FROM scope_term t
+                        WHERE t.dimension=:scope_dimension))
+             {order}"
+    )
+}
+
+/// The scopes whose term on `:scope_dimension` can match `:scope_value`.
+fn matching_scopes_sql() -> String {
+    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that row for the caller exactly as it keeps a row whose operator is not `exact` or `set`.
+    let exact_redacted = crate::redaction::sql_contains_redaction_placeholder("t.exact_value");
+    let set_redacted = crate::redaction::sql_contains_redaction_placeholder("value");
+    // A redacted context value decodes to `Uncertain` against every exact or
+    // set term in the scope algebra, so the prefilter keeps every scope
+    // constrained on the dimension for the caller to judge.
+    let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
+    format!(
+        "SELECT t.scope_id FROM scope_term t
                         WHERE t.dimension=:scope_dimension
                           AND (t.operator NOT IN ('exact','set')
                                OR {filter_redacted}
@@ -3945,13 +4049,53 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                                OR {exact_redacted}
                                OR EXISTS(SELECT 1 FROM json_each(t.set_values)
                                          WHERE value=:scope_value
-                                            OR {set_redacted})))
-                    OR {scope_expr} IS NULL
-                    OR {scope_expr} NOT IN (
-                        SELECT t.scope_id FROM scope_term t
-                        WHERE t.dimension=:scope_dimension))
-             {order}"
+                                            OR {set_redacted}))"
     )
+}
+
+/// Whether a chunk of `min_rows` rows is read with less work by the commits of `scope` than by a walk of every
+/// commit. The read by commits lists each row that names a matching scope once a chunk, and the walk passes
+/// the rows of every other scope that stand between the chunk's rows, about `other / named` of them a row.
+/// So the commits are read when `named * named <= min_rows * other`, with the registry's highest row id
+/// standing for the rows of the store. The count stops at the first number of rows that fails the test.
+fn scope_rows_are_few(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+    min_rows: usize,
+) -> Result<bool, KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        let matching_scopes = matching_scopes_sql();
+        format!(
+            "SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM decisions
+                                           WHERE scope_id IN ({matching_scopes}) LIMIT :limit))
+                  + (SELECT COUNT(*) FROM (SELECT 1 FROM observations
+                                           WHERE scope_id IN ({matching_scopes}) LIMIT :limit))"
+        )
+    });
+    let stored: i64 = tx
+        .prepare_cached("SELECT COALESCE(MAX(rowid),0) FROM object_registry")
+        .and_then(|mut statement| statement.query_row([], |row| row.get(0)))
+        .map_err(map_sqlite)?;
+    let stored = u128::try_from(stored).unwrap_or(0);
+    let min_rows = min_rows as u128;
+    // No count above the root of `min_rows * stored` passes the test.
+    let limit = i64::try_from(min_rows.saturating_mul(stored).isqrt().saturating_add(1))
+        .unwrap_or(i64::MAX);
+    let named: i64 = tx
+        .prepare_cached(&SQL)
+        .and_then(|mut statement| {
+            statement.query_row(
+                rusqlite::named_params! {
+                    ":scope_dimension": scope.dimension.as_str(),
+                    ":scope_value": scope.value,
+                    ":limit": limit,
+                },
+                |row| row.get(0),
+            )
+        })
+        .map_err(map_sqlite)?;
+    let named = u128::try_from(named).unwrap_or(0);
+    Ok(named.saturating_mul(named) <= min_rows.saturating_mul(stored.saturating_sub(named)))
 }
 
 /// The returned SQL checks approval authority at `:governing_as_of` for the identifiers bound to `:ids` as a JSON
@@ -4011,17 +4155,20 @@ fn served_query<T>(
     static ALL_SQL: LazyLock<String> = LazyLock::new(|| served_classes_sql(ServedSelection::All));
     static PAGE_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::Page(0)));
+    static SCOPED_PAGE_SQL: LazyLock<String> =
+        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedPage(0)));
     static DOMAIN_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::DomainDecisions("")));
     let sql = match selection {
         ServedSelection::Named(_) => NAMED_SQL.as_str(),
         ServedSelection::All => ALL_SQL.as_str(),
         ServedSelection::Page(_) => PAGE_SQL.as_str(),
+        ServedSelection::ScopedPage(_) => SCOPED_PAGE_SQL.as_str(),
         ServedSelection::DomainDecisions(_) => DOMAIN_SQL.as_str(),
     };
     let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
     let decision_aliases: &[&str] = match selection {
-        ServedSelection::Page(_) => &PAGE_DECISION_ALIASES,
+        ServedSelection::Page(_) | ServedSelection::ScopedPage(_) => &PAGE_DECISION_ALIASES,
         ServedSelection::Named(_) | ServedSelection::All | ServedSelection::DomainDecisions(_) => {
             &[]
         }
@@ -4048,7 +4195,8 @@ fn served_query<T>(
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
-        ServedSelection::Page(created_at_or_before) => &[
+        ServedSelection::Page(created_at_or_before)
+        | ServedSelection::ScopedPage(created_at_or_before) => &[
             (":governing_as_of", &requested),
             (":created_at_or_before", created_at_or_before),
             (":scope_dimension", &scope_dimension),
@@ -6247,6 +6395,8 @@ mod tests {
             "fn trigger_evidence_sensitivity_sql(",
             "fn strictest_support_evidence_sql(",
             "fn served_classes_selected(",
+            "fn matching_scopes_sql(",
+            "enum ChunkScope<",
             "fn served_query<",
             "fn fold_history_row(",
             "fn draft_approvals(",
@@ -6399,6 +6549,64 @@ mod tests {
             registry.starts_with("SEARCH o USING") && registry.contains("idx_objects_domain_fk"),
             "expected a domain seek on object_registry, planner chose: {registry}"
         );
+    }
+
+    /// A page read by the commits of a scope seeks each such commit in the registry's commit index and reads
+    /// them in index order, so its cost follows the rows of the scope rather than the store's, and it stops
+    /// once the page is gathered as the unscoped page statement does.
+    #[test]
+    fn a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let connection = rusqlite::Connection::open_with_flags(
+            directory.path().join("kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let plan = |selection: ServedSelection<'_>| -> Vec<String> {
+            connection
+                .prepare(&format!(
+                    "EXPLAIN QUERY PLAN {}",
+                    served_classes_sql(selection)
+                ))
+                .unwrap()
+                .query_map(
+                    rusqlite::named_params! {
+                        ":governing_as_of": 1_i64,
+                        ":created_at_or_before": 1_i64,
+                        ":scope_dimension": "project",
+                        ":scope_value": "value",
+                    },
+                    |row| row.get::<_, String>(3),
+                )
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        let registry = |plan: &[String]| -> String {
+            plan.iter()
+                .find(|step| step.contains(" o ") || step.ends_with(" o"))
+                .unwrap_or_else(|| panic!("no plan step for object_registry o in {plan:?}"))
+                .clone()
+        };
+        let sorts = |plan: &[String]| {
+            plan.iter()
+                .filter(|step| step.contains("TEMP B-TREE FOR ORDER BY"))
+                .count()
+        };
+        let page = plan(ServedSelection::Page(0));
+        let scoped = plan(ServedSelection::ScopedPage(0));
+        assert_eq!(
+            registry(&page),
+            "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq<?)"
+        );
+        assert_eq!(
+            registry(&scoped),
+            "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)"
+        );
+        // The statement's own order is read from the index: the only sorts are those of the page statement's
+        // subqueries.
+        assert_eq!(sorts(&scoped), sorts(&page), "{scoped:?}");
     }
 
     #[test]
@@ -7019,7 +7227,7 @@ mod tests {
                 after,
                 min_rows,
                 u64::MAX,
-                None,
+                ChunkScope::Walk(None),
             )
         };
         let (_, measured) = store
