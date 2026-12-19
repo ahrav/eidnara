@@ -442,12 +442,12 @@ describe("EidnaraConfigSchema", () => {
             const error = refusal(
                 { [key]: 1 },
                 JSON.stringify({ [key]: 1 }),
-                "/tmp/\u001b]52;c;x\u0007/eidnara.jsonc",
+                "/srv/cfg/\u001b]52;c;x\u0007/eidnara.jsonc",
             );
             expect(error.keys).toEqual([
                 'k\\u001b[31m\\n\\u0085\\u007f\\u2028\\u202e\\u2066\\"\\\\',
             ]);
-            expect(error.message).toContain("/tmp/\\u001b]52;c;x\\u0007/eidnara.jsonc");
+            expect(error.message).toContain("/srv/cfg/\\u001b]52;c;x\\u0007/eidnara.jsonc");
             expect(error.message).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
         });
 
