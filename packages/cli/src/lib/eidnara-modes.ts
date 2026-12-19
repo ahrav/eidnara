@@ -1,4 +1,8 @@
-import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
+import {
+    type ConfigAdmission,
+    loadUserTierConfigDetailed,
+    type UserTierLoad,
+} from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
@@ -14,21 +18,16 @@ export interface EidnaraModes {
 
 /**
  * Reads the shared user config only: setup edits global host settings, so a project-tier opt-out must not switch a native manager back on for every other project.
- * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, so the compaction mode reflects the post-setup config.
  */
-export function readEidnaraModes(
-    configPath: string | undefined,
-    planned: { summarizerModel?: string } = {},
-): EidnaraModes {
-    const { config, admission } = loadUserTierConfigDetailed(configPath);
+export function readEidnaraModes(configPath: string | undefined): EidnaraModes {
+    return eidnaraModesOf(loadUserTierConfigDetailed(configPath));
+}
+
+export function eidnaraModesOf({ config, admission }: UserTierLoad): EidnaraModes {
     const enabled = config.enabled !== false;
-    const history_summarizer =
-        planned.summarizerModel === undefined
-            ? config.history_summarizer
-            : { ...config.history_summarizer, model: planned.summarizerModel };
     return {
         enabled,
-        compactionEnabled: compactionEnabledFor({ ...config, history_summarizer }),
+        compactionEnabled: compactionEnabledFor(config),
         memoryEnabled: enabled && config.memory.enabled !== false,
         admission,
     };

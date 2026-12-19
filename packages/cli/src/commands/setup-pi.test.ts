@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { parse as parseJsonc } from "comment-json";
 import { getSharedUserConfigPath } from "../lib/paths";
 import { PI_MINIMUM_VERSION, PI_PACKAGE_SOURCE } from "../lib/pi-helpers";
@@ -746,9 +747,9 @@ describe("runSetup", () => {
         }
     });
 
-    it("reports an unreadable project file without its text and a reserved-key file's memory opt-out", async () => {
+    it("stops on an unreadable project file without echoing its text, and reports a reserved-key file's memory opt-out", async () => {
         const sentinel = "SENTINEL-4f2a";
-        const run = async (projectText: string) => {
+        const run = async (projectText: string, expectedCode: number) => {
             const root = makeTempRoot();
             const agentDir = join(root, ".pi", "agent");
             setConfigEnv(root, agentDir);
@@ -782,7 +783,7 @@ describe("runSetup", () => {
                     }),
                 };
                 const prompts = new MockPrompts({ confirms: [true, false] });
-                expect(await runSetup({ prompts, env, host })).toBe(0);
+                expect(await runSetup({ prompts, env, host })).toBe(expectedCode);
                 return {
                     path: join(realpathSync(project), ".eidnara", "eidnara.jsonc"),
                     transcript: prompts.messages.join("\n"),
@@ -792,15 +793,15 @@ describe("runSetup", () => {
             }
         };
 
-        const malformed = await run(`{\n  // ${sentinel} \u001b[2K\n  "note": 1\n  nope\n}\n`);
+        const malformed = await run(`{\n  // ${sentinel} \u001b[2K\n  "note": 1\n  nope\n}\n`, 1);
         expect(malformed.transcript).toContain(
-            `warn:Project config ${malformed.path} could not be read as a JSONC object, so setup did not compare its mode settings with the shared config.`,
+            `error:Setup edits no host setting because the project Eidnara config does not load: ${malformed.path}: failed to load config:`,
         );
         expect(malformed.transcript).not.toContain(sentinel);
         expect(malformed.transcript).not.toContain("\u001b");
         expect(malformed.transcript).not.toContain("overrides");
 
-        const reserved = await run(`{"constructor":{},"memory":{"enabled":false}}`);
+        const reserved = await run(`{"constructor":{},"memory":{"enabled":false}}`, 0);
         expect(reserved.transcript).toContain(
             `warn:Project config ${reserved.path} overrides memory.enabled: false;`,
         );
@@ -1158,6 +1159,120 @@ describe("runSetup", () => {
         expect(code).toBe(0);
         expect(prompts.messages.join("\n")).not.toContain("older than the required");
         expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toContain(PI_PACKAGE_SOURCE);
+    });
+
+    it("refuses an unknown key in the shared config before registering the Pi package", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        const original = JSON.stringify({ memroy: true });
+        writeFileSync(configPath, original);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        const code = await runSetup({ prompts, env });
+
+        expect(code).toBe(1);
+        expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+        expect(readFileSync(configPath, "utf-8")).toBe(original);
+        expect(prompts.messages.join("\n")).toContain(
+            `error:Setup edits no host setting because the proposed ${configPath} does not load: Unknown Eidnara configuration key`,
+        );
+    });
+
+    it("validates the text it writes, so a summarizer value the writer replaces does not stop setup", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        writeFileSync(configPath, JSON.stringify({ history_summarizer: { model: 42 } }));
+        expect(loadUserTierConfigDetailed(configPath).admission.status).toBe("unresolved");
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        const code = await runSetup({ prompts, env });
+
+        expect(code).toBe(0);
+        expect(loadUserTierConfigDetailed(configPath).admission.status).toBe("admitted");
+        const written = parseJsonc(readFileSync(configPath, "utf-8")) as {
+            history_summarizer?: { model?: unknown };
+        };
+        expect(written.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
+    });
+
+    it("keeps an edit made while setup runs and rolls back the host changes", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        writeFileSync(configPath, "{}");
+        const concurrentEdit = JSON.stringify({ enabled: false });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const undone: string[] = [];
+        const host: PiCompatibleSetupHost = {
+            displayName: "Fake",
+            cliName: "fake",
+            packageSource: "npm:fake",
+            ensurePluginEntry: async () => ({
+                ok: true,
+                action: "added",
+                message: "added",
+                configPath: "unused",
+            }),
+            beforeWrite: async () => {
+                writeFileSync(configPath, concurrentEdit);
+                return async () => {
+                    undone.push("native");
+                };
+            },
+            rollbackPluginEntry: async () => {
+                undone.push("registration");
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        const code = await runSetup({ prompts, env, host });
+
+        expect(code).toBe(1);
+        expect(readFileSync(configPath, "utf-8")).toBe(concurrentEdit);
+        expect(undone).toEqual(["registration", "native"]);
+        expect(prompts.messages.join("\n")).toContain(
+            `error:${configPath} changed while setup was running`,
+        );
     });
 });
 

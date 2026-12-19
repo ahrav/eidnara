@@ -535,13 +535,20 @@ export async function runDoctor(
     log.info(
         `A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, ${RESTART_OTHER_INSTANCES_STEP}. If an OpenCode instance started the daemon from a different configuration root, ${DAEMON_RESTART_STEP}.`,
     );
-    // With `enabled: false` the plugin skips every hook, so nothing here would
-    // replace native compaction, DCP, or the OMO hooks; they are left in place.
+    // When `enabled` is false, doctor limits conflict repair to enabling OpenCode auto-compaction.
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
+    let disabledWithoutCompaction: ConflictResult | null = null;
     let conflictDetectionError: string | null = null;
-    if (enabled && authority.kind !== "unresolved") {
+    if (authority.kind !== "unresolved") {
         try {
-            conflictResult = detectConflicts(cwd, { compactionEnabled });
+            if (enabled) {
+                conflictResult = detectConflicts(cwd, { compactionEnabled });
+            } else {
+                const detected = detectConflicts(cwd, { compactionEnabled: false });
+                if (detected.conflicts.noFoldAuthority) {
+                    disabledWithoutCompaction = nativeEnablementOnly(detected);
+                }
+            }
         } catch (error) {
             // `detectConflicts` reads `~/.omo`, which has no home to resolve against here.
             conflictDetectionError = error instanceof Error ? error.message : String(error);
@@ -553,7 +560,7 @@ export async function runDoctor(
         "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative",
     );
 
-    for (const source of conflictResult?.unresolved ?? []) {
+    for (const source of (conflictResult ?? disabledWithoutCompaction)?.unresolved ?? []) {
         warn(`Not repairable by a config file edit: ${source}`);
     }
     if (authority.kind === "unresolved") {
@@ -562,6 +569,31 @@ export async function runDoctor(
         );
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
+    } else if (disabledWithoutCompaction !== null) {
+        warn(
+            "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode auto-compaction is disabled (compaction.auto=false)",
+        );
+        if (options.force) {
+            try {
+                const actions = fixConflicts(cwd, disabledWithoutCompaction);
+                for (const action of actions) {
+                    pass(`Fixed: ${action}`);
+                    fixed++;
+                }
+                if (actions.length > 0) {
+                    warn("Restart OpenCode for conflict fixes to take effect");
+                }
+            } catch (error) {
+                fail(
+                    `Conflict repair failed: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
+            if (detectConflicts(cwd, { compactionEnabled: false }).conflicts.noFoldAuthority) {
+                warn("Still unresolved after repair: OpenCode's compaction.auto is false");
+            }
+        } else {
+            log.info("  Run 'doctor --force' to turn OpenCode's compaction.auto back on");
+        }
     } else if (conflictResult === null) {
         pass(
             "Eidnara is disabled (enabled: false); native compaction, DCP, and OMO hooks are left in place",

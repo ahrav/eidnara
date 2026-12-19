@@ -813,6 +813,63 @@ describe("OMP doctor", () => {
         expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
     });
 
+    it("warns when OMP compaction and Eidnara compaction are both off, and turns OMP compaction on only under --force", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-restore-"));
+        roots.push(root);
+        const agentDir = join(root, ".omp", "agent");
+        const pluginDir = join(root, "plugin");
+        const configDir = join(root, ".config", "eidnara");
+        mkdirSync(agentDir, { recursive: true });
+        mkdirSync(pluginDir, { recursive: true });
+        mkdirSync(configDir, { recursive: true });
+        writeFileSync(
+            join(pluginDir, "package.json"),
+            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
+        );
+        writeFileSync(join(configDir, "eidnara.jsonc"), JSON.stringify({ enabled: false }));
+        process.env.HOME = root;
+        process.env.PI_CODING_AGENT_DIR = agentDir;
+        process.env.XDG_CONFIG_HOME = join(root, ".config");
+        process.env.XDG_DATA_HOME = join(root, ".local", "share");
+        let compaction = false;
+        const calls: string[][] = [];
+        const deps = {
+            detectOmpBinary: () => ({ path: "/fake/omp", source: "path" as const }),
+            getOmpVersion: () => "17.1.7",
+            listOmpPlugins: () => [
+                { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
+            ],
+            getOmpSetting: ((_path: string, key: string) =>
+                key === "compaction.enabled" ? compaction : "off") as never,
+            runOmpCommand: (_path: string, args: string[]) => {
+                calls.push(args);
+                if (args.join(" ") === "config set compaction.enabled true") compaction = true;
+                return { ok: true, stdout: agentDir, stderr: "" };
+            },
+        };
+        const configSets = () => calls.filter((args) => args[0] === "config" && args[1] === "set");
+
+        const checked = new MockPrompts();
+        expect(await runDoctor({ cwd: root, prompts: checked, deps })).toBe(0);
+        const report = checked.messages.join("\n");
+        expect(report).toContain(
+            "warn:WARN No compaction manager is active: OMP native compaction is disabled and Eidnara compaction is off",
+        );
+        expect(report).toContain(
+            "warn:WARN No automatic memory is active: OMP memory.backend=off and Eidnara memory is off",
+        );
+        expect(report).not.toContain("PASS OMP native compaction is disabled");
+        expect(configSets()).toEqual([]);
+
+        const repaired = new MockPrompts();
+        expect(await runDoctor({ cwd: root, force: true, prompts: repaired, deps })).toBe(0);
+        expect(configSets()).toEqual([["config", "set", "compaction.enabled", "true"]]);
+        expect(repaired.messages).toContain("success:Set OMP compaction.enabled=true");
+        expect(repaired.messages.join("\n")).toContain(
+            "PASS OMP native compaction stays enabled because Eidnara compaction is off",
+        );
+    });
+
     it("does not turn off OMP compaction or memory while the plugin is not enabled", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-gate-"));
         roots.push(root);
