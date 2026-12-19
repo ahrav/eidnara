@@ -6495,7 +6495,7 @@ impl HandlerCore {
                 output.clone(),
             ))
                 as Box<dyn history_summarizer::HistorySummarizerProducerDriver + Send>),
-            None => tokio::select! {
+            None => tokio::select! { biased;
                 () = cancel.cancelled() => return Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                 connected = factory.connect(&project_root, &harness, &credential_fingerprints) => {
                     connected
@@ -6515,7 +6515,7 @@ impl HandlerCore {
                 request.publication_fence = publication_fence.as_deref();
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
-                let outcome = tokio::select! {
+                let outcome = tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                     outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
                 };

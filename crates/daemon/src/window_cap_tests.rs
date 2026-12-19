@@ -956,3 +956,58 @@ mod request_loop {
         unchanged(&store, &[format!("call-row-{edited}")]);
     }
 }
+
+/// A firing whose cancel lands while its parked chain's next step is also ready ends on that
+/// cancel. Each round parks the fallback chain on its first attempt's close, then cancels the
+/// firing and releases the close with no await between them, so the firing task's next poll
+/// finds both ready on the runtime's one thread. A select that picked between them at random
+/// would start the fallback model in about half the rounds.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_further_run() {
+    const ROUNDS: usize = 12;
+    for round in 0..ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(
+            history_summarizer_output(1, 10, "rejected arc").replace(
+                r#"episode_type="feature""#,
+                &format!(r#"episode_type="{}""#, memory_store::ARCHIVE_EPISODE_TYPE),
+            ),
+        );
+        producer.block_close_attempt.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["test/model".to_string(), "test/fallback".to_string()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let first = pass(&handler, &window(WINDOW_CAP_BLOCKS as u64 + 100)).await;
+        assert_eq!(
+            first["history_summarizer"]["reason"], "window_cap",
+            "{first}"
+        );
+        wait_for_count(&producer.close_attempts, 1).await;
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+
+        handler.cancel_history_summarizer_work("ses");
+        producer.block_close_attempt.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .contains_key("ses")
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "round {round}: the cancelled firing did not end"
+            );
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        assert_eq!(
+            producer.starts.load(Ordering::SeqCst),
+            1,
+            "round {round}: a cancelled firing started the fallback model"
+        );
+    }
+}
