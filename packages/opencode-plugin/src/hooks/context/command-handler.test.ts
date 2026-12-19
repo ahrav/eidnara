@@ -294,7 +294,7 @@ describe("createEidnaraCommandHandler", () => {
 
             const [text] = texts();
             expect(text).toContain("### Fold Authority");
-            expect(text).toContain("- On disk: Eidnara folds (summarizer chain: test/model)");
+            expect(text).toContain("- On disk: ` Eidnara folds (summarizer chain: test/model) `");
             expect(text).toContain(
                 "- Plugin startup: Eidnara folds (summarizer chain: test/model)",
             );

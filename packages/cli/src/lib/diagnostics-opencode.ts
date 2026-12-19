@@ -28,6 +28,7 @@ import {
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
+import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
     describeProseLength,
@@ -708,7 +709,7 @@ export function renderDiagnosticsMarkdown(report: DiagnosticReport): string {
         }`,
         `- Eidnara enabled: ${report.conflicts.eidnaraEnabled}`,
         `- Eidnara compaction mode: ${report.conflicts.compactionEnabled ? "on" : "off"}`,
-        `- Fold authority: ${sanitizeDiagnosticText(describeFoldAuthority(report.conflicts.foldAuthority))}`,
+        `- Fold authority: ${markdownCodeSpan(sanitizeDiagnosticText(describeFoldAuthority(report.conflicts.foldAuthority)))}`,
         `- Native compaction: auto=${report.conflicts.nativeCompaction?.auto ?? "unknown"}, prune=${report.conflicts.nativeCompaction?.prune ?? "unknown"}`,
         ...openCodeInstallationTable,
         "",

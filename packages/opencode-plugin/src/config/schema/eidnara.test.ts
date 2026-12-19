@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -351,6 +351,7 @@ describe("EidnaraConfigSchema", () => {
                 assertKnownConfigKeys(raw, {
                     path: "/home/u/.config/eidnara/eidnara.jsonc",
                     writtenText: JSON.stringify(raw),
+                    tokensSubstituted: true,
                 });
             } catch (caught) {
                 error = caught;
@@ -362,6 +363,7 @@ describe("EidnaraConfigSchema", () => {
                 "future_flag",
                 "memory.future_memory_option",
             ]);
+            expect(refusal.unknownKeyCount).toBe(2);
             expect(refusal.message).toMatch(
                 /^Unknown Eidnara configuration keys "[^"]+", "[^"]+" in \/home\/u\/\.config\/eidnara\/eidnara\.jsonc\. Remove or rename the keys, or update Eidnara to a version that recognizes them\.$/,
             );
@@ -371,7 +373,11 @@ describe("EidnaraConfigSchema", () => {
             expect(() =>
                 assertKnownConfigKeys(
                     { "resolved-secret-value": 1 },
-                    { path: "/c/eidnara.jsonc", writtenText: '{"{env:SECRET_NAME}": 1}' },
+                    {
+                        path: "/c/eidnara.jsonc",
+                        writtenText: '{"{env:SECRET_NAME}": 1}',
+                        tokensSubstituted: true,
+                    },
                 ),
             ).toThrow(
                 'Unknown Eidnara configuration key "<key>" in /c/eidnara.jsonc. Remove or rename the key',
@@ -382,15 +388,55 @@ describe("EidnaraConfigSchema", () => {
             expect(() => assertKnownConfigKeys({ enabled: "yes" })).not.toThrow();
         });
 
-        function refusal(raw: Record<string, unknown>, writtenText: string, path = "/c/e.jsonc") {
+        it("returns the one parse it ran when every key is known", () => {
+            const valid = assertKnownConfigKeys({ enabled: false });
+            expect(valid.success && valid.data.enabled).toBe(false);
+            const invalid = assertKnownConfigKeys({ enabled: "yes" });
+            expect(invalid.success).toBe(false);
+            if (!invalid.success) {
+                expect(invalid.error.issues.map((issue) => issue.path)).toEqual([["enabled"]]);
+            }
+        });
+
+        const RAW_DISPLAY_UNSAFE =
+            /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
+
+        function refusal(
+            raw: Record<string, unknown>,
+            writtenText: string,
+            path = "/c/e.jsonc",
+            tokensSubstituted = true,
+        ) {
             try {
-                assertKnownConfigKeys(raw, { path, writtenText });
+                assertKnownConfigKeys(raw, { path, writtenText, tokensSubstituted });
             } catch (error) {
                 expect(error).toBeInstanceOf(UnknownConfigKeyError);
                 return error as UnknownConfigKeyError;
             }
             throw new Error("assertKnownConfigKeys accepted the config");
         }
+
+        it("renders, escapes, and caps raw unknown-key groups in the constructor", () => {
+            const long = "y".repeat(100);
+            const raw = { memory: { "x\u001b[2J": 1, [long]: 1 } };
+            const error = new UnknownConfigKeyError(
+                [{ parentPath: ["memory"], keys: ["x\u001b[2J", long] }],
+                {
+                    path: "/srv/cfg/eidnara.jsonc",
+                    writtenText: JSON.stringify(raw),
+                    tokensSubstituted: true,
+                },
+            );
+            expect(error.keys).toEqual(["memory.x\\u001b[2J", `memory.${"y".repeat(48)}…`]);
+            expect(error.unknownKeyCount).toBe(2);
+            expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
+
+            const bare = new UnknownConfigKeyError([{ parentPath: [], keys: ["raw-secret"] }]);
+            expect(bare.configPath).toBeUndefined();
+            expect(bare.keys).toEqual([]);
+            expect(bare.unknownKeyCount).toBe(1);
+            expect(bare.message).not.toContain("raw-secret");
+        });
 
         it("withholds a substituted ancestor and every name below it", () => {
             const error = refusal(
@@ -423,6 +469,26 @@ describe("EidnaraConfigSchema", () => {
             expect(error.message).not.toContain("resolved-secret-value");
         });
 
+        it("withholds a literal name when a token key in the same object can resolve to it, in either order", () => {
+            const resolved = { command: { alpha: { template: "t", typo: 1 } } };
+            for (const written of [
+                '{"command": {"alpha": {"template": "t"}, "{env:NAME}": {"template": "t", "typo": 1}}}',
+                '{"command": {"{env:NAME}": {"template": "t"}, "alpha": {"template": "t", "typo": 1}}}',
+            ]) {
+                const error = refusal(resolved, written);
+                expect([written, error.keys]).toEqual([written, ["command.<key>.<key>"]]);
+                expect(error.message).not.toContain("alpha");
+            }
+        });
+
+        it("shows a name beside a token key in a tier that leaves tokens literal", () => {
+            const raw = {
+                command: { "{env:NAME}": { template: "t" }, alpha: { template: "t", typo: 1 } },
+            };
+            const error = refusal(raw, JSON.stringify(raw), "/c/e.jsonc", false);
+            expect(error.keys).toEqual(["command.alpha.typo"]);
+        });
+
         it("shows a literal key written with a JSON escape by its decoded name", () => {
             const error = refusal(
                 { memory: { future_flag: 1 } },
@@ -431,10 +497,19 @@ describe("EidnaraConfigSchema", () => {
             expect(error.keys).toEqual(["memory.future_flag"]);
         });
 
-        it("withholds every name when the written text does not parse", () => {
+        it("withholds every name when the written text does not parse and says why", () => {
             const error = refusal({ memory: { future_flag: 1 } }, '{"memory": {"future_flag": 1}');
             expect(error.keys).toEqual(["<key>.<key>"]);
-            expect(error.message).toContain(" in /c/e.jsonc.");
+            expect(error.message).toBe(
+                'Unknown Eidnara configuration key "<key>.<key>" in /c/e.jsonc. Key names are withheld because ' +
+                    "the file is not valid JSONC before {env:} and {file:} substitution. Remove or rename the key, " +
+                    "or update Eidnara to a version that recognizes it.",
+            );
+            const parsed = refusal({ "resolved-secret-value": 1 }, '{"{env:S}": 1}');
+            expect(parsed.message).not.toContain("withheld");
+            expect(
+                new UnknownConfigKeyError([{ parentPath: [], keys: ["k"] }]).message,
+            ).not.toContain("withheld");
         });
 
         it("escapes control, separator, and bidi characters in a key and in the file path", () => {
@@ -448,7 +523,31 @@ describe("EidnaraConfigSchema", () => {
                 'k\\u001b[31m\\n\\u0085\\u007f\\u2028\\u202e\\u2066\\"\\\\',
             ]);
             expect(error.message).toContain("/srv/cfg/\\u001b]52;c;x\\u0007/eidnara.jsonc");
-            expect(error.message).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+            expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
+        });
+
+        it("escapes a paragraph separator and a format character above U+FFFF in a key and in the file path", () => {
+            const key = "a\u2029b\u{e0041}c";
+            const error = refusal(
+                { [key]: 1 },
+                JSON.stringify({ [key]: 1 }),
+                "/srv/cfg/\u2029\u{e0041}/eidnara.jsonc",
+            );
+            expect(error.keys).toEqual(["a\\u2029b\\u{e0041}c"]);
+            expect(error.message).toContain(" in /srv/cfg/\\u2029\\u{e0041}/eidnara.jsonc.");
+            expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
+        });
+
+        it("escapes non-ASCII spaces and default-ignorable code points and keeps ASCII spaces and letters", () => {
+            const key = "mem ory\u00a0x\ufe0f\u3000\u3164é漢";
+            const error = refusal(
+                { [key]: 1 },
+                JSON.stringify({ [key]: 1 }),
+                "/srv/my cfg/\u00a0\ufe0f/eidnara.jsonc",
+            );
+            expect(error.keys).toEqual(["mem ory\\u00a0x\\ufe0f\\u3000\\u3164é漢"]);
+            expect(error.message).toContain(" in /srv/my cfg/\\u00a0\\ufe0f/eidnara.jsonc.");
+            expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
         });
 
         it("names five key paths and counts the rest when thousands of keys are unknown", () => {
@@ -459,6 +558,39 @@ describe("EidnaraConfigSchema", () => {
             expect(error.keys).toEqual(["k0", "k1", "k2", "k3", "k4"]);
             expect(error.message).toContain('"k4" and 4995 more in /c/e.jsonc.');
             expect(error.message.length).toBeLessThan(2048);
+        });
+
+        it("caps shown key paths across many objects that each hold one unknown key", () => {
+            const command = Object.fromEntries(
+                Array.from({ length: 3000 }, (_, index) => [
+                    `c${index}`,
+                    { template: "t", bogus: 1 },
+                ]),
+            );
+            const raw = { command };
+            const error = refusal(raw, JSON.stringify(raw));
+            expect(error.keys).toHaveLength(5);
+            expect(error.unknownKeyCount).toBe(3000);
+            expect(error.message).toContain(" and 2995 more in /c/e.jsonc.");
+            expect(error.message.length).toBeLessThan(2048);
+        });
+
+        it("shares the five-path cap between two objects and counts the omitted path", () => {
+            const raw = {
+                command: {
+                    a: { template: "t", f1: 1, f2: 1, f3: 1 },
+                    b: { template: "t", g1: 1, g2: 1, g3: 1 },
+                },
+            };
+            const error = refusal(raw, JSON.stringify(raw));
+            const all = ["a.f1", "a.f2", "a.f3", "b.g1", "b.g2", "b.g3"].map(
+                (path) => `command.${path}`,
+            );
+            expect(error.keys).toHaveLength(5);
+            const omitted = all.filter((path) => !error.keys.includes(path));
+            expect(omitted).toHaveLength(1);
+            expect(error.message).toContain(" and 1 more in /c/e.jsonc.");
+            expect(error.message).not.toContain(`"${omitted[0]}"`);
         });
 
         it("truncates a very long key name and a long ancestor shared by many unknown fields", () => {
@@ -478,12 +610,80 @@ describe("EidnaraConfigSchema", () => {
             expect(nested.message.length).toBeLessThan(2048);
         });
 
+        it("truncates a key and a file path after escaping, when only their escaped forms exceed the limits", () => {
+            const key = "\u0001".repeat(10);
+            const path = `/srv/cfg/${"\u0001".repeat(50)}/eidnara.jsonc`;
+            const error = refusal({ [key]: 1 }, JSON.stringify({ [key]: 1 }), path);
+            expect(error.keys).toEqual([`${"\\u0001".repeat(8)}…`]);
+            expect(error.message).toContain(` in …${"\\u0001".repeat(40)}/eidnara.jsonc.`);
+            expect(error.message).not.toContain("/srv/cfg");
+        });
+
         it("keeps the tail of a long file path", () => {
             const path = `/${"d".repeat(1000)}/.eidnara/eidnara.jsonc`;
             const error = refusal({ future_flag: 1 }, '{"future_flag": 1}', path);
             expect(error.configPath).toBe(path);
             expect(error.message).toContain(`in …${"d".repeat(233)}/.eidnara/eidnara.jsonc.`);
             expect(error.message.length).toBeLessThan(2048);
+        });
+
+        it("keeps an escaped control character in the shown tail of a long file path", () => {
+            const path = `/${"d".repeat(1000)}/x\u0007y/eidnara.jsonc`;
+            const error = refusal({ future_flag: 1 }, '{"future_flag": 1}', path);
+            expect(error.message).toContain(` in …${"d".repeat(233)}/x\\u0007y/eidnara.jsonc.`);
+        });
+
+        it("shows a file path of 256 units whole and clips one of 257 units", () => {
+            const exact = `/${"e".repeat(241)}/eidnara.jsonc`;
+            expect(exact).toHaveLength(256);
+            expect(refusal({ f: 1 }, '{"f": 1}', exact).message).toContain(` in ${exact}.`);
+            const over = `/${exact}`;
+            expect(refusal({ f: 1 }, '{"f": 1}', over).message).toContain(` in …${exact}.`);
+        });
+
+        it("keeps whole code points where the shown tail of a file path meets a surrogate pair", () => {
+            const split = `/srv/\u{1f600}${"a".repeat(256)}`;
+            const splitMessage = refusal({ f: 1 }, '{"f": 1}', split).message;
+            expect(splitMessage).toContain(` in …${"a".repeat(256)}.`);
+            expect(splitMessage).not.toMatch(/\\ud[89a-f]/);
+
+            const fits = `/srv/\u{1f600}${"a".repeat(254)}`;
+            expect(refusal({ f: 1 }, '{"f": 1}', fits).message).toContain(
+                ` in …\u{1f600}${"a".repeat(254)}.`,
+            );
+
+            const escaped = `/srv/\u{e0041}${"a".repeat(247)}`;
+            expect(refusal({ f: 1 }, '{"f": 1}', escaped).message).toContain(
+                ` in …\\u{e0041}${"a".repeat(247)}.`,
+            );
+        });
+
+        it("builds the refusal without serializing the issue list, while the schema's own error does", () => {
+            const long = "k".repeat(4096);
+            const raw = {
+                enabled: "yes",
+                protected_tags: "many",
+                command: { [long]: { template: 1, bogus: 1 } },
+            };
+            const written = JSON.stringify(raw);
+            const stringify = spyOn(JSON, "stringify");
+            const issueLists = () =>
+                stringify.mock.calls.filter(([value]) => Array.isArray(value)).length;
+            let error: UnknownConfigKeyError;
+            let gateSerializations: number;
+            let schemaSerializations: number;
+            try {
+                error = refusal(raw, written);
+                gateSerializations = issueLists();
+                EidnaraConfigSchema.safeParse(raw);
+                schemaSerializations = issueLists();
+            } finally {
+                stringify.mockRestore();
+            }
+            expect(gateSerializations).toBe(0);
+            expect(schemaSerializations).toBeGreaterThan(0);
+            expect(error).toBeInstanceOf(UnknownConfigKeyError);
+            expect(error.keys).toEqual([`command.${"k".repeat(48)}….bogus`]);
         });
 
         it("rejects removed configuration keys", () => {

@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 
+import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
 import type { JSX } from "@opentui/solid";
 import { createMemo } from "solid-js";
@@ -7,7 +8,7 @@ import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { UnknownConfigKeyError } from "../config/schema/eidnara";
-import { openCodeConfigRefusalNotice } from "../shared/config-refusal-notice";
+import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
     detectConflicts,
@@ -18,6 +19,7 @@ import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
+import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
 import {
     type SocketNotification,
@@ -27,6 +29,7 @@ import {
 import {
     closeRpc,
     getRpcGeneration,
+    hasLiveEndpoint,
     initRpcClient,
     loadStatusDetail,
     loadToastDurationMs,
@@ -809,7 +812,7 @@ function getModelKeyFromMessages(api: TuiPluginApi, sessionId: string): string |
             }
         }
     } catch {
-        return undefined;
+        // `getModelKeyFromMessages` treats host message state as optional.
     }
     return undefined;
 }
@@ -925,9 +928,10 @@ async function waitForTuiProbeHostPaint(api: TuiPluginApi, result: TuiProbeResul
     };
     let renderer: ProbeRenderer | undefined;
     try {
+        // SAFETY: the probe reads only `once` and `removeListener`, and checks `once` before use.
         renderer = api.renderer as unknown as ProbeRenderer;
     } catch {
-        renderer = undefined;
+        // The probe treats the host renderer as optional.
     }
     if (!renderer || typeof renderer.once !== "function") {
         await new Promise<void>((resolve) => setTimeout(resolve, 500));
@@ -1112,22 +1116,42 @@ function registerCommandPaletteEntries(api: TuiPluginApi): void {
     }
 }
 
+async function resolveInstanceDirectory(api: TuiPluginApi): Promise<string | undefined> {
+    const known = api.state.path.directory;
+    if (typeof known === "string" && isAbsolute(known)) return known;
+    const abort = new AbortController();
+    try {
+        const reply = await withTimeout(
+            api.client.path.get(undefined, { signal: abort.signal }),
+            HOST_SDK_READ_TIMEOUT_MS,
+            "OpenCode instance path lookup timed out",
+        );
+        const resolved = reply.data?.directory;
+        return typeof resolved === "string" && isAbsolute(resolved) ? resolved : undefined;
+    } catch {
+        abort.abort();
+        return undefined;
+    }
+}
+
+function showConfigFileDialog(api: TuiPluginApi, message: string): void {
+    api.ui.dialog.replace(() => (
+        <api.ui.DialogAlert title="Eidnara configuration" message={message} onConfirm={() => {}} />
+    ));
+}
+
 const tui: TuiPlugin = async (api, _options, _meta) => {
-    const directory = api.state.path.directory ?? "";
+    const directory = await resolveInstanceDirectory(api);
+    if (directory === undefined) return;
     // The TUI gates RPC discovery and socket startup so disabled installations perform no idle work.
     // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
     let pluginConfig: ReturnType<typeof loadPluginConfig> | undefined;
     try {
         pluginConfig = loadPluginConfig(directory);
     } catch (error) {
-        // An unknown key stops server initialization before hook registration, so this toast reports the refusal.
         if (error instanceof UnknownConfigKeyError) {
-            showToast(api, {
-                message: openCodeConfigRefusalNotice(error),
-                variant: "warning",
-                durationOverrideMs: DEFAULT_TOAST_DURATION_MS,
-            });
-            return;
+            showConfigFileDialog(api, openCodeConfigFileNotice(error));
+            if (!(await hasLiveEndpoint(directory))) return;
         }
     }
     if (pluginConfig?.enabled === false) return;

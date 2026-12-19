@@ -309,3 +309,19 @@ repository, on the evaluation host.
   model family reads the design before code.
 - Evidence, 2026-12-17: the review round at `07c7186ae` confirmed 17 high findings on added lines, all in the route
   retirement added after the round at `0badcf7e4`, which had confirmed 10.
+
+### D22. A config file refusal reaches the user through the log and a host display surface
+
+- State: in force from 2026-12-19.
+- Choice: when an Eidnara config file holds an unknown key, the OpenCode server writes the refusal to the Eidnara
+  log at error level and returns no hooks, and the OpenCode TUI entry shows it in a host dialog from its own read
+  of the file. Pi shows it with `ctx.ui.notify` from the refused factory run's own `session_start` handler, or as
+  one stderr line for the process's first factory run in print, JSON, or OMP headless mode. Neither host gets a
+  session message for it.
+- Reason: `sendIgnoredMessage` in `packages/opencode-plugin/src/hooks/context/send-session-notification.ts` calls
+  `session.prompt` or `session.promptAsync` with `noReply` when no TUI toast sink is connected. On OpenCode 1.19.6
+  both endpoints run revert cleanup before they honor `noReply`, so an automatic notice there can commit an undo the
+  user has pending. Pi's `pendingStartNotices` queue is module-wide and every enabled instance drains it, so a
+  config refusal queued there would show in another instance's session. The daemon start notices and config
+  warnings still go through the prompt writer; that path is a separate change.
+- Evidence: the review round of 2026-12-19 on `fix/unknown-config-key-leaves-eidnara-off`, findings C29 and C31.

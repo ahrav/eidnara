@@ -115,23 +115,54 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
     for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
 }
 
-const PI_CONFIG_REFUSAL_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
+const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
 
-function announceConfigRefusal(pi: ExtensionAPI, error: UnknownConfigKeyError): void {
-    const notice = `Eidnara is off: ${error.message} ${PI_CONFIG_REFUSAL_RETRY}`;
-    warn(notice);
+/**
+ * The configuration notice stays in this run's `session_start` handler: `pendingStartNotices` has
+ * module scope, and the configuration refusal belongs to the `pi` instance that registered the
+ * handler. The handler calls `showPendingStartNotices` on each `session_start`, even after it has
+ * reported the configuration refusal.
+ */
+function announceConfigRefusal(
+    pi: ExtensionAPI,
+    error: UnknownConfigKeyError,
+    firstFactoryRun: boolean,
+): void {
+    const refusal = `Eidnara is off: ${error.message}`;
+    log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
+        showPendingStartNotices(ctx);
         if (reported) return;
+        // `ctx.mode` evaluates to `undefined` in OMP.
+        const mode: ExtensionContext["mode"] | undefined = ctx.mode;
         if (ctx.hasUI) {
             reported = true;
-            ctx.ui.notify(notice, "warning");
-        } else if (ctx.mode === "print" || ctx.mode === "json") {
-            // stdout carries the print output and the JSON event stream.
+            ctx.ui.notify(
+                `${refusal} ${mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                "warning",
+            );
+        } else if (firstFactoryRun && (mode === "print" || mode === "json" || mode === undefined)) {
+            // stdout carries print output and the JSON event stream.
             reported = true;
-            process.stderr.write(`[eidnara] ${notice}\n`);
+            console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
         }
     });
+}
+
+const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
+
+/**
+ * `claimFirstFactoryRun` returns `true` once per process. Factory calls across sessions share the
+ * same process-wide flag.
+ */
+function claimFirstFactoryRun(): boolean {
+    const globals = globalThis as Record<symbol, unknown>;
+    if (globals[PI_FACTORY_SEEN] === true) return false;
+    globals[PI_FACTORY_SEEN] = true;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +355,12 @@ export const __test = {
     isPiEidnaraActiveInProcess,
     markPiEidnaraActive,
     clearPiEidnaraActive,
+    resetFirstFactoryRun(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_FACTORY_SEEN];
+    },
+    raiseStartRefusal(reason: string, remediation: string | null): void {
+        startRefusals.refused(reason, remediation);
+    },
     /** Settles every memory capture drain of the registered runtime. */
     async settleMemoryCapture(): Promise<void> {
         for (const drain of activeMemoryCaptureDrains()) await drain.settle();
@@ -357,6 +394,7 @@ export function resolveContextResearcherFromConfig(
 }
 
 export default async function (pi: ExtensionAPI): Promise<void> {
+    const firstFactoryRun = claimFirstFactoryRun();
     if (process.env[EIDNARA_PI_SUBAGENT_ENV] === "1") {
         log(
             `${PREFIX} subagent child detected (${EIDNARA_PI_SUBAGENT_ENV}=1); skipping full extension registration`,
@@ -381,14 +419,14 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     // A disabled or failed startup therefore clears it here, or `/reload` could never initialize a later enabled configuration.
     let registered = false;
     try {
-        registered = await startPiEidnaraRuntime(pi);
+        registered = await startPiEidnaraRuntime(pi, firstFactoryRun);
     } finally {
         if (!registered) clearPiEidnaraActive();
     }
 }
 
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
-async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
+async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
     // The boot project affects only initial config loading and logging.
     // Identity and path resolution use `ctx.cwd` for each hook and command, so cwd switches follow the active project without reloading config.
     // Project config lives at `<root>/.eidnara/`, so a nested start directory resolves to the checkout root the daemon routes also bind.
@@ -401,7 +439,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
         loaded = loadPiConfig({ cwd: projectDir });
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
-        announceConfigRefusal(pi, error);
+        announceConfigRefusal(pi, error, firstFactoryRun);
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;

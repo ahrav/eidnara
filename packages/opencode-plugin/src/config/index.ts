@@ -10,7 +10,11 @@ import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileSync } from "../shared/regular-file";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
+import {
+    eidnaraProjectConfigBasePath,
+    eidnaraUserConfigBasePath,
+    MAX_CONFIG_TIER_BYTES,
+} from "./config-paths";
 import {
     type ConfigAdmission,
     rejectedAuthorityKeys,
@@ -27,13 +31,16 @@ import {
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
-import { pruneNestedConfigLeaf } from "./prune-config-leaf";
+import { pruneConfigLeaves } from "./prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
+    type EidnaraConfigParse,
     EidnaraConfigSchema,
+    parseEidnaraConfig,
+    shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
@@ -108,6 +115,7 @@ function failedLoad(
     return {
         path: configPath,
         writtenText: "",
+        tokensSubstituted: source === "user",
         config: {},
         warnings: [warning],
         outcome,
@@ -127,7 +135,7 @@ function loadConfigFileDetailed(
 
     let rawText: string;
     try {
-        rawText = readRegularFileSync(configPath);
+        rawText = readRegularFileSync(configPath, MAX_CONFIG_TIER_BYTES);
     } catch (error) {
         return failedLoad(
             configPath,
@@ -179,6 +187,7 @@ function loadConfigTextDetailed(
         return {
             path: configPath,
             writtenText: rawText,
+            tokensSubstituted: source === "user",
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -305,16 +314,31 @@ interface RecoveryFallback {
     userTier?: EidnaraPluginConfig;
 }
 
+interface ParsePluginConfigOptions {
+    /** `recoveries` collects schema recovery records for `rawConfig`. */
+    recoveries?: ConfigRecovery[];
+    /** `source` identifies the file containing `rawConfig` for unknown-key checks. */
+    source?: ConfigKeySource | null;
+    retryFailure?: RecoveryFallback;
+}
+
 function parsePluginConfig(
     rawConfig: Record<string, unknown>,
-    recoveries: ConfigRecovery[] = [],
-    retryFailure: RecoveryFallback = { tier: "user" },
-    source?: ConfigKeySource,
+    { recoveries = [], source, retryFailure = { tier: "user" } }: ParsePluginConfigOptions = {},
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
-    assertKnownConfigKeys(rawConfig, source);
-    const migrated = rawConfig;
-    const parsed = EidnaraConfigSchema.safeParse(migrated);
+    const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
+    return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
+}
+
+/** `parsed` must come from the same `rawConfig`, and every key in `rawConfig` must be known to the schema. */
+function pluginConfigFromParse(
+    rawConfig: Record<string, unknown>,
+    parsed: EidnaraConfigParse,
+    recoveries: ConfigRecovery[],
+    preMigrationWarnings: string[],
+    retryFailure: RecoveryFallback,
+): EidnaraPluginConfig & { configWarnings?: string[] } {
     const disabledHooks = Array.isArray(rawConfig.disabled_hooks)
         ? rawConfig.disabled_hooks.filter((value): value is string => typeof value === "string")
         : undefined;
@@ -377,28 +401,24 @@ function parsePluginConfig(
             rawValue !== null &&
             !Array.isArray(rawValue);
         if (allNested) {
-            let prunedBlock: Record<string, unknown> = {
-                ...(rawValue as Record<string, unknown>),
-            };
-            const prunedLeaves: string[] = [];
-            for (const p of issuePaths) {
-                // `p` is the full Zod issue path; recovery removes its deepest invalid leaf.
-                // Recovery removes the deepest invalid leaf rather than `p[1]`.
-                // For `memory.git_commit_indexing.since_days`, recovery removes only `since_days`.
-                // For `memory.git_commit_indexing.since_days`, recovery preserves sibling fields such as `enabled: false`.
-                const relative = p.slice(1);
-                const result = pruneNestedConfigLeaf(prunedBlock, relative);
-                if (result) {
-                    prunedBlock = result.block;
-                    // The rendered leaf omits `key`, which the warning names separately.
-                    prunedLeaves.push(
-                        redactConfigIssuePath([key, ...result.removed])
-                            .slice(1)
-                            .join("."),
-                    );
-                }
-            }
-            patched[key] = prunedBlock;
+            // `p` is the full Zod issue path; recovery removes its deepest invalid leaf.
+            // For `memory.git_commit_indexing.since_days`, recovery removes only `since_days`
+            // and preserves sibling fields such as `enabled: false`.
+            const pruned = pruneConfigLeaves(
+                rawValue as Record<string, unknown>,
+                issuePaths.map((p) => p.slice(1)),
+            );
+            // The rendered leaf omits `key`, which the warning names separately.
+            const prunedLeaves = pruned.removed.flatMap((removed) =>
+                removed === null
+                    ? []
+                    : [
+                          redactConfigIssuePath([key, ...removed])
+                              .slice(1)
+                              .join("."),
+                      ],
+            );
+            patched[key] = pruned.block;
             const reason = customMessagesByKey.get(key);
             warnings.push(
                 `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${reason ? ` ${reason}` : ""}`,
@@ -421,8 +441,7 @@ function parsePluginConfig(
         );
     }
 
-    const retryMigrated = patched;
-    const retryParsed = EidnaraConfigSchema.safeParse(retryMigrated);
+    const retryParsed = parseEidnaraConfig(patched);
     if (retryParsed.success) {
         return {
             ...retryParsed.data,
@@ -541,12 +560,10 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
         );
     }
-    const trustedBaseConfig = parsePluginConfig(
-        userLoaded?.config ?? {},
-        userRecoveries,
-        undefined,
-        userLoaded ?? undefined,
-    );
+    const trustedBaseConfig = parsePluginConfig(userLoaded?.config ?? {}, {
+        recoveries: userRecoveries,
+        source: userLoaded,
+    });
 
     if (userLoaded) {
         allWarnings.push(...userLoaded.warnings.map((w) => `[user config] ${w}`));
@@ -581,9 +598,12 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
 
     const mergedRecoveries: ConfigRecovery[] = [];
     // When both tiers load and merged config recovery fails, `parsePluginConfig` falls back to `trustedBaseConfig`.
-    const config = parsePluginConfig(mergedRaw, mergedRecoveries, {
-        tier: userLoaded ? "user" : "project",
-        userTier: userLoaded && projectLoaded ? trustedBaseConfig : undefined,
+    const config = parsePluginConfig(mergedRaw, {
+        recoveries: mergedRecoveries,
+        retryFailure: {
+            tier: userLoaded ? "user" : "project",
+            userTier: userLoaded && projectLoaded ? trustedBaseConfig : undefined,
+        },
     });
     if (userLoaded && projectLoaded) {
         // A project override can hide an invalid user field from the merged parse.
@@ -657,28 +677,30 @@ function admissionOf(...loaded: (LoadedConfigFileDetailed | null)[]): ConfigAdmi
         : { status: "unresolved", reason: rejections.join("; ") };
 }
 
-/** A refused tier contributes its settings outside the authority blocks once its unknown keys are pruned; a remainder the schema still refuses contributes defaults. */
+/**
+ * A refused tier contributes its settings outside the authority blocks once its unknown keys are
+ * pruned. If the eighth parse reports unknown keys, the tier contributes defaults that keep each
+ * memory switch the tier set to `false`.
+ */
 function parseRefusedTier(
     written: Record<string, unknown>,
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     let retained = withoutAuthorityBlocks(written);
     for (let round = 0; round < 8; round++) {
-        const unknown = unknownConfigKeyGroups(retained);
-        if (unknown.length === 0) break;
-        for (const { parentPath, keys } of unknown) {
-            for (const key of keys) {
-                retained = pruneNestedConfigLeaf(retained, [...parentPath, key])?.block ?? retained;
-            }
+        const parsed = parseEidnaraConfig(retained);
+        const unknown = unknownConfigKeyGroups(parsed);
+        if (unknown.length === 0) {
+            return pluginConfigFromParse(retained, parsed, [], [], { tier: "user" });
         }
+        retained = pruneConfigLeaves(
+            retained,
+            unknown.flatMap(({ parentPath, keys }) => keys.map((key) => [...parentPath, key])),
+        ).block;
     }
-    try {
-        return parsePluginConfig(retained);
-    } catch {
-        const config = parsePluginConfig({});
-        const kept = keepMemorySwitchOptOuts(config, [{ tier: "user", raw: written }]);
-        if (kept.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...kept];
-        return config;
-    }
+    const config = parsePluginConfig({});
+    const kept = keepMemorySwitchOptOuts(config, [{ tier: "user", raw: written }]);
+    if (kept.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...kept];
+    return config;
 }
 
 export interface UserTierLoad {
@@ -713,7 +735,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
             reason:
                 error instanceof UnknownConfigKeyError
                     ? error.message
-                    : `${detected.path}: ${error instanceof Error ? error.message : String(error)}`,
+                    : `${shownFilePath(detected.path)}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);
@@ -723,7 +745,7 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     try {
-        config = parsePluginConfig(loaded?.config ?? {}, [], undefined, loaded ?? undefined);
+        config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});

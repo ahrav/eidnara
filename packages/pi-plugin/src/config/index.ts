@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    MAX_CONFIG_TIER_BYTES,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
@@ -19,13 +20,14 @@ import {
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
-import { pruneNestedConfigLeaf } from "@eidnara/opencode/config/prune-config-leaf";
+import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    parseEidnaraConfig,
 } from "@eidnara/opencode/config/schema/eidnara";
 import { redactConfigIssuePath } from "@eidnara/opencode/config/schema/issue-path";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
@@ -92,7 +94,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
     try {
         // A FIFO without a writer would block a plain read; the regular-file reader rejects it and
         // a directory, so either becomes this file's load warning instead of a hang.
-        const rawText = readRegularFileSync(path);
+        const rawText = readRegularFileSync(path, MAX_CONFIG_TIER_BYTES);
         const screen =
             scope === "user"
                 ? screenUserTier(rawText)
@@ -120,6 +122,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         return {
             path,
             writtenText: rawText,
+            tokensSubstituted: scope === "user",
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -142,6 +145,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         return {
             path,
             writtenText: "",
+            tokensSubstituted: scope === "user",
             scope,
             config: {},
             warnings: [warning],
@@ -276,9 +280,7 @@ function parsePiConfig(
     warnings: string[];
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
-    assertKnownConfigKeys(rawConfig, source);
-    const migrated = rawConfig;
-    const parsed = EidnaraConfigSchema.safeParse(migrated);
+    const parsed = assertKnownConfigKeys(rawConfig, source);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -299,7 +301,7 @@ function parsePiConfig(
         }
     }
 
-    const patched: Record<string, unknown> = { ...migrated };
+    const patched: Record<string, unknown> = { ...rawConfig };
     const warnings: string[] = [...preMigrationWarnings];
 
     for (const key of errorPaths) {
@@ -308,7 +310,7 @@ function parsePiConfig(
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
-            issuePaths.some((path) => overlaySuppliesIssue(migrated, merged.projectOverlay, path));
+            issuePaths.some((path) => overlaySuppliesIssue(rawConfig, merged.projectOverlay, path));
 
         // When the project overlay supplies an issue for a key with a user-tier fallback,
         // recovery restores the user-tier value.
@@ -336,7 +338,7 @@ function parsePiConfig(
         // For object-valued keys, recovery prunes only invalid nested leaves and keeps valid siblings.
         // Recovery keeps valid `memory` siblings when one nested field is invalid.
         // Recovery deletes the entire key only when the error is at that key or its value is not an object.
-        const rawValue = migrated[key];
+        const rawValue = rawConfig[key];
         const allNested =
             issuePaths.length > 0 &&
             issuePaths.every((p) => p.length >= 2) &&
@@ -344,31 +346,30 @@ function parsePiConfig(
             rawValue !== null &&
             !Array.isArray(rawValue);
         if (allNested) {
-            let prunedBlock: Record<string, unknown> | undefined = {
-                ...(rawValue as Record<string, unknown>),
-            };
+            // Recovery prunes the deepest invalid leaf so valid siblings, such as `enabled: false`, remain.
+            const pruned = pruneConfigLeaves(
+                rawValue as Record<string, unknown>,
+                issuePaths.map((p) => p.slice(1)),
+            );
             const prunedLeaves: string[] = [];
             const removedPaths: PropertyKey[][] = [];
-            for (const p of issuePaths) {
-                // Recovery prunes the deepest invalid leaf so valid siblings remain.
-                // Recovery preserves a sibling `enabled: false`.
-                const relative = p.slice(1);
-                const result = pruneNestedConfigLeaf(prunedBlock, relative);
-                if (result) {
-                    prunedBlock = result.block;
-                    removedPaths.push([...result.removed]);
+            let prunedBlock: Record<string, unknown> | undefined = pruned.block;
+            for (const [index, removed] of pruned.removed.entries()) {
+                if (removed) {
+                    removedPaths.push(removed);
                     // The rendered leaf omits `key`, which the warning names separately.
                     prunedLeaves.push(
-                        redactConfigIssuePath([key, ...result.removed])
+                        redactConfigIssuePath([key, ...removed])
                             .slice(1)
                             .join("."),
                     );
                     continue;
                 }
+                const relative = issuePaths[index]?.slice(1) ?? [];
                 // An earlier prune already removed this leaf with its container.
                 if (
-                    removedPaths.some((removed) =>
-                        removed.every((segment, index) => relative[index] === segment),
+                    removedPaths.some((prefix) =>
+                        prefix.every((segment, at) => relative[at] === segment),
                     )
                 ) {
                     continue;
@@ -395,7 +396,7 @@ function parsePiConfig(
         );
     }
 
-    const retryParsed = EidnaraConfigSchema.safeParse(patched);
+    const retryParsed = parseEidnaraConfig(patched);
     if (retryParsed.success) {
         return { config: retryParsed.data, warnings };
     }

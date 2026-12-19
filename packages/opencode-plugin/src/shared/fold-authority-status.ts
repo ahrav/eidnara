@@ -6,8 +6,10 @@ import {
     type FoldAuthority,
     foldAuthorityOf,
 } from "../config/fold-authority";
+import { shownFilePath } from "../config/schema/eidnara";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
+import { markdownCodeSpan } from "./markdown-code-span";
 
 export const RESTART_OTHER_INSTANCES_STEP = "restart other OpenCode instances";
 export const DAEMON_RESTART_STEP = "run `eidnara daemon restart`";
@@ -213,6 +215,10 @@ const APPLIED_TEXT: Record<FoldAuthorityStatus["applied"], string> = {
     unknown: "unknown (the daemon did not report it)",
 };
 
+function shownUserConfigPath(path: string | undefined): string {
+    return path === undefined ? "unknown" : shownFilePath(path);
+}
+
 export function withDiskAuthority(
     status: FoldAuthorityStatus,
     plugin: PluginFoldAuthority,
@@ -220,10 +226,20 @@ export function withDiskAuthority(
     return { ...status, disk: describeFoldAuthority(plugin.readDisk()) };
 }
 
-export function formatFoldAuthorityLines(status: FoldAuthorityStatus): string[] {
+/** Set `markdown: true` to make a Markdown renderer treat the on-disk description as literal text. */
+export function formatFoldAuthorityLines(
+    status: FoldAuthorityStatus,
+    { markdown = false }: { markdown?: boolean } = {},
+): string[] {
+    const disk =
+        status.disk === undefined
+            ? undefined
+            : markdown
+              ? markdownCodeSpan(status.disk)
+              : status.disk;
     const lines = [
         "### Fold Authority",
-        ...(status.disk === undefined ? [] : [`- On disk: ${status.disk}`]),
+        ...(disk === undefined ? [] : [`- On disk: ${disk}`]),
         `- Plugin startup: ${status.startup}`,
         `- Daemon applied (session.status): ${APPLIED_TEXT[status.applied]}`,
     ];
@@ -238,7 +254,7 @@ export function formatFoldAuthorityLines(status: FoldAuthorityStatus): string[] 
         );
     }
     lines.push(
-        `- User config: daemon ${status.daemon_user_config ?? "unknown"}, plugin ${status.plugin_user_config ?? "unknown"}`,
+        `- User config: daemon ${shownUserConfigPath(status.daemon_user_config)}, plugin ${shownUserConfigPath(status.plugin_user_config)}`,
         ...status.warnings.map((warning) => `- ⚠ ${warning}`),
     );
     return lines;

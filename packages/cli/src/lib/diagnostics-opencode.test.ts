@@ -342,6 +342,24 @@ describe("collectDiagnostics Eidnara config tiers", () => {
             "- User config: `/home/<USER>/.config/eidnara/eidnara.jsonc` (missing)",
         );
     });
+
+    it("renders an unknown project key with Markdown punctuation as literal text", async () => {
+        const { cwd } = isolatedRoot();
+        writeFileSync(
+            join(cwd, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ "**future**[x](y)``z": 1 }),
+        );
+
+        const markdown = renderDiagnosticsMarkdown(await collectDiagnostics(cwd));
+
+        const line = markdown.split("\n").find((entry) => entry.startsWith("- Fold authority:"));
+        expect(line).toStartWith(
+            '- Fold authority: ``` unresolved (Unknown Eidnara configuration key "**future**[x](y)``z" in ',
+        );
+        expect(line).toEndWith(
+            "Remove or rename the key, or update Eidnara to a version that recognizes it.) ```",
+        );
+    });
 });
 
 describe("collectHistorySummarizerDumps", () => {

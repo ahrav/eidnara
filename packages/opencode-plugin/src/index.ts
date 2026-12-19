@@ -84,7 +84,7 @@ const server: Plugin = async (ctx) => {
         loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
-        log(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
+        log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.

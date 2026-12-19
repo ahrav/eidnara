@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createCountingPi } from "./__tests__/test-utils";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import * as configModule from "./config";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "./index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -14,7 +16,11 @@ const originalEnv = {
 };
 const originalCwd = process.cwd();
 const tempRoots: string[] = [];
-const RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const RELOAD = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const RESTART = "Restart Pi after fixing the file to retry loading it.";
+const RERUN = "Run the command again after fixing the file to retry loading it.";
+const RAW_DISPLAY_UNSAFE =
+    /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
 
 function isolateXdgEnv(): string {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-refusal-")));
@@ -31,6 +37,17 @@ function writeConfig(path: string, value: unknown): string {
     return path;
 }
 
+function userConfigPath(root: string): string {
+    return join(root, "config", "eidnara", "eidnara.jsonc");
+}
+
+function refusalText(key: string, configPath: string): string {
+    return (
+        `Eidnara is off: Unknown Eidnara configuration key "${key}" in ${configPath}. ` +
+        "Remove or rename the key, or update Eidnara to a version that recognizes it."
+    );
+}
+
 function drainSharedStartNotices(): string[] {
     const drained: string[] = [];
     showPendingStartNotices({
@@ -42,7 +59,7 @@ function drainSharedStartNotices(): string[] {
 
 function sessionStart(
     handlers: Map<string, (...args: never[]) => unknown>,
-    ctx: { hasUI: boolean; mode: string },
+    ctx: { hasUI: boolean; mode?: string },
 ): Array<[string, string]> {
     const notify = mock((_text: string, _level: string) => undefined);
     const handler = handlers.get("session_start") as
@@ -54,6 +71,7 @@ function sessionStart(
 }
 
 const UI = { hasUI: true, mode: "tui" };
+const CHILD = { hasUI: false, mode: "print" };
 
 async function refusedFactory() {
     const refused = createCountingPi();
@@ -65,8 +83,27 @@ async function refusedFactory() {
     return refused;
 }
 
+function spyOnStreams() {
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+    const consoleLog = spyOn(console, "log").mockImplementation(() => {});
+    const stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
+    return {
+        consoleError,
+        assertStdoutUntouched() {
+            expect(stdout).not.toHaveBeenCalled();
+            expect(consoleLog).not.toHaveBeenCalled();
+        },
+        restore() {
+            consoleError.mockRestore();
+            consoleLog.mockRestore();
+            stdout.mockRestore();
+        },
+    };
+}
+
 beforeEach(() => {
     drainSharedStartNotices();
+    __test.resetFirstFactoryRun();
 });
 
 afterEach(() => {
@@ -78,31 +115,26 @@ afterEach(() => {
     }
     __test.clearPiEidnaraActive();
     __test.resetLoggedPiConfigDirs();
+    __test.resetFirstFactoryRun();
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 describe("Pi factory with a config file that holds an unknown key", () => {
-    it("keeps the refusal for its own first UI start, and the factory activates after repair", async () => {
+    it("keeps its own notice while a healthy instance starts with a UI, and the factory activates after repair", async () => {
         const root = isolateXdgEnv();
-        const configPath = writeConfig(join(root, "config", "eidnara", "eidnara.jsonc"), {
-            future_feature_flag: true,
-        });
-
-        const refused = await refusedFactory();
+        const configPath = writeConfig(userConfigPath(root), { first_typo: true });
+        const logError = spyOn(loggerModule.log, "error").mockImplementation(() => {});
+        let refused: Awaited<ReturnType<typeof refusedFactory>>;
+        try {
+            refused = await refusedFactory();
+            expect(logError.mock.calls.map(([message]) => message)).toEqual([
+                `[eidnara][pi] ${refusalText("first_typo", configPath)} ${RELOAD}`,
+            ]);
+        } finally {
+            logError.mockRestore();
+        }
         expect(refused.flags).toEqual([]);
         expect(refused.entryRenderers).toEqual([]);
-        expect(sessionStart(refused.handlers, { hasUI: false, mode: "tui" })).toEqual([]);
-        // A healthy instance shows start notices through this same shared queue.
-        expect(drainSharedStartNotices()).toEqual([]);
-        expect(sessionStart(refused.handlers, UI)).toEqual([
-            [
-                "Eidnara is off: " +
-                    `Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
-                    `Remove or rename the key, or update Eidnara to a version that recognizes it. ${RETRY}`,
-                "warning",
-            ],
-        ]);
-        expect(sessionStart(refused.handlers, UI)).toEqual([]);
 
         writeConfig(configPath, {});
         const enabled = createCountingPi();
@@ -110,18 +142,59 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(enabled.events).toContain("context");
         expect(enabled.tools.length).toBeGreaterThan(0);
         expect(__test.isPiEidnaraActiveInProcess()).toBe(true);
+
+        const handlers = enabled.allHandlers.get("session_start") ?? [];
+        expect(handlers.length).toBeGreaterThan(1);
+        const healthyNotify = mock((_text: string, _level: string) => undefined);
+        const ctx = {
+            ...fakeContext("ses-healthy", root),
+            mode: "tui",
+            ui: { notify: healthyNotify, setStatus: () => undefined },
+            modelRegistry: { find: () => undefined },
+        };
+        for (const handler of handlers) {
+            await (handler as (event: unknown, ctx: unknown) => unknown)(
+                { reason: "startup" },
+                ctx,
+            );
+        }
+        expect(
+            healthyNotify.mock.calls.filter(([text]) => text.includes("Eidnara is off: Unknown")),
+        ).toEqual([]);
+
+        expect(sessionStart(refused.handlers, UI)).toEqual([
+            [`${refusalText("first_typo", configPath)} ${RELOAD}`, "warning"],
+        ]);
+        expect(sessionStart(refused.handlers, UI)).toEqual([]);
     }, 15_000);
 
-    it("reports once per refused factory run when the factory runs twice before any UI start", async () => {
+    it("reports each refused run's own notice when the later run starts its UI first", async () => {
         const root = isolateXdgEnv();
-        writeConfig(join(root, "config", "eidnara", "eidnara.jsonc"), {
-            future_feature_flag: true,
-        });
+        const configPath = writeConfig(userConfigPath(root), { first_typo: true });
+        const first = await refusedFactory();
+        writeConfig(configPath, { second_typo: true });
+        const second = await refusedFactory();
+
+        expect(sessionStart(second.handlers, CHILD)).toEqual([]);
+        expect(sessionStart(second.handlers, UI)).toEqual([
+            [`${refusalText("second_typo", configPath)} ${RELOAD}`, "warning"],
+        ]);
+        expect(sessionStart(first.handlers, UI)).toEqual([
+            [`${refusalText("first_typo", configPath)} ${RELOAD}`, "warning"],
+        ]);
+        expect(sessionStart(first.handlers, UI)).toEqual([]);
+        expect(sessionStart(second.handlers, UI)).toEqual([]);
+        expect(drainSharedStartNotices()).toEqual([]);
+    });
+
+    it("reports once per refused factory run when two runs load the same key", async () => {
+        const root = isolateXdgEnv();
+        writeConfig(userConfigPath(root), { future_feature_flag: true });
 
         const first = await refusedFactory();
         const second = await refusedFactory();
 
-        expect(sessionStart(second.handlers, { hasUI: false, mode: "tui" })).toEqual([]);
+        expect(sessionStart(second.handlers, CHILD)).toEqual([]);
         const firstNotices = sessionStart(first.handlers, UI);
         expect(firstNotices).toHaveLength(1);
         expect(firstNotices[0]?.[0]).toContain('"future_feature_flag"');
@@ -130,33 +203,111 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(drainSharedStartNotices()).toEqual([]);
     });
 
-    it("writes one stderr line in print and JSON modes and leaves stdout alone", async () => {
+    it("shows daemon refusals queued before a refused UI start, and holds them through a start without a UI", async () => {
         const root = isolateXdgEnv();
-        const configPath = writeConfig(join(root, "config", "eidnara", "eidnara.jsonc"), {
-            future_feature_flag: true,
-        });
-        const printRun = await refusedFactory();
-        const jsonRun = await refusedFactory();
-        const childRun = await refusedFactory();
-        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
-        const stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
-        try {
-            expect(sessionStart(childRun.handlers, { hasUI: false, mode: "tui" })).toEqual([]);
-            expect(stderr).not.toHaveBeenCalled();
-            expect(sessionStart(printRun.handlers, { hasUI: false, mode: "print" })).toEqual([]);
-            expect(sessionStart(printRun.handlers, { hasUI: false, mode: "print" })).toEqual([]);
-            expect(sessionStart(jsonRun.handlers, { hasUI: false, mode: "json" })).toEqual([]);
-            const line =
-                "[eidnara] Eidnara is off: " +
-                `Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
-                `Remove or rename the key, or update Eidnara to a version that recognizes it. ${RETRY}\n`;
-            expect(stderr.mock.calls).toEqual([[line], [line]]);
-            expect(stdout).not.toHaveBeenCalled();
-        } finally {
-            stderr.mockRestore();
-            stdout.mockRestore();
-        }
+        const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
+        const refused = await refusedFactory();
+        const child = await refusedFactory();
+        __test.raiseStartRefusal("eidnara_test_queued_refusal", null);
+
+        expect(sessionStart(child.handlers, CHILD)).toEqual([]);
+        const notices = sessionStart(refused.handlers, UI);
+        expect(notices).toHaveLength(2);
+        expect(notices[0]?.[0]).toContain("eidnara_test_queued_refusal");
+        expect(notices[1]).toEqual([
+            `${refusalText("future_feature_flag", configPath)} ${RELOAD}`,
+            "warning",
+        ]);
+        expect(sessionStart(refused.handlers, UI)).toEqual([]);
+        expect(sessionStart(child.handlers, UI)).toEqual([notices[1]]);
+        expect(drainSharedStartNotices()).toEqual([]);
     });
+
+    it("writes one stderr line for the first factory run in print, JSON, and OMP headless modes", async () => {
+        const root = isolateXdgEnv();
+        const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
+        const line = `[eidnara] ${refusalText("future_feature_flag", configPath)} ${RERUN}`;
+        for (const ctx of [
+            { hasUI: false, mode: "print" },
+            { hasUI: false, mode: "json" },
+            { hasUI: false },
+        ]) {
+            __test.resetFirstFactoryRun();
+            const run = await refusedFactory();
+            const streams = spyOnStreams();
+            try {
+                expect(sessionStart(run.handlers, ctx)).toEqual([]);
+                expect(sessionStart(run.handlers, ctx)).toEqual([]);
+                expect([ctx, streams.consoleError.mock.calls]).toEqual([ctx, [[line]]]);
+                streams.assertStdoutUntouched();
+            } finally {
+                streams.restore();
+            }
+        }
+        expect(line).not.toContain("/reload");
+    });
+
+    it("keeps an in-process child session's refusal off stderr and shows it at the child's UI start", async () => {
+        const root = isolateXdgEnv();
+        const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
+        const parent = await refusedFactory();
+        const child = await refusedFactory();
+        const streams = spyOnStreams();
+        try {
+            expect(sessionStart(child.handlers, CHILD)).toEqual([]);
+            expect(sessionStart(child.handlers, { hasUI: false })).toEqual([]);
+            expect(streams.consoleError).not.toHaveBeenCalled();
+            expect(sessionStart(parent.handlers, CHILD)).toEqual([]);
+            expect(streams.consoleError).toHaveBeenCalledTimes(1);
+            streams.assertStdoutUntouched();
+        } finally {
+            streams.restore();
+        }
+        expect(sessionStart(child.handlers, UI)).toEqual([
+            [`${refusalText("future_feature_flag", configPath)} ${RELOAD}`, "warning"],
+        ]);
+    });
+
+    it("tells a Pi RPC client to restart Pi to retry the load", async () => {
+        const root = isolateXdgEnv();
+        const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
+        const run = await refusedFactory();
+        expect(sessionStart(run.handlers, { hasUI: true, mode: "rpc" })).toEqual([
+            [`${refusalText("future_feature_flag", configPath)} ${RESTART}`, "warning"],
+        ]);
+    });
+
+    it("keeps the refusal nonfatal when stderr is a closed pipe", async () => {
+        const root = isolateXdgEnv();
+        writeConfig(userConfigPath(root), { future_feature_flag: true });
+        const projectDir = join(root, "project");
+        mkdirSync(projectDir);
+        const child = spawn(
+            process.execPath,
+            [join(import.meta.dir, "__tests__", "refusal-stderr-child.ts")],
+            {
+                cwd: join(import.meta.dir, ".."),
+                env: { ...process.env, EIDNARA_TEST_CHILD_CWD: projectDir },
+                stdio: ["pipe", "pipe", "pipe"],
+            },
+        );
+        child.stderr.destroy();
+        let stdout = "";
+        const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+        await new Promise<void>((resolve) => {
+            child.stdout.on("data", (chunk: Buffer) => {
+                stdout += chunk.toString();
+                if (stdout.includes("ready")) resolve();
+            });
+            child.on("exit", () => resolve());
+        });
+        child.stdin.end("go\n");
+        const code = await exited;
+
+        expect(stdout).toContain("ready registered\n");
+        expect(stdout).toContain("handled EPIPE\n");
+        expect(code).toBe(0);
+    }, 30_000);
 
     it("names the project config file and nested key", async () => {
         const root = isolateXdgEnv();
@@ -172,22 +323,24 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         const notices = sessionStart(refused.handlers, UI);
         expect(notices).toHaveLength(1);
         expect(notices[0]?.[0]).toContain(`"memory.future_memory_option" in ${configPath}.`);
-        expect(notices[0]?.[0]).toEndWith(RETRY);
+        expect(notices[0]?.[0]).toEndWith(RELOAD);
     });
 
-    it("escapes control characters in a project key before the notice reaches the UI", async () => {
+    it("escapes control, separator, invisible, and astral format characters in a project key before the notice reaches the UI", async () => {
         const root = isolateXdgEnv();
         const checkout = join(root, "checkout");
         mkdirSync(join(checkout, ".git"), { recursive: true });
-        writeConfig(join(checkout, ".eidnara", "eidnara.jsonc"), { "x\u001b[2J\n\u009b\u202e": 1 });
+        writeConfig(join(checkout, ".eidnara", "eidnara.jsonc"), {
+            "x\u001b[2J\n\u009b\u202e\u2029\u{e0041}\u00a0": 1,
+        });
         process.chdir(checkout);
 
         const refused = await refusedFactory();
 
         const notices = sessionStart(refused.handlers, UI);
         expect(notices).toHaveLength(1);
-        expect(notices[0]?.[0]).toContain('"x\\u001b[2J\\n\\u009b\\u202e"');
-        expect(notices[0]?.[0]).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+        expect(notices[0]?.[0]).toContain('"x\\u001b[2J\\n\\u009b\\u202e\\u2029\\u{e0041}\\u00a0"');
+        expect(notices[0]?.[0]).not.toMatch(RAW_DISPLAY_UNSAFE);
     });
 
     it("rejects with any other startup error and clears the latch", async () => {

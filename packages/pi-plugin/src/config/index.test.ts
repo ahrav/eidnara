@@ -110,6 +110,45 @@ describe("loadPiConfig", () => {
         const { error } = userTierRefusal('{"memory": {"futur\\u0065_option": 1}}');
         expect(error.keys).toEqual(["memory.future_option"]);
     });
+
+    it("withholds a literal command name that a substituted command resolves to, in either order", () => {
+        for (const text of [
+            '{"command": {"alpha-cmd": {"template": "t"}, "{env:EIDNARA_TEST_PI_CMD}": {"template": "t", "typo": 1}}}',
+            '{"command": {"{env:EIDNARA_TEST_PI_CMD}": {"template": "t"}, "alpha-cmd": {"template": "t", "typo": 1}}}',
+        ]) {
+            const { error, path } = userTierRefusal(text, { EIDNARA_TEST_PI_CMD: "alpha-cmd" });
+            expect([text, error.keys]).toEqual([text, ["command.<key>.<key>"]]);
+            expect(error.message).toBe(
+                `Unknown Eidnara configuration key "command.<key>.<key>" in ${path}. ` +
+                    "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+            );
+        }
+    });
+
+    it("says why names are withheld when an unquoted token keeps the written user file from parsing", () => {
+        const { error, path } = userTierRefusal(
+            '{"toast_duration_ms": {env:EIDNARA_TEST_PI_NUMBER}, "memory": {"future_memory_option": 1}}',
+            { EIDNARA_TEST_PI_NUMBER: "4000" },
+        );
+        expect(error.keys).toEqual(["<key>.<key>"]);
+        expect(error.message).toContain(
+            `${path}. Key names are withheld because the file is not valid JSONC before {env:} and ` +
+                "{file:} substitution.",
+        );
+    });
+
+    it("reads at most 1 MiB of a tier file and reports a larger one as a load warning", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, JSON.stringify({ future_flag: "x".repeat(1 << 20) }));
+
+        const result = loadPiConfigDetailed({ cwd });
+
+        expect(result.admission.status).toBe("unresolved");
+        expect(result.warnings.join("\n")).toContain(`file exceeds ${1 << 20} bytes`);
+        expect(result.config.enabled).toBe(true);
+    });
     it("rejects removed keys before startup", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

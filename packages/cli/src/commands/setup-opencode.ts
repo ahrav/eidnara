@@ -11,6 +11,7 @@ import {
     foldAuthorityOf,
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     type CompactionPatch,
     type ConflictResult,
@@ -667,7 +668,7 @@ export async function runSetup(
     const projectAdmission = loadProjectTierAdmission(process.cwd());
     const rejection =
         authority.kind === "unresolved"
-            ? `the proposed ${paths.eidnaraConfig} does not load: ${authority.reason}`
+            ? `the proposed user Eidnara config does not load: ${authority.reason}`
             : projectAdmission.status === "unresolved"
               ? `the project Eidnara config does not load: ${projectAdmission.reason}`
               : null;
@@ -959,7 +960,7 @@ function reportReadBack(
     );
     const eidnaraMatches = readSourceText(paths.eidnaraConfig) === proposal;
     log.message(
-        `Read back: ${paths.eidnaraConfig} → ${describeFoldAuthority(written)}; ${paths.opencodeConfig} → compaction.auto=${String(hostFields.auto ?? "unset")}, compaction.prune=${String(hostFields.prune ?? "unset")}`,
+        `Read back: ${shownFilePath(paths.eidnaraConfig)} → ${describeFoldAuthority(written)}; ${shownFilePath(paths.opencodeConfig)} → compaction.auto=${String(hostFields.auto ?? "unset")}, compaction.prune=${String(hostFields.prune ?? "unset")}`,
     );
     if (eidnaraMatches && hostMatches) return true;
     log.warn(

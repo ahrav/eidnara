@@ -12,6 +12,7 @@ import {
     type FoldAuthority,
     foldAuthorityOf,
 } from "@eidnara/opencode/config/fold-authority";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import { type ConflictResult, detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
@@ -463,7 +464,7 @@ export async function runDoctor(
     }
     for (const tier of eidnaraConfigTiers) {
         const fileName = basename(tier.path);
-        pass(`Eidnara ${tier.label} config: ${tier.path}`);
+        pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
         try {
             const raw = readRegularFileSync(tier.path);
             const substituted = substituteConfigVariables({
