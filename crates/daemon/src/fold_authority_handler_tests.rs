@@ -848,9 +848,9 @@ async fn a_sibling_bound_during_the_change_keeps_it_pending() {
     );
 }
 
-fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
     let data_home = dir.path().join("data");
-    let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()));
+    let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
     let handler = Handler::with_producer_factory_and_config(
         Arc::new(TestProducerFactory {
             state: Arc::new(ProducerState::default()),
@@ -871,7 +871,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     assert!(!store.all_block_identities_for_test("ses").is_empty());
     drop((handler, store));
 
-    let (handler, store) = restarted(&dir);
+    let (handler, store) = restarted(&dir).await;
     bind_with(&handler, &project, 7, native_config());
     let _ = call_transform(&handler, big_messages()).await;
     let native = store.load("ses").unwrap();
@@ -879,7 +879,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     assert_eq!(native.meta.revert_epoch, folded.meta.revert_epoch + 1);
     drop((handler, store));
 
-    let (handler, store) = restarted(&dir);
+    let (handler, store) = restarted(&dir).await;
     bind_with(&handler, &project, 7, default_test_config());
     let slice = big_messages_from(40);
     let response = quiet_transform(&handler, slice).await;
@@ -1044,7 +1044,7 @@ async fn run_authority_history(seed: u64, operations: usize) {
             }
             AuthorityOp::Restart => {
                 drop((handler, store));
-                (handler, store) = restarted(&dir);
+                (handler, store) = restarted(&dir).await;
                 model.bound.clear();
             }
         }
@@ -1096,4 +1096,19 @@ fn status_paths_are_percent_encoded_for_the_summary() {
         status_path(Path::new("/home/u/.config/eidnara/eidnara.jsonc")),
         "encoded:/home/u/.config/eidnara/eidnara.jsonc"
     );
+}
+
+/// A task still queued when a test drops its handler owns the store's lease; the restart helper's wait between two tries lets the one runtime thread poll that task, so the next try opens the store.
+#[tokio::test(flavor = "current_thread")]
+async fn the_store_reopen_yields_to_a_queued_task_that_holds_the_lease() {
+    let (handler, store, dir, _project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let owner = tokio::spawn({
+        let store = Arc::clone(&store);
+        async move { drop(store) }
+    });
+    drop((handler, store));
+    let data_home = dir.path().join("data");
+    let _reopened = reopen_store_after_restart(data_home.to_str().unwrap()).await;
+    assert!(owner.is_finished(), "the queued owner ran first");
 }
