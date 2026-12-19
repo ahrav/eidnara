@@ -358,7 +358,7 @@ repository, on the evaluation host.
   first increment. (c) The ten ignored tests that print timings, that no check runs and that nothing names leave by
   #1322; every other ignored test that prints a timing it measured is named by a property record and stays.
 - Reason: (a) the release manifest lists one supported platform; (b) every existing project keeps its identity and
-  its memories; (c) a property record that cites a probe is a target that names it, so removing the probe would
-  change its record.
+  its memories; (c) a property record that cites such a test names it, so removing the test would change its
+  record.
 - Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
   `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
