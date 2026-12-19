@@ -4,15 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostModuleTransport } from "./hooks/context/module-transport";
 import * as rpcServer from "./shared/rpc-server";
-
-let importCounter = 0;
-
-async function freshPluginServer() {
-    const module = (await import(`./index.ts?instance-dispose=${importCounter++}`)) as {
-        default: { server: (ctx: unknown) => Promise<Record<string, unknown>> };
-    };
-    return module.default.server;
-}
+import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
 
 function fakeClient() {
     return {
@@ -25,12 +17,6 @@ function fakeClient() {
             messages: async () => ({ data: [] }),
         },
     };
-}
-
-async function dispose(hooks: Record<string, unknown>, directory: string): Promise<void> {
-    const event = hooks.event as (input: { event: unknown }) => Promise<void>;
-    // The disposal event settles only after capture has stopped and the transport is gone.
-    await event({ event: { type: "server.instance.disposed", properties: { directory } } });
 }
 
 describe("daemon transport teardown on instance disposal", () => {
@@ -78,10 +64,10 @@ describe("daemon transport teardown on instance disposal", () => {
             const hooks = await server({ directory, client: fakeClient() });
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
 
-            await dispose(hooks, otherDirectory);
+            await disposeInstance(hooks, otherDirectory);
             expect(disconnectSpy).not.toHaveBeenCalled();
 
-            await dispose(hooks, directory);
+            await disposeInstance(hooks, directory);
             expect(disconnectSpy).toHaveBeenCalledTimes(1);
         }
     });

@@ -114,11 +114,35 @@ function notificationMatchesSink(notification: RpcNotification, sink: Notificati
     return scopeSeesSession(sink, notification.sessionId);
 }
 
+/** `fanOut` catches each `send` exception and continues to the remaining matching sinks. */
+function fanOut(notification: RpcNotification): void {
+    for (const sink of sinks) {
+        if (!notificationMatchesSink(notification, sink)) continue;
+        try {
+            sink.send(notification);
+        } catch {
+            // A queued notification stays queued for backlog delivery after a failed send.
+        }
+    }
+}
+
+/** Live and queued notifications share the `nextNotificationId` counter. */
+export function liveNotification(type: string, payload: Record<string, unknown>): RpcNotification {
+    return { id: nextNotificationId++, type, payload };
+}
+
 /**
- * The queue retains notifications for backlog delivery until acknowledgement or capacity eviction.
- * A reconnecting TUI can receive retained notifications during its next hello.
- * A failed live send leaves the notification queued unless capacity eviction removes it.
- * */
+ * `broadcastLiveNotification` attempts live-only delivery of one session-less notification to
+ * every registered sink. A true result means at least one sink was registered, even if every
+ * `send` threw.
+ */
+export function broadcastLiveNotification(type: string, payload: Record<string, unknown>): boolean {
+    if (sinks.size === 0) return false;
+    fanOut(liveNotification(type, payload));
+    return true;
+}
+
+/** A pushed notification stays queued after a failed live send. */
 export function pushNotification(
     type: string,
     payload: Record<string, unknown>,
@@ -126,15 +150,7 @@ export function pushNotification(
 ): void {
     const notification: RpcNotification = { id: nextNotificationId++, type, payload, sessionId };
     queue.push(notification);
-    // A thrown `send` call must not block other sinks or the caller.
-    for (const sink of sinks) {
-        if (!notificationMatchesSink(notification, sink)) continue;
-        try {
-            sink.send(notification);
-        } catch {
-            // Ignore `send` failures so the notification remains queued for backlog delivery.
-        }
-    }
+    fanOut(notification);
     // `queue` reserves one notification for each of up to 25 recent scopes during capacity eviction.
     if (queue.length > 100) {
         const reservedIds = new Set<number>();

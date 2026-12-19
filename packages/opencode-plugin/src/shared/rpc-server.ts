@@ -17,12 +17,16 @@ import {
     drainNotifications,
     isLegacySink,
     type NotificationSink,
+    type RpcNotification,
     registerNotificationSink,
     scopeSeesSession,
 } from "./rpc-notifications";
 import { isPidAlive, parseRpcPortFile, rpcPortDir, rpcPortFilePath } from "./rpc-utils";
 
 type RpcHandler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
+
+/** `send` sends one notification frame to the socket that issued the hello and returns the result of `sendFrame`. */
+export type HelloHandoff = (send: (notification: RpcNotification) => boolean) => void;
 
 /** Upper bound on a request body in bytes; `Bun.serve` rejects larger bodies with 413 before buffering. */
 const MAX_BODY_BYTES = 1_048_576;
@@ -92,6 +96,7 @@ export class EidnaraRpcServer {
     // The token protects recompilation, upgrade, dismissal, and push-channel endpoints.
     // The token blocks local processes and browser scripts that discover or guess the port from accessing protected endpoints.
     private readonly token = randomBytes(32).toString("hex");
+    private helloHandoff: HelloHandoff | undefined;
 
     constructor(storageDir: string, directory: string) {
         this.portFilePath = rpcPortFilePath(storageDir, directory, process.pid, this.instanceId);
@@ -101,6 +106,11 @@ export class EidnaraRpcServer {
     /* */
     handle(method: string, handler: RpcHandler): void {
         this.handlers.set(method, handler);
+    }
+
+    /** The server invokes the handoff after an authenticated hello only if `sendFrame` returns true for every backlog notification. */
+    setHelloHandoff(handoff: HelloHandoff): void {
+        this.helloHandoff = handoff;
     }
 
     /** A second `start()` on a running instance returns the existing port instead of binding a second listener. */
@@ -153,7 +163,9 @@ export class EidnaraRpcServer {
             mkdirSync(dir, { recursive: true, mode: 0o700 });
             try {
                 chmodSync(dir, 0o700);
-            } catch {}
+            } catch {
+                // best-effort
+            }
             const tmpPath = `${this.portFilePath}.tmp`;
             // The port-file writer must not reuse a stale temporary file with loose permissions after a crashed write.
             // `writeFileSync` applies `mode` only when creating a file, so remove the stale temporary file first.
@@ -177,7 +189,9 @@ export class EidnaraRpcServer {
             renameSync(tmpPath, this.portFilePath);
             try {
                 chmodSync(this.portFilePath, 0o600);
-            } catch {}
+            } catch {
+                // best-effort
+            }
             log(`[rpc] server listening on 127.0.0.1:${this.port}`);
         } catch (err) {
             // A listener without a port file is unreachable by every client, so the
@@ -407,8 +421,11 @@ export class EidnaraRpcServer {
                           );
             }
             for (const notification of backlog) {
-                if (!this.sendFrame(ws, { type: "notification", notification })) break;
+                if (!this.sendFrame(ws, { type: "notification", notification })) return;
             }
+            this.helloHandoff?.((notification) =>
+                this.sendFrame(ws, { type: "notification", notification }),
+            );
             return;
         }
 

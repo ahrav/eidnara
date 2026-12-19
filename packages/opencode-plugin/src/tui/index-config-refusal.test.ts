@@ -19,27 +19,45 @@ const HOST_ENV = [
 ] as const;
 
 type AlertProps = { title: string; message: string };
+type ToastInput = { message: string; variant: string; duration: number };
+type SlotPlugin = { slots: Record<string, (...args: unknown[]) => unknown> };
 
 function fakeApi(options: {
     directory: string;
     pathGet?: () => Promise<{ data?: { directory?: string } }>;
+    nativeAuto?: boolean;
 }) {
     const alerts: AlertProps[] = [];
+    const confirms: string[] = [];
     const dialogReplace = mock((render: () => unknown) => {
         render();
     });
-    const toast = mock((_input: unknown) => {});
-    const slotRegister = mock((_slot: unknown) => {});
+    const toast = mock((_input: ToastInput) => {});
+    const slotRegister = mock((_slot: SlotPlugin) => {});
     const registerLayer = mock((_layer: unknown) => {});
     const pathGet = mock(options.pathGet ?? (async () => ({ data: {} })));
     const disposers: Array<() => void> = [];
+    const lifetime = new AbortController();
     const accessed: string[] = [];
+    const sessionCalls: string[] = [];
+    const session = new Proxy(
+        {},
+        {
+            get(_target, property) {
+                sessionCalls.push(String(property));
+                return async () => ({ data: [] });
+            },
+        },
+    );
     const target = {
         state: { path: { directory: options.directory } },
         client: {
             path: { get: pathGet },
+            session,
             config: {
-                get: async () => ({ data: { compaction: { auto: true, prune: false } } }),
+                get: async () => ({
+                    data: { compaction: { auto: options.nativeAuto ?? true, prune: false } },
+                }),
             },
         },
         ui: {
@@ -49,10 +67,17 @@ function fakeApi(options: {
                 alerts.push({ title: props.title, message: props.message });
                 return null;
             },
+            DialogConfirm: (props: AlertProps) => {
+                confirms.push(props.title);
+                return null;
+            },
         },
         slots: { register: slotRegister },
         keymap: { registerLayer },
-        lifecycle: { onDispose: (dispose: () => void) => disposers.push(dispose) },
+        lifecycle: {
+            signal: lifetime.signal,
+            onDispose: (dispose: () => void) => disposers.push(dispose),
+        },
     };
     const api = new Proxy(target, {
         get(object, property, receiver) {
@@ -63,59 +88,62 @@ function fakeApi(options: {
     return {
         api,
         alerts,
+        confirms,
         dialogReplace,
         toast,
         slotRegister,
         registerLayer,
         pathGet,
         accessed,
+        sessionCalls,
+        async mountApp() {
+            for (const [plugin] of slotRegister.mock.calls) plugin.slots.app?.({}, {});
+            await Promise.resolve();
+        },
         dispose: () => {
+            lifetime.abort();
             for (const dispose of disposers.splice(0)) dispose();
         },
     };
 }
 
-describe("TUI entry with a config file that holds an unknown key", () => {
-    let directory: string;
-    let configHome: string;
-    let socketStart: ReturnType<typeof spyOn>;
-    let socketStop: ReturnType<typeof spyOn>;
-    let liveEndpoint: ReturnType<typeof spyOn>;
-    const savedEnv: Record<string, string | undefined> = {};
+let directory: string;
+let configHome: string;
+let socketStart: ReturnType<typeof spyOn>;
+let socketStop: ReturnType<typeof spyOn>;
+let liveEndpoint: ReturnType<typeof spyOn>;
+const savedEnv: Record<string, string | undefined> = {};
 
-    beforeEach(() => {
-        directory = mkdtempSync(join(tmpdir(), "eidnara-tui-refusal-project-"));
-        configHome = mkdtempSync(join(tmpdir(), "eidnara-tui-refusal-config-"));
-        for (const key of HOST_ENV) savedEnv[key] = process.env[key];
-        for (const key of HOST_ENV) delete process.env[key];
-        process.env.XDG_CONFIG_HOME = configHome;
-        socketStart = spyOn(notificationSocket, "startNotificationSocket").mockImplementation(
-            () => {},
-        );
-        socketStop = spyOn(notificationSocket, "stopNotificationSocket").mockImplementation(
-            () => {},
-        );
-        liveEndpoint = spyOn(sessionRpc, "hasLiveEndpoint").mockImplementation(async () => false);
-    });
+beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "eidnara-tui-config-project-"));
+    configHome = mkdtempSync(join(tmpdir(), "eidnara-tui-config-home-"));
+    for (const key of HOST_ENV) savedEnv[key] = process.env[key];
+    for (const key of HOST_ENV) delete process.env[key];
+    process.env.XDG_CONFIG_HOME = configHome;
+    socketStart = spyOn(notificationSocket, "startNotificationSocket").mockImplementation(() => {});
+    socketStop = spyOn(notificationSocket, "stopNotificationSocket").mockImplementation(() => {});
+    liveEndpoint = spyOn(sessionRpc, "hasLiveEndpoint").mockImplementation(async () => false);
+});
 
-    afterEach(() => {
-        socketStart.mockRestore();
-        socketStop.mockRestore();
-        liveEndpoint.mockRestore();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
-        for (const dir of [directory, configHome]) rmSync(dir, { recursive: true, force: true });
-    });
-
-    function writeProjectConfig(dir: string, value: unknown): string {
-        const configPath = join(dir, ".eidnara", "eidnara.jsonc");
-        mkdirSync(join(dir, ".eidnara"), { recursive: true });
-        writeFileSync(configPath, JSON.stringify(value));
-        return configPath;
+afterEach(() => {
+    socketStart.mockRestore();
+    socketStop.mockRestore();
+    liveEndpoint.mockRestore();
+    for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
     }
+    for (const dir of [directory, configHome]) rmSync(dir, { recursive: true, force: true });
+});
 
+function writeProjectConfig(dir: string, value: unknown): string {
+    const configPath = join(dir, ".eidnara", "eidnara.jsonc");
+    mkdirSync(join(dir, ".eidnara"), { recursive: true });
+    writeFileSync(configPath, JSON.stringify(value));
+    return configPath;
+}
+
+describe("TUI entry with a config file that holds an unknown key", () => {
     function fileNotice(key: string, configPath: string): string {
         return (
             `Unknown Eidnara configuration key "${key}" in ${configPath}. Remove or rename the key, ` +
@@ -249,6 +277,248 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         } finally {
             process.chdir(cwd);
             rmSync(attachCwd, { recursive: true, force: true });
+        }
+    });
+});
+
+const REMEDY =
+    "Run `eidnara doctor --harness opencode` from this project to find its config files and the plugin log, then fix the settings and restart OpenCode.";
+
+function writeUserConfig(text: string): string {
+    mkdirSync(join(configHome, "eidnara"), { recursive: true });
+    const configPath = join(configHome, "eidnara", "eidnara.jsonc");
+    writeFileSync(configPath, text);
+    return configPath;
+}
+
+function unsetEnv(names: readonly string[]): void {
+    for (const name of names) {
+        if (!(name in savedEnv)) savedEnv[name] = process.env[name];
+        delete process.env[name];
+    }
+}
+
+async function startEntry(options: { nativeAuto?: boolean } = {}) {
+    const fake = fakeApi({ directory, nativeAuto: options.nativeAuto ?? false });
+    await plugin.tui(fake.api as never, undefined, undefined as never);
+    return fake;
+}
+
+function toastLines(fake: ReturnType<typeof fakeApi>): string[][] {
+    return fake.toast.mock.calls.map(([input]) => input.message.split("\n"));
+}
+
+describe("TUI entry config warnings", () => {
+    test("an invalid known value shows one warning toast once the app slot mounts and writes no session", async () => {
+        writeProjectConfig(directory, { toast_duration_ms: "slow" });
+        const fake = await startEntry();
+        try {
+            await Bun.sleep(20);
+            expect(fake.toast).not.toHaveBeenCalled();
+
+            await fake.mountApp();
+            await fake.mountApp();
+
+            expect(fake.toast.mock.calls).toEqual([
+                [
+                    {
+                        message: [
+                            "Eidnara config warning:",
+                            REMEDY,
+                            '- [project config] "toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
+                        ].join("\n"),
+                        variant: "warning",
+                        duration: 5000,
+                    },
+                ],
+            ]);
+            expect(fake.sessionCalls).toEqual([]);
+            expect(socketStart).toHaveBeenCalledTimes(1);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("a clean config registers only the sidebar slot and shows no toast", async () => {
+        writeProjectConfig(directory, { toast_duration_ms: 4000 });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).not.toHaveBeenCalled();
+            expect(
+                fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
+            ).toEqual([["sidebar_content"]]);
+            expect(fake.sessionCalls).toEqual([]);
+            expect(socketStart).toHaveBeenCalledTimes(1);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("a warning label without a file still gets the doctor remedy when both tiers load", async () => {
+        writeUserConfig(JSON.stringify({ cache_ttl: "5m" }));
+        writeProjectConfig(directory, { toast_duration_ms: "slow" });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(toastLines(fake)).toEqual([
+                [
+                    "Eidnara config warning:",
+                    REMEDY,
+                    '- [config] "toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
+                ],
+            ]);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("control, line, bidi, ignorable, space, and astral code points in a warning show escaped on its own line", async () => {
+        const name = "EIDNARA_UNSET_\u001b\n\u009b\u202e\u2028\u2029\u{e0041}\u00a0\ufe0f_Z";
+        unsetEnv([name]);
+        const configPath = writeUserConfig(`{"cache_ttl":"{env:${name}}"}`);
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            const escapedName = String.raw`EIDNARA_UNSET_\u001b\u000a\u009b\u202e\u2028\u2029\u{e0041}\u00a0\ufe0f_Z`;
+            expect(toastLines(fake)).toEqual([
+                [
+                    "Eidnara config warning:",
+                    REMEDY,
+                    `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
+                    expect.stringContaining("not valid JSONC before variable substitution"),
+                ],
+            ]);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("a disabled plugin lists five clipped, escaped warnings under the remedy and count, and starts no socket", async () => {
+        const names = ["A".repeat(600), "B\u{e0041}", "C", "D", "E", "F"].map(
+            (suffix) => `EIDNARA_TUI_WARNING_UNSET_${suffix}`,
+        );
+        unsetEnv(names);
+        writeUserConfig(
+            JSON.stringify({
+                enabled: false,
+                cache_ttl: `5m${names.map((name) => `{env:${name}}`).join("")}`,
+            }),
+        );
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).toHaveBeenCalledTimes(1);
+            const [lines = []] = toastLines(fake);
+            expect(lines.slice(0, 3)).toEqual([
+                "Eidnara config warning:",
+                REMEDY,
+                "Showing 5 of 6 warnings.",
+            ]);
+            const listed = lines.slice(3);
+            expect(listed).toHaveLength(5);
+            expect(listed.every((line) => line.startsWith("- [user config] "))).toBe(true);
+            expect(listed[0]).toEndWith("…");
+            expect(listed[0]?.length).toBeLessThanOrEqual(2 + 512 + 1);
+            expect(listed[0]?.length).toBeGreaterThan(2 + 500);
+            expect(listed[1]).toContain(String.raw`EIDNARA_TUI_WARNING_UNSET_B\u{e0041}`);
+            expect(listed.join("\n")).not.toContain(names[5]);
+            expect(socketStart).not.toHaveBeenCalled();
+            expect(
+                fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
+            ).toEqual([["app"]]);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("exactly five warnings show no count line", async () => {
+        const names = ["A", "B", "C", "D", "E"].map(
+            (suffix) => `EIDNARA_TUI_WARNING_FIVE_${suffix}`,
+        );
+        unsetEnv(names);
+        writeUserConfig(
+            JSON.stringify({ cache_ttl: `5m${names.map((name) => `{env:${name}}`).join("")}` }),
+        );
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            const [lines = []] = toastLines(fake);
+            expect(lines.slice(0, 2)).toEqual(["Eidnara config warning:", REMEDY]);
+            expect(lines.slice(2)).toHaveLength(5);
+            expect(lines.slice(2).every((line) => line.startsWith("- [user config] "))).toBe(true);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("the warning toast lasts the loaded toast_duration_ms, or 5000 ms when it is 0", async () => {
+        for (const [configured, expected] of [
+            [15_000, 15_000],
+            [0, 5000],
+        ] as const) {
+            writeUserConfig(
+                JSON.stringify({ toast_duration_ms: configured, history_summarizer_timeout_ms: 5 }),
+            );
+            const fake = await startEntry();
+            try {
+                await fake.mountApp();
+
+                expect(fake.toast.mock.calls.map(([input]) => input.duration)).toEqual([expected]);
+                expect(fake.toast.mock.calls[0]?.[0].message).toContain(
+                    "history_summarizer_timeout_ms",
+                );
+            } finally {
+                fake.dispose();
+            }
+        }
+    });
+
+    test("an activation after a connection loaded toast_duration_ms 0 still shows its warning with its own duration", async () => {
+        const loadDuration = spyOn(sessionRpc, "loadToastDurationMs").mockImplementation(
+            async () => 0,
+        );
+        try {
+            const first = await startEntry();
+            const [socketOptions] = socketStart.mock.calls[0] ?? [];
+            await (socketOptions as { onConnected: () => Promise<void> }).onConnected();
+            expect(loadDuration).toHaveBeenCalledTimes(1);
+            first.dispose();
+
+            writeUserConfig(
+                JSON.stringify({ toast_duration_ms: 12_000, history_summarizer_timeout_ms: 5 }),
+            );
+            const second = await startEntry();
+            try {
+                await second.mountApp();
+                expect(second.toast.mock.calls.map(([input]) => input.duration)).toEqual([12_000]);
+            } finally {
+                second.dispose();
+            }
+        } finally {
+            loadDuration.mockRestore();
+        }
+    });
+
+    test("an activation disposed before the app slot mounts shows no warning, and the next one shows it once", async () => {
+        writeProjectConfig(directory, { toast_duration_ms: "slow" });
+        const disposed = await startEntry();
+        disposed.dispose();
+        await disposed.mountApp();
+        expect(disposed.toast).not.toHaveBeenCalled();
+
+        const next = await startEntry();
+        try {
+            await next.mountApp();
+            await next.mountApp();
+            expect(next.toast).toHaveBeenCalledTimes(1);
+        } finally {
+            next.dispose();
         }
     });
 });

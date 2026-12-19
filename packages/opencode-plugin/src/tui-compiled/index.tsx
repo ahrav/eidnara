@@ -13,7 +13,7 @@ import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { UnknownConfigKeyError } from "../config/schema/eidnara";
+import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
@@ -44,28 +44,34 @@ function getToastDurationMs() {
 const MAX_SHOWN_CONFIG_WARNINGS = 5;
 const MAX_SHOWN_CONFIG_WARNING_CHARS = 512;
 
-/** A matched code point can move the terminal cursor, reorder or hide text, or pass for an ordinary space. */
-const DISPLAY_UNSAFE = /^(?:[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs})$/u;
-function displayCodePoint(char) {
-  if (!DISPLAY_UNSAFE.test(char)) return char;
-  const hex = (char.codePointAt(0) ?? 0).toString(16);
-  return hex.length <= 4 ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
-}
-
-/** The first piece that would exceed `MAX_SHOWN_CONFIG_WARNING_CHARS` ends the scan, bounding the work per warning. */
-function shownConfigWarning(warning) {
-  let shown = "";
-  for (const char of warning) {
-    const piece = displayCodePoint(char);
-    if (shown.length + piece.length > MAX_SHOWN_CONFIG_WARNING_CHARS) return `${shown}…`;
-    shown += piece;
-  }
-  return shown;
-}
+/** The remedy and any shown/total summary appear above the warning list, so both stay above wrapped warning text. */
 function configWarningToastMessage(warnings) {
-  const listed = warnings.slice(0, MAX_SHOWN_CONFIG_WARNINGS).map(warning => `- ${shownConfigWarning(warning)}`);
-  const unlisted = warnings.length - listed.length;
-  return ["Eidnara config warning:", ...listed, ...(unlisted > 0 ? [`- and ${unlisted} more`] : []), "Fix the config file each warning names, then restart OpenCode."].join("\n");
+  const listed = warnings.slice(0, MAX_SHOWN_CONFIG_WARNINGS).map(warning => `- ${shownPlainText(warning, MAX_SHOWN_CONFIG_WARNING_CHARS)}`);
+  return ["Eidnara config warning:", "Run `eidnara doctor --harness opencode` from this project to find its config files and the plugin log, then fix the settings and restart OpenCode.", ...(listed.length < warnings.length ? [`Showing ${listed.length} of ${warnings.length} warnings.`] : []), ...listed].join("\n");
+}
+function showConfigWarningsOnMount(api, warnings, toastDurationMs) {
+  const message = configWarningToastMessage(warnings);
+  // Startup config warnings use `DEFAULT_TOAST_DURATION_MS` when `toast_duration_ms` is 0 so the diagnostic stays visible.
+  const durationOverrideMs = typeof toastDurationMs === "number" && toastDurationMs > 0 ? toastDurationMs : DEFAULT_TOAST_DURATION_MS;
+  let shown = false;
+  api.slots.register({
+    slots: {
+      app() {
+        if (!shown) {
+          shown = true;
+          queueMicrotask(() => {
+            if (api.lifecycle.signal.aborted) return;
+            showToast(api, {
+              message,
+              variant: "warning",
+              durationOverrideMs
+            });
+          });
+        }
+        return null;
+      }
+    }
+  });
 }
 function showToast(api, input) {
   const duration = typeof input.durationOverrideMs === "number" && Number.isFinite(input.durationOverrideMs) ? input.durationOverrideMs : getToastDurationMs();
@@ -1313,7 +1319,8 @@ async function runTuiProbe(api) {
  * commands still reach the same dialogs through notifications.
  */
 function registerCommandPaletteEntries(api) {
-  // SAFETY: `ApiAny` types `command.register` callback results as `Record<string, unknown>[]`; `TuiPluginApi` requires each entry to include `title: string` and `value: string`.
+  // SAFETY: every entry passed through `ApiAny` sets the required fields of its host entry type:
+  // `TuiCommand` for `command.register` and the keymap layer command for `registerLayer`.
   const apiAny = api;
   if (typeof apiAny.keymap?.registerLayer === "function") {
     try {
@@ -1399,10 +1406,7 @@ const tui = async (api, _options, _meta) => {
   }
   // The entry reports config warnings even when the plugin is disabled.
   if (pluginConfig?.configWarnings?.length) {
-    showToast(api, {
-      message: configWarningToastMessage(pluginConfig.configWarnings),
-      variant: "warning"
-    });
+    showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
   }
   if (pluginConfig?.enabled === false) return;
   // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
