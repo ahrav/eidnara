@@ -555,7 +555,7 @@ impl Envelope<'_> {
     /// index. The read stops at a second such object. Each row it reads whose
     /// link names `object_id`, including rows invalidated at another commit, is
     /// charged against `rows`; the read stops with
-    /// [`SupersessionPredecessor::RowsSpent`] when it would read a row with
+    /// [`SupersessionPredecessor::RowsSpent`] at the first row it reads with
     /// `rows` at zero.
     pub fn sole_supersession_predecessor(
         &self,

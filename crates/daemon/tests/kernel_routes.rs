@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use daemon::kernel_route_fixtures::{
     DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
     ingest_finish_request, ingest_page_request, ingest_request, intent, project_scope_spec,
-    read_request, route_identity, seed_domain, sha256_hex, wire_intent,
+    read_request, route_identity, route_request, seed_domain, sha256_hex, wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -186,12 +186,17 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     handler.shutdown().await.unwrap();
 }
 
-/// Encodes a prepared response the way the transport would and parses it back.
-fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+/// Encodes a prepared response the way the transport would.
+fn response_bytes(output: &daemon::dispatch::PreparedOutput) -> Vec<u8> {
     let measured = output.measure().expect("response measures");
     let mut bytes = Vec::with_capacity(measured.len());
     measured.write_to(&mut bytes).expect("response encodes");
-    serde_json::from_slice(&bytes).expect("response is JSON")
+    bytes
+}
+
+/// Encodes a prepared response the way the transport would and parses it back.
+fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+    serde_json::from_slice(&response_bytes(output)).expect("response is JSON")
 }
 
 fn kernel_block(health: &host_runtime::HealthReport) -> serde_json::Value {
@@ -7538,8 +7543,6 @@ async fn a_lagging_claim_consumer_leaves_a_gated_read_and_health_as_they_are() {
 // `kernel.chain`
 // ---------------------------------------------------------------------------
 
-use daemon::kernel_route_fixtures::route_request;
-
 fn chain_request(project: &Path, session: &str, ids: &[&str]) -> Value {
     let mut request = route_request("kernel.chain", session, project);
     request["ids"] = json!(ids);
@@ -7585,18 +7588,29 @@ impl Daemon {
         response
     }
 
-    async fn commit_on(
-        &self,
-        route: RouteHandle,
-        project: &Path,
-        key: &str,
-        operations: Vec<Value>,
-    ) -> Value {
-        let mut request = commit_request(project, SESSION, key, operations, vec![]);
-        request["session_id"] = json!("session-b");
-        let response = self.call(route, request).await;
-        assert_state(&response, "available", None);
-        response
+    /// `kernel.chain`'s reply on the first project's route, as the transport
+    /// would write it.
+    async fn chain_bytes(&self, ids: &[&str]) -> Vec<u8> {
+        let request = chain_request(&self.project, SESSION, ids);
+        let PreparedOutcome::Response(output) = self
+            .handler
+            .dispatch_value_for_test(self.route, request)
+            .await
+        else {
+            panic!("kernel.chain did not respond");
+        };
+        response_bytes(&output)
+    }
+
+    /// The scope id of the second project, read back off its first row.
+    async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
+        let read = self
+            .call(
+                route,
+                read_request(project, "session-b", "explicit_search", None),
+            )
+            .await;
+        read["rows"][0]["scope_id"].as_str().unwrap().to_string()
     }
 }
 
@@ -7809,17 +7823,18 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
         .commit("create", vec![insert_decision(1)], vec![])
         .await;
     let (route_b, project_b) = daemon.bind_project("project-b").await;
-    daemon
-        .commit_on(route_b, &project_b, "create-b", vec![insert_decision(5)])
-        .await;
-    daemon
-        .commit_on(
-            route_b,
-            &project_b,
-            "revise-b",
-            vec![supersede_decision(5, decision_spec(6))],
-        )
-        .await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(5)],
+    )
+    .await;
+    assert_state(&created, "available", None);
+    let revise = vec![supersede_decision(5, decision_spec(6))];
+    let revised = commit_b(&daemon, route_b, &project_b, "revise-b", revise).await;
+    assert_state(&revised, "available", None);
     let on_a = daemon
         .chain(&["decision-object-5", "never-written", "decision-object-6"])
         .await;
@@ -7827,6 +7842,11 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     // The whole reply for the foreign id is the reply for an unwritten one, byte for byte.
     assert_eq!(
         daemon.chain_bytes(&["decision-object-5"]).await,
+        daemon.chain_bytes(&["never-written"]).await
+    );
+    // The comparison sees a difference where there is one.
+    assert_ne!(
+        daemon.chain_bytes(&["decision-object-1"]).await,
         daemon.chain_bytes(&["never-written"]).await
     );
     let on_b = daemon
@@ -7884,33 +7904,6 @@ fn extend_chain(
     }
 }
 
-impl Daemon {
-    /// `kernel.chain`'s reply on the first project's route, as the transport
-    /// would write it.
-    async fn chain_bytes(&self, ids: &[&str]) -> Vec<u8> {
-        let request = chain_request(&self.project, SESSION, ids);
-        let PreparedOutcome::Response(output) = self
-            .handler
-            .dispatch_value_for_test(self.route, request)
-            .await
-        else {
-            panic!("kernel.chain did not respond");
-        };
-        let measured = output.measure().expect("response measures");
-        let mut bytes = Vec::with_capacity(measured.len());
-        measured.write_to(&mut bytes).expect("response encodes");
-        bytes
-    }
-
-    /// The scope id of the second project, read back off its first row.
-    async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
-        let mut request = read_request(project, SESSION, "explicit_search", None);
-        request["session_id"] = json!("session-b");
-        let read = self.call(route, request).await;
-        read["rows"][0]["scope_id"].as_str().unwrap().to_string()
-    }
-}
-
 /// A walk that steps onto an object of another project answers `absent`, in
 /// each direction, as a row with no scope does.
 #[tokio::test]
@@ -7923,9 +7916,15 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
         .await;
     let scope_a = daemon.project_scope_id().await;
     let (route_b, project_b) = daemon.bind_project("project-b").await;
-    daemon
-        .commit_on(route_b, &project_b, "create-b", vec![insert_decision(2)])
-        .await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(2)],
+    )
+    .await;
+    assert_state(&created, "available", None);
     let scope_b = daemon.scope_id_on(route_b, &project_b).await;
     extend_chain(&store, "x", &scope_a, 0..=0);
     let before = daemon.chain(&["chain-x-0"]).await;
@@ -7972,6 +7971,10 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
     let at_bound = daemon.chain(&["chain-a-0", "chain-a-1024"]).await;
     let entry = resolved("chain-a-0", "chain-a-1024", "chain-a-0", 1025, true);
     assert_eq!(at_bound["chains"], json!([entry, entry]));
+    // 64 ids one link below the head read 4,095 rows each, 262,080 in all,
+    // which the request's row total holds.
+    let full = daemon.chain(&["chain-a-1023"; 64]).await;
+    assert_eq!(full["chains"], json!(vec![entry; 64]));
 
     extend_chain(&store, "a", &scope_a, 1025..=1025);
     let past = daemon
@@ -8038,6 +8041,44 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
             resolved("chain-a-0", "chain-a-2000", "chain-a-2000", 2001, true),
         ])
     );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The route's row total: a survivor with 4,097 rows folded into it reads
+/// 4,097 rows on its backward step, so 63 copies of its id fit the 262,144
+/// rows of one request and the 64th answers `unresolved`.
+#[tokio::test]
+async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let survivor = chain_spec("f", 5000, &scope_a);
+    store
+        .commit(intent("fold-sources"), |envelope| {
+            envelope.insert_decision(survivor.clone())?;
+            for index in 0..4097 {
+                envelope.insert_decision(chain_spec("f", index, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("folds"), |envelope| {
+            for index in 0..4097 {
+                envelope.correct_decision(&format!("chain-f-{index}"), survivor.clone())?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let chains = daemon.chain(&["chain-f-5000"; 64]).await;
+    let entry = resolved("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001, true);
+    let mut expected = vec![entry; 63];
+    expected.push(json!({"state": "unresolved"}));
+    assert_eq!(chains["chains"], json!(expected));
     daemon.handler.shutdown().await.unwrap();
 }
 

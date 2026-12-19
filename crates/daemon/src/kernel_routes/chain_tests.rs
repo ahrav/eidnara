@@ -117,7 +117,7 @@ fn three_links(fixture: &Fixture) {
 
 /// Three links resolve under a bound of three and stop under two, for the
 /// named id's backward walk alone (`c3`, its own head) and for the head's
-/// backward walk alone (`c1`: one hop forward, one back, three from the head).
+/// backward walk alone (`c2`: one hop forward, two back, three from the head).
 #[test]
 fn each_backward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
     let fixture = Fixture::new();
@@ -191,8 +191,9 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
 
 /// `c0` of `c0 -> c1 -> c2` reads six rows: two forward loads, none back
 /// from `c0`, and from `c2` back a link row and a load for each of two hops.
-/// Past the total each later id of the project answers `unresolved`, and a
-/// foreign or unwritten id still answers `absent`.
+/// Past the total each later id of the project answers `unresolved`, also `s`,
+/// whose walks read no row, and a foreign or unwritten id still answers
+/// `absent`. At the total, `s` still resolves.
 #[test]
 fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     let fixture = Fixture::new();
@@ -200,16 +201,19 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     fixture.insert("c0", 1, scope);
     fixture.correct("c0", "c1", 2, scope);
     fixture.correct("c1", "c2", 3, scope);
+    fixture.insert("s", 1, scope);
     fixture.insert("x", 1, &fixture.scope_b);
     let entry = resolved("c0", "c2", "c0", 3);
-    let ids = ["c0", "x", "never", "c0"];
+    let single = resolved("s", "s", "s", 1);
+    let ids = ["c0", "x", "never", "c0", "s"];
     assert_eq!(
         fixture.lookup(&ids, 4, 12),
         [
             entry.clone(),
             ChainEntry::Absent,
             ChainEntry::Absent,
-            entry.clone()
+            entry.clone(),
+            single
         ]
     );
     assert_eq!(
@@ -218,6 +222,7 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
             entry,
             ChainEntry::Absent,
             ChainEntry::Absent,
+            ChainEntry::Unresolved,
             ChainEntry::Unresolved
         ]
     );
@@ -227,6 +232,7 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
             ChainEntry::Unresolved,
             ChainEntry::Absent,
             ChainEntry::Absent,
+            ChainEntry::Unresolved,
             ChainEntry::Unresolved
         ]
     );

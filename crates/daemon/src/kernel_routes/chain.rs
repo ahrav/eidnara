@@ -32,12 +32,14 @@ pub const MAX_CHAIN_IDS: usize = 64;
 /// `unresolved`.
 pub const MAX_CHAIN_HOPS: usize = 1024;
 
-/// Registry rows the walks of one request read, past which each remaining id
-/// of the bound project answers `unresolved`. A backward step reads every row
-/// whose link names the object, and each later fold into it adds one, so the
-/// hop bound alone leaves a request's reads unbounded. This total covers 64
-/// ids whose chains each stay within [`MAX_CHAIN_HOPS`] links: at most 4,096
-/// rows each, one per forward step and two per backward step.
+/// Registry rows the walks of one request read, past which the id being
+/// walked and each remaining id of the bound project answer `unresolved`. A
+/// backward step reads every row whose link names the object, and each later
+/// fold into it adds one, so the hop bound alone leaves a request's reads
+/// unbounded. A load of an object a walk steps onto is one row, and so is each
+/// row a backward step reads. An id of a chain of `L` links with no fold or
+/// merge rows, named `k` links from its first id, reads `3L + k` rows, at most
+/// 4,095 within [`MAX_CHAIN_HOPS`], so 64 such ids fit the total.
 pub const MAX_CHAIN_ROWS: usize = MAX_CHAIN_IDS * 4 * MAX_CHAIN_HOPS;
 
 /// How long the route waits for a pooled reader.
@@ -58,8 +60,9 @@ pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total; the entry carries no chain fact. The hop bound's cause stands
-    /// until the chain changes, while the row total's depends on the other
-    /// ids of the request.
+    /// until the chain changes. The row total's depends on the other ids of
+    /// the request, and stands for an id asked alone once the rows that link
+    /// to one member of its chain pass the total.
     Unresolved,
     Resolved {
         first_id: String,
@@ -73,7 +76,8 @@ pub(crate) enum ChainEntry {
 /// Why a walk ended short of its end.
 enum Stop {
     Outside,
-    PastBound,
+    HopBound,
+    RowsSpent,
     Kernel(KernelError),
 }
 
@@ -97,6 +101,14 @@ enum Direction {
 pub(crate) struct Bounds {
     pub(crate) max_hops: usize,
     pub(crate) rows: usize,
+}
+
+impl Bounds {
+    /// Charges one row, or stops the walk when none is left.
+    fn charge(&mut self) -> Result<(), Stop> {
+        self.rows = self.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
+        Ok(())
+    }
 }
 
 /// The object when it passes the bound project's scope test, else `None`. The
@@ -135,19 +147,16 @@ fn walk(
             )? {
                 SupersessionPredecessor::Sole(previous) => Some(previous),
                 SupersessionPredecessor::NotSole => None,
-                SupersessionPredecessor::RowsSpent => return Err(Stop::PastBound),
+                SupersessionPredecessor::RowsSpent => return Err(Stop::RowsSpent),
             },
         };
         let Some(next) = next else {
             return Ok(current);
         };
         if hops == bounds.max_hops {
-            return Err(Stop::PastBound);
+            return Err(Stop::HopBound);
         }
-        let Some(left) = bounds.rows.checked_sub(1) else {
-            return Err(Stop::PastBound);
-        };
-        bounds.rows = left;
+        bounds.charge()?;
         hops += 1;
         current = in_project(envelope, filter, &next)?.ok_or(Stop::Outside)?;
     }
@@ -191,15 +200,23 @@ pub(crate) fn chain_entries(
     ids: &[String],
     mut bounds: Bounds,
 ) -> Result<Vec<ChainEntry>, KernelError> {
+    let mut spent = false;
     ids.iter()
         .map(|object_id| {
             let Some(named) = in_project(envelope, filter, object_id)? else {
                 return Ok(ChainEntry::Absent);
             };
+            if spent {
+                return Ok(ChainEntry::Unresolved);
+            }
             match resolve(envelope, filter, &mut bounds, named) {
                 Ok(entry) => Ok(entry),
                 Err(Stop::Outside) => Ok(ChainEntry::Absent),
-                Err(Stop::PastBound) => Ok(ChainEntry::Unresolved),
+                Err(Stop::HopBound) => Ok(ChainEntry::Unresolved),
+                Err(Stop::RowsSpent) => {
+                    spent = true;
+                    Ok(ChainEntry::Unresolved)
+                }
                 Err(Stop::Kernel(error)) => Err(error),
             }
         })
