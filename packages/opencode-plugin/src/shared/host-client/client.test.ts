@@ -369,6 +369,39 @@ describe("HostClient", () => {
         expect(daemon.drain()).toBeNull();
     });
 
+    test("one abort of a published routed request sends one Cancel for its correlation", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const handle = await opening;
+
+        const controller = new AbortController();
+        const pending = client.request(handle, { method: "ping" }, { signal: controller.signal });
+        const request = await daemon.nextRequest();
+        controller.abort();
+        const failure = await rejection(pending);
+        expect(failure.kind).toBe("outcome_unknown");
+        expect(failure.code).toBe("aborted");
+
+        const cancels: number[] = [];
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < 50) {
+            const frame = daemon.drain();
+            if (frame === null) {
+                await delay(2);
+                continue;
+            }
+            if (frame.header.ty === FrameType.Cancel && frame.header.corr === request.header.corr) {
+                expect(frame.header.channel).toBe(request.header.channel);
+                cancels.push(frame.header.channel);
+            }
+        }
+        expect(cancels).toHaveLength(1);
+
+        daemon.respond(request.header, { ok: true });
+        await failure.cleanup;
+    });
+
     test("managed route cache keys cannot collide on delimiter bytes inside identity fields", async () => {
         const { client, daemon } = await connected();
 

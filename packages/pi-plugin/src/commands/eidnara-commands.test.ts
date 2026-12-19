@@ -3,8 +3,13 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
-import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
+import { createFakePi, fakeContext, fakeKernelResolver, selectUi } from "../__tests__/test-utils";
+import {
+    COMPACTION_OFF_COMMAND_UNAVAILABLE,
+    RECOMP_CONFIRM_MESSAGE,
+    RECOMP_CONFIRM_TITLE,
+    RECOMP_DECLINED,
+} from "./daemon-session-routes";
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
@@ -53,16 +58,18 @@ function harness() {
             handler: (args: string, ctx: unknown) => Promise<void>;
         };
         const base = fakeContext("ses-1", CWD);
+        const { ui, ...rest } = ctx;
         await command.handler(args, {
             ...base,
             hasUI: false,
+            ...rest,
             ui: {
                 ...base.ui,
                 setStatus: (_key: string, text: string | undefined) => {
                     footer.push(text);
                 },
+                ...(ui as Record<string, unknown> | undefined),
             },
-            ...ctx,
         });
         return entries;
     };
@@ -376,6 +383,105 @@ describe("Pi /eidnara-recomp", () => {
         const [entry] = await run("eidnara-recomp");
         expect(entry?.text).toBe(COMPACTION_OFF_COMMAND_UNAVAILABLE);
         expect(module.calls).toHaveLength(0);
+        expect(footer).toHaveLength(0);
+    });
+
+    it("asks in the interactive UI with No first, and the preselected No or Escape leaves the folds alone", async () => {
+        for (const answer of ["initial", "escape"]) {
+            const { pi, run, footer } = harness();
+            const module = fakeModuleClient(() => ({ result: { disposition: "started" } }));
+            registerCtxRecompCommand(pi, { moduleClient: module.client });
+            const { select, questions } = selectUi(answer);
+            const entries = await run("eidnara-recomp", "", {
+                mode: "tui",
+                hasUI: true,
+                ui: { select },
+            });
+            expect(questions.map((question) => question.options)).toEqual([["No", "Yes"]]);
+            expect(questions[0]?.title).toBe(`${RECOMP_CONFIRM_TITLE}\n${RECOMP_CONFIRM_MESSAGE}`);
+            expect(questions[0]?.opts?.blockedKind).toBe("permission");
+            expect(module.calls).toHaveLength(0);
+            expect(footer).toHaveLength(0);
+            expect(entries.map((entry) => entry.text)).toEqual([RECOMP_DECLINED]);
+        }
+    });
+
+    it("tells the user that recomp deletes the saved folds and that later turns fold only what Pi supplies", () => {
+        expect(RECOMP_CONFIRM_MESSAGE).toContain(
+            "deletes this session's saved Eidnara folds and their stored transcripts now",
+        );
+        expect(RECOMP_CONFIRM_MESSAGE).toContain(
+            "Later turns fold again only the history Pi still supplies, which after a Pi compaction begins with Pi's summary of the older messages.",
+        );
+        expect(RECOMP_CONFIRM_MESSAGE).toContain("each model attempt may be charged");
+        expect(RECOMP_CONFIRM_MESSAGE).toContain("The deleted folds cannot be restored.");
+        expect(RECOMP_CONFIRM_MESSAGE).not.toContain("raw Pi session");
+    });
+
+    it("runs session.recomp once the user selects Yes, and asks a UI context with no mode", async () => {
+        for (const mode of ["tui", undefined]) {
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: { disposition: "started" } }));
+            registerCtxRecompCommand(pi, { moduleClient: module.client });
+            const { select, questions } = selectUi("Yes");
+            const [entry] = await run("eidnara-recomp", "", { mode, hasUI: true, ui: { select } });
+            expect(questions).toHaveLength(1);
+            expect(module.calls.map((call) => call.method)).toEqual(["session.recomp"]);
+            expect(entry?.text).toContain("HistorySummarizer recomp started.");
+        }
+    });
+
+    it("runs session.recomp without asking in rpc, json, and print modes", async () => {
+        for (const mode of ["rpc", "json", "print"]) {
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: { disposition: "started" } }));
+            registerCtxRecompCommand(pi, { moduleClient: module.client });
+            const { select, questions } = selectUi("initial");
+            await run("eidnara-recomp", "", { mode, hasUI: mode === "rpc", ui: { select } });
+            expect(questions).toHaveLength(0);
+            expect(module.calls.map((call) => call.method)).toEqual(["session.recomp"]);
+        }
+    });
+
+    it("refuses a range, malformed arguments, and compaction-off mode in the interactive UI without asking", async () => {
+        const cases: Array<[string, boolean]> = [
+            ["1-40", false],
+            ["bogus", false],
+            ["", true],
+        ];
+        for (const [args, compactionOff] of cases) {
+            const { pi, run, footer } = harness();
+            const module = fakeModuleClient(() => ({ result: { disposition: "started" } }));
+            registerCtxRecompCommand(pi, { moduleClient: module.client, compactionOff });
+            const { select, questions } = selectUi("Yes");
+            const entries = await run("eidnara-recomp", args, {
+                mode: "tui",
+                hasUI: true,
+                ui: { select },
+            });
+            expect(questions).toHaveLength(0);
+            expect(module.calls).toHaveLength(0);
+            expect(footer).toHaveLength(0);
+            expect(entries).toHaveLength(1);
+        }
+    });
+
+    it("settles a pending question at runtime shutdown with no call, no entry, and no footer", async () => {
+        const { pi, run, footer } = harness();
+        const module = fakeModuleClient(() => ({ result: { disposition: "started" } }));
+        const lifetime = new AbortController();
+        registerCtxRecompCommand(pi, {
+            moduleClient: module.client,
+            runtimeClosing: lifetime.signal,
+        });
+        const { select, questions } = selectUi("hold");
+        const pending = run("eidnara-recomp", "", { mode: "tui", hasUI: true, ui: { select } });
+        await Bun.sleep(0);
+        expect(questions[0]?.opts?.signal).toBe(lifetime.signal);
+        lifetime.abort();
+        const entries = await pending;
+        expect(module.calls).toHaveLength(0);
+        expect(entries).toHaveLength(0);
         expect(footer).toHaveLength(0);
     });
 });

@@ -306,6 +306,71 @@ describe("transient route-open rejections retry inside the deadline", () => {
         expect(attempts).toBe(3);
     });
 
+    test("an opening whose only waiter aborted during backoff starts no further bind", async () => {
+        const transport = internals(
+            new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json")),
+        );
+        let attempts = 0;
+        const client = {
+            routeOpen: async () => {
+                attempts += 1;
+                throw new HostCallError("terminal", "module is reloading", "module_reloading");
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+        const controller = new AbortController();
+
+        const waiting = transport.ensureRoute(
+            "s",
+            "/tmp",
+            Deadline.start(5_000),
+            controller.signal,
+        );
+        await Bun.sleep(20);
+        expect(attempts).toBe(1);
+        controller.abort(new Error("wrapup cancelled"));
+        await expect(waiting).rejects.toThrow("wrapup cancelled");
+        await Bun.sleep(300);
+
+        expect(attempts).toBe(1);
+    });
+
+    test("a joiner still waiting keeps the retries going after the creating caller aborts", async () => {
+        const transport = internals(
+            new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json")),
+        );
+        const route = { channel: 4, epoch: 1 } as unknown as RouteHandle;
+        let attempts = 0;
+        const client = {
+            routeOpen: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    throw new HostCallError("terminal", "module is reloading", "module_reloading");
+                }
+                return route;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => ({ client });
+        const controller = new AbortController();
+
+        const creator = transport.ensureRoute(
+            "s",
+            "/tmp",
+            Deadline.start(5_000),
+            controller.signal,
+        );
+        await Bun.sleep(20);
+        const joiner = transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
+        await Bun.sleep(0);
+        controller.abort(new Error("creator cancelled"));
+        await expect(creator).rejects.toThrow("creator cancelled");
+
+        await expect(joiner).resolves.toMatchObject({ route });
+        expect(attempts).toBe(2);
+    });
+
     test("a non-allowlisted terminal code is not retried", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let attempts = 0;

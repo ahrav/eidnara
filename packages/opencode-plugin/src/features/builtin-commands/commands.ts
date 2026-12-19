@@ -1,4 +1,5 @@
 import { MEMORY_MARK_COMMAND, MEMORY_MARK_DESCRIPTION } from "../../shared/memory-mark-command";
+import { WRAPUP_CANCEL_COMMAND } from "../../shared/wrapup-command";
 import type { BuiltinCommandConfig } from "./types";
 
 const COMPACTION_ENABLED_PATH = `compaction${".enabled"}`;
@@ -15,13 +16,13 @@ export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinComm
         "eidnara-recomp": {
             template: "eidnara-recomp",
             description: compactionEnabled
-                ? "Rebuild history_segments and facts from raw history"
+                ? "Delete this session's saved folds so later turns fold the history again; the summarizer models may charge for each fold"
                 : unavailableInCompactionOff("eidnara-recomp"),
         },
         "eidnara-wrapup": {
             template: "eidnara-wrapup",
             description: compactionEnabled
-                ? "Compact older live history while keeping the newest messages raw; `/eidnara-wrapup cancel` stops a running wrapup"
+                ? `Compact older live history while keeping the newest messages raw; the summarizer models may charge for each round; \`${WRAPUP_CANCEL_COMMAND}\` requests cancellation of a running wrapup`
                 : unavailableInCompactionOff("eidnara-wrapup"),
         },
         "eidnara-flush": {

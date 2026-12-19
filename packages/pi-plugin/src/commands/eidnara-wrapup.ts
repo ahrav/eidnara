@@ -1,8 +1,17 @@
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { CancellableLoader } from "@earendil-works/pi-tui";
-import { parseWrapupArgs, WRAPUP_CANCELLED } from "@eidnara/opencode/hooks/context/command-handler";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
 import {
+    cancelWrapups,
+    parseWrapupArgs,
+    trackWrapup,
+    WRAPUP_CANCEL_REQUESTED,
+    WRAPUP_CANCELLED,
+    WRAPUP_NOTHING_TO_CANCEL,
+    WRAPUP_STARTING,
+} from "@eidnara/opencode/shared/wrapup-command";
+import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
@@ -12,38 +21,18 @@ import {
     rustCommandId,
     WRAPUP_CONFIRM_TITLE,
     WRAPUP_DECLINED,
-    WRAPUP_PROGRESS_MESSAGE,
     wrapupConfirmMessage,
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
 
 export type RegisterCtxWrapupDeps = DaemonSessionDeps;
 
-/** The spinner stays open until `call` settles; pressing Escape aborts `cancel` and dismisses the spinner at once. */
-function showWrapupProgress(
-    ctx: ExtensionCommandContext,
-    call: Promise<unknown>,
-    cancel: AbortController,
-): Promise<void> {
-    return ctx.ui
-        .custom<void>((tui, theme, _keybindings, done) => {
-            const loader = new CancellableLoader(
-                tui,
-                (text) => theme.fg("accent", text),
-                (text) => theme.fg("muted", text),
-                WRAPUP_PROGRESS_MESSAGE,
-            );
-            loader.onAbort = () => {
-                cancel.abort();
-                done();
-            };
-            call.then(
-                () => done(),
-                () => done(),
-            );
-            return loader;
-        })
-        .catch(() => undefined);
+function postResult(pi: ExtensionAPI, text: string): void {
+    sendCtxStatusMessage(pi, {
+        title: "/eidnara-wrapup",
+        text,
+        level: operationMessageLevel(text),
+    });
 }
 
 export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrapupDeps): void {
@@ -70,56 +59,74 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
 
             let result: string;
             const parsed = parseWrapupArgs(args);
-            const interactive = isInteractiveTui(ctx);
-            if (!parsed.ok) {
+            if (parsed.kind === "error") {
                 result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
-            } else if (
-                interactive &&
-                !(await ctx.ui.confirm(
+                postResult(pi, result);
+                return;
+            }
+            if (parsed.kind === "cancel") {
+                postResult(
+                    pi,
+                    cancelWrapups(sessionId) > 0
+                        ? WRAPUP_CANCEL_REQUESTED
+                        : WRAPUP_NOTHING_TO_CANCEL,
+                );
+                return;
+            }
+            const interactive = isInteractiveTui(ctx);
+            if (interactive) {
+                const approved = await approvePaidCommand(
+                    ctx,
                     WRAPUP_CONFIRM_TITLE,
                     wrapupConfirmMessage(parsed.messagesToKeep, MAX_WRAPUP_REQUEST_BUDGET_MS),
-                ))
-            ) {
-                result = WRAPUP_DECLINED;
-            } else {
-                sendCtxStatusMessage(pi, {
-                    title: "/eidnara-wrapup",
-                    text: "## Eidnara Wrapup\n\nStarting wrapup…",
-                    level: "info",
-                });
-                // The TUI's controller lets Escape cancel the wrapup when `ctx.signal` is undefined.
-                const cancel = interactive ? new AbortController() : undefined;
-                const signal =
-                    cancel === undefined
-                        ? ctx.signal
-                        : ctx.signal
-                          ? AbortSignal.any([ctx.signal, cancel.signal])
-                          : cancel.signal;
-                const call = callDaemonSession(
-                    deps,
-                    { cwd: ctx.cwd, signal },
-                    "session.wrapup",
-                    {
-                        method: "session.wrapup",
-                        session_id: sessionId,
-                        keep: parsed.messagesToKeep,
-                        command_id: rustCommandId("wrapup"),
-                    },
-                    MAX_WRAPUP_REQUEST_BUDGET_MS,
+                    deps.runtimeClosing,
                 );
-                const progress = cancel ? showWrapupProgress(ctx, call, cancel) : undefined;
-                try {
-                    result = formatRustOperationMessage("wrapup", await call);
-                } catch (error) {
-                    result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
-                    if (cancel?.signal.aborted) result = WRAPUP_CANCELLED;
+                // Shutdown can begin while the approval prompt is open.
+                if (deps.runtimeClosing?.aborted) return;
+                if (!approved) {
+                    postResult(pi, WRAPUP_DECLINED);
+                    return;
                 }
-                await progress;
             }
-            sendCtxStatusMessage(pi, {
-                title: "/eidnara-wrapup",
-                text: result,
-                level: operationMessageLevel(result),
+            const run = trackWrapup(sessionId, async (cancelled) => {
+                try {
+                    postResult(pi, WRAPUP_STARTING);
+                    const signals = [cancelled, ctx.signal, deps.runtimeClosing].filter(
+                        (signal): signal is AbortSignal => signal !== undefined,
+                    );
+                    const value = await callDaemonSession(
+                        deps,
+                        { cwd: ctx.cwd, signal: AbortSignal.any(signals) },
+                        "session.wrapup",
+                        {
+                            method: "session.wrapup",
+                            session_id: sessionId,
+                            keep: parsed.messagesToKeep,
+                            command_id: rustCommandId("wrapup"),
+                        },
+                        MAX_WRAPUP_REQUEST_BUDGET_MS,
+                    );
+                    result = formatRustOperationMessage("wrapup", value);
+                } catch (error) {
+                    if (cancelled.aborted) return WRAPUP_CANCELLED;
+                    result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
+                }
+                return result;
+            }).then((text) => {
+                // Dropping the result during shutdown keeps a `runtimeClosing` abort from surfacing as a wrapup failure.
+                if (deps.runtimeClosing?.aborted) return;
+                postResult(pi, text);
+            });
+            if (!interactive) {
+                await run;
+                return;
+            }
+            // Returning at dispatch lets `/eidnara-wrapup cancel` run while the wrapup is pending.
+            void run.catch((error: unknown) => {
+                sessionLog(
+                    sessionId,
+                    `/eidnara-wrapup result was not posted: ${error instanceof Error ? error.message : String(error)}`,
+                );
             });
         },
     });

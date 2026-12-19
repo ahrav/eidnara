@@ -45,7 +45,7 @@ At HEAD `0ff62b29a`:
   "Unavailable" text (`features/builtin-commands/commands.ts:6-31`). The
   handler refuses `/eidnara-flush`, `/eidnara-recomp`, and `/eidnara-wrapup`
   with a notification and no daemon call
-  (`hooks/context/command-handler.ts:517-525`).
+  (`hooks/context/command-handler.ts:505-513`).
 - Pi: `compactionRequested = isCompactionEnabled(config)` and Pi's own
   transform-availability gate decide `compactionOff`
   (`packages/pi-plugin/src/index.ts:382-384` at `07ea883b5`; `:349-356` at
@@ -88,7 +88,7 @@ for an empty chain.
 
 ### Q: Do the refusal and command texts name the right cause under the chain clause?
 
-- Sources examined: `command-handler.ts:517-525`; `commands.ts:7-8`;
+- Sources examined: `command-handler.ts:505-513`; `commands.ts:7-8`;
   the refusal test at `command-handler.test.ts:144-160`.
 - Findings: No. Both texts say `compaction.enabled` is false. With an empty
   chain the setting may be absent or true, so the text names the wrong cause.

@@ -346,3 +346,19 @@ repository, on the evaluation host.
   and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
+
+### D24. Pi's interactive UI asks before `/eidnara-recomp` and `/eidnara-wrapup`; other surfaces run them at once
+
+- State: in force from 2026-12-19.
+- Choice: Pi asks a question with No preselected before either command dispatches when the command runs in the
+  interactive UI, which is `ctx.mode` `tui` or a context with a UI and no mode, as OMP's UI has. OpenCode and
+  Pi's RPC, JSON, and print modes dispatch on the first invocation, and OpenCode's command descriptions
+  name the model charges. `/eidnara-wrapup cancel` requests cancellation of a running wrapup on both harnesses.
+  In Pi's interactive UI the wrapup command returns once the wrapup is dispatched, so the cancel command can run.
+- Reason: OpenCode's command hook has no dialog, and the confirmation form `/eidnara-memory-mark` uses there, a
+  reply that asks the user to send the command again with `--yes`, would make every caller send it twice. The e2e
+  scenarios in `packages/e2e-tests/tests/bedrock-only-opencode.test.ts` and `bedrock-only-pi.test.ts` send
+  `/eidnara-wrapup 4` once and wait for its result, through the OpenCode SDK and Pi RPC. Pi's JSON and print
+  modes have no dialog UI: `ctx.hasUI` is false there.
+- Evidence: #1313, and the review round of 2026-12-19 on `fix/manual-commands-confirm-and-cancel`, findings C4,
+  C13, C14, and C30.

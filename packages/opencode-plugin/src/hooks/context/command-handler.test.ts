@@ -8,7 +8,15 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { createEidnaraCommandHandler, WRAPUP_CANCELLED } from "./command-handler";
+import {
+    WRAPUP_CANCEL_REQUESTED,
+    WRAPUP_CANCELLED,
+    WRAPUP_NOTHING_TO_CANCEL,
+    WRAPUP_STARTING,
+    WRAPUP_USAGE,
+    WRAPUP_WITHDRAWN,
+} from "../../shared/wrapup-command";
+import { createEidnaraCommandHandler } from "./command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest, TUI_TOAST_MAX_CHARS } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -18,6 +26,7 @@ interface RecordedCall {
     projectRoot: string;
     body: Record<string, unknown>;
     timeoutMs?: number;
+    signal?: AbortSignal;
 }
 
 type Deps = Parameters<typeof createEidnaraCommandHandler>[0];
@@ -35,6 +44,7 @@ function setup(
                 projectRoot: request.projectRoot,
                 body: request.body as Record<string, unknown>,
                 timeoutMs: (request as { timeoutMs?: number }).timeoutMs,
+                signal: request.signal,
             };
             calls.push(call);
             return respond(call);
@@ -51,13 +61,31 @@ function setup(
     });
     const texts = (): string[] =>
         (sendNotification.mock.calls as unknown as Array<[string, string]>).map(([, text]) => text);
+    const textsFor = (sessionId: string): string[] =>
+        (sendNotification.mock.calls as unknown as Array<[string, string]>)
+            .filter(([id]) => id === sessionId)
+            .map(([, text]) => text);
     const run = (command: string, sessionID: string, args = "", params = {}): Promise<void> =>
         handler["command.execute.before"](
             { command, sessionID, arguments: args },
             { parts: [{ type: "text", text: "" }] },
             params,
         );
-    return { handler, run, calls, sendNotification, texts };
+    return { handler, run, calls, sendNotification, texts, textsFor };
+}
+
+function untilAborted(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+}
+
+async function waitUntil(check: () => boolean): Promise<void> {
+    const startedAt = Date.now();
+    while (!check()) {
+        if (Date.now() - startedAt > 2_000) throw new Error("waitUntil timed out");
+        await Bun.sleep(1);
+    }
 }
 
 function connectTui(sessionId: string): RpcNotification[] {
@@ -624,7 +652,7 @@ describe("createEidnaraCommandHandler", () => {
             });
             expect(calls[0]?.body.command_id).toMatch(/^opencode-wrapup-/);
             expect(texts()).toEqual([
-                "## Eidnara Wrapup\n\nStarting wrapup… Run `/eidnara-wrapup cancel` to stop it.",
+                WRAPUP_STARTING,
                 "## Eidnara Wrapup\n\nWrapped up. (2 rounds)",
             ]);
         });
@@ -1040,63 +1068,147 @@ describe("createEidnaraCommandHandler", () => {
         expect(sendNotification).toHaveBeenCalledTimes(1);
     });
 
-    it("cancels the invoking session's running wrapup through `/eidnara-wrapup cancel`", async () => {
-        const signals = new Map<string, AbortSignal | undefined>();
-        let started: () => void = () => {};
-        const callStarted = new Promise<void>((resolve) => {
-            started = resolve;
-        });
-        const moduleCall = mock(
-            (request: { sessionId: string; signal?: AbortSignal }) =>
-                new Promise<never>((_resolve, reject) => {
-                    signals.set(request.sessionId, request.signal);
-                    request.signal?.addEventListener("abort", () => reject(request.signal?.reason));
-                    started();
-                }),
-        );
-        const sendNotification = mock(async (_sessionId: string, _text: string) => {});
-        const handler = createEidnaraCommandHandler({
-            moduleClient: { call: moduleCall },
-            sendNotification,
-            isSubagentSession: () => false,
-        });
-        const run = (sessionID: string, args: string) =>
-            handler["command.execute.before"](
-                { command: "eidnara-wrapup", sessionID, arguments: args },
-                { parts: [{ type: "text", text: "" }] },
-                {},
+    it("cancels the invoking session's pending wrapups and leaves settled calls and other sessions alone", async () => {
+        const { run, calls, textsFor } = setup((call) => {
+            const sameSession = calls.filter(
+                (recorded) => recorded.body.session_id === call.body.session_id,
             );
-        const textsFor = (sessionId: string) =>
-            (sendNotification.mock.calls as unknown as Array<[string, string]>)
-                .filter(([id]) => id === sessionId)
-                .map(([, text]) => text);
+            if (call.body.session_id === "ses-cancel-a" && sameSession.length === 2) {
+                return { disposition: "already_in_progress", rounds: 0 };
+            }
+            return untilAborted(call.signal);
+        });
+        const first = run("eidnara-wrapup", "ses-cancel-a");
+        await waitUntil(() => calls.length === 1);
+        const other = run("eidnara-wrapup", "ses-cancel-b");
+        await waitUntil(() => calls.length === 2);
+        await expectSentinel(run("eidnara-wrapup", "ses-cancel-a"), "eidnara-wrapup");
+        const [firstCall, otherCall, settledCall] = calls;
+        expect(settledCall?.body.session_id).toBe("ses-cancel-a");
+        expect(textsFor("ses-cancel-a").at(-1)).toContain(
+            "/eidnara-wrapup is already running for this session",
+        );
 
-        const wrapup = run("ses-cancel-a", "");
-        await callStarted;
-        const signal = signals.get("ses-cancel-a");
-        expect(signal?.aborted).toBe(false);
-
-        await expectSentinel(run("ses-cancel-b", "cancel"), "eidnara-wrapup");
-        expect(textsFor("ses-cancel-b")).toEqual([
-            "## Eidnara Wrapup\n\nNo wrapup is running in this session.",
-        ]);
-        expect(signal?.aborted).toBe(false);
-
-        await expectSentinel(run("ses-cancel-a", " cancel "), "eidnara-wrapup");
-        expect(signal?.aborted).toBe(true);
-        await expectSentinel(wrapup, "eidnara-wrapup");
-
-        expect(moduleCall).toHaveBeenCalledTimes(1);
-        expect(textsFor("ses-cancel-a")).toEqual([
-            "## Eidnara Wrapup\n\nStarting wrapup… Run `/eidnara-wrapup cancel` to stop it.",
-            "## Eidnara Wrapup\n\nCancel requested for the running wrapup.",
+        await expectSentinel(run("eidnara-wrapup", "ses-cancel-a", " cancel "), "eidnara-wrapup");
+        expect(firstCall?.signal?.aborted).toBe(true);
+        expect(settledCall?.signal?.aborted).toBe(false);
+        expect(otherCall?.signal?.aborted).toBe(false);
+        await expectSentinel(first, "eidnara-wrapup");
+        expect(textsFor("ses-cancel-a").slice(-2)).toEqual([
+            WRAPUP_CANCEL_REQUESTED,
             WRAPUP_CANCELLED,
         ]);
 
-        await expectSentinel(run("ses-cancel-a", "cancel"), "eidnara-wrapup");
-        expect(textsFor("ses-cancel-a").at(-1)).toBe(
-            "## Eidnara Wrapup\n\nNo wrapup is running in this session.",
+        await expectSentinel(run("eidnara-wrapup", "ses-cancel-a", "cancel"), "eidnara-wrapup");
+        expect(textsFor("ses-cancel-a").at(-1)).toBe(WRAPUP_NOTHING_TO_CANCEL);
+        expect(otherCall?.signal?.aborted).toBe(false);
+
+        await expectSentinel(run("eidnara-wrapup", "ses-cancel-b", "cancel"), "eidnara-wrapup");
+        await expectSentinel(other, "eidnara-wrapup");
+        expect(calls).toHaveLength(3);
+    });
+
+    it("cancels from another handler instance a wrapup the first instance started", async () => {
+        const starting = setup((call) => untilAborted(call.signal));
+        const cancelling = setup();
+        const moved = starting.run("eidnara-wrapup", "ses-cancel-moved");
+        await waitUntil(() => starting.calls.length === 1);
+        const stays = starting.run("eidnara-wrapup", "ses-cancel-stays");
+        await waitUntil(() => starting.calls.length === 2);
+
+        await expectSentinel(
+            cancelling.run("eidnara-wrapup", "ses-cancel-moved", "cancel"),
+            "eidnara-wrapup",
         );
-        expect(moduleCall).toHaveBeenCalledTimes(1);
+        expect(starting.calls[0]?.signal?.aborted).toBe(true);
+        expect(starting.calls[1]?.signal?.aborted).toBe(false);
+        expect(cancelling.calls).toHaveLength(0);
+        expect(cancelling.texts()).toEqual([WRAPUP_CANCEL_REQUESTED]);
+        await expectSentinel(moved, "eidnara-wrapup");
+        expect(starting.textsFor("ses-cancel-moved").at(-1)).toBe(WRAPUP_CANCELLED);
+
+        await expectSentinel(
+            cancelling.run("eidnara-wrapup", "ses-cancel-stays", "cancel"),
+            "eidnara-wrapup",
+        );
+        await expectSentinel(stays, "eidnara-wrapup");
+    });
+
+    for (const held of ["isSubagentSession", "resolveProjectRoot"] as const) {
+        for (const cancelled of [true, false]) {
+            it(`${cancelled ? "withdraws" : "dispatches"} a start whose ${held} lookup ${cancelled ? "a cancel overtakes" : "completes uncancelled"}`, async () => {
+                const lookup = Promise.withResolvers<void>();
+                let entered = false;
+                const hold = async <T>(value: T): Promise<T> => {
+                    entered = true;
+                    await lookup.promise;
+                    return value;
+                };
+                const extra =
+                    held === "isSubagentSession"
+                        ? { isSubagentSession: () => hold(false) }
+                        : { resolveProjectRoot: () => hold("/repo/project") };
+                const sessionId = `ses-cancel-preflight-${held}-${cancelled}`;
+                const { run, calls, textsFor } = setup(
+                    () => ({ disposition: "nothing_to_compact" }),
+                    extra,
+                );
+                const pending = run("eidnara-wrapup", sessionId);
+                await waitUntil(() => entered);
+                if (cancelled) {
+                    await expectSentinel(
+                        run("eidnara-wrapup", sessionId, "cancel"),
+                        "eidnara-wrapup",
+                    );
+                }
+                lookup.resolve();
+                await expectSentinel(pending, "eidnara-wrapup");
+                if (cancelled) {
+                    expect(calls).toHaveLength(0);
+                    expect(textsFor(sessionId)).toEqual([
+                        WRAPUP_CANCEL_REQUESTED,
+                        WRAPUP_WITHDRAWN,
+                    ]);
+                } else {
+                    expect(calls).toHaveLength(1);
+                    expect(textsFor(sessionId)).toEqual([
+                        WRAPUP_STARTING,
+                        "## Eidnara Wrapup\n\nNothing to compact.",
+                    ]);
+                }
+            });
+        }
+    }
+
+    it("aborts a deleted session's running wrapup on cancel and posts no reply for it", async () => {
+        let deleted = false;
+        const { run, calls, textsFor } = setup((call) => untilAborted(call.signal), {
+            isSessionDeleted: () => deleted,
+        });
+        const pending = run("eidnara-wrapup", "ses-cancel-deleted");
+        await waitUntil(() => calls.length === 1);
+        deleted = true;
+
+        await expectSentinel(
+            run("eidnara-wrapup", "ses-cancel-deleted", "cancel"),
+            "eidnara-wrapup",
+        );
+        expect(calls[0]?.signal?.aborted).toBe(true);
+        await expectSentinel(pending, "eidnara-wrapup");
+
+        expect(textsFor("ses-cancel-deleted")).toEqual([WRAPUP_STARTING]);
+    });
+
+    it("names the cancel form in the usage reply for an unknown argument", async () => {
+        const { run, calls, texts } = setup();
+
+        await expectSentinel(run("eidnara-wrapup", "ses-wrapup-typo", "stop"), "eidnara-wrapup");
+
+        expect(calls).toHaveLength(0);
+        expect(texts()).toHaveLength(1);
+        expect(texts()[0]).toEndWith(`Invalid Arguments\n\n${WRAPUP_USAGE}`);
+        expect(texts()[0]).toContain(
+            "`/eidnara-wrapup cancel` to request cancellation of the running wrapup in this session",
+        );
     });
 });

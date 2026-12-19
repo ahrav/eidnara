@@ -5,6 +5,13 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import {
+    WRAPUP_CANCEL_REQUESTED,
+    WRAPUP_CANCELLED,
+    WRAPUP_NOTHING_TO_CANCEL,
+    WRAPUP_STARTING,
+    WRAPUP_WITHDRAWN,
+} from "../../shared/wrapup-command";
+import {
     __ignoredNotificationTest,
     flushIgnoredMessages,
     MAX_QUEUED_IGNORED_NOTIFICATIONS,
@@ -515,7 +522,10 @@ describe("TUI toast delivery", () => {
         __resetNotificationStateForTests();
     });
 
-    async function toastPayloadFor(params: Parameters<typeof sendIgnoredMessage>[3]) {
+    async function toastPayloadFor(
+        params: Parameters<typeof sendIgnoredMessage>[3],
+        text = "hello",
+    ) {
         const sent: RpcNotification[] = [];
         const unregister = registerNotificationSink({
             sessionId: "ses-tui",
@@ -527,7 +537,7 @@ describe("TUI toast delivery", () => {
             const result = await sendIgnoredMessage(
                 { session: { prompt } },
                 "ses-tui",
-                "hello",
+                text,
                 params,
             );
             expect(result).toBe("sent");
@@ -549,6 +559,20 @@ describe("TUI toast delivery", () => {
     it("carries an explicit toastDurationMs as the per-call override", async () => {
         const payload = await toastPayloadFor({ toastDurationMs: 10_000 });
         expect(payload.duration).toBe(10_000);
+    });
+
+    it("shows the wrapup cancel texts as info toasts and a completed wrapup as a success toast", async () => {
+        for (const text of [
+            WRAPUP_STARTING,
+            WRAPUP_CANCEL_REQUESTED,
+            WRAPUP_NOTHING_TO_CANCEL,
+            WRAPUP_WITHDRAWN,
+            WRAPUP_CANCELLED,
+        ]) {
+            expect((await toastPayloadFor({}, text)).variant).toBe("info");
+        }
+        const completed = await toastPayloadFor({}, "## Eidnara Wrapup\n\nWrapup completed.");
+        expect(completed.variant).toBe("success");
     });
 });
 

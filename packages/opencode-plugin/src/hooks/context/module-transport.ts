@@ -458,6 +458,19 @@ function untilAborted<T>(operation: Promise<T>, signal: AbortSignal | undefined)
     });
 }
 
+/** A caller's abort or deadline releases its waiter slot even if `opening.promise` remains pending. */
+async function waitForOpening(
+    opening: OpeningRoute,
+    wait: (shared: Promise<EnsuredRoute>) => Promise<EnsuredRoute>,
+): Promise<EnsuredRoute> {
+    opening.waiters += 1;
+    try {
+        return await wait(opening.promise);
+    } finally {
+        opening.waiters -= 1;
+    }
+}
+
 function cleanupTicketOf(error: unknown): Promise<void> | null {
     if (!isRecord(error) || error.name !== "HostCallError") return null;
     const cleanup = (error as { cleanup?: unknown }).cleanup;
@@ -535,6 +548,8 @@ interface OpeningRoute {
         /** `closeSession` sets `closed` during an in-flight open; the open then skips caching its route. */
         closed: boolean;
     };
+    /** Callers waiting on `promise`; the retry loop starts another bind only while one waits. */
+    waiters: number;
     promise: Promise<EnsuredRoute>;
 }
 
@@ -1076,11 +1091,13 @@ export class HostModuleTransport {
         if (opening?.client === client && opening.generation === generation) {
             if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
                 // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
-                return await this.beforeDeadline(
-                    untilAborted(opening.promise, signal),
-                    deadline,
-                    "opening the module route",
-                    () => new WaiterDetachedError("deadline"),
+                return await waitForOpening(opening, (shared) =>
+                    this.beforeDeadline(
+                        untilAborted(shared, signal),
+                        deadline,
+                        "opening the module route",
+                        () => new WaiterDetachedError("deadline"),
+                    ),
                 );
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
@@ -1089,7 +1106,13 @@ export class HostModuleTransport {
         }
 
         const state = { closed: false };
-        const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
+        const routeOpening = {
+            client,
+            generation,
+            credentialSourceVersion,
+            state,
+            waiters: 0,
+        } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
             const identity: BindIdentity = {
@@ -1124,12 +1147,19 @@ export class HostModuleTransport {
                         isHostCallError(error) &&
                         error.kind === "terminal" &&
                         isRetryableRouteOpenCode(error.code);
-                    if (!retryable || state.closed || this.client !== client) throw error;
+                    if (
+                        !retryable ||
+                        state.closed ||
+                        this.client !== client ||
+                        routeOpening.waiters === 0
+                    ) {
+                        throw error;
+                    }
                     await new Promise<void>((resolve) =>
                         setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
-                    if (deadline.isExpired()) throw error;
+                    if (deadline.isExpired() || routeOpening.waiters === 0) throw error;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     if (
                         state.closed ||
@@ -1166,7 +1196,7 @@ export class HostModuleTransport {
                     this.routeOpenings.delete(routeKey);
                 }
             });
-        return await untilAborted(routeOpening.promise, signal);
+        return await waitForOpening(routeOpening, (shared) => untilAborted(shared, signal));
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */

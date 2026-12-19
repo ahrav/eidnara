@@ -472,9 +472,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const moduleClient: HostModuleClient = createHostModuleClient(config.host?.connection_file);
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
+    const runtimeLifetime = new AbortController();
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff,
+        runtimeClosing: runtimeLifetime.signal,
     };
 
     type ResolvedPiProjectDeps = {
@@ -1127,6 +1129,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        runtimeLifetime.abort();
         // The transport disconnects below, so no drain starts here.
         await checkpointMemory(ctx);
         // Closing cancels the batch in flight and releases its lease on the still-connected

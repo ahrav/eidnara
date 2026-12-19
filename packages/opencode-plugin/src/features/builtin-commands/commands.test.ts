@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { WRAPUP_CANCEL_COMMAND } from "../../shared/wrapup-command";
 import { getEidnaraBuiltinCommands } from "./commands";
 
 const EXPECTED_KEYS = [
@@ -48,9 +49,18 @@ describe("getEidnaraBuiltinCommands", () => {
         expect(description).not.toMatch(/range/i);
     });
 
-    it("names the cancel argument in the /eidnara-wrapup description", () => {
-        expect(getEidnaraBuiltinCommands(true)["eidnara-wrapup"]?.description).toContain(
-            "`/eidnara-wrapup cancel` stops a running wrapup",
+    it("names the cancel argument and the model charges in the /eidnara-wrapup description", () => {
+        const description = getEidnaraBuiltinCommands(true)["eidnara-wrapup"]?.description ?? "";
+        expect(WRAPUP_CANCEL_COMMAND).toBe("/eidnara-wrapup cancel");
+        expect(description).toContain(
+            "`/eidnara-wrapup cancel` requests cancellation of a running wrapup",
         );
+        expect(description).toContain("the summarizer models may charge for each round");
+    });
+
+    it("says /eidnara-recomp deletes the saved folds and may incur model charges", () => {
+        const description = getEidnaraBuiltinCommands(true)["eidnara-recomp"]?.description ?? "";
+        expect(description).toContain("Delete this session's saved folds");
+        expect(description).toContain("the summarizer models may charge for each fold");
     });
 });

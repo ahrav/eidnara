@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseRecompArgs } from "@eidnara/opencode/hooks/context/command-handler";
 import { setEidnaraRecompActive } from "../status-line";
 import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
@@ -21,7 +22,8 @@ export type RegisterCtxRecompDeps = DaemonSessionDeps;
 
 export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxRecompDeps): void {
     pi.registerCommand("eidnara-recomp", {
-        description: "Rebuild Eidnara compacted history from the raw Pi session",
+        description:
+            "Delete this session's saved Eidnara folds so later turns fold the history Pi supplies again",
         handler: async (args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
@@ -43,18 +45,26 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
 
             let result: string;
             const parsedArgs = parseRecompArgs(args);
+            const approved =
+                parsedArgs.kind === "full" &&
+                (!isInteractiveTui(ctx) ||
+                    (await approvePaidCommand(
+                        ctx,
+                        RECOMP_CONFIRM_TITLE,
+                        RECOMP_CONFIRM_MESSAGE,
+                        deps.runtimeClosing,
+                    )));
+            // Shutdown can begin while the approval prompt is open.
+            if (parsedArgs.kind === "full" && deps.runtimeClosing?.aborted) return;
             if (parsedArgs.kind === "error") {
                 result = `## Eidnara Recomp — Invalid Arguments\n\n${parsedArgs.message}`;
             } else if (parsedArgs.kind === "partial") {
                 result = `## Eidnara Recomp — Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
-            } else if (
-                isInteractiveTui(ctx) &&
-                !(await ctx.ui.confirm(RECOMP_CONFIRM_TITLE, RECOMP_CONFIRM_MESSAGE))
-            ) {
+            } else if (!approved) {
                 result = RECOMP_DECLINED;
             } else {
-                setEidnaraRecompActive(ctx, sessionId, true);
                 try {
+                    setEidnaraRecompActive(ctx, sessionId, true);
                     const value = await callDaemonSession(deps, ctx, "session.recomp", {
                         method: "session.recomp",
                         session_id: sessionId,

@@ -32,6 +32,17 @@ import {
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { TimeoutError } from "../../shared/with-timeout";
+import {
+    cancelWrapups,
+    parseWrapupArgs,
+    trackWrapup,
+    WRAPUP_CANCEL_REQUESTED,
+    WRAPUP_CANCELLED,
+    WRAPUP_NOTHING_TO_CANCEL,
+    WRAPUP_STARTING,
+    WRAPUP_WITHDRAWN,
+    type WrapupArgs,
+} from "../../shared/wrapup-command";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import type { NotificationParams } from "./send-session-notification";
@@ -86,25 +97,6 @@ export function parseRecompArgs(
     }
 
     return { kind: "partial", range: { start, end } };
-}
-
-export function parseWrapupArgs(
-    raw: string,
-): { ok: true; messagesToKeep: number } | { ok: false; message: string } {
-    const trimmed = raw.trim();
-    if (trimmed === "") return { ok: true, messagesToKeep: 20 };
-    if (!/^\d+$/.test(trimmed)) {
-        return {
-            ok: false,
-            message:
-                "Usage: `/eidnara-wrapup [messages_to_keep]` where messages_to_keep is a positive integer.",
-        };
-    }
-    const messagesToKeep = Number.parseInt(trimmed, 10);
-    if (!Number.isSafeInteger(messagesToKeep) || messagesToKeep <= 0) {
-        return { ok: false, message: "messages_to_keep must be a positive integer." };
-    }
-    return { ok: true, messagesToKeep };
 }
 
 export interface CommandExecuteInput {
@@ -491,8 +483,6 @@ export function createEidnaraCommandHandler(deps: {
             }),
         );
     };
-    /** `/eidnara-wrapup cancel` requests cancellation of all running wrapups in this process for the invoking session. */
-    const runningWrapups = new Map<string, Set<AbortController>>();
 
     return {
         "command.execute.before": async (
@@ -653,33 +643,25 @@ export function createEidnaraCommandHandler(deps: {
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }
 
-            if (isWrapup && input.arguments.trim() === WRAPUP_CANCEL_ARGUMENT) {
-                const running = runningWrapups.get(sessionId);
-                for (const controller of running ?? []) controller.abort();
-                result = running
-                    ? "## Eidnara Wrapup\n\nCancel requested for the running wrapup."
-                    : "## Eidnara Wrapup\n\nNo wrapup is running in this session.";
-            } else if (isWrapup) {
-                const parsed = parseWrapupArgs(input.arguments);
+            const executeWrapup = async (
+                parsed: Exclude<WrapupArgs, { kind: "cancel" }>,
+                cancelled?: AbortSignal,
+            ): Promise<void> => {
                 if (await deps.isSubagentSession(sessionId)) {
                     result =
                         "## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is only available in primary sessions.";
-                } else if (!parsed.ok) {
+                } else if (parsed.kind === "error") {
                     result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
                 } else {
                     const keep = parsed.messagesToKeep;
                     const projectRoot =
                         (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
                     if (deps.isSessionDeleted?.(sessionId)) throwSentinel(input.command);
-                    const cancel = new AbortController();
-                    const running = runningWrapups.get(sessionId) ?? new Set<AbortController>();
-                    running.add(cancel);
-                    runningWrapups.set(sessionId, running);
-                    void deps.sendNotification(
-                        sessionId,
-                        `## Eidnara Wrapup\n\nStarting wrapup… Run \`/eidnara-wrapup ${WRAPUP_CANCEL_ARGUMENT}\` to stop it.`,
-                        {},
-                    );
+                    if (cancelled?.aborted) {
+                        result = WRAPUP_WITHDRAWN;
+                        return;
+                    }
+                    void deps.sendNotification(sessionId, WRAPUP_STARTING, {});
                     try {
                         const value = await callRust(
                             "session.wrapup",
@@ -691,18 +673,36 @@ export function createEidnaraCommandHandler(deps: {
                             },
                             MAX_WRAPUP_REQUEST_BUDGET_MS,
                             projectRoot,
-                            cancel.signal,
+                            cancelled,
                         );
                         result = formatRustOperationMessage("wrapup", value);
                     } catch (error) {
                         rethrowDeletedCommand(error, input.command);
+                        if (cancelled?.aborted) {
+                            result = WRAPUP_CANCELLED;
+                            return;
+                        }
                         result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
-                        if (cancel.signal.aborted) result = WRAPUP_CANCELLED;
-                    } finally {
-                        running.delete(cancel);
-                        if (running.size === 0) runningWrapups.delete(sessionId);
                     }
                 }
+            };
+
+            // OpenCode runs `/eidnara-wrapup` and `/eidnara-recomp` on their first invocation.
+            if (isWrapup) {
+                const parsed = parseWrapupArgs(input.arguments);
+                if (parsed.kind === "cancel") {
+                    result =
+                        cancelWrapups(sessionId) > 0
+                            ? WRAPUP_CANCEL_REQUESTED
+                            : WRAPUP_NOTHING_TO_CANCEL;
+                } else if (parsed.kind === "error") {
+                    await executeWrapup(parsed);
+                } else {
+                    // Registration precedes the session lookups, so a cancel sent during them withdraws this start.
+                    await trackWrapup(sessionId, (cancelled) => executeWrapup(parsed, cancelled));
+                }
+                // Session deletion during the command suppresses its reply.
+                if (deps.isSessionDeleted?.(sessionId)) throwSentinel(input.command);
             }
 
             if (isRecomp) {
@@ -735,9 +735,3 @@ export function createEidnaraCommandHandler(deps: {
         },
     };
 }
-
-/** `/eidnara-wrapup cancel` requests cancellation of all running wrapups in this OpenCode process for the invoking session. */
-export const WRAPUP_CANCEL_ARGUMENT = "cancel";
-
-export const WRAPUP_CANCELLED =
-    "## Eidnara Wrapup Cancelled\n\nWrapup stopped. Rounds that finished keep their folds; a round already running may still finish.";

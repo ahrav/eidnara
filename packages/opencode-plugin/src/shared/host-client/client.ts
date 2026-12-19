@@ -1078,9 +1078,6 @@ export class HostClient {
             return terminal;
         } catch (error) {
             if (cleanup !== null && error instanceof HostCallError) {
-                if (error.kind === "outcome_unknown" && params.channel !== 0) {
-                    generation.enqueueCancel(params.channel, params.epoch, pending.correlation);
-                }
                 error.cleanup = cleanup;
             }
             throw error;

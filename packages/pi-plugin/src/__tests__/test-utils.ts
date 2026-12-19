@@ -181,6 +181,44 @@ export function createCountingPi() {
     return { pi, events, tools, flags, commands, entryRenderers, handlers, allHandlers };
 }
 
+export interface SelectQuestion {
+    title: string;
+    options: string[];
+    opts?: { signal?: AbortSignal; blockedKind?: string };
+}
+
+export function selectUi(answer: "initial" | "escape" | "hold" | (string & {})) {
+    const questions: SelectQuestion[] = [];
+    const select = (
+        title: string,
+        options: string[],
+        opts?: SelectQuestion["opts"],
+    ): Promise<string | undefined> => {
+        questions.push({ title, options, opts });
+        if (opts?.signal?.aborted || answer === "escape") return Promise.resolve(undefined);
+        if (answer === "initial") return Promise.resolve(options[0]);
+        if (answer !== "hold") return Promise.resolve(answer);
+        return new Promise((resolve) => {
+            opts?.signal?.addEventListener("abort", () => resolve(undefined), { once: true });
+        });
+    };
+    return { select, questions };
+}
+
+export async function waitUntil(check: () => boolean, timeoutMs = 2_000): Promise<void> {
+    const startedAt = Date.now();
+    while (!check()) {
+        if (Date.now() - startedAt > timeoutMs) throw new Error("waitUntil timed out");
+        await Bun.sleep(1);
+    }
+}
+
+export function untilAborted(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+}
+
 /** A kernel client resolver over an in-memory fake; `transport.calls` records every round trip. */
 export function fakeKernelResolver(kernel = new FakeKernel()): {
     kernel: FakeKernel;
