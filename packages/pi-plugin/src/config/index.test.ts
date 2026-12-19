@@ -5,7 +5,10 @@ import { join } from "node:path";
 
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    UnknownConfigKeyError,
+} from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { piPassFields } from "../transform/pi-pass-inputs";
@@ -73,6 +76,79 @@ afterEach(() => {
 });
 
 describe("loadPiConfig", () => {
+    function userTierRefusal(text: string, env: Record<string, string> = {}) {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const path = writeUserConfig(home, text);
+        const saved = Object.keys(env).map((key) => [key, process.env[key]] as const);
+        Object.assign(process.env, env);
+        try {
+            loadPiConfigDetailed({ cwd });
+        } catch (error) {
+            expect(error).toBeInstanceOf(UnknownConfigKeyError);
+            return { error: error as UnknownConfigKeyError, path };
+        } finally {
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+        throw new Error("loadPiConfigDetailed accepted the user config");
+    }
+
+    it("withholds a user-tier key that {env:} substitution produced", () => {
+        const { error, path } = userTierRefusal('{"{env:EIDNARA_TEST_PI_KEY_NAME}": 1}', {
+            EIDNARA_TEST_PI_KEY_NAME: "pi-substituted-key-name",
+        });
+        expect(error.keys).toEqual(["<key>"]);
+        expect(error.message).toStartWith(`Unknown Eidnara configuration key "<key>" in ${path}.`);
+        expect(error.message).not.toContain("pi-substituted-key-name");
+    });
+
+    it("names a literal user-tier key written with a JSON escape", () => {
+        const { error } = userTierRefusal('{"memory": {"futur\\u0065_option": 1}}');
+        expect(error.keys).toEqual(["memory.future_option"]);
+    });
+
+    it("withholds a literal command name that a substituted command resolves to, in either order", () => {
+        for (const text of [
+            '{"command": {"alpha-cmd": {"template": "t"}, "{env:EIDNARA_TEST_PI_CMD}": {"template": "t", "typo": 1}}}',
+            '{"command": {"{env:EIDNARA_TEST_PI_CMD}": {"template": "t"}, "alpha-cmd": {"template": "t", "typo": 1}}}',
+        ]) {
+            const { error, path } = userTierRefusal(text, { EIDNARA_TEST_PI_CMD: "alpha-cmd" });
+            expect([text, error.keys]).toEqual([text, ["command.<key>.<key>"]]);
+            expect(error.message).toBe(
+                `Unknown Eidnara configuration key "command.<key>.<key>" in ${path}. ` +
+                    "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+            );
+        }
+    });
+
+    it("says why names are withheld when an unquoted token keeps the written user file from parsing", () => {
+        const { error, path } = userTierRefusal(
+            '{"toast_duration_ms": {env:EIDNARA_TEST_PI_NUMBER}, "memory": {"future_memory_option": 1}}',
+            { EIDNARA_TEST_PI_NUMBER: "4000" },
+        );
+        expect(error.keys).toEqual(["<key>.<key>"]);
+        expect(error.message).toContain(
+            `${path}. Key names are withheld because the file is not valid JSONC before {env:} and ` +
+                "{file:} substitution.",
+        );
+    });
+
+    it("reads at most 1 MiB of a tier file and reports a larger one as a load warning", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, JSON.stringify({ future_flag: "x".repeat(1 << 20) }));
+
+        const result = loadPiConfigDetailed({ cwd });
+
+        expect(result.admission.status).toBe("unresolved");
+        expect(result.warnings.join("\n")).toContain(`file exceeds ${1 << 20} bytes`);
+        expect(result.config.enabled).toBe(true);
+    });
     it("rejects removed keys before startup", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

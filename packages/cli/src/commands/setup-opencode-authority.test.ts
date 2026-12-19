@@ -446,6 +446,44 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ]);
     });
 
+    it("an existing user config with an unknown key stops setup and names the file once", async () => {
+        writeFileSync(eidnaraConfig, JSON.stringify({ memory: { future_memory_option: 1 } }));
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        const stop = prompts.messages.filter((message) =>
+            message.startsWith("error:Setup edits no host setting because"),
+        );
+        expect(stop).toEqual([
+            "error:Setup edits no host setting because the proposed user Eidnara config does not load: " +
+                `Unknown Eidnara configuration key "memory.future_memory_option" in ${eidnaraConfig}. ` +
+                "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+        ]);
+        expect(stop[0]?.split(eidnaraConfig)).toHaveLength(2);
+        expect(existsSync(opencodeConfig)).toBe(false);
+    });
+
+    it("an unknown key under a config directory whose name holds a newline shows only the escaped path", async () => {
+        const configHome = join(root, "cfg\nhome");
+        mkdirSync(join(configHome, "opencode"), { recursive: true });
+        mkdirSync(join(configHome, "eidnara"), { recursive: true });
+        process.env.XDG_CONFIG_HOME = configHome;
+        const rawPath = join(configHome, "eidnara", "eidnara.jsonc");
+        writeFileSync(rawPath, JSON.stringify({ memory: { future_memory_option: 1 } }));
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        const escapedPath = rawPath.replace("\n", "\\n");
+        const stop = prompts.messages.filter((message) =>
+            message.startsWith("error:Setup edits no host setting because"),
+        );
+        expect(stop).toHaveLength(1);
+        expect(stop[0]).toContain(`"memory.future_memory_option" in ${escapedPath}.`);
+        expect(stop[0]?.split(escapedPath)).toHaveLength(2);
+        expect(prompts.transcript()).not.toContain(rawPath);
+        expect(existsSync(join(configHome, "opencode", "opencode.jsonc"))).toBe(false);
+    });
+
     it("a project tier that stops the plugin blocks every host edit", async () => {
         const project = process.cwd();
         mkdirSync(join(project, ".eidnara"));

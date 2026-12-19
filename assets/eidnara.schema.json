@@ -436,7 +436,7 @@
     },
     "toast_duration_ms": {
       "default": 5000,
-      "description": "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable Eidnara toasts entirely (min: 0, max: 60000, default: 5000)",
+      "description": "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
       "type": "number",
       "minimum": 0,
       "maximum": 60000

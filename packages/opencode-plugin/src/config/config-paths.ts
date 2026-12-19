@@ -3,6 +3,8 @@ import { detectConfigFile } from "../shared/jsonc-parser";
 
 const CONFIG_FILE_BASENAME = "eidnara";
 
+export const MAX_CONFIG_TIER_BYTES = 1 << 20;
+
 // Only an absolute home prevents user-tier paths from resolving relative to the process CWD.
 function absoluteOrUndefined(value: string | undefined): string | undefined {
     return value && isAbsolute(value) ? value : undefined;

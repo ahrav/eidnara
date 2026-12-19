@@ -17,9 +17,10 @@ import type {
     SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
-import type {
-    ContextResearcherConfig,
-    EidnaraConfig,
+import {
+    type ContextResearcherConfig,
+    type EidnaraConfig,
+    UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
@@ -67,7 +68,7 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { loadPiConfig } from "./config";
+import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -108,10 +109,60 @@ const managedDemandStart = createLazyManagedDemandStart({
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
 });
 
-/** Shows the daemon start refusals queued since the last hook that had a UI. */
+/** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     if (!ctx.hasUI || pendingStartNotices.length === 0) return;
     for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
+}
+
+const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
+const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
+
+/**
+ * The configuration notice stays in this run's `session_start` handler: `pendingStartNotices` has
+ * module scope, and the configuration refusal belongs to the `pi` instance that registered the
+ * handler. The handler calls `showPendingStartNotices` on each `session_start`, even after it has
+ * reported the configuration refusal.
+ */
+function announceConfigRefusal(
+    pi: ExtensionAPI,
+    error: UnknownConfigKeyError,
+    firstFactoryRun: boolean,
+): void {
+    const refusal = `Eidnara is off: ${error.message}`;
+    log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
+    let reported = false;
+    pi.on("session_start", (_event, ctx) => {
+        showPendingStartNotices(ctx);
+        if (reported) return;
+        // `ctx.mode` evaluates to `undefined` in OMP.
+        const mode: ExtensionContext["mode"] | undefined = ctx.mode;
+        if (ctx.hasUI) {
+            reported = true;
+            ctx.ui.notify(
+                `${refusal} ${mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                "warning",
+            );
+        } else if (firstFactoryRun && (mode === "print" || mode === "json" || mode === undefined)) {
+            // stdout carries print output and the JSON event stream.
+            reported = true;
+            console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
+        }
+    });
+}
+
+const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
+
+/**
+ * `claimFirstFactoryRun` returns `true` once per process. Factory calls across sessions share the
+ * same process-wide flag.
+ */
+function claimFirstFactoryRun(): boolean {
+    const globals = globalThis as Record<symbol, unknown>;
+    if (globals[PI_FACTORY_SEEN] === true) return false;
+    globals[PI_FACTORY_SEEN] = true;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,6 +355,12 @@ export const __test = {
     isPiEidnaraActiveInProcess,
     markPiEidnaraActive,
     clearPiEidnaraActive,
+    resetFirstFactoryRun(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_FACTORY_SEEN];
+    },
+    raiseStartRefusal(reason: string, remediation: string | null): void {
+        startRefusals.refused(reason, remediation);
+    },
     /** Settles every memory capture drain of the registered runtime. */
     async settleMemoryCapture(): Promise<void> {
         for (const drain of activeMemoryCaptureDrains()) await drain.settle();
@@ -337,6 +394,7 @@ export function resolveContextResearcherFromConfig(
 }
 
 export default async function (pi: ExtensionAPI): Promise<void> {
+    const firstFactoryRun = claimFirstFactoryRun();
     if (process.env[EIDNARA_PI_SUBAGENT_ENV] === "1") {
         log(
             `${PREFIX} subagent child detected (${EIDNARA_PI_SUBAGENT_ENV}=1); skipping full extension registration`,
@@ -361,14 +419,14 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     // A disabled or failed startup therefore clears it here, or `/reload` could never initialize a later enabled configuration.
     let registered = false;
     try {
-        registered = await startPiEidnaraRuntime(pi);
+        registered = await startPiEidnaraRuntime(pi, firstFactoryRun);
     } finally {
         if (!registered) clearPiEidnaraActive();
     }
 }
 
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
-async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
+async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
     // The boot project affects only initial config loading and logging.
     // Identity and path resolution use `ctx.cwd` for each hook and command, so cwd switches follow the active project without reloading config.
     // Project config lives at `<root>/.eidnara/`, so a nested start directory resolves to the checkout root the daemon routes also bind.
@@ -376,9 +434,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI): Promise<boolean> {
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
-    const { config, warnings, loadedFromPaths, registrationPromptSurface } = loadPiConfig({
-        cwd: projectDir,
-    });
+    let loaded: LoadPiConfigResult;
+    try {
+        loaded = loadPiConfig({ cwd: projectDir });
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        announceConfigRefusal(pi, error, firstFactoryRun);
+        return false;
+    }
+    const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });

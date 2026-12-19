@@ -618,6 +618,7 @@ export function createEidnaraCommandHandler(deps: {
                                     ),
                                     deps.foldAuthority,
                                 ),
+                                { markdown: true },
                             ),
                         );
                     }

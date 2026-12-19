@@ -6,8 +6,9 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { loadPluginConfigDetailed } from "./config";
+import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
+import { UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import {
@@ -40,6 +41,7 @@ import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createStartNoticeDelivery } from "./plugin/start-notice-delivery";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import {
     type ConflictResult,
     detectConflicts,
@@ -77,13 +79,21 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    let loadedPluginConfig: LoadResultDetailed;
+    try {
+        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
+        return {};
+    }
+    // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     const startNotices = createStartNoticeDelivery(ctx.client);
     startRefusals.listen((notice) => {
         log(`[eidnara] ${notice}`);
         void startNotices.announce(notice);
     });
-    const loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
     const pluginConfig = loadedPluginConfig.config;
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

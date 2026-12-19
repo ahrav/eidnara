@@ -24,6 +24,11 @@ export function getRpcGeneration(): number {
     return rpcGeneration;
 }
 
+export async function hasLiveEndpoint(directory: string): Promise<boolean> {
+    const client = new EidnaraRpcClient(getEidnaraStorageDir(), directory);
+    return (await client.resolveEndpoint()) !== null;
+}
+
 /**
  * */
 export function getRpcClient(): EidnaraRpcClient | null {

@@ -2,7 +2,9 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { isValidLanguageCode } from "../../agents/language-directive";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
+import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
+import { isRecord } from "../../shared/record-type-guard";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -453,7 +455,7 @@ export const EidnaraConfigSchema = z
             .max(60_000)
             .default(5_000)
             .describe(
-                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable Eidnara toasts entirely (min: 0, max: 60000, default: 5000)",
+                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
             ),
         execute_threshold_percentage: z
             .union([
@@ -954,7 +956,6 @@ export const EidnaraConfigSchema = z
         };
     });
 
-/** Unknown owned keys fail before project filtering or tool registration; invalid known values retain their existing recovery policy. */
 /**
  * Keys that used to exist and no longer mean anything. `transform_mode` selected between the
  * daemon transform and a TypeScript pipeline that no longer exists; the daemon transform is
@@ -977,12 +978,274 @@ export function dropRemovedConfigKeys(raw: Record<string, unknown>): string[] {
     return warnings;
 }
 
-export function assertKnownConfigKeys(raw: Record<string, unknown>): void {
-    const result = EidnaraConfigSchema.safeParse(raw);
-    if (
-        !result.success &&
-        result.error.issues.some((issue) => issue.code === "unrecognized_keys")
-    ) {
-        throw new Error("Unknown Eidnara configuration key; update configuration before startup.");
+/** The config file a raw config object was parsed from. */
+export interface ConfigKeySource {
+    path: string;
+    /** The file's text before `{env:}` and `{file:}` substitution. */
+    writtenText: string;
+    /** `true` when the tier's loader replaces `{env:}` and `{file:}` tokens, keys included, before it parses. */
+    tokensSubstituted: boolean;
+}
+
+/** The message names at most this many unknown key paths and counts the rest. */
+const MAX_SHOWN_KEY_PATHS = 5;
+/** A shown key path renders at most this many segments, then `…`. */
+const MAX_SHOWN_PATH_SEGMENTS = 8;
+/** A shown key segment renders at most this many characters after display escaping, then `…`. */
+const MAX_SHOWN_SEGMENT_CHARS = 48;
+/** The shown file path keeps at most this many trailing characters after display escaping. */
+const MAX_SHOWN_FILE_PATH_CHARS = 256;
+
+/**
+ * The constructor renders the message from the raw unknown-key groups, so every instance holds
+ * escaped, length-capped text: the message fits on one line, and its length stays bounded for any
+ * file.
+ */
+export class UnknownConfigKeyError extends Error {
+    /** The refused file's path, or `undefined` when the caller passed no `ConfigKeySource`. */
+    readonly configPath: string | undefined;
+    /**
+     * Display paths for the first unknown keys, at most `MAX_SHOWN_KEY_PATHS`; the message counts
+     * the rest. Segments are dot-joined, an array index renders as `[n]`, and a name renders
+     * display-escaped and truncated. A segment renders as `<key>`, and so does every name below
+     * it, when the written file does not hold that name at that position or, in a tier that
+     * substitutes tokens, when the written object there also holds a key that spells a token.
+     * Empty when the caller passed no `ConfigKeySource`: key names come only from the written file.
+     */
+    readonly keys: readonly string[];
+    /** Every unknown key in `groups`, shown or counted. */
+    readonly unknownKeyCount: number;
+
+    constructor(groups: readonly UnknownConfigKeyGroup[], source?: ConfigKeySource) {
+        const shown = shownUnknownKeys(groups, source);
+        super(
+            unknownConfigKeyMessage(
+                source?.path,
+                shown.keys,
+                shown.total - shown.keys.length,
+                shown.namesWithheld,
+            ),
+        );
+        this.name = "UnknownConfigKeyError";
+        this.configPath = source?.path;
+        this.keys = shown.keys;
+        this.unknownKeyCount = shown.total;
+    }
+}
+
+/**
+ * Formats the first `MAX_SHOWN_KEY_PATHS` key paths against one parse of `source.writtenText`.
+ * `namesWithheld` is `true` only when a source was supplied and its text does not parse as an
+ * object.
+ */
+function shownUnknownKeys(
+    groups: readonly UnknownConfigKeyGroup[],
+    source: ConfigKeySource | undefined,
+): { keys: string[]; total: number; namesWithheld: boolean } {
+    let total = 0;
+    for (const group of groups) total += group.keys.length;
+    const keys: string[] = [];
+    if (source === undefined) return { keys, total, namesWithheld: false };
+    const written = parseWrittenConfig(source.writtenText);
+    for (const { parentPath, keys: groupKeys } of groups) {
+        if (keys.length === MAX_SHOWN_KEY_PATHS) break;
+        for (const key of groupKeys.slice(0, MAX_SHOWN_KEY_PATHS - keys.length)) {
+            keys.push(shownKeyPath([...parentPath, key], written, source.tokensSubstituted));
+        }
+    }
+    return { keys, total, namesWithheld: written === undefined };
+}
+
+function unknownConfigKeyMessage(
+    configPath: string | undefined,
+    keys: readonly string[],
+    unnamedCount: number,
+    namesWithheld: boolean,
+): string {
+    const plural = keys.length + unnamedCount > 1;
+    const noun = plural ? "keys" : "key";
+    const more = keys.length > 0 && unnamedCount > 0 ? ` and ${unnamedCount} more` : "";
+    const named = keys.length > 0 ? ` ${keys.map((key) => `"${key}"`).join(", ")}${more}` : "";
+    const where = configPath === undefined ? "" : ` in ${shownFilePath(configPath)}`;
+    const withheld = namesWithheld
+        ? " Key names are withheld because the file is not valid JSONC before {env:} and {file:} substitution."
+        : "";
+    return (
+        `Unknown Eidnara configuration ${noun}${named}${where}.${withheld} ` +
+        `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
+    );
+}
+
+/**
+ * Control, format, surrogate, line and paragraph separator, and default-ignorable code points, and
+ * space separators other than U+0020. The classes cover C1 and bidi controls, variation selectors,
+ * fillers, and non-ASCII spaces; other look-alike characters render as written.
+ */
+const DISPLAY_UNSAFE =
+    /^(?:[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs})$/u;
+const SHORT_ESCAPES: Readonly<Record<string, string>> = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\f": "\\f",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+};
+
+function displayCodePoint(char: string): string {
+    const short = SHORT_ESCAPES[char];
+    if (short !== undefined) return short;
+    if (!DISPLAY_UNSAFE.test(char)) return char;
+    const hex = (char.codePointAt(0) ?? 0).toString(16);
+    return hex.length <= 4 ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
+}
+
+/** Escaping stops once the shown text reaches `MAX_SHOWN_SEGMENT_CHARS`, so a long key costs bounded work. */
+function shownSegment(segment: string): string {
+    let shown = "";
+    for (const char of segment) {
+        const piece = displayCodePoint(char);
+        if (shown.length + piece.length > MAX_SHOWN_SEGMENT_CHARS) return `${shown}…`;
+        shown += piece;
+    }
+    return shown;
+}
+
+/**
+ * The display form of a config file path: display-escaped, and a long path keeps its tail, which
+ * holds the file name. Escaping covers the last `MAX_SHOWN_FILE_PATH_CHARS + 1` UTF-16 units only.
+ * An escape never renders shorter than its code point, so those units decide whether the tail is
+ * clipped, and a pair the slice splits leaves its lone half outside the shown tail.
+ */
+export function shownFilePath(path: string): string {
+    const pieces = Array.from(path.slice(-(MAX_SHOWN_FILE_PATH_CHARS + 1)), displayCodePoint);
+    let length = 0;
+    let start = pieces.length;
+    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= MAX_SHOWN_FILE_PATH_CHARS) {
+        start--;
+        length += pieces[start]?.length ?? 0;
+    }
+    const tail = pieces.slice(start).join("");
+    return start > 0 ? `…${tail}` : tail;
+}
+
+/** A key that spells one of these tokens takes its name from the substituted value. */
+const SUBSTITUTION_TOKEN = /\{(?:env|file):/;
+
+/**
+ * A substituted key resolves to any name, including a literal sibling's, and the later duplicate
+ * wins, so a name in an object that holds a token key has no provable origin.
+ */
+function holdsSubstitutionToken(node: Record<string, unknown>): boolean {
+    return Object.keys(node).some((key) => SUBSTITUTION_TOKEN.test(key));
+}
+
+/**
+ * `{env:}` and `{file:}` substitution can put a secret in a key. `written` is the parsed written
+ * file, or `undefined` when that text does not parse. The walk follows `path` through own
+ * properties of `written` and shows a name only when the written object at that position has an
+ * own property with that name and, when `tokensSubstituted`, holds no key that spells a token;
+ * otherwise it shows `<key>`, and every name below it is `<key>`. Index segments always show.
+ */
+function shownKeyPath(
+    path: readonly PropertyKey[],
+    written: Record<string, unknown> | undefined,
+    tokensSubstituted: boolean,
+): string {
+    const shown: string[] = [];
+    let node: unknown = written;
+    for (const [depth, segment] of path.entries()) {
+        if (depth === MAX_SHOWN_PATH_SEGMENTS) {
+            shown.push("…");
+            break;
+        }
+        if (typeof segment === "number") {
+            shown.push(`[${segment}]`);
+            node = Array.isArray(node) ? node[segment] : undefined;
+            continue;
+        }
+        const name = String(segment);
+        if (
+            isRecord(node) &&
+            Object.hasOwn(node, name) &&
+            !(tokensSubstituted && holdsSubstitutionToken(node))
+        ) {
+            shown.push(shownSegment(name));
+            node = node[name];
+        } else {
+            shown.push("<key>");
+            node = undefined;
+        }
+    }
+    return shown.join(".");
+}
+
+/** Unknown keys of one schema object: the object's path from the config root and the keys it holds. */
+export interface UnknownConfigKeyGroup {
+    parentPath: readonly PropertyKey[];
+    keys: readonly string[];
+}
+
+/** A schema parse of a raw config. A failure carries the issue list alone. */
+export type EidnaraConfigParse =
+    | { success: true; data: EidnaraConfig }
+    | { success: false; error: { issues: readonly z.core.$ZodIssue[] } };
+
+/** The failure of `parseEidnaraConfig`: Zod's issue list with no message built from it. */
+class EidnaraConfigIssues {
+    constructor(readonly issues: z.core.$ZodIssue[]) {}
+}
+
+/**
+ * Zod's own error class sets its message to the JSON of every issue, which repeats each unknown key
+ * and each record key on an issue path. `z.core._safeParse` is Zod 4's parse entry that takes the
+ * failure class.
+ */
+const safeParseToIssues = z.core._safeParse(
+    // SAFETY: `_safeParse` only calls `new Err(issues)` with the finalized issue list and returns
+    // the instance as `error`; `EidnaraConfigParse` exposes that instance as `{ issues }` alone.
+    EidnaraConfigIssues as unknown as z.core.$ZodErrorClass,
+);
+
+/** Parses `raw` with `EidnaraConfigSchema`; the work grows with the issues, since no message joins them. */
+export function parseEidnaraConfig(raw: unknown): EidnaraConfigParse {
+    return safeParseToIssues(EidnaraConfigSchema, raw);
+}
+
+/**
+ * Returns the unknown key paths of a parse, grouped by the object that holds them: each key's path
+ * is `[...group.parentPath, key]`.
+ */
+export function unknownConfigKeyGroups(parse: EidnaraConfigParse): UnknownConfigKeyGroup[] {
+    if (parse.success) return [];
+    return parse.error.issues.flatMap((issue) =>
+        issue.code === "unrecognized_keys" ? [{ parentPath: issue.path, keys: issue.keys }] : [],
+    );
+}
+
+/**
+ * Parses `raw` once and returns that parse, or throws `UnknownConfigKeyError` when `raw` holds a
+ * key the schema does not recognize; invalid values of known keys stay in the returned parse for
+ * the caller's recovery policy.
+ */
+export function assertKnownConfigKeys(
+    raw: Record<string, unknown>,
+    source?: ConfigKeySource,
+): EidnaraConfigParse {
+    const parse = parseEidnaraConfig(raw);
+    const groups = unknownConfigKeyGroups(parse);
+    if (groups.some((group) => group.keys.length > 0)) {
+        throw new UnknownConfigKeyError(groups, source);
+    }
+    return parse;
+}
+
+function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
+    try {
+        const written = parseConfigJsonc(writtenText);
+        return isRecord(written) ? written : undefined;
+    } catch {
+        return undefined;
     }
 }

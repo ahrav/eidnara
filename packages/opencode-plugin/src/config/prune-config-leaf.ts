@@ -1,43 +1,52 @@
-/**
- * Cloning traversed objects prevents mutations to `block` and its nested objects.
- *
- * Pruning a nested field preserves sibling fields.
- *
- */
-
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * The function removes a reachable leaf or an existing non-object segment that blocks traversal.
- * The function returns `null` for an empty path or when traversal cannot reach an existing field.
- * `removed` is the prefix of `relativePath` that was deleted; keys may contain dots, so it stays segmented.
+ * Removes each path of `relativePaths` from one copy of `block`, in order. A path removes its leaf,
+ * or the first existing segment whose value fails `isPlainObject`. `removed` holds one entry per
+ * path: the removed prefix, or `null` if the path is empty or traversal reaches a missing key.
+ * Keys may contain dots, so a removed prefix stays segmented.
+ *
+ * `pruneConfigLeaves` copies `block` once. Paths that traverse the same prefix reuse the copy at
+ * that prefix, and `block` and its nested objects stay unchanged.
  */
-export function pruneNestedConfigLeaf(
+export function pruneConfigLeaves(
     block: Record<string, unknown>,
-    relativePath: readonly PropertyKey[],
-): { block: Record<string, unknown>; removed: PropertyKey[] } | null {
-    if (relativePath.length === 0) return null;
-
+    relativePaths: readonly (readonly PropertyKey[])[],
+): { block: Record<string, unknown>; removed: (PropertyKey[] | null)[] } {
     const result: Record<string, unknown> = { ...block };
-    let cursor = result;
+    const copies = new Set<Record<string, unknown>>([result]);
+    const removed = relativePaths.map((path) => pruneCopiedLeaf(result, path, copies));
+    return { block: result, removed };
+}
 
+/** `copies` tracks objects owned by the result; `pruneCopiedLeaf` mutates only members of `copies`. */
+function pruneCopiedLeaf(
+    root: Record<string, unknown>,
+    relativePath: readonly PropertyKey[],
+    copies: Set<Record<string, unknown>>,
+): PropertyKey[] | null {
+    if (relativePath.length === 0) return null;
+    let cursor = root;
     for (let i = 0; i < relativePath.length - 1; i++) {
         const seg = String(relativePath[i]);
         const child = cursor[seg];
         if (!isPlainObject(child)) {
             if (!(seg in cursor)) return null;
             delete cursor[seg];
-            return { block: result, removed: relativePath.slice(0, i + 1) };
+            return relativePath.slice(0, i + 1);
         }
-        const clonedChild: Record<string, unknown> = { ...child };
-        cursor[seg] = clonedChild;
-        cursor = clonedChild;
+        let copy = child;
+        if (!copies.has(child)) {
+            copy = { ...child };
+            copies.add(copy);
+            cursor[seg] = copy;
+        }
+        cursor = copy;
     }
-
     const leaf = String(relativePath[relativePath.length - 1]);
     if (!(leaf in cursor)) return null;
     delete cursor[leaf];
-    return { block: result, removed: [...relativePath] };
+    return [...relativePath];
 }

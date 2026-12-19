@@ -279,6 +279,41 @@ describe("foldAuthorityStatus", () => {
         ]);
     });
 
+    it("renders a project key with Markdown punctuation as literal text in the Markdown lines only", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-fold-markdown-"));
+        try {
+            mkdirSync(join(directory, ".eidnara"));
+            const configPath = join(directory, ".eidnara", "eidnara.jsonc");
+            writeFileSync(configPath, JSON.stringify({ "**future**[x](y)``z": 1 }));
+            const disk = pluginFoldAuthority(
+                directory,
+                { config: {}, admission: { status: "admitted" } },
+                () => {},
+            );
+            const status = withDiskAuthority(foldAuthorityStatus(disk, summary("eidnara")), disk);
+            const reason =
+                'unresolved (Unknown Eidnara configuration key "**future**[x](y)``z" in ' +
+                `${configPath}. Remove or rename the key, or update Eidnara to a version that recognizes it.)`;
+
+            expect(formatFoldAuthorityLines(status)[1]).toBe(`- On disk: ${reason}`);
+            expect(formatFoldAuthorityLines(status, { markdown: true })[1]).toBe(
+                `- On disk: \`\`\` ${reason} \`\`\``,
+            );
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("shows user config paths in display form", () => {
+        const raw = "/srv/cfg/\u001b]52;c;x\u0007/eidnara.jsonc";
+        const status = foldAuthorityStatus(plugin({ userConfigPath: raw }), summary("eidnara"));
+        expect(
+            formatFoldAuthorityLines(status).find((line) => line.startsWith("- User config:")),
+        ).toBe(
+            `- User config: daemon ${USER_CONFIG}, plugin /srv/cfg/\\u001b]52;c;x\\u0007/eidnara.jsonc`,
+        );
+    });
+
     it("publishes a warn conflict that formats under the warning header, and a clear state", () => {
         const published: Array<[ConflictWarning | undefined, string]> = [];
         const publish = (warning: ConflictWarning | undefined, sessionId: string) =>

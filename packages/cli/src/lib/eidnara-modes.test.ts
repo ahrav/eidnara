@@ -116,6 +116,19 @@ describe("readEidnaraModes", () => {
                 },
             ]);
         }
+        expect(
+            readEidnaraModes(
+                write(
+                    "enabled-memory-typo.jsonc",
+                    `{"enabled":true,"memory":{"enabled":false,"future_memory_option":1}}`,
+                ),
+            ),
+        ).toEqual({
+            enabled: true,
+            compactionEnabled: false,
+            memoryEnabled: false,
+            admission: expect.objectContaining({ status: "unresolved" }),
+        });
     });
 
     it("resolves the compaction mode setup produces once it writes the summarizer model", () => {
