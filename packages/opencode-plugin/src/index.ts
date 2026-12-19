@@ -65,11 +65,17 @@ const lazyDemandStart = createLazyManagedDemandStart({
     parentPackageName: "@eidnara/opencode",
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
 });
-const managedDemandStart: ManagedDemandStart = async (request) => {
-    const result = await lazyDemandStart(request);
-    if (result.ok) managedStartsOk += 1;
-    return result;
-};
+const managedDemandStart: ManagedDemandStart = Object.assign(
+    async (request: Parameters<ManagedDemandStart>[0]) => {
+        const result = await lazyDemandStart(request);
+        if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
+        return result;
+    },
+    {
+        refused: (reason: string, remediation: string | null) =>
+            startRefusals.refused(reason, remediation),
+    },
+);
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 

@@ -265,6 +265,13 @@ export function isConnectionLimitError(error: unknown): boolean {
     return error instanceof Error && error.message === CONNECTION_LIMIT_MESSAGE;
 }
 
+export const TRANSPORT_QUARANTINED_MESSAGE =
+    "shared-memory transport capacity is held by quarantined rings";
+
+export function isTransportQuarantinedError(error: unknown): boolean {
+    return error instanceof Error && error.message === TRANSPORT_QUARANTINED_MESSAGE;
+}
+
 /** True only when the query ran and reported absence; a throwing (busy) query is not evidence. */
 function confirmedAbsent(query: () => boolean): boolean {
     try {

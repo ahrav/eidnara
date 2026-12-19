@@ -518,6 +518,7 @@ const STORE_OPEN_IDLE: u8 = 0;
 const STORE_OPENING: u8 = 1;
 const STORE_OPEN_WAITING: u8 = 2;
 const STORE_OPENED: u8 = 3;
+const STORE_OPEN_PENDING: u8 = 4;
 const STORE_LEASE_WAIT_WINDOW: Duration = Duration::from_secs(60);
 const STORE_LEASE_INITIAL_BACKOFF: Duration = Duration::from_millis(250);
 const STORE_LEASE_MAX_BACKOFF: Duration = Duration::from_secs(1);
@@ -4128,21 +4129,31 @@ impl HandlerCore {
     }
 
     fn begin_store_open(&self, descriptor: StorageDescriptor) -> Result<(), InitError> {
+        let release_pending = || {
+            let _ = self.store_open.phase.compare_exchange(
+                STORE_OPEN_PENDING,
+                STORE_OPEN_IDLE,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
+        };
         if self.cancel.is_cancelled() {
+            release_pending();
             return Err(InitError("module task admission is closed".to_owned()));
         }
-        if self.store().is_some()
-            || self
-                .store_open
-                .phase
-                .compare_exchange(
-                    STORE_OPEN_IDLE,
-                    STORE_OPENING,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                )
-                .is_err()
-        {
+        if self.store().is_some() {
+            release_pending();
+            return Ok(());
+        }
+        let claimed = [STORE_OPEN_PENDING, STORE_OPEN_IDLE]
+            .into_iter()
+            .any(|from| {
+                self.store_open
+                    .phase
+                    .compare_exchange(from, STORE_OPENING, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+            });
+        if !claimed {
             return Ok(());
         }
 
@@ -13979,6 +13990,11 @@ impl CompositeComponent for Handler {
                 .unwrap_or_else(|| DISPATCH_HEALTH.report(now)),
             STORE_OPENED => DISPATCH_HEALTH.report(now),
             _ if self.store().is_some() => DISPATCH_HEALTH.report(now),
+            STORE_OPEN_PENDING => HealthReport {
+                status: HealthStatus::Degraded,
+                detail: Some("storage is opening".to_owned()),
+                metrics: None,
+            },
             _ => HealthReport {
                 status: HealthStatus::Degraded,
                 detail: Some("storage is unavailable".to_owned()),
@@ -13989,6 +14005,7 @@ impl CompositeComponent for Handler {
             STORE_OPENING | STORE_OPEN_WAITING => "starting",
             STORE_OPENED => "ready",
             _ if self.store().is_some() => "ready",
+            STORE_OPEN_PENDING => "starting",
             _ => "unavailable",
         };
         let mut metrics = report
@@ -14161,6 +14178,12 @@ impl PrimaryComponent for Handler {
             return Err(InitError("module task admission is closed".to_owned()));
         }
         *self.pending_storage.lock().expect("pending storage mutex") = Some(descriptor);
+        let _ = self.store_open.phase.compare_exchange(
+            STORE_OPEN_IDLE,
+            STORE_OPEN_PENDING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
         Ok(())
     }
 
@@ -46908,11 +46931,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "3fbdd28198bec0c81eb8d6614e7fd3b938732290903e9f9f939ca34cbd0f6c46"
+            "1ef297aa11f70e4d715d93ca0d82047082272d92f15e13b4f1862fbfb131d6af"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "21636d2d12e55cfce70f8a15a173dcb256fd1074e23833a71b4699367829a4b8"
+            "95692175a030e0e30fb5389c0b2f5a637b8aed1dfb9314dec5545aa2178ba39b"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

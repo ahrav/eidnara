@@ -171,6 +171,8 @@ pub struct RingTransport {
     /// may leave owned leases live, which `returns` below reports separately.
     reclamations: AtomicU64,
     exhaustions: AtomicU64,
+    /// Counts authenticated peers the transport refuses before ring admission when all connection permits are held.
+    connection_limit_refusals: AtomicU64,
     /// Admission refusals by the first exhausted resource, so an operator can tell which
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
@@ -281,8 +283,16 @@ impl BackingRegistry {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct RingUnavailable;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RingUnavailable {
+    /// Ring admission refused the charge at a resource limit, and the charge fits beside the quarantined
+    /// charges alone.
+    AdmissionExhausted,
+    /// Ring admission refused the charge, and the quarantined charges alone leave no room for it.
+    QuarantineExhausted,
+    /// Admission accounting, ring creation, or the endpoint worker failed.
+    Failed,
+}
 
 impl std::fmt::Display for RingUnavailable {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -305,6 +315,7 @@ impl RingTransport {
             peer_deaths: AtomicU64::new(0),
             reclamations: AtomicU64::new(0),
             exhaustions: AtomicU64::new(0),
+            connection_limit_refusals: AtomicU64::new(0),
             refusals: Mutex::new(std::collections::BTreeMap::new()),
             backings: Arc::new(BackingRegistry::default()),
             endpoint_panics: Arc::new(AtomicU64::new(0)),
@@ -446,6 +457,9 @@ impl RingTransport {
                 "observed": self.exhaustions.load(Ordering::Acquire),
                 "by_resource": refusals,
             },
+            "connection_limit_refusal": {
+                "observed": self.connection_limit_refusals.load(Ordering::Acquire),
+            },
             "endpoint_panic": {"observed": self.endpoint_panics.load(Ordering::Acquire)},
             "direct_serialize_failure": {
                 "observed": self.direct_serialize_failures.load(Ordering::Acquire),
@@ -463,6 +477,11 @@ impl RingTransport {
 
     pub(crate) fn record_reclamation(&self) {
         self.reclamations.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_connection_limit_refusal(&self) {
+        self.connection_limit_refusals
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     /// Test hook: install a publication observer for connections prepared
@@ -489,9 +508,20 @@ impl RingTransport {
         frame_deadline: Duration,
     ) -> Result<PreparedRing, RingUnavailable> {
         let admission = self.admission.admit(&self.profile, None).map_err(|error| {
+            use shm_transport::profile::AdmissionError as E;
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
             self.record_refusal(error);
-            RingUnavailable
+            match error {
+                E::ChargeOverflow
+                | E::ChargeUnderflow
+                | E::AccountingUnavailable
+                | E::PhysicalCoresUnverified => RingUnavailable::Failed,
+                _ => match self.admission.fits_beside_quarantine(&self.profile) {
+                    Ok(true) => RingUnavailable::AdmissionExhausted,
+                    Ok(false) => RingUnavailable::QuarantineExhausted,
+                    Err(_) => RingUnavailable::Failed,
+                },
+            }
         })?;
         // The worker charge ends with the endpoint thread; the backing charge ends with the
         // last owned lease of either direction, or moves to quarantine.
@@ -541,13 +571,15 @@ impl RingTransport {
                     .build();
                 let rings = runtime
                     .as_ref()
-                    .map_err(|_| RingUnavailable)
-                    .and_then(|_| DuplexRing::create(&profile).map_err(|_| RingUnavailable));
+                    .map_err(|_| RingUnavailable::Failed)
+                    .and_then(|_| {
+                        DuplexRing::create(&profile).map_err(|_| RingUnavailable::Failed)
+                    });
                 let (runtime, rings) = match (runtime, rings) {
                     (Ok(runtime), Ok(rings)) => (runtime, rings),
                     _ => {
                         // Nothing was exposed to a peer: every charge refunds with the drops.
-                        let _ = initialized_tx.send(Err(RingUnavailable));
+                        let _ = initialized_tx.send(Err(RingUnavailable::Failed));
                         drop(worker_admission);
                         return;
                     }
@@ -566,7 +598,7 @@ impl RingTransport {
                 });
                 let Ok((descriptor, descriptors)) = transfer else {
                     // No descriptor reached a peer, so every charge refunds with the drops.
-                    let _ = initialized_tx.send(Err(RingUnavailable));
+                    let _ = initialized_tx.send(Err(RingUnavailable::Failed));
                     return;
                 };
                 if initialized_tx.send(Ok((descriptor, descriptors))).is_err() {
@@ -619,9 +651,11 @@ impl RingTransport {
                 drop(worker_admission);
             });
         if spawned.is_err() {
-            return Err(RingUnavailable);
+            return Err(RingUnavailable::Failed);
         }
-        let (descriptor, descriptors) = initialized_rx.recv().map_err(|_| RingUnavailable)??;
+        let (descriptor, descriptors) = initialized_rx
+            .recv()
+            .map_err(|_| RingUnavailable::Failed)??;
         let receiver = ShmReceiver {
             inbound: inbound_rx,
         };

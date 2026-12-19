@@ -236,16 +236,52 @@ impl Error for CallError {}
 pub struct ClientError {
     code: &'static str,
     message: &'static str,
+    refused_by: Option<RefusingDaemon>,
+}
+
+/// The authenticated daemon that refused the peer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusingDaemon {
+    /// Discovery supplies the daemon ID.
+    pub daemon_id: [u8; DAEMON_ID_LEN],
+    /// Authentication supplies the daemon version.
+    pub daemon_ver: String,
 }
 
 impl ClientError {
     fn new(code: &'static str, message: &'static str) -> Self {
-        Self { code, message }
+        Self {
+            code,
+            message,
+            refused_by: None,
+        }
+    }
+
+    fn connection_limit(refused_by: RefusingDaemon) -> Self {
+        Self {
+            code: "connection_limit",
+            message: "daemon connection limit reached",
+            refused_by: Some(refused_by),
+        }
+    }
+
+    fn transport_quarantined(refused_by: RefusingDaemon) -> Self {
+        Self {
+            code: "transport_quarantined",
+            message: "daemon transport capacity is held by quarantined rings",
+            refused_by: Some(refused_by),
+        }
     }
 
     /// The failure code is stable.
     pub const fn code(&self) -> &'static str {
         self.code
+    }
+
+    /// Returns the refusing daemon for a `connection_limit` or `transport_quarantined` failure and `None`
+    /// for every other code.
+    pub fn refused_by(&self) -> Option<&RefusingDaemon> {
+        self.refused_by.as_ref()
     }
 }
 
@@ -254,6 +290,7 @@ impl fmt::Debug for ClientError {
         f.debug_struct("ClientError")
             .field("code", &self.code)
             .field("message", &self.message)
+            .field("refused_by", &self.refused_by)
             .finish()
     }
 }
@@ -421,7 +458,16 @@ impl Client {
                 ClientError::new("handshake_timeout", "client handshake timed out")
             }
             crate::setup_socket::SetupError::ConnectionLimit => {
-                ClientError::new("connection_limit", "daemon connection limit reached")
+                ClientError::connection_limit(RefusingDaemon {
+                    daemon_id: info.daemon_id,
+                    daemon_ver: authenticated.daemon_ver.clone(),
+                })
+            }
+            crate::setup_socket::SetupError::TransportQuarantined => {
+                ClientError::transport_quarantined(RefusingDaemon {
+                    daemon_id: info.daemon_id,
+                    daemon_ver: authenticated.daemon_ver.clone(),
+                })
             }
             _ => setup_failed(),
         };

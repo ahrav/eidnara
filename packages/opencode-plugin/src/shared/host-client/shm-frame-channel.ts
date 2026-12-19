@@ -1,6 +1,7 @@
 import {
     isConnectionLimitError,
     isRingFullError,
+    isTransportQuarantinedError,
     NativeChannel,
     type NativeProducerReservation,
     type NativeReceiveLease,
@@ -238,6 +239,12 @@ export class ShmFrameChannel implements SetupFrameChannel {
         } catch (error) {
             if (isConnectionLimitError(error)) {
                 throw new HostClientError("daemon connection limit reached", "connection_limit");
+            }
+            if (isTransportQuarantinedError(error)) {
+                throw new HostClientError(
+                    "daemon transport capacity is held by quarantined rings",
+                    "transport_quarantined",
+                );
             }
             throw error;
         }

@@ -44,9 +44,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "3fbdd28198bec0c81eb8d6614e7fd3b938732290903e9f9f939ca34cbd0f6c46";
+    "1ef297aa11f70e4d715d93ca0d82047082272d92f15e13b4f1862fbfb131d6af";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "21636d2d12e55cfce70f8a15a173dcb256fd1074e23833a71b4699367829a4b8";
+    "95692175a030e0e30fb5389c0b2f5a637b8aed1dfb9314dec5545aa2178ba39b";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -92,6 +92,22 @@ fn run_with_envelope_and_env(
     envelope: Option<&Value>,
     env: &[(&str, &str)],
 ) -> CliOutput {
+    let mut child = cli_command(root, args, env)
+        .spawn()
+        .expect("eidnara-host spawns");
+    if let Some(envelope) = envelope {
+        let bytes = serde_json::to_vec(envelope).expect("launcher envelope serializes");
+        child
+            .stdin
+            .take()
+            .expect("launcher stdin")
+            .write_all(&bytes)
+            .expect("launcher envelope writes");
+    }
+    cli_output(child.wait_with_output().expect("eidnara-host exits"))
+}
+
+fn cli_command(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new(BIN);
     command
         .args(args)
@@ -105,17 +121,10 @@ fn run_with_envelope_and_env(
     for (name, value) in env {
         command.env(name, value);
     }
-    let mut child = command.spawn().expect("eidnara-host spawns");
-    if let Some(envelope) = envelope {
-        let bytes = serde_json::to_vec(envelope).expect("launcher envelope serializes");
-        child
-            .stdin
-            .take()
-            .expect("launcher stdin")
-            .write_all(&bytes)
-            .expect("launcher envelope writes");
-    }
-    let output = child.wait_with_output().expect("eidnara-host exits");
+    command
+}
+
+fn cli_output(output: std::process::Output) -> CliOutput {
     CliOutput {
         code: output
             .status
@@ -214,8 +223,32 @@ struct DaemonJanitor {
 impl Drop for DaemonJanitor {
     fn drop(&mut self) {
         if self.active {
-            let _ = run(&self.root, &["stop"]);
+            let _ = stop_until_stopped(&self.root);
         }
+    }
+}
+
+/// `BUDGET` limits retry decisions; a `stop` invocation can finish after the deadline. The loop retries `stop` after
+/// `connection_limit` or `authentication_failed`; both reasons indicate refusal before the shutdown request.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn stop_until_stopped(root: &Path) -> CliOutput {
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let out = run(root, &["stop"]);
+        let reason = out
+            .stdout
+            .lines()
+            .next()
+            .and_then(|line| serde_json::from_str::<Value>(line).ok())
+            .and_then(|value| value["reason"].as_str().map(str::to_owned));
+        let refused_before_request = matches!(
+            reason.as_deref(),
+            Some("connection_limit" | "authentication_failed")
+        );
+        if !refused_before_request || Instant::now() >= deadline {
+            return out;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -930,8 +963,36 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     assert_eq!(mode, 0o600, "daemon log must be owner-only");
 }
 
-/// With every connection slot held, `Client::connect` and each lifecycle command that connects report
-/// `connection_limit`.
+/// The host may reclaim a slot after `close()` returns, so `hold_every_slot` retries `connection_limit` and
+/// `setup_failed` when it observes the error before `BUDGET` passes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+async fn hold_every_slot(publication: &Path) -> Vec<host_runtime::Client> {
+    let deadline = Instant::now() + BUDGET;
+    let mut held = Vec::new();
+    while held.len() < host_runtime::HostLimits::default().max_connections {
+        match host_runtime::Client::connect(publication).await {
+            Ok(client) => held.push(client),
+            Err(error)
+                if matches!(error.code(), "connection_limit" | "setup_failed")
+                    && Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(error) => panic!("fixture connection {} failed: {error}", held.len()),
+        }
+    }
+    held
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn publication_of(data: &Path) -> PathBuf {
+    host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME)
+}
+
+/// With every connection slot held, `Client::connect`, `search status`, and each lifecycle command that connects
+/// report `connection_limit`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn lifecycle_commands_name_a_full_connection_table() {
@@ -950,21 +1011,17 @@ async fn lifecycle_commands_name_a_full_connection_table() {
     janitor.active = true;
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
 
-    let publication = host_runtime::runtime_dir_path(Some(&data))
-        .expect("runtime dir")
-        .join(host_runtime::CONNECTION_FILE_NAME);
-    let mut held = Vec::new();
-    for _ in 0..host_runtime::HostLimits::default().max_connections {
-        held.push(
-            host_runtime::Client::connect(&publication)
-                .await
-                .expect("a connection within the limit authenticates"),
-        );
-    }
+    let publication = publication_of(&data);
+    let mut held = hold_every_slot(&publication).await;
     let refused = host_runtime::Client::connect(&publication)
         .await
         .expect_err("a connection past the limit is refused");
     assert_eq!(refused.code(), "connection_limit");
+    assert_eq!(
+        refused.refused_by().map(|daemon| daemon.daemon_id),
+        Some(held[0].daemon_id()),
+        "the refusal names the daemon that authenticated the peer"
+    );
 
     let commands: [&[&str]; 3] = [
         &["start"],
@@ -977,10 +1034,30 @@ async fn lifecycle_commands_name_a_full_connection_table() {
         let value = out.json();
         assert_result(&value, args[0], false, "running", "connection_limit");
         assert_eq!(value["remediation"], "close_another_harness_process");
+        assert_eq!(value["versions"]["proof"], Value::Null);
         if args[0] == "restart" {
             assert_eq!(effects(&value), (false, false));
         }
+        if args[0] == "start" {
+            let generation = value["checks"]
+                .as_array()
+                .expect("checks")
+                .iter()
+                .find(|check| check["id"] == "artifact.current_generation")
+                .expect("an incumbent refusal carries the generation check");
+            assert_eq!(
+                generation["status"], "skip",
+                "the refusal precedes any spawn"
+            );
+        }
     }
+    let search = run(&data, &["search", "status"]);
+    assert_eq!(search.code, 1);
+    assert!(
+        search.stderr.contains("(connection_limit)") && !search.stderr.contains("not running"),
+        "search names the full connection table: {}",
+        search.stderr
+    );
 
     // The daemon may reclaim the slot after `close()` returns, so the test retries `start`.
     held.pop()
@@ -1003,9 +1080,163 @@ async fn lifecycle_commands_name_a_full_connection_table() {
     for client in held {
         client.close().await.expect("client closes");
     }
-    let out = run(&data, &["stop"]);
+    let out = stop_until_stopped(&data);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+}
+
+/// The gate stays closed until every slot of the successor is held, so the launcher's first attempt meets a full
+/// connection table.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+async fn run_against_a_full_successor(
+    data: &Path,
+    gate: &Path,
+    args: &[&str],
+    previous: Option<[u8; 16]>,
+) -> (CliOutput, Vec<host_runtime::Client>) {
+    let _ = std::fs::remove_file(gate);
+    let gate_arg = gate.to_str().expect("gate path");
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let mut child = cli_command(data, args, &[("EIDNARA_HOST_TEST_AUTH_GATE", gate_arg)])
+            .spawn()
+            .expect("eidnara-host spawns");
+        drop(child.stdin.take());
+        let successor = loop {
+            if let Ok(info) = host_runtime::read_connection_file(publication_of(data))
+                && Some(info.daemon_id) != previous
+            {
+                break Some(info.daemon_id);
+            }
+            if child.try_wait().expect("child status").is_some() {
+                break None;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no successor published for {args:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        let Some(successor) = successor else {
+            // When the incumbent refuses `restart` before its stop, `restart` exits with both effects false.
+            let out = cli_output(child.wait_with_output().expect("eidnara-host exits"));
+            let value = out.json();
+            assert!(
+                matches!(
+                    value["reason"].as_str(),
+                    Some("connection_limit" | "authentication_failed")
+                ) && effects(&value) == (false, false),
+                "{} {}",
+                out.stdout,
+                out.stderr
+            );
+            assert!(
+                Instant::now() < deadline,
+                "{args:?} never reached a successor"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            continue;
+        };
+        let held = hold_every_slot(&publication_of(data)).await;
+        assert_eq!(
+            held[0].daemon_id(),
+            successor,
+            "the holders reached the successor"
+        );
+        std::fs::write(gate, b"open").expect("gate opens");
+        let output = cli_output(child.wait_with_output().expect("eidnara-host exits"));
+        return (output, held);
+    }
+}
+
+/// A successor whose every slot is held when the launcher first authenticates keeps serving: `start` and `restart`
+/// report `connection_limit` with `versions.proof` set to `null`, and an admitted client still reaches the same daemon.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_successor_keeps_serving_and_names_the_connection_limit() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    let gate = root.path().join("auth-gate");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let refused = |out: &CliOutput, command: &str| -> Value {
+        assert_eq!(out.code, 1, "{command}: {} {}", out.stdout, out.stderr);
+        let value = out.json();
+        assert_result(&value, command, false, "running", "connection_limit");
+        assert_eq!(value["remediation"], "close_another_harness_process");
+        assert_eq!(value["versions"]["proof"], Value::Null);
+        assert_eq!(
+            value["versions"]["daemon"],
+            daemon::release_contract::DAEMON_VERSION
+        );
+        let generation = value["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .find(|check| check["id"] == "artifact.current_generation")
+            .expect("a spawned successor carries the generation check");
+        assert_eq!(generation["status"], "pass");
+        value
+    };
+
+    let (out, held) =
+        run_against_a_full_successor(&data, &gate, &["start", "--payload-dir", payload_arg], None)
+            .await;
+    refused(&out, "start");
+    let started = daemon_id(&data);
+    assert_eq!(held[0].daemon_id(), started);
+    held[0]
+        .host_status()
+        .await
+        .expect("an admitted client still reaches the successor");
+    assert_eq!(run(&data, &["probe"]).json()["state"], "running");
+    for client in held {
+        client.close().await.expect("client closes");
+    }
+
+    let (out, held) = run_against_a_full_successor(
+        &data,
+        &gate,
+        &["restart", "--payload-dir", payload_arg],
+        Some(started),
+    )
+    .await;
+    let value = refused(&out, "restart");
+    assert_eq!(effects(&value), (true, true));
+    let successor = daemon_id(&data);
+    assert_ne!(successor, started);
+    assert_eq!(held[0].daemon_id(), successor);
+    held[0]
+        .host_status()
+        .await
+        .expect("an admitted client still reaches the restarted successor");
+    for client in held {
+        client.close().await.expect("client closes");
+    }
+
+    // `start` authenticates the successor that `restart` left serving after `connection_limit`.
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let value = run(&data, &["start"]).json();
+        if value["reason"] == "already_running" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "`start` never reached the successor: {value}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(daemon_id(&data), successor);
+    let out = stop_until_stopped(&data);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     janitor.active = false;
 }
 

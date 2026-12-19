@@ -63,7 +63,7 @@ and coverage checks assert independent preconditions, never the violation.
 | every-declared-cli-reason-id-has-a-producer | A data root on a filesystem lacking atomic exchange, with a corrupt occupant at the digest name | No |
 | every-callback-invocation-is-inside-the-redaction-guard | A panicking callback plus a concurrently panicking unrelated task on the same worker (H1, H2) | Partial - the not-over-broad direction only |
 | the-panic-hook-cannot-itself-fail | A callback panic concurrent with a write failure on standard error, or a non-draining consumer (H2, H4) | No |
-| authentication-and-capacity-rejections-are-observable | An authentication failure, a capacity exhaustion, and a drain refusal | No |
+| authentication-and-capacity-rejections-are-observable | An authentication failure, a capacity exhaustion, and a drain refusal | Partial - capacity exhaustion only |
 | the-largest-lifecycle-proof-runs-in-ci | None (H10) | No - this record *is* the check |
 
 ## Coverage checks to add

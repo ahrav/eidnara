@@ -30,7 +30,7 @@ use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, Sta
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
     Client, InstanceError, LifecycleProbe, LifecycleState, LifecycleTransactionLock,
-    NamespaceAnchor, ProbeFreshness, SendOutcome,
+    NamespaceAnchor, ProbeFreshness, RefusingDaemon, SendOutcome,
 };
 
 // Lifecycle deadlines.
@@ -66,6 +66,18 @@ const PHASE_CAP_ENV: &str = "EIDNARA_HOST_TEST_PHASE_CAP_MS";
 /// Release builds ignore the variable, like the other `EIDNARA_HOST_TEST_*` overrides.
 #[cfg(debug_assertions)]
 const LOCK_WAIT_ENV: &str = "EIDNARA_HOST_TEST_LOCK_WAIT_MS";
+#[cfg(debug_assertions)]
+const AUTH_GATE_ENV: &str = "EIDNARA_HOST_TEST_AUTH_GATE";
+
+#[cfg(debug_assertions)]
+fn successor_auth_gated() -> bool {
+    std::env::var_os(AUTH_GATE_ENV).is_some_and(|gate| !Path::new(&gate).exists())
+}
+
+#[cfg(not(debug_assertions))]
+fn successor_auth_gated() -> bool {
+    false
+}
 
 #[cfg(debug_assertions)]
 fn phase_cap(default: Duration) -> Duration {
@@ -144,6 +156,7 @@ const SCHEMA: &str = "eidnara.daemon/v1";
 /// Reason for a running incarnation whose credential did not authenticate; `finish` also fails the publication check on it.
 const AUTHENTICATION_FAILED: &str = "authentication_failed";
 const CONNECTION_LIMIT: &str = "connection_limit";
+const TRANSPORT_QUARANTINED: &str = "transport_quarantined";
 
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
@@ -178,6 +191,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         "connection_limit" => Some("close_another_harness_process"),
+        "transport_quarantined" => Some("inspect_daemon_process"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
         "kernel_capacity_warn" => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
@@ -424,8 +438,12 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             .map_err(|error| error.to_string())?;
         runtime.inner.block_on(async move {
             tokio::time::timeout(SEARCH_DEADLINE, async move {
-                let client = Client::connect(&publication).await.map_err(|_| {
-                    "the daemon is not running or refused authentication".to_owned()
+                let client = Client::connect(&publication).await.map_err(|error| {
+                    match error.code() {
+                        CONNECTION_LIMIT => "the daemon is running and every connection slot is in use (connection_limit); retry after other Eidnara clients finish".to_owned(),
+                        TRANSPORT_QUARANTINED => "the daemon is running and quarantined shared-memory rings hold its transport capacity (transport_quarantined); restart the daemon process".to_owned(),
+                        _ => "the daemon is not running or refused authentication".to_owned(),
+                    }
                 })?;
                 let answer = async {
                     let route = client
@@ -631,8 +649,16 @@ fn daemon_log_path() -> Result<PathBuf, InstanceError> {
 
 /// `Runtime::shutdown` outcomes; `stop_phase` matches these to decide whether a commit probe is required.
 const SHUTDOWN_AUTHENTICATION_FAILED: &str = "authentication_failed";
+const SHUTDOWN_CONNECTION_LIMIT: &str = CONNECTION_LIMIT;
+const SHUTDOWN_TRANSPORT_QUARANTINED: &str = TRANSPORT_QUARANTINED;
 const SHUTDOWN_OUTCOME_UNKNOWN: &str = "shutdown_outcome_unknown";
 const SHUTDOWN_FAILED: &str = "shutdown_failed";
+
+enum AuthFailure {
+    /// `Refused` pairs the `ClientError` code with the daemon identified by `refused_by()`.
+    Refused(&'static str, RefusingDaemon),
+    Failed,
+}
 
 struct Runtime {
     inner: tokio::runtime::Runtime,
@@ -648,12 +674,10 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// Returns the authenticated daemon version, or the failure reason: [`CONNECTION_LIMIT`] when
-    /// the daemon refused the connection at its limit, otherwise [`AUTHENTICATION_FAILED`].
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, &'static str> {
+    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, AuthFailure> {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(AUTHENTICATION_FAILED);
+            return Err(AuthFailure::Failed);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
@@ -665,8 +689,11 @@ impl Runtime {
                     let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
                     Ok(daemon_ver)
                 }
-                Ok(Err(error)) if error.code() == CONNECTION_LIMIT => Err(CONNECTION_LIMIT),
-                _ => Err(AUTHENTICATION_FAILED),
+                Ok(Err(error)) => match error.refused_by() {
+                    Some(refusing) => Err(AuthFailure::Refused(error.code(), refusing.clone())),
+                    None => Err(AuthFailure::Failed),
+                },
+                Err(_) => Err(AuthFailure::Failed),
             }
         })
     }
@@ -685,13 +712,13 @@ impl Runtime {
             // An unreachable or stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A timeout reports an unknown outcome because the request may already have been written.
             match tokio::time::timeout(remaining, async {
-                let client = Client::connect(&path).await.map_err(|error| {
-                    if error.code() == CONNECTION_LIMIT {
-                        CONNECTION_LIMIT
-                    } else {
-                        SHUTDOWN_AUTHENTICATION_FAILED
-                    }
-                })?;
+                let client = Client::connect(&path)
+                    .await
+                    .map_err(|error| match error.code() {
+                        CONNECTION_LIMIT => SHUTDOWN_CONNECTION_LIMIT,
+                        TRANSPORT_QUARANTINED => SHUTDOWN_TRANSPORT_QUARANTINED,
+                        _ => SHUTDOWN_AUTHENTICATION_FAILED,
+                    })?;
                 let result = client.host_shutdown().await;
                 let _ = client.close().await;
                 result.map_err(|error| match error.outcome() {
@@ -706,6 +733,10 @@ impl Runtime {
             }
         })
     }
+}
+
+fn daemon_id_hex(daemon_id: &[u8]) -> String {
+    daemon_id.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// The publication daemon version is unauthenticated: the daemon wrote it, but no handshake proved it.
@@ -902,14 +933,36 @@ fn start_phase(
         Ok(path) => path,
         Err(_) => return resolved_but_failed("stopped", "internal_error"),
     };
+    let mut refused_by: Option<(&'static str, RefusingDaemon)> = None;
     loop {
+        // Deadline expiry and `successor_auth_gated()` preserve `refused_by`; an attempt that runs keeps a refusal only when the daemon refused it in place of a grant.
+        let attempt = if Instant::now() >= deadline || successor_auth_gated() {
+            None
+        } else if publication.exists() {
+            Some(runtime.authenticate(&publication, deadline))
+        } else {
+            refused_by = None;
+            None
+        };
+        let authenticated = match attempt {
+            Some(Ok(daemon_ver)) => {
+                refused_by = None;
+                Some(daemon_ver)
+            }
+            Some(Err(AuthFailure::Refused(reason, refusing))) => {
+                refused_by = Some((reason, refusing));
+                None
+            }
+            Some(Err(AuthFailure::Failed)) => {
+                refused_by = None;
+                None
+            }
+            None => None,
+        };
         // `runtime.authenticate` can authenticate a stale publication for another endpoint, so authentication alone cannot identify this root's daemon.
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
         // The daemon publishes only after taking its fences.
-        if let Some(daemon_ver) = publication
-            .exists()
-            .then(|| runtime.authenticate(&publication, deadline).ok())
-            .flatten()
+        if let Some(daemon_ver) = authenticated
             && let Ok(observed) = probe()
             && observed.state == LifecycleState::Running
         {
@@ -955,25 +1008,15 @@ fn start_phase(
                 };
             }
             if launcher_envelope.commit_selection(&publication).is_err() {
-                // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
-                let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
-                return match stop_phase(runtime, cleanup_outer) {
-                    (_, Ok(())) => StartOutcome {
-                        ok: false,
-                        start_committed: true,
-                        state: "stopped",
-                        reason: "internal_error",
-                        daemon_ver: Some(daemon_ver),
-                        generation_check: Some(("pass", "healthy")),
-                    },
-                    (_, Err((state, reason))) => StartOutcome {
-                        ok: false,
-                        start_committed: true,
-                        state,
-                        reason,
-                        daemon_ver: Some(daemon_ver),
-                        generation_check: Some(("pass", "healthy")),
-                    },
+                // The launcher terminates the owned child by PID because a path-based shutdown needs a free connection slot.
+                child.terminate(phase_cap(STOP_TEARDOWN));
+                return StartOutcome {
+                    ok: false,
+                    start_committed: true,
+                    state: "stopped",
+                    reason: "internal_error",
+                    daemon_ver: Some(daemon_ver),
+                    generation_check: Some(("pass", "healthy")),
                 };
             }
             return StartOutcome {
@@ -986,6 +1029,38 @@ fn start_phase(
             };
         }
         if Instant::now() >= deadline {
+            // A refusal names this root's daemon when the root still resolves to the captured namespace and the fenced `Running` record carries the refusing daemon's ID.
+            if let Some((refusal, refusing)) = refused_by.take()
+                && anchor.verify().is_ok()
+                && let Ok(observed) = probe()
+                && observed.state == LifecycleState::Running
+                && let Some(record) = observed.record.as_ref()
+                && record.daemon_id == daemon_id_hex(&refusing.daemon_id)
+            {
+                let refused =
+                    |state: &'static str, reason: &'static str, committed: bool| StartOutcome {
+                        ok: false,
+                        start_committed: committed,
+                        state,
+                        reason,
+                        daemon_ver: Some(refusing.daemon_ver.clone()),
+                        generation_check: Some(("pass", "healthy")),
+                    };
+                if record.pid != child.pid() {
+                    child.terminate(phase_cap(STOP_TEARDOWN));
+                    return refused("running", "lifecycle_busy", false);
+                }
+                if !daemon_version_compatible(&refusing.daemon_ver) {
+                    child.terminate(phase_cap(STOP_TEARDOWN));
+                    return refused("stopped", "incompatible_daemon", true);
+                }
+                if launcher_envelope.commit_selection(&publication).is_err() {
+                    child.terminate(phase_cap(STOP_TEARDOWN));
+                    return refused("stopped", "internal_error", true);
+                }
+                // The child keeps serving with its selection committed; `daemon_ver` comes from the refusal.
+                return refused("running", refusal, true);
+            }
             // A child still initializing past the cap could publish after this result is emitted, so `startup_timeout` terminates it first and reports the state observed afterward.
             child.terminate(phase_cap(STOP_TEARDOWN));
             // A child that exits before publishing leaves a coherent `stopped` observation.
@@ -993,6 +1068,7 @@ fn start_phase(
             let state = match probe().map(|observed| observed.state) {
                 Ok(LifecycleState::Starting) => "starting",
                 Ok(LifecycleState::Stopped) => "stopped",
+                Ok(LifecycleState::Running) => "running",
                 _ => "wedged",
             };
             return StartOutcome {
@@ -1640,11 +1716,19 @@ fn cmd_start(
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
             let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
                 Ok(daemon_ver) => daemon_ver,
-                // The published endpoint answered the handshake with CONNECTION_LIMIT, so the command reports it as running.
-                Err(CONNECTION_LIMIT) => {
-                    return DaemonResult::new(command, false, "running", CONNECTION_LIMIT);
+                // The skipped generation check marks a refusal returned before any spawn or generation validation.
+                Err(AuthFailure::Refused(refusal, refusing)) => {
+                    let mut result = DaemonResult::new(command, false, "running", refusal);
+                    result.versions.daemon = Some(refusing.daemon_ver);
+                    result.checks.push(Check {
+                        id: "artifact.current_generation",
+                        status: "skip",
+                        reason: "healthy",
+                        remediation: None,
+                    });
+                    return result;
                 }
-                Err(_) => {
+                Err(AuthFailure::Failed) => {
                     return match probe() {
                         Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                             start_from_stopped(launcher_envelope)
@@ -1765,8 +1849,11 @@ fn stop_phase(
         }
         // After an in-flight frame times out, probe determines whether the host committed it.
         Err(SHUTDOWN_OUTCOME_UNKNOWN) => commit_uncertain = true,
-        // The endpoint answered the handshake with CONNECTION_LIMIT, so the command reports it as running.
-        Err(CONNECTION_LIMIT) => return (false, Err(("running", CONNECTION_LIMIT))),
+        // The endpoint answered the handshake with a refusal, so the command reports it as running.
+        Err(SHUTDOWN_CONNECTION_LIMIT) => return (false, Err(("running", CONNECTION_LIMIT))),
+        Err(SHUTDOWN_TRANSPORT_QUARANTINED) => {
+            return (false, Err(("running", TRANSPORT_QUARANTINED)));
+        }
         // `SHUTDOWN_FAILED`: the request was never sent, because the host rejected it, the budget expired, or the connection closed under it. A daemon that exited after the connect is a completed stop; otherwise it keeps serving.
         Err(_) => {
             return match probe() {
@@ -1943,12 +2030,12 @@ fn cmd_restart(
                         .with_effects(effects(false, false));
                 }
             },
-            Err(CONNECTION_LIMIT) => {
-                return DaemonResult::new(command, false, "running", CONNECTION_LIMIT)
+            Err(AuthFailure::Refused(refusal, _)) => {
+                return DaemonResult::new(command, false, "running", refusal)
                     .with_effects(effects(false, false));
             }
             // The incumbent can exit between the settle probe and this attempt; a stopped observation continues on the stopped path so the command restores service instead of reporting a daemon that is gone.
-            Err(_) => match probe() {
+            Err(AuthFailure::Failed) => match probe() {
                 Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                     observed = fresh;
                     None
@@ -2369,6 +2456,7 @@ mod tests {
             "local_embeddings_degraded",
             "not_running",
             "connection_limit",
+            "transport_quarantined",
             "kernel_capacity_warn",
             "kernel_lagging",
         ];

@@ -560,6 +560,17 @@ impl RawClient {
             .err()
     }
 
+    /// `take_grant` closes the setup socket; on success, the caller owns the grant's descriptors.
+    pub async fn take_grant(
+        mut self,
+        budget: Duration,
+    ) -> Result<Vec<std::os::fd::OwnedFd>, host_runtime::setup_socket::SetupError> {
+        let deadline = tokio::time::Instant::now() + budget;
+        host_runtime::setup_socket::receive_grant(&mut self.stream, deadline)
+            .await
+            .map(|(_, descriptors)| descriptors.into())
+    }
+
     /// Returns true when the host closed the connection without sending more frames.
     pub async fn closed_within(&mut self, budget: Duration) -> bool {
         let mut byte = [0u8; 1];

@@ -7,6 +7,7 @@ import {
     ProducerCursor,
     probeCapabilities,
     RING_FULL_MESSAGE,
+    TRANSPORT_QUARANTINED_MESSAGE,
 } from "@eidnara/shm-native";
 import { ConnectionGeneration } from "./connection";
 import { Deadline } from "./deadline";
@@ -728,9 +729,10 @@ describe("mandatory shared-memory channel", () => {
         }
     });
 
-    test("a connection-limit refusal from the addon rejects start with code connection_limit", async () => {
+    test("each addon refusal rejects start with its own HostClientError code", async () => {
         const failures = [
             new Error(CONNECTION_LIMIT_MESSAGE),
+            new Error(TRANSPORT_QUARANTINED_MESSAGE),
             new Error("shared-memory setup failed"),
         ];
         const connect = spyOn(NativeChannel, "connectSetup").mockImplementation(async () => {
@@ -753,6 +755,10 @@ describe("mandatory shared-memory channel", () => {
             await expect(start()).rejects.toMatchObject({
                 name: "HostClientError",
                 code: "connection_limit",
+            });
+            await expect(start()).rejects.toMatchObject({
+                name: "HostClientError",
+                code: "transport_quarantined",
             });
             await expect(start()).rejects.toThrow("shared-memory setup failed");
         } finally {

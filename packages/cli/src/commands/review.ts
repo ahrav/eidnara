@@ -299,6 +299,9 @@ function failureText(command: string, error: unknown): string {
     if (name === "ConnectionFileError" && code === "not_found") {
         return `Review ${command} failed: the daemon connection file is absent; start the daemon first.`;
     }
+    if (name === "HostClientError" && code === "connection_limit") {
+        return `Review ${command} failed: the daemon is running and every connection slot is in use (connection_limit); retry after other Eidnara clients finish.`;
+    }
     return `Review ${command} failed before a response could be formed (${printableLine(typeof name === "string" ? name : "error", 64)}).`;
 }
 

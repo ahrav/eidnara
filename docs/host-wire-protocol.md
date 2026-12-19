@@ -553,7 +553,10 @@ The response has `op:"host.status"`, `health:"ok|degraded|failing"`, and a
 sanitized `metrics.components` object. The fixed profile reports Context
 `storage_state` as `ready | starting | unavailable`, LocalEmbeddings
 `local_embeddings_state` as `ready | starting | degraded | unsupported`, and ModelExecution
-`model_execution_state` as `ready | unavailable`. It reads the latest host-owned health
+`model_execution_state` as `ready | unavailable`. Context reports `starting` from the
+validation of its storage descriptor at initialization through activation, the store open,
+and any storage-lease wait, and `unavailable` before initialization and after a failed open.
+It reads the latest host-owned health
 snapshot and sends no routed application body. During post-publication
 activation, starting components refresh on a bounded 50 ms cadence; after
 activation settles, polling returns to the configured health interval.
@@ -568,8 +571,9 @@ mean released storage); `returns` reports the payload leases the host itself
 still holds (`outstanding`, its own return obligations to the peer, not leases
 the peer holds), live backings, and backings proved released with their
 bytes; `exhaustion.observed`
-and `exhaustion.by_resource` count admission refusals in total and by the
-resource that ran out; `direct_serialize_failure.observed` counts response
+and `exhaustion.by_resource` count ring admission refusals in total and by the
+resource that ran out; `connection_limit_refusal.observed` counts authenticated peers refused because every
+connection slot was held, which ring admission never sees; `direct_serialize_failure.observed` counts response
 frames serialized straight into the ring whose serializer failed, panicked, or
 wrote other than the declared length, each of which closes its connection;
 `accounting` reports active and quarantined
@@ -811,17 +815,28 @@ Transport setup is complete before the application wire becomes active. The owne
 
 Missing native support, malformed ancillary data, duplicate or extra descriptors, identity mismatch, token mismatch, admission failure, attachment failure, timeout, or setup-socket loss retires the connection before application traffic. Runtime pool corruption or unexpected setup-socket EOF also retires the connection. No setup or runtime failure changes transport or replays an uncertain request.
 
-When every authenticated connection slot is held, the host answers a valid `ClientAuth` with one setup message in
-place of the grant, then closes the setup socket. The message uses the setup-message framing (`u32` little-endian
-length, then UTF-8 JSON), carries zero descriptors, and has exactly this body:
+When the host refuses an authenticated peer, it answers a valid `ClientAuth` with one setup message in place of the
+grant, then closes the setup socket. The message uses the setup-message framing (`u32` little-endian length, then
+UTF-8 JSON), carries zero descriptors on every fragment, and has exactly one of these bodies:
 
 ```json
 {"type":"refused","reason":"connection_limit"}
+{"type":"refused","reason":"transport_quarantined"}
 ```
 
-The managed Rust and TypeScript clients report it as `connection_limit`, a code apart from authentication failure
-and setup failure. The host creates no ring resources for the refused peer. Any other message without descriptors
-is a setup failure.
+The host sends `connection_limit` when every authenticated connection slot is held, and when ring admission refuses
+the connection's charge at a resource limit while the quarantined charges alone leave room for it; that capacity
+returns as other connections end. It sends `transport_quarantined` when the quarantined charges alone leave no room
+for one more connection; that capacity returns only when the host process exits. A ring admission accounting fault
+closes the setup socket with no message. The host creates no ring for a refused peer.
+
+A client classifies a descriptor-free reply as a refusal only when its body is a JSON object with exactly the two
+string members `type` and `reason`, `type` equal to `"refused"` and `reason` one of the two literals above. Any
+other descriptor-free message, including an array, an object-valued `reason`, or a duplicate, missing, or extra
+member, is a setup failure, as is a descriptor attached to any fragment of the reply. The managed Rust and
+TypeScript clients report the refusals as `connection_limit` and `transport_quarantined`, codes apart from
+authentication failure and setup failure. The Rust client reports expiry of its handshake deadline while the rest of
+a descriptor-free reply is outstanding as `handshake_timeout`.
 
 ```mermaid
 stateDiagram-v2
@@ -3821,12 +3836,14 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | V53 | Descriptor count, identity, token, or pool geometry is invalid | Client retires setup before mapping or application traffic |
 | V54 | Native addon, attachment, or pool operation fails | Connection fails terminally; no alternate transport or frame replay |
 | V55 | Authenticated `host.status` after ring activation | One route-free response reports separate closed component states and shared-memory diagnostics; no routed application body is sent, handler detail is omitted, and starting storage refreshes until ready or unavailable |
-| V56 | Valid `ClientAuth` while every connection slot is held | `connection_limit` refusal, zero descriptors, EOF |
+| V56 | Valid `ClientAuth` while every connection slot is held, or while ring admission refuses a charge that fits beside the quarantined charges | `connection_limit` refusal, zero descriptors, EOF |
+| V57 | Valid `ClientAuth` while the quarantined charges alone leave no room for one connection | `transport_quarantined` refusal, zero descriptors, EOF |
+| V58 | Descriptor-free setup reply that is an array, has an object-valued `reason`, or carries a descriptor on a later fragment | Setup failure; the client reports neither refusal code |
 
 ### 14.1 Fixture oracle
 
 Fixtures MUST use committed literal bytes and an independent decoder/oracle; importing production proof, header, or
-frame helpers to generate expected values proves only self-consistency. V1-V56 define deterministic cases. A green
+frame helpers to generate expected values proves only self-consistency. V1-V58 define deterministic cases. A green
 suite establishes only that checked implementations, vectors, schedules, platforms, and bounds passed.
 
 ## 15. Consumer traceability
@@ -3848,7 +3865,7 @@ suite establishes only that checked implementations, vectors, schedules, platfor
 | strict connection-file shape and secure snapshot | 4 | V1-V7, V51 |
 | authentication and secret handling | 5 | V8-V11, V23-V24, V39 |
 | framing, control, and canonical literals | 6-7 | V12-V17, V40-V42 |
-| mandatory payload-pool attachment and fail-closed setup | 7.7 | AE1-AE2, V52-V54, V56 |
+| mandatory payload-pool attachment and fail-closed setup | 7.7 | AE1-AE2, V52-V54, V56-V58 |
 | full route handles, correlation, and terminal ownership | 8-10 | V18-V22, V27-V38, V43-V44 |
 | managed-client deadlines, control reserve, cancellation, and liveness | 9-11 | AE4-AE9, V23, V29-V30, V33-V37 |
 | restart and shutdown cleanup | 12-13 | AE7, AE13, V45-V50 |

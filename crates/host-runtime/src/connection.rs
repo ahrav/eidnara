@@ -20,9 +20,10 @@ use crate::dispatch::{
 };
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
-use crate::ring_transport::{PreparedRing, ShmReceiver};
+use crate::ring_transport::{PreparedRing, RingUnavailable, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
+use crate::setup_socket::SetupRefusal;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
@@ -132,9 +133,15 @@ pub async fn run_connection<H: HostHandler>(
 
     // Authenticated capacity is acquired before the generation is published.
     let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
+        shared.ring.record_connection_limit_refusal();
         // `receive_grant` maps this refusal to `SetupError::ConnectionLimit` on the client.
         let refusal_deadline = Instant::now() + shared.timing.transport_setup_deadline;
-        let _ = crate::setup_socket::refuse_connection_limit(&mut stream, refusal_deadline).await;
+        let _ = crate::setup_socket::refuse(
+            &mut stream,
+            SetupRefusal::ConnectionLimit,
+            refusal_deadline,
+        )
+        .await;
         return;
     };
     drop(handshake_permit);
@@ -163,7 +170,7 @@ pub async fn run_connection<H: HostHandler>(
             return;
         }
     };
-    let Ok(Ok(PreparedRing {
+    let PreparedRing {
         descriptor,
         descriptors,
         sender,
@@ -171,9 +178,18 @@ pub async fn run_connection<H: HostHandler>(
         io,
         root,
         read_cancel,
-    })) = prepared
-    else {
-        return;
+    } = match prepared {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(unavailable)) => {
+            let refusal = match unavailable {
+                RingUnavailable::AdmissionExhausted => SetupRefusal::ConnectionLimit,
+                RingUnavailable::QuarantineExhausted => SetupRefusal::TransportQuarantined,
+                RingUnavailable::Failed => return,
+            };
+            let _ = crate::setup_socket::refuse(&mut stream, refusal, setup_deadline).await;
+            return;
+        }
+        Err(_) => return,
     };
     let Ok(token) = activation_token() else {
         sender.discard();

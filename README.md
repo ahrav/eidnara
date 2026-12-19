@@ -121,10 +121,15 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the
 harness it runs model calls with.
 
-When a harness process cannot use the daemon, it shows one notice for each reason: a toast in the OpenCode TUI, a
-warning in Pi. A running daemon whose memory store did not open names `storage_unavailable`, and a running daemon
-with every connection slot in use names `connection_limit`; the daemon serves five connections at once.
-`eidnara doctor` lists the failing daemon check.
+When the managed daemon start fails for a reason that persists, the harness process shows one notice for that reason:
+a warning toast in a connected OpenCode TUI, a warning in Pi at the first hook with a UI. A start timeout shows its
+notice on the third report, and reasons with remediation `wait_and_retry` stay silent. A running daemon whose memory
+store reported `unavailable` names `storage_unavailable`. A managed start or a later managed dial refused because every
+connection slot is in use names `connection_limit`; harness processes, their probes, and CLI commands share the
+daemon's five slots. A refusal because quarantined shared-memory rings hold the daemon's transport capacity names
+`transport_quarantined`, which only a daemon process restart clears. A configured `host.connection_file` shows none
+of these notices. `eidnara daemon doctor` checks only the daemon; `eidnara doctor` with a selected harness also lists
+each failing daemon check.
 
 What a fresh install does:
 

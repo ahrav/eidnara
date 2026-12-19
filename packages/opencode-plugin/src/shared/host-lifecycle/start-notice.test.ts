@@ -273,9 +273,25 @@ describe("managed start notice", () => {
         expect(storage).not.toContain("did not start");
 
         const limit = managedStartNotice("connection_limit", "close_another_harness_process", {});
-        expect(limit).toContain("every connection slot is in use (connection_limit)");
-        expect(limit).toContain("Suggested fix: close another harness process.");
-        expect(limit).not.toContain("did not start");
+        expect(limit).toBe(
+            "Eidnara is off in this process: its daemon is running, and every connection slot is in use (connection_limit). Retry after current work finishes. Suggested fix: close another harness process. Run `eidnara doctor` for details.",
+        );
+
+        const quarantined = managedStartNotice(
+            "transport_quarantined",
+            "inspect_daemon_process",
+            {},
+            3,
+        );
+        expect(quarantined).toBe(
+            "Eidnara is off in this process: its daemon is running, and quarantined shared-memory rings hold its transport capacity (transport_quarantined). Suggested fix: inspect daemon process. Run `eidnara doctor` for details.",
+        );
+        expect(managedStartNotice("startup_timeout", null, {}, 3)).toBe(
+            "Eidnara is off in this process: its daemon did not start in 3 attempts (startup_timeout). Run `eidnara doctor` for details.",
+        );
+        expect(managedStartNotice("lifecycle_busy", null, {})).toBe(
+            "Eidnara is off in this process: its daemon did not start (lifecycle_busy). Run `eidnara doctor` for details.",
+        );
     });
 
     it("announces storage_unavailable and connection_limit once each", () => {
@@ -303,6 +319,11 @@ describe("managed start notice", () => {
         announceDemandOutcome({ result: started, storage: "ready" }, onRefusal);
         announceDemandOutcome({ result: started, storage: "starting" }, onRefusal);
         announceDemandOutcome({ result: started, storage: null }, onRefusal);
+        expect(refusals).toEqual([]);
+        announceDemandOutcome(
+            { result: started, storage: "unavailable", storageReported: true },
+            onRefusal,
+        );
         expect(refusals).toEqual([["storage_unavailable", "inspect_storage"]]);
 
         const refused = {

@@ -87,6 +87,35 @@ async fn host_lifecycle_uses_full_route_handles() {
     assert!(PrimaryComponent::activate(&reopened).await.is_err());
 }
 
+/// The health detail `storage is opening` covers the wait for `activate`.
+#[tokio::test]
+async fn storage_awaiting_activation_reports_starting_then_ready() {
+    let data = tempfile::tempdir().unwrap();
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let handler = Handler::new();
+    let storage_state = |health: host_runtime::HealthReport| {
+        health.metrics.expect("health metrics")["storage_state"].clone()
+    };
+    assert_eq!(storage_state(handler.health().await), "unavailable");
+
+    PrimaryComponent::initialize(&handler, init(&descriptor))
+        .await
+        .unwrap();
+    let pending = handler.health().await;
+    assert_eq!(pending.detail.as_deref(), Some("storage is opening"));
+    assert_eq!(storage_state(pending), "starting");
+
+    PrimaryComponent::activate(&handler).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while storage_state(handler.health().await) != "ready" {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the store opens after activation");
+    handler.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn invalid_initialization_fails_and_partial_shutdown_is_safe() {
     let handler = Handler::new();

@@ -75,13 +75,15 @@ export interface ManagedDemandResult {
     authenticatedDaemonId?: Uint8Array;
 }
 
-export type ManagedDemandStart = (request: {
+export type ManagedDemandStart = ((request: {
     origin: ConnectionOrigin;
     capability: "context" | "local_embeddings";
     signal?: AbortSignal;
     deadlineMs?: number;
     startupEnvelope?: NativeStartupEnvelope;
-}) => Promise<ManagedDemandResult>;
+}) => Promise<ManagedDemandResult>) & {
+    refused?: (reason: string, remediation: string | null) => void;
+};
 
 export interface HostModuleTransportOptions {
     connectionFile?: string;
@@ -93,7 +95,11 @@ export interface HostModuleTransportOptions {
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
     parentPackageName: string;
-    /** Receives the reason, remediation, and shared attempt of every refused start. */
+    /**
+     * On a refused start, `onRefusal` receives the refusal reason, remediation or `null`, and the attempt if
+     * present. On success, it receives `storage_unavailable` when `outcome.storage` is `unavailable` and
+     * `outcome.storageReported` is `true`.
+     */
     onRefusal?: (reason: string, remediation: string | null, attempt?: object) => void;
 }
 
@@ -271,13 +277,17 @@ export function buildManagedStartupEnvelope(
     };
 }
 
+/**
+ * On failure, `announceDemandOutcome` passes the result's own reason. On success, it maps a reported
+ * `unavailable` storage state to the callback reason `storage_unavailable`; every other success stays silent.
+ */
 export function announceDemandOutcome(
-    outcome: Pick<DemandStartOutcome, "result" | "storage" | "attempt">,
+    outcome: Pick<DemandStartOutcome, "result" | "storage" | "storageReported" | "attempt">,
     onRefusal: LazyManagedDemandStartOptions["onRefusal"],
 ): void {
     if (!outcome.result.ok) {
         onRefusal?.(outcome.result.reason, outcome.result.remediation ?? null, outcome.attempt);
-    } else if (outcome.storage === "unavailable") {
+    } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
         onRefusal?.(
             "storage_unavailable",
             remediationForReason("storage_unavailable"),
@@ -290,7 +300,9 @@ export function createLazyManagedDemandStart(
     options: LazyManagedDemandStartOptions,
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
-    return async (request): Promise<ManagedDemandResult> => {
+    const demand = async (
+        request: Parameters<ManagedDemandStart>[0],
+    ): Promise<ManagedDemandResult> => {
         // Start the caller deadline before synchronous policy preparation, which can block abort timers; `demandStart` rejects non-positive residuals before native startup.
         const startedAt = performance.now();
         policy ??= createManagedLifecyclePolicy({
@@ -326,6 +338,10 @@ export function createLazyManagedDemandStart(
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
     };
+    return Object.assign(demand, {
+        refused: (reason: string, remediation: string | null) =>
+            options.onRefusal?.(reason, remediation),
+    });
 }
 
 export function configureManagedDemandStart(demandStart: ManagedDemandStart | undefined): void {
@@ -438,6 +454,13 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
+}
+
+function transportRefusalCode(
+    error: unknown,
+): "connection_limit" | "transport_quarantined" | undefined {
+    const code = errorCodeOf(error);
+    return code === "connection_limit" || code === "transport_quarantined" ? code : undefined;
 }
 
 /** The facade throws `HostCallError` only before any body write. */
@@ -942,6 +965,14 @@ export class HostModuleTransport {
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                             turnedOver = true;
                         }
+                    } else if (transportRefusalCode(error) !== undefined) {
+                        // The identity check protects a replacement client from a stale refusal.
+                        const failed = ensuredRoute?.client ?? connected.client;
+                        if (failed && this.client === failed) {
+                            void this.invalidateConnection(failed);
+                            this.armConnectBackoff();
+                            this.reportTransportRefusal(error);
+                        }
                     } else if (cleanupTicket === null && isConnectionFailure(error)) {
                         // A possible send invalidates the route without resending the body.
                         // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
@@ -1376,10 +1407,7 @@ export class HostModuleTransport {
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
-            if (!(error instanceof WaiterDetachedError)) {
-                this.nextProbeMs = performance.now() + this.backoffMs;
-                this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-            }
+            if (!(error instanceof WaiterDetachedError)) this.armConnectBackoff();
             throw error;
         }
         // certification owns a copy of expectedDaemonId so callers cannot mutate the array used by an active connection fence.
@@ -1444,15 +1472,13 @@ export class HostModuleTransport {
                 return { client: candidate, ...certification };
             } catch (error) {
                 if (generation === this.connectionGeneration) void this.invalidateConnection();
+                this.reportTransportRefusal(error);
                 // One expired snapshot deadline is the caller's budget running out, often across
                 // an event-loop stall in the host, and leaves the next caller free to dial. A
                 // second in a row points at a stalled filesystem, which backoff paces.
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
-                if (!expiry || this.snapshotExpiries > 1) {
-                    this.nextProbeMs = performance.now() + this.backoffMs;
-                    this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-                }
+                if (!expiry || this.snapshotExpiries > 1) this.armConnectBackoff();
                 throw error;
             }
         })();
@@ -1463,6 +1489,18 @@ export class HostModuleTransport {
                 if (this.connectionPromise === connecting) this.connectionPromise = null;
             });
         return await this.waitForSharedConnection(connecting, deadline, signal);
+    }
+
+    private armConnectBackoff(): void {
+        this.nextProbeMs = performance.now() + this.backoffMs;
+        this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
+    }
+
+    private reportTransportRefusal(error: unknown): void {
+        if (this.connectionOrigin !== "managed-default") return;
+        const refusal = transportRefusalCode(error);
+        if (refusal !== undefined)
+            this.demandStart?.refused?.(refusal, remediationForReason(refusal));
     }
 
     private connectionBackoffError(): Error & { code?: string } {

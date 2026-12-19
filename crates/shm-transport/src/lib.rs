@@ -38,6 +38,7 @@ pub mod pool;
 pub mod profile;
 /// Setup-handshake proof transcript shared by both peers.
 pub mod setup_auth;
+pub mod setup_refusal;
 
 pub use descriptor::{Incarnation, PayloadIdentity, WIRE_HEADER_BYTES};
 pub use lease::{LeaseSpan, PayloadLease};

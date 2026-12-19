@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { announceDemandOutcome } from "../../hooks/context/module-transport";
 import type { CatalogEntry } from "../host-client";
 import type { PlatformReaders } from "./bootstrap";
 import { parseDaemonResult } from "./contract";
@@ -847,31 +848,36 @@ describe("native invocation mapping", () => {
         const root = tempDir("eidnara-policy-readiness-connection-limit-");
         const { binary } = fakeBinary(root);
         try {
-            const policy = policyFor({
-                env: { XDG_DATA_HOME: root },
-                launchTarget: { kind: "test-binary", path: binary },
-                readinessProbe: async () => {
-                    throw Object.assign(new Error("daemon connection limit reached"), {
-                        name: "HostClientError",
-                        code: "connection_limit",
+            for (const [code, remediation] of [
+                ["connection_limit", "close_another_harness_process"],
+                ["transport_quarantined", "inspect_daemon_process"],
+            ] as const) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => {
+                        throw Object.assign(new Error("daemon refused the readiness dial"), {
+                            name: "HostClientError",
+                            code,
+                        });
+                    },
+                });
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.ok).toBe(false);
+                    expect(result.state).toBe("running");
+                    expect(result.reason).toBe(code);
+                    expect(result.remediation).toBe(remediation);
+                    expect(result.readiness).toEqual({
+                        transport: { state: "unavailable", reason: code },
                     });
-                },
-            });
-            for (const result of [await policy.status(), await policy.doctor()]) {
-                expect(result.ok).toBe(false);
-                expect(result.state).toBe("running");
-                expect(result.reason).toBe("connection_limit");
-                expect(result.remediation).toBe("close_another_harness_process");
-                expect(result.readiness).toEqual({
-                    transport: { state: "unavailable", reason: "connection_limit" },
-                });
-                expect(result.checks).toContainEqual({
-                    id: "readiness.transport",
-                    status: "fail",
-                    reason: "connection_limit",
-                    remediation: "close_another_harness_process",
-                });
-                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                    expect(result.checks).toContainEqual({
+                        id: "readiness.transport",
+                        status: "fail",
+                        reason: code,
+                        remediation,
+                    });
+                    expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                }
             }
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -1755,6 +1761,84 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
+    test("an early connection_limit stop or start leaves a pending probe standing; a post-spawn one does not", async () => {
+        const root = tempDir("eidnara-policy-probe-connection-limit-");
+        const invocationLog = path.join(root, "limit-invocations.log");
+        const binary = path.join(root, "limit-eidnara-host.sh");
+        const base = JSON.parse(startResultJson("start"));
+        const refusal = (command: string, generation: "skip" | "pass" | null): string =>
+            JSON.stringify({
+                ...base,
+                command,
+                ok: false,
+                reason: "connection_limit",
+                remediation: "close_another_harness_process",
+                readiness: null,
+                checks:
+                    generation === null
+                        ? []
+                        : [
+                              {
+                                  id: "artifact.current_generation",
+                                  status: generation,
+                                  reason: "healthy",
+                                  remediation: null,
+                              },
+                          ],
+                versions: { ...base.versions, proof: null },
+            });
+        // An empty `checks` array on `stop` and `artifact.current_generation: skip` on `start` model pre-spawn
+        // refusals; `pass` models a refusal from a spawned successor.
+        writeFileSync(
+            binary,
+            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+                `case "$(wc -l < ${invocationLog} | tr -d ' ')" in\n` +
+                `2) echo '${refusal("stop", null)}'; exit 1;;\n` +
+                `3) echo '${refusal("start", "skip")}'; exit 1;;\n` +
+                `5) echo '${refusal("start", "pass")}'; exit 1;;\n` +
+                `esac\necho '${startResultJson("start")}'\nexit 0\n`,
+        );
+        chmodSync(binary, 0o700);
+        const releases: Array<() => void> = [];
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                compatibilityProbe: () =>
+                    new Promise((resolve) => {
+                        releases.push(() => resolve(compatibleObservation()));
+                    }),
+                storageProbe: async () => "ready",
+            });
+            const first = policy.demandStart({ origin: "managed-default", capability: "context" });
+            while (releases.length === 0) await new Promise((r) => setTimeout(r, 5));
+            expect((await policy.stop()).reason).toBe("connection_limit");
+            expect((await policy.start()).reason).toBe("connection_limit");
+            releases[0]?.();
+            const kept = await first;
+            expect(kept.result.ok).toBe(true);
+            expect(kept.authenticatedDaemonId).toBeDefined();
+
+            const second = policy.demandStart({ origin: "managed-default", capability: "context" });
+            while (releases.length < 2) await new Promise((r) => setTimeout(r, 5));
+            expect((await policy.start()).reason).toBe("connection_limit");
+            releases[1]?.();
+            const rejected = await second;
+            expect(rejected.result.ok).toBe(false);
+            expect(rejected.result.reason).toBe("native_probe_unavailable");
+            expect(rejected.authenticatedDaemonId).toBeUndefined();
+            expect(invocations(invocationLog)).toEqual([
+                "start",
+                "stop",
+                "start",
+                "start",
+                "start",
+            ]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
     test("a fallback lookup that exhausts the budget after a found payload is a timeout", async () => {
         const root = tempDir("eidnara-policy-fallback-exhausts-");
         const invocationLog = path.join(root, "exhaust-invocations.log");
@@ -1915,6 +1999,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             expect(expectations).toEqual([new Uint8Array([7])]);
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBeUndefined();
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
             expect(invocations(invocationLog)).toEqual(["start"]);
         } finally {
@@ -2551,6 +2636,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBeUndefined();
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -2577,6 +2663,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             );
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBeUndefined();
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -2602,6 +2689,87 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("only a storage_state the probe read as unavailable reaches the start notice", async () => {
+        const root = tempDir("eidnara-policy-storage-reported-");
+        const { binary } = fakeBinary(root);
+        const reasons: Array<[string, string | null]> = [];
+        const onRefusal = (reason: string, remediation: string | null): void => {
+            reasons.push([reason, remediation]);
+        };
+        try {
+            const demand = (storageProbe: () => Promise<"ready" | "starting" | "unavailable">) =>
+                policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    storageProbe,
+                }).demandStart({ origin: "managed-default", capability: "context" });
+
+            const unobserved = await demand(async () => {
+                throw Object.assign(new Error("daemon dial failed"), { code: "dial_failed" });
+            });
+            expect(unobserved.storage).toBe("unavailable");
+            expect(unobserved.storageReported).toBeUndefined();
+            announceDemandOutcome(unobserved, onRefusal);
+            expect(reasons).toEqual([]);
+
+            const reported = await demand(async () => "unavailable");
+            expect(reported.result.ok).toBe(true);
+            expect(reported.storageReported).toBe(true);
+            announceDemandOutcome(reported, onRefusal);
+            expect(reasons).toEqual([["storage_unavailable", "inspect_storage"]]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("a compatibility or storage dial refused after a successful start keeps its refusal reason", async () => {
+        const root = tempDir("eidnara-policy-post-start-refusal-");
+        const { binary } = fakeBinary(root);
+        const refusal = (code: string): Error =>
+            Object.assign(new Error("daemon refused the dial"), { name: "HostClientError", code });
+        try {
+            const compatibilityRefused = await policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                compatibilityProbe: async () => {
+                    throw refusal("connection_limit");
+                },
+            }).demandStart({ origin: "managed-default", capability: "context" });
+            expect(compatibilityRefused.result).toMatchObject({
+                ok: false,
+                reason: "connection_limit",
+                remediation: "close_another_harness_process",
+                versions: { proof: null },
+            });
+            expect(compatibilityRefused.authenticatedDaemonId).toBeUndefined();
+
+            const storageRefused = await policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: async () => {
+                    throw refusal("transport_quarantined");
+                },
+            }).demandStart({ origin: "managed-default", capability: "context" });
+            expect(storageRefused.result).toMatchObject({
+                ok: false,
+                reason: "transport_quarantined",
+                remediation: "inspect_daemon_process",
+                versions: { proof: null },
+            });
+            expect(storageRefused.storage).toBeNull();
+            expect(storageRefused.authenticatedDaemonId).toBeUndefined();
+
+            const reasons: string[] = [];
+            for (const outcome of [compatibilityRefused, storageRefused]) {
+                announceDemandOutcome(outcome, (reason) => reasons.push(reason));
+            }
+            expect(reasons).toEqual(["connection_limit", "transport_quarantined"]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

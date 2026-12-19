@@ -1451,22 +1451,26 @@ Open questions: None.
 Type: safety
 Reachability: default-production - both rejection arms are on the default
 connection path: the authentication return and the connection-permit
-`try_acquire_owned` failure (`crates/host-runtime/src/connection.rs:130-138`).
+`try_acquire_owned` failure (`crates/host-runtime/src/connection.rs:130-146`).
 Status: active
-Exercised: not yet - no test triggers each rejection class and asserts an operator-visible record; the record itself finds there is no channel to carry one.
+Exercised: partial - `saturated_connection_capacity_closes_after_authentication` (`crates/host-runtime/tests/lifecycle.rs`) and `exact_capacity_succeeds_and_plus_one_creates_no_ring_resources` (`crates/host-runtime/tests/shm_failure_modes.rs`) construct capacity exhaustion and assert the `connection_limit` refusal frame and the `connection_limit_refusal.observed` counter; the authentication and drain classes have no check.
 Guarantee: Every rejected connection produces some record an operator can see.
-Check: `always` - for every rejection event (authentication failure, connection capacity exhaustion, post-authentication drain refusal), some counter, log line, or frame differs from the accepted case; three constant coverage markers, one per class, show that each class was constructed at least once, and are instrumentation rather than the assertion. This is a predicted violation at HEAD: the record finds no channel that carries any of the three. `always` because the guarantee is over every rejection, not over one example per class.
+Check: `always` - for every rejection event (authentication failure, connection capacity exhaustion, post-authentication drain refusal), some counter, log line, or frame differs from the accepted case; three constant coverage markers, one per class, show that each class was constructed at least once, and are instrumentation rather than the assertion. This is a predicted violation at HEAD for authentication failure and drain refusal: the record finds no channel that carries either. Capacity exhaustion now attempts the `connection_limit` setup refusal to the peer and increments `connection_limit_refusal.observed` in `host.status`. `always` because the guarantee is over every rejection, not over one example per class.
 Fault/timing angle: none. Verified: authentication failure returns with no counter,
 no log, and no rate signal, and the peer address is already dropped at accept, so
-a credential-probing client is indistinguishable from silence. Capacity exhaustion
-and drain refusal both drop an authenticated client with no frame. The crate has
-no tracing or log dependency, so there is no channel to carry any of it.
+a credential-probing client is indistinguishable from silence. Drain refusal drops
+an authenticated client with no frame. Capacity exhaustion, a valid proof followed
+by a held set of connection permits, attempts a bounded write of the
+`connection_limit` setup refusal and counts the denial before the write; the write
+can fail on a broken socket, and the host writes no log line. The crate has no
+tracing or log dependency.
 Required faults and enabling state: an authentication failure, a capacity
 exhaustion, and a drain refusal.
 Confidence: high - [evidence](evidence/authentication-and-capacity-rejections-are-observable.md). all three discard sites verified at their line numbers.
-Existing check: none.
+Existing check: the two capacity tests named under Exercised; none for the authentication and drain classes.
 Impact: the single most alarm-worthy event in the connection path produces nothing,
-and capacity exhaustion looks like a network reset to both sides.
+and a drain refusal looks like a network reset to both sides. A capacity-refused
+client reads the named refusal, and the operator reads the counter in `host.status`.
 Open questions: None.
 
 ### the-largest-lifecycle-proof-runs-in-ci
@@ -3403,6 +3407,15 @@ fixed `Display` string and no cause field; only `:224` increments a counter;
 Existing check: `ring_transport.rs:884` asserts
 `diagnostics["exhaustion"]["observed"] == 0` on a transport with no admissions. Nothing
 covers the other four causes. Status unaudited.
+Correction (2026-12-19): `RingUnavailable` now carries a cause. `prepare` returns
+`AdmissionExhausted` or `QuarantineExhausted` for a resource-limit admission refusal and
+`Failed` for an accounting fault and the four creation causes. `run_connection` answers the
+two exhaustion causes with the `connection_limit` and `transport_quarantined` setup
+refusals (`docs/host-wire-protocol.md` section 7.7), which
+`a_retained_ring_charge_refuses_a_free_slot_with_connection_limit` and
+`quarantined_charges_that_fill_the_host_refuse_with_transport_quarantined`
+(`crates/host-runtime/tests/shm_failure_modes.rs`) assert. The four creation causes still
+close with no frame and no counter, so the reportability half remains open for them.
 Impact: the host fails closed, which is the important half and holds. But four
 of five causes are invisible: a host that cannot create shared-memory objects at
 all refuses every connection while reporting `state: "healthy"` with all five

@@ -18,6 +18,7 @@ use shm_transport::setup_auth::{
     self, CLIENT_AUTH_DOMAIN, DAEMON_ID_LEN, DEFAULT_CLIENT_ROLE, MAX_AUTH_MESSAGE_LEN,
     MAX_SETUP_MESSAGE_LEN, NONCE_LEN, PROOF_LEN, SERVER_PROOF_DOMAIN,
 };
+use shm_transport::setup_refusal::SetupRefusal;
 
 #[derive(Serialize)]
 struct ClientHello {
@@ -73,20 +74,6 @@ enum ClientMessage<'a> {
 enum ServerMessage {
     Activated,
     Committed,
-}
-
-/// `receive_grant` reads `{"type":"refused","reason":"connection_limit"}` as the host's
-/// connection-limit refusal when the message carries zero descriptors.
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum RefusalMessage {
-    Refused { reason: RefusalReason },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum RefusalReason {
-    ConnectionLimit,
 }
 
 pub struct PendingSetup {
@@ -348,19 +335,11 @@ fn receive_grant(
         }
     }
     if descriptors.is_empty() {
-        return Err(
-            match read_message_from_prefix::<RefusalMessage>(
-                stream,
-                bytes,
-                deadline,
-                MAX_SETUP_MESSAGE_LEN,
-            ) {
-                Ok(RefusalMessage::Refused {
-                    reason: RefusalReason::ConnectionLimit,
-                }) => connection_limit(),
-                _ => invalid(),
-            },
-        );
+        return Err(match read_refusal_from_prefix(stream, bytes, deadline) {
+            Ok(refusal) => refused(refusal),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => error,
+            Err(_) => invalid(),
+        });
     }
     if descriptors.len() != SETUP_DESCRIPTOR_COUNT {
         return Err(invalid());
@@ -478,6 +457,74 @@ fn read_message_from_prefix<T: DeserializeOwned>(
     prefix.resize(total, 0);
     read_exact(stream, &mut prefix[received..], deadline)?;
     serde_json::from_slice(&prefix[4..]).map_err(|_| invalid())
+}
+
+/// Completes a refusal candidate whose first fragment carried zero descriptors. The caller's absolute
+/// `deadline` covers all continuation reads.
+fn read_refusal_from_prefix(
+    stream: &mut UnixStream,
+    mut message: Vec<u8>,
+    deadline: Instant,
+) -> io::Result<SetupRefusal> {
+    while message.len() < 4 {
+        receive_descriptor_free(stream, &mut message, 4, deadline)?;
+    }
+    let len = u32::from_le_bytes(message[..4].try_into().expect("four-byte prefix")) as usize;
+    if len > MAX_SETUP_MESSAGE_LEN {
+        return Err(invalid());
+    }
+    let total = 4 + len;
+    if message.len() > total {
+        return Err(invalid());
+    }
+    while message.len() < total {
+        receive_descriptor_free(stream, &mut message, total, deadline)?;
+    }
+    serde_json::from_slice(&message[4..]).map_err(|_| invalid())
+}
+
+/// `recvmsg` uses an empty control buffer. Rights attached to the received bytes set `MSG_CTRUNC`; the kernel
+/// closes those descriptors and the read fails as invalid data.
+fn receive_descriptor_free(
+    stream: &mut UnixStream,
+    message: &mut Vec<u8>,
+    limit: usize,
+    deadline: Instant,
+) -> io::Result<()> {
+    let start = message.len();
+    message.resize(limit, 0);
+    let received = loop {
+        if let Err(error) = set_timeout(stream, deadline) {
+            message.truncate(start);
+            return Err(error);
+        }
+        let mut iov = [IoSliceMut::new(&mut message[start..])];
+        match recvmsg(
+            stream.as_fd(),
+            &mut iov,
+            &mut RecvAncillaryBuffer::default(),
+            RecvFlags::CMSG_CLOEXEC,
+        ) {
+            Ok(received) => break received,
+            Err(rustix::io::Errno::INTR) => {}
+            Err(rustix::io::Errno::AGAIN) => {
+                message.truncate(start);
+                return Err(timed_out());
+            }
+            Err(errno) => {
+                message.truncate(start);
+                return Err(errno.into());
+            }
+        }
+    };
+    message.truncate(start + received.bytes);
+    if received.flags.contains(ReturnFlags::CTRUNC) {
+        return Err(invalid());
+    }
+    if received.bytes == 0 {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(())
 }
 
 fn read_message<T: DeserializeOwned>(
@@ -599,26 +646,37 @@ pub(crate) fn is_identity_mismatch(failure: &io::Error) -> bool {
 }
 
 pub(crate) const CONNECTION_LIMIT_MESSAGE: &str = "shared-memory connection limit reached";
+pub(crate) const TRANSPORT_QUARANTINED_MESSAGE: &str =
+    "shared-memory transport capacity is held by quarantined rings";
 
 #[derive(Debug)]
-pub(crate) struct ConnectionLimit;
+pub(crate) struct Refused(SetupRefusal);
 
-impl std::fmt::Display for ConnectionLimit {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(CONNECTION_LIMIT_MESSAGE)
+impl Refused {
+    pub(crate) const fn message(&self) -> &'static str {
+        match self.0 {
+            SetupRefusal::ConnectionLimit => CONNECTION_LIMIT_MESSAGE,
+            SetupRefusal::TransportQuarantined => TRANSPORT_QUARANTINED_MESSAGE,
+        }
     }
 }
 
-impl std::error::Error for ConnectionLimit {}
-
-fn connection_limit() -> io::Error {
-    io::Error::other(ConnectionLimit)
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.message())
+    }
 }
 
-pub(crate) fn is_connection_limit(failure: &io::Error) -> bool {
+impl std::error::Error for Refused {}
+
+fn refused(refusal: SetupRefusal) -> io::Error {
+    io::Error::other(Refused(refusal))
+}
+
+pub(crate) fn refusal(failure: &io::Error) -> Option<&Refused> {
     failure
         .get_ref()
-        .is_some_and(|inner| inner.is::<ConnectionLimit>())
+        .and_then(|inner| inner.downcast_ref::<Refused>())
 }
 
 fn timed_out() -> io::Error {
@@ -776,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn a_descriptor_free_refusal_reports_the_connection_limit() {
+    fn a_descriptor_free_refusal_reports_its_reason() {
         use std::io::Write;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
         let receive = |body: &[u8]| {
@@ -790,17 +848,91 @@ mod tests {
                 .err()
                 .expect("a descriptor-free message is no grant")
         };
+        let message =
+            |failure: &std::io::Error| super::refusal(failure).map(super::Refused::message);
 
         let refused = receive(br#"{"type":"refused","reason":"connection_limit"}"#);
-        assert!(super::is_connection_limit(&refused));
+        assert_eq!(
+            message(&refused),
+            Some("shared-memory connection limit reached")
+        );
         assert_eq!(
             refused.to_string(),
             "shared-memory connection limit reached"
         );
+        let quarantined = receive(br#"{"type":"refused","reason":"transport_quarantined"}"#);
+        assert_eq!(
+            message(&quarantined),
+            Some("shared-memory transport capacity is held by quarantined rings")
+        );
 
-        let other = receive(br#"{"type":"refused","reason":"busy"}"#);
-        assert!(!super::is_connection_limit(&other));
-        assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
+        for malformed in [
+            br#"{"type":"refused","reason":"busy"}"#.as_slice(),
+            br#"["refused","connection_limit"]"#.as_slice(),
+            br#"{"type":"refused","reason":{"connection_limit":null}}"#.as_slice(),
+        ] {
+            let other = receive(malformed);
+            assert_eq!(
+                message(&other),
+                None,
+                "{}",
+                String::from_utf8_lossy(malformed)
+            );
+            assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
+        }
+    }
+
+    /// The test passes `prefix` directly to `read_refusal_from_prefix` to fix the split at the body boundary.
+    #[test]
+    fn a_refusal_tail_that_carries_a_descriptor_is_a_setup_failure() {
+        use std::io::{IoSlice, Write};
+        use std::os::fd::AsFd;
+
+        use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let body = br#"{"type":"refused","reason":"connection_limit"}"#;
+        let prefix = (body.len() as u32).to_le_bytes().to_vec();
+
+        let (mut host, mut client) = std::os::unix::net::UnixStream::pair().expect("socket pair");
+        host.write_all(body).expect("clean tail");
+        assert_eq!(
+            super::read_refusal_from_prefix(&mut client, prefix.clone(), deadline).unwrap(),
+            super::SetupRefusal::ConnectionLimit
+        );
+
+        let (host, mut client) = std::os::unix::net::UnixStream::pair().expect("socket pair");
+        let attached =
+            rustix::fs::memfd_create("attached", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+        let rights = [attached.as_fd()];
+        let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut ancillary = SendAncillaryBuffer::new(&mut space);
+        assert!(ancillary.push(SendAncillaryMessage::ScmRights(&rights)));
+        let sent = sendmsg(
+            host.as_fd(),
+            &[IoSlice::new(body)],
+            &mut ancillary,
+            SendFlags::empty(),
+        )
+        .expect("sendmsg");
+        assert_eq!(sent, body.len());
+        let failure = super::read_refusal_from_prefix(&mut client, prefix, deadline)
+            .expect_err("rights on the tail fail the refusal");
+        assert_eq!(failure.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    /// Keeping the writer open leaves the body read pending until the setup deadline.
+    #[test]
+    fn a_stalled_refusal_body_keeps_its_timeout() {
+        use std::io::Write;
+        let (mut host, mut client) = std::os::unix::net::UnixStream::pair().expect("socket pair");
+        host.write_all(&46u32.to_le_bytes()).expect("length prefix");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
+        let failure = super::receive_grant(&mut client, deadline)
+            .err()
+            .expect("a stalled reply is no grant");
+        assert_eq!(failure.kind(), std::io::ErrorKind::TimedOut);
+        drop(host);
     }
 
     #[test]

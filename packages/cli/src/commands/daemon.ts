@@ -170,14 +170,31 @@ export function observeDaemon(
     return defaultDependencies.createPolicy(env, "doctor").doctor();
 }
 
-/** `eidnara doctor` reports the daemon state, then one line for each failing or warning check. */
+function benignDaemonVerdict(result: DaemonResultV1): boolean {
+    return (
+        result.reason === "not_running" ||
+        result.reason === "starting" ||
+        result.reason === "stopping" ||
+        result.remediation === "wait_and_retry"
+    );
+}
+
 export function daemonDoctorLines(result: DaemonResultV1): DaemonDoctorLine[] {
+    const explained = result.checks.some((check) => check.status === "fail");
+    const unexplained = !result.ok && !explained && !benignDaemonVerdict(result);
+    const fix =
+        unexplained && result.remediation !== null
+            ? `; suggested fix: ${result.remediation.replaceAll("_", " ")}`
+            : "";
     const lines: DaemonDoctorLine[] = [
         {
-            status: result.ok ? "pass" : "info",
-            message: `Daemon: ${result.state} (${result.reason})`,
+            status: result.ok ? "pass" : unexplained ? "fail" : "info",
+            message: `Daemon: ${result.state} (${result.reason})${fix}`,
         },
     ];
+    if (result.ok && result.state === "running" && result.readiness === null) {
+        lines.push({ status: "warn", message: "Daemon readiness was not observed." });
+    }
     for (const check of result.checks) {
         if (check.status !== "fail" && check.status !== "warn") continue;
         const fix =

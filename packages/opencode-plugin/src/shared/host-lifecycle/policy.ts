@@ -147,6 +147,20 @@ const DAEMON_AS_FOUND_REASONS: ReadonlySet<DaemonReason> = new Set([
 /** A restart that reports both effects uncommitted also left the daemon as found, whatever its reason. */
 function daemonAsFound(native: DaemonResultV1): boolean {
     if (DAEMON_AS_FOUND_REASONS.has(native.reason)) return true;
+    if (
+        (native.reason === "connection_limit" || native.reason === "transport_quarantined") &&
+        native.state === "running"
+    ) {
+        if (native.command === "stop") return true;
+        if (
+            native.command === "start" &&
+            native.checks.some(
+                (check) => check.id === "artifact.current_generation" && check.status === "skip",
+            )
+        ) {
+            return true;
+        }
+    }
     const effects = native.effects;
     return effects !== null && !effects.stop_committed && !effects.start_committed;
 }
@@ -192,7 +206,8 @@ export interface LifecyclePolicyOptions {
      * reading from another one, because the caller fences its traffic to the
      * certified identity and would act on readiness it will never reach.
      * U4 wires the real Eidnara status call. There is no
-     * permissive default: an unset probe reports `unavailable`, because a
+     * permissive default: an unset probe rejects, so the demand reports storage
+     * `unavailable` with `storageReported` unset, because a
      * default of `ready` would authorize application bodies against a daemon
      * whose storage state was never examined. Explicit CLI flows are
      * unaffected — they never reach `demandStart`.
@@ -303,27 +318,70 @@ function unprovenCompatibility(result: DaemonResultV1): DaemonResultV1 {
     };
 }
 
-function refusedAtConnectionLimit(error: unknown): boolean {
-    return error instanceof Error && (error as { code?: unknown }).code === "connection_limit";
+type TransportRefusal = "connection_limit" | "transport_quarantined";
+
+function transportRefusal(error: unknown): TransportRefusal | undefined {
+    const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+    return code === "connection_limit" || code === "transport_quarantined" ? code : undefined;
 }
 
-function connectionLimitResult(observed: DaemonResultV1): DaemonResultV1 {
-    const check: DaemonCheck = {
-        id: "readiness.transport",
-        status: "fail",
-        reason: "connection_limit",
-        remediation: remediationForReason("connection_limit"),
-    };
+/** Transport refusal leaves the daemon's identity unverified, so `versions.proof` is `null`. */
+function transportRefused(result: DaemonResultV1, refusal: TransportRefusal): DaemonResultV1 {
     return {
-        ...observed,
+        ...result,
         ok: false,
-        reason: check.reason,
-        remediation: check.remediation,
-        readiness: { transport: { state: "unavailable", reason: check.reason } },
-        checks: [...observed.checks.filter((existing) => existing.id !== check.id), check].sort(
-            (left, right) => left.id.localeCompare(right.id),
-        ),
+        reason: refusal,
+        remediation: remediationForReason(refusal),
+        versions: { ...result.versions, proof: null },
     };
+}
+
+const READINESS_CHECKS = [
+    ["readiness.transport", "transport"],
+    ["readiness.storage", "storage"],
+    ["readiness.local_embeddings", "local_embeddings"],
+    ["readiness.kernel", "kernel"],
+] as const;
+
+/**
+ * Observed components replace matching `base.checks` entries by ID. A failed `base` keeps its reason and
+ * remediation; otherwise the failing check with the highest reason precedence sets them.
+ */
+function withReadiness(base: DaemonResultV1, readiness: DaemonReadiness): DaemonResultV1 {
+    const checksById = new Map(base.checks.map((check) => [check.id, check] as const));
+    for (const [id, component] of READINESS_CHECKS) {
+        const record = readiness[component];
+        if (!record) continue;
+        // A `ready` component with a non-healthy reason is degraded but still serving, so it warns.
+        const status =
+            record.state === "ready"
+                ? record.reason === "healthy"
+                    ? "pass"
+                    : "warn"
+                : record.state === "unsupported"
+                  ? "skip"
+                  : "fail";
+        checksById.set(id, {
+            id,
+            status,
+            reason: record.reason,
+            remediation: remediationForReason(record.reason),
+        });
+    }
+    const checks = [...checksById.values()].sort((left, right) => left.id.localeCompare(right.id));
+    const failed = checks
+        .filter((check) => check.status === "fail")
+        .reduce<DaemonCheck | undefined>((winner, check) => {
+            if (!winner) return check;
+            const winning = reasonPrecedence(winner.reason) ?? Number.MAX_SAFE_INTEGER;
+            const candidate = reasonPrecedence(check.reason) ?? Number.MAX_SAFE_INTEGER;
+            return candidate < winning ? check : winner;
+        }, undefined);
+    const reason = base.ok ? (failed?.reason ?? "healthy") : base.reason;
+    const remediation = base.ok ? (failed?.remediation ?? null) : base.remediation;
+    const ok = base.ok && failed === undefined;
+    const state = ok ? base.state : (fixedStateForReason(reason) ?? base.state);
+    return { ...base, ok, state, reason, remediation, readiness, checks };
 }
 
 /**
@@ -368,6 +426,8 @@ export interface DemandStartOutcome {
      * Callers must send no Rust application body unless this is `ready`.
      */
     storage: StorageReadiness | null;
+    /** True only when `storage` is `unavailable` because the storage probe read that `storage_state`. */
+    storageReported?: boolean;
     /** Authenticated incarnation that passed compatibility; bind application traffic to it. */
     authenticatedDaemonId?: Uint8Array;
     /**
@@ -434,7 +494,11 @@ export class HostLifecyclePolicy {
         this.platformReaders = options.platformReaders;
         this.admissionIo = options.admissionIo;
         // Fail closed: an unwired probe must not assert readiness.
-        this.storageProbe = options.storageProbe ?? (async () => "unavailable");
+        this.storageProbe =
+            options.storageProbe ??
+            (async () => {
+                throw new Error("no storage probe is wired");
+            });
         this.compatibilityProbe = options.compatibilityProbe;
         this.readinessProbe = options.readinessProbe;
         this.payloadDir = options.payloadDir;
@@ -609,7 +673,15 @@ export class HostLifecyclePolicy {
             // compatibility claim, so it becomes a typed closed result rather
             // than an unclassified rejection callers cannot act on.
             if (error instanceof WaiterDetachedError) throw error;
-            return { result: unprovenCompatibility(result), storage: null, attempt: probe };
+            const refusal = transportRefusal(error);
+            return {
+                result:
+                    refusal === undefined
+                        ? unprovenCompatibility(result)
+                        : transportRefused(result, refusal),
+                storage: null,
+                attempt: probe,
+            };
         }
         const applied = this.applyCompatibility(result, snapshot);
         const compatibleResult = applied.result;
@@ -637,12 +709,22 @@ export class HostLifecyclePolicy {
             );
         } catch (error) {
             if (error instanceof WaiterDetachedError) throw error;
+            const refusal = transportRefusal(error);
+            if (refusal !== undefined) {
+                return { result: transportRefused(compatibleResult, refusal), storage: null };
+            }
             // Compatibility is already proven. A failed storage observation
             // cannot erase that proof; it only means this demand may not publish
-            // application traffic.
+            // application traffic. `storageReported` distinguishes a reported
+            // `unavailable` state from a failed storage observation.
             return { result: compatibleResult, storage: "unavailable", authenticatedDaemonId };
         }
-        return { result: compatibleResult, storage, authenticatedDaemonId };
+        return {
+            result: compatibleResult,
+            storage,
+            ...(storage === "unavailable" ? { storageReported: true } : {}),
+            authenticatedDaemonId,
+        };
     }
 
     /**
@@ -987,10 +1069,8 @@ export class HostLifecyclePolicy {
             const deadlineAt = startedAt + preflight.deadlineMs;
             const remaining = deadlineAt - monotonicNow();
             if (remaining <= 0) return relabeled;
-            // A readiness failure must not erase an observation that already
-            // succeeded. Letting it reach the outer `catch` would answer
-            // `internal_error` for a daemon this call verifiably observed, so a
-            // rejected probe degrades to `relabeled`. `raceDetached` enforces `remaining` when the probe ignores its argument.
+            // The inner `catch` preserves the earlier daemon observation when the readiness probe fails.
+            // `raceDetached` enforces `deadlineAt` even when `readinessProbe` ignores `remaining`.
             let observed: ObservationalHealth;
             try {
                 observed = await this.raceDetached(
@@ -999,81 +1079,20 @@ export class HostLifecyclePolicy {
                     deadlineAt,
                 );
             } catch (error) {
-                return refusedAtConnectionLimit(error)
-                    ? connectionLimitResult(relabeled)
-                    : relabeled;
+                const refusal = transportRefusal(error);
+                return refusal === undefined
+                    ? relabeled
+                    : withReadiness(relabeled, {
+                          transport: { state: "unavailable", reason: refusal },
+                      });
             }
             const { result: compatible } = this.applyCompatibility(relabeled, observed);
-            const checksById = new Map(
-                compatible.checks.map((check) => [check.id, check] as const),
-            );
-            const addCheck = (
-                id:
-                    | "readiness.transport"
-                    | "readiness.storage"
-                    | "readiness.local_embeddings"
-                    | "readiness.kernel",
-                record: NonNullable<DaemonReadiness[keyof DaemonReadiness]>,
-            ): void => {
-                // A `ready` component with a non-healthy reason is degraded but
-                // still serving, so it warns rather than fails.
-                const status =
-                    record.state === "ready"
-                        ? record.reason === "healthy"
-                            ? "pass"
-                            : "warn"
-                        : record.state === "unsupported"
-                          ? "skip"
-                          : "fail";
-                checksById.set(id, {
-                    id,
-                    status,
-                    reason: record.reason,
-                    remediation: remediationForReason(record.reason),
-                });
-            };
-            if (observed.readiness.transport) {
-                addCheck("readiness.transport", observed.readiness.transport);
-            }
-            if (observed.readiness.storage) {
-                addCheck("readiness.storage", observed.readiness.storage);
-            }
-            if (observed.readiness.local_embeddings) {
-                addCheck("readiness.local_embeddings", observed.readiness.local_embeddings);
-            }
-            if (observed.readiness.kernel) {
-                addCheck("readiness.kernel", observed.readiness.kernel);
-            }
-            const checks = [...checksById.values()].sort((left, right) =>
-                left.id.localeCompare(right.id),
-            );
-            checks.sort((left, right) => left.id.localeCompare(right.id));
-            const failed = checks
-                .filter((check) => check.status === "fail")
-                .reduce<DaemonCheck | undefined>((winner, check) => {
-                    if (!winner) return check;
-                    const winning = reasonPrecedence(winner.reason) ?? Number.MAX_SAFE_INTEGER;
-                    const candidate = reasonPrecedence(check.reason) ?? Number.MAX_SAFE_INTEGER;
-                    return candidate < winning ? check : winner;
-                }, undefined);
-            const reason = compatible.ok ? (failed?.reason ?? "healthy") : compatible.reason;
-            const remediation = compatible.ok
-                ? (failed?.remediation ?? null)
-                : compatible.remediation;
-            const ok = compatible.ok && failed === undefined;
-            const state = ok ? compatible.state : (fixedStateForReason(reason) ?? compatible.state);
             return {
-                ...compatible,
+                ...withReadiness(compatible, observed.readiness),
                 command,
-                ok,
-                state,
-                reason,
-                remediation,
-                readiness: observed.readiness,
                 ...(observed.aws_credentials === undefined
                     ? {}
                     : { aws_credentials: observed.aws_credentials }),
-                checks,
             };
         } catch (error) {
             return this.launchFailure(command, preflight.root, error);

@@ -32,11 +32,12 @@ counter, log line, or frame that never appears.
      `crates/host-runtime/src/auth.rs:226-228` calls `teardown_failed_handshake`, which
      at `:207-212` does nothing but `stream.shutdown()` under the remaining
      deadline. No error frame, no counter.
-  2. *Connection capacity exhaustion* - `:165-167`.
-     `shared.connection_permits.clone().try_acquire_owned()` fails and the body is
-     a bare `return`. This is post-authentication, so a client that proved its
-     credentials is dropped with no frame. The comment at `:162-164` describes the
-     linearization point and not the rejection.
+  2. *Connection capacity exhaustion* - `:135-146`.
+     `shared.connection_permits.clone().try_acquire_owned()` fails. The body counts the
+     denial with `record_connection_limit_refusal()`, which `host.status` publishes as
+     `shared_memory.connection_limit_refusal.observed`, then attempts a bounded write of
+     the `connection_limit` setup refusal and returns. The host writes no log line.
+     (Corrected 2026-12-19: the earlier trail recorded a bare `return` with no frame.)
   3. *Post-authentication drain refusal* - `:285-287`. Inside the connections-lock
      block, `if shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled()
      { return None; }`. The generation is never registered and the caller unwinds
@@ -56,12 +57,16 @@ counter, log line, or frame that never appears.
   catalog:** the address is not "already dropped" in the sense of being
   unreachable - the accepted value is discarded and the socket-derived address is
   never asked for.
-- Existing checks assert the close, never a record.
+- Existing checks assert the close and, for capacity, the refusal.
   `crates/host-runtime/tests/lifecycle.rs:237`
   (`saturated_handshake_capacity_closes_without_reading_client_bytes`), `:282`
-  (`saturated_connection_capacity_closes_after_authentication`), and `:337`
+  (`saturated_connection_capacity_closes_after_authentication`, which asserts
+  `SetupError::ConnectionLimit` before the close), and `:337`
   (`an_unauthenticated_flood_cannot_starve_established_work`) cover the behaviour
-  of sites 2 and 4. All three are in a file that runs in no CI job.
+  of sites 2 and 4. `crates/host-runtime/tests/shm_failure_modes.rs`
+  (`exact_capacity_succeeds_and_plus_one_creates_no_ring_resources`) asserts the
+  `connection_limit` client code and a one-count rise of
+  `connection_limit_refusal.observed`.
 
 ## Failure scenario
 
@@ -73,11 +78,11 @@ counter, log line, or frame that never appears.
 3. From the host's outside surface the run is identical to a run with no such
    client at all. A credential-probing campaign, a misconfigured deploy pushing a
    stale key, and an idle host are the same observation.
-4. Independently, a host at `max_connections` drops each newly authenticated
-   client at `:166`. The client observes a TCP close immediately after a successful
-   handshake, indistinguishable from a network reset, and the operator observes
-   nothing at all. The same holds for a client that authenticates during drain and
-   is refused at `:286`.
+4. Independently, a client that authenticates during drain is refused at `:286`
+   and observes a TCP close immediately after a successful handshake,
+   indistinguishable from a network reset, while the operator observes nothing. A
+   client refused at `max_connections` instead reads the `connection_limit` setup
+   refusal, and the operator reads `connection_limit_refusal.observed`.
 
 ## Timing windows and dependencies
 

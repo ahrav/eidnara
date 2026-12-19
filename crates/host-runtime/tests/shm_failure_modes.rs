@@ -262,12 +262,26 @@ async fn exact_capacity_succeeds_and_plus_one_creates_no_ring_resources() {
     let host = TestHost::start_with(|config| config.limits.max_connections = 2).await;
     let first = Client::connect(host.publication_path()).await.unwrap();
     let second = Client::connect(host.publication_path()).await.unwrap();
+    let counts_before = ring_counts(&first).await;
+    assert_eq!(
+        counts_before.live_backings, 4,
+        "two admitted clients hold two backings each"
+    );
     let before = support::process_resources::observe(std::process::id()).unwrap();
 
     let error = Client::connect(host.publication_path())
         .await
         .expect_err("a third connection exceeds max_connections = 2");
     assert_eq!(error.code(), "connection_limit");
+    let counts_after = ring_counts(&first).await;
+    assert_eq!(
+        counts_after,
+        RingCounts {
+            connection_limit_refusals: counts_before.connection_limit_refusals + 1,
+            ..counts_before
+        },
+        "the refusal registered, released, and refused no ring backing"
+    );
     support::process_resources::await_envelope(
         std::process::id(),
         before,
@@ -279,6 +293,104 @@ async fn exact_capacity_succeeds_and_plus_one_creates_no_ring_resources() {
 
     first.close().await.unwrap();
     second.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RingCounts {
+    live_backings: u64,
+    released_backings: u64,
+    exhaustions: u64,
+    connection_limit_refusals: u64,
+}
+
+/// Counter reads reuse `observer`'s existing connection slot.
+async fn ring_counts(observer: &Client) -> RingCounts {
+    let shm = observer
+        .host_status()
+        .await
+        .expect("host.status")
+        .shared_memory;
+    let count = |value: &serde_json::Value| value.as_u64().expect("numeric ring counter");
+    RingCounts {
+        live_backings: count(&shm["returns"]["live_backings"]),
+        released_backings: count(&shm["returns"]["released_backings"]),
+        exhaustions: count(&shm["exhaustion"]["observed"]),
+        connection_limit_refusals: count(&shm["connection_limit_refusal"]["observed"]),
+    }
+}
+
+/// The peer closes setup after its grant and keeps the ring descriptors, so its backing stays charged after its
+/// connection permit returns.
+async fn retain_a_ring_charge(host: &TestHost) -> Vec<std::os::fd::OwnedFd> {
+    let info = support::raw_client::discover(&host.publication_path()).expect("discovery");
+    support::raw_client::RawClient::connect_setup_only(&info)
+        .await
+        .expect("authentication")
+        .take_grant(Duration::from_secs(2))
+        .await
+        .expect("grant")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retained_ring_charge_refuses_a_free_slot_with_connection_limit() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 2).await;
+    let observer = Client::connect(host.publication_path()).await.unwrap();
+    let retained = retain_a_ring_charge(&host).await;
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let before = ring_counts(&observer).await;
+        let error = Client::connect(host.publication_path())
+            .await
+            .expect_err("the retained charge leaves no ring admission");
+        assert_eq!(error.code(), "connection_limit", "{error}");
+        assert!(error.refused_by().is_some());
+        let after = ring_counts(&observer).await;
+        // The permit gate refuses first while the retired setup connection still holds its permit.
+        if after.connection_limit_refusals == before.connection_limit_refusals {
+            assert_eq!(
+                after.exhaustions,
+                before.exhaustions + 1,
+                "ring admission refused the attempt"
+            );
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the retired setup connection kept its permit"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(retained);
+    observer.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn quarantined_charges_that_fill_the_host_refuse_with_transport_quarantined() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 1).await;
+    let retained = retain_a_ring_charge(&host).await;
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let error = Client::connect(host.publication_path())
+            .await
+            .expect_err("the retained charge leaves no ring admission");
+        assert!(error.refused_by().is_some(), "{error}");
+        match error.code() {
+            "transport_quarantined" => break,
+            // The charge counts as active until the host quarantines it.
+            "connection_limit" => {}
+            other => panic!("unexpected refusal {other}"),
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the retained charge was never quarantined"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    drop(retained);
     host.shutdown_gracefully().await;
 }
 

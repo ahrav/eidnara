@@ -1152,6 +1152,28 @@ describe("connection lifecycle", () => {
         expect(other.recorded.stderr).toEqual([
             "Review status failed before a response could be formed (ConnectionFileError).",
         ]);
+        const full = harness({
+            connect: async () => {
+                const error = new Error(`peer text ${HEX}`);
+                error.name = "HostClientError";
+                throw Object.assign(error, { code: "connection_limit" });
+            },
+        });
+        expect(await runReviewCommand(["status"], full.deps)).toBe(1);
+        expect(full.recorded.stderr).toEqual([
+            "Review status failed: the daemon is running and every connection slot is in use (connection_limit); retry after other Eidnara clients finish.",
+        ]);
+        const refused = harness({
+            connect: async () => {
+                const error = new Error(`peer text ${HEX}`);
+                error.name = "HostClientError";
+                throw Object.assign(error, { code: "authentication_failed" });
+            },
+        });
+        expect(await runReviewCommand(["status"], refused.deps)).toBe(1);
+        expect(refused.recorded.stderr).toEqual([
+            "Review status failed before a response could be formed (HostClientError).",
+        ]);
 
         const missingProject = harness();
         missingProject.deps.resolveProjectRoot = () => {

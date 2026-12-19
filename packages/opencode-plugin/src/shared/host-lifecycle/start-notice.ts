@@ -129,20 +129,22 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
 
+const RUNNING_CAUSES: ReadonlyMap<string, string> = new Map([
+    ["storage_unavailable", "the memory store did not open"],
+    ["connection_limit", "every connection slot is in use"],
+    ["transport_quarantined", "quarantined shared-memory rings hold its transport capacity"],
+]);
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
     env: Readonly<Record<string, string | undefined>>,
     attempts = 1,
 ): string {
-    const lead =
-        reason === "storage_unavailable"
-            ? "Eidnara is off in this process: its daemon is running, and the memory store did not open (storage_unavailable)."
-            : reason === "connection_limit"
-              ? "Eidnara is off in this process: its daemon is running, and every connection slot is in use (connection_limit)."
-              : attempts > 1
-                ? `Eidnara is off in this process: its daemon did not start in ${attempts} attempts (${reason}).`
-                : `Eidnara is off in this process: its daemon did not start (${reason}).`;
+    const cause = RUNNING_CAUSES.get(reason);
+    const tries = attempts > 1 ? ` in ${attempts} attempts` : "";
+    const outcome = cause === undefined ? `did not start${tries}` : `is running, and ${cause}`;
+    const lead = `Eidnara is off in this process: its daemon ${outcome} (${reason}).`;
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const hint =
         reason === "harness_unavailable"
@@ -150,7 +152,8 @@ export function managedStartNotice(
             : reason === "unsupported_install_layout"
               ? "The daemon payload resolves from an npm install of the Eidnara package; install it with npm or `eidnara setup`."
               : suggested;
-    return [lead, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
+    const retry = reason === "connection_limit" ? "Retry after current work finishes." : "";
+    return [lead, retry, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
 
 /**

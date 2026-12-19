@@ -277,14 +277,17 @@ two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
 1 GiB ceiling (`MAX_RING_RESIDENT_BYTES` in
 `crates/host-runtime/src/ring_transport.rs`). The default and maximum
 `max_connections` is therefore 5. The replaced FIFO ring charged 64 MiB per
-direction and fitted 8. A sixth authenticated peer receives the `connection_limit`
+direction and fitted 8. A peer that authenticates while every configured
+connection slot is held, or while ring admission refuses its charge, receives a
 setup refusal (`docs/host-wire-protocol.md` section 7.7).
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime.
 The ceiling bounds resident bytes, not only virtual commitment. Quarantined
 charges count against the same ceiling. Five quarantined connections exhaust
-the process until it restarts.
+the process until it restarts. While a charge awaits release, a new peer that
+does not fit receives `connection_limit`; once the quarantined charges alone
+leave no room for one connection, a new peer receives `transport_quarantined`.
 
 ## 10. Source-access contract
 

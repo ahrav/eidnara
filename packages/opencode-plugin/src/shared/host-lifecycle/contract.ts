@@ -287,6 +287,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
                 "publication_missing",
                 "authentication_failed",
                 "connection_limit",
+                "transport_quarantined",
             ],
         },
         storage: {

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { DaemonResultV1 } from "@eidnara/opencode/shared/host-lifecycle";
 import { log } from "../lib/prompts";
+import { observeDaemon } from "./daemon";
 import { type DoctorDependencies, runDoctor } from "./doctor";
 
 function observation(overrides: Partial<DaemonResultV1> = {}): DaemonResultV1 {
@@ -161,5 +165,156 @@ describe("eidnara doctor daemon checks", () => {
 
         expect(code).toBe(0);
         expect(observed).toEqual(["pi"]);
+    });
+
+    const lifecycleChecks = [
+        { id: "lifecycle.fences", status: "pass", reason: "healthy", remediation: null },
+        { id: "lifecycle.publication", status: "pass", reason: "healthy", remediation: null },
+    ] as DaemonResultV1["checks"];
+
+    test("a failed verdict that no failing check explains fails the doctor with its remediation", async () => {
+        const lines = captureLog();
+        const incompatible = observation({
+            ok: false,
+            reason: "incompatible_daemon",
+            remediation: "align_versions",
+            readiness: null,
+            checks: lifecycleChecks,
+        });
+        expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(incompatible))).toBe(1);
+        expect(lines.error).toEqual([
+            "Daemon: running (incompatible_daemon); suggested fix: align versions",
+        ]);
+
+        const unsupported = observation({
+            ok: false,
+            state: "stopped",
+            reason: "unsupported_filesystem",
+            remediation: "set_data_directory",
+            readiness: null,
+            checks: [],
+        });
+        expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(unsupported))).toBe(1);
+        expect(lines.error.at(-1)).toBe(
+            "Daemon: stopped (unsupported_filesystem); suggested fix: set data directory",
+        );
+    });
+
+    test("transitional verdicts stay informational", async () => {
+        const lines = captureLog();
+        for (const [state, reason] of [
+            ["starting", "starting"],
+            ["stopping", "stopping"],
+        ] as const) {
+            const moving = observation({
+                ok: false,
+                state,
+                reason,
+                remediation: "wait_and_retry",
+                readiness: null,
+                checks: lifecycleChecks,
+            });
+            expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(moving))).toBe(0);
+        }
+        expect(lines.info).toEqual(["Daemon: starting (starting)", "Daemon: stopping (stopping)"]);
+        expect(lines.error).toEqual([]);
+    });
+
+    test("a warning daemon check is reported without failing the doctor", async () => {
+        const lines = captureLog();
+        const lagging = observation({
+            checks: [
+                {
+                    id: "readiness.kernel",
+                    status: "warn",
+                    reason: "kernel_lagging",
+                    remediation: "inspect_kernel_projector",
+                },
+                { id: "readiness.transport", status: "pass", reason: "healthy", remediation: null },
+            ],
+        });
+        expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(lagging))).toBe(0);
+        expect(lines.warn).toEqual([
+            "Daemon check readiness.kernel: kernel_lagging; suggested fix: inspect kernel projector",
+        ]);
+        expect(lines.error).toEqual([]);
+    });
+
+    test("a running daemon whose readiness was not observed warns without failing", async () => {
+        const lines = captureLog();
+        const unobserved = observation({ readiness: null, checks: lifecycleChecks });
+        expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(unobserved))).toBe(0);
+        expect(lines.success).toEqual(["Daemon: running (healthy)"]);
+        expect(lines.warn).toEqual(["Daemon readiness was not observed."]);
+        expect(lines.error).toEqual([]);
+    });
+
+    test("every failing and warning check prints at its own level", async () => {
+        const lines = captureLog();
+        const several = observation({
+            ok: false,
+            reason: "storage_unavailable",
+            remediation: "inspect_storage",
+            checks: [
+                {
+                    id: "readiness.kernel",
+                    status: "fail",
+                    reason: "kernel_unavailable",
+                    remediation: null,
+                },
+                {
+                    id: "readiness.local_embeddings",
+                    status: "warn",
+                    reason: "local_embeddings_degraded",
+                    remediation: "inspect_local_embeddings",
+                },
+                {
+                    id: "readiness.storage",
+                    status: "fail",
+                    reason: "storage_unavailable",
+                    remediation: "inspect_storage",
+                },
+            ],
+        });
+        expect(await runDoctor({ argv: ["--harness", "pi"] }, dependencies(several))).toBe(1);
+        expect(lines.error).toEqual([
+            "Daemon check readiness.kernel: kernel_unavailable",
+            "Daemon check readiness.storage: storage_unavailable; suggested fix: inspect storage",
+        ]);
+        expect(lines.warn).toEqual([
+            "Daemon check readiness.local_embeddings: local_embeddings_degraded; suggested fix: inspect local embeddings",
+        ]);
+        expect(lines.info).toContain("Daemon: running (storage_unavailable)");
+    });
+
+    test("an unreadable daemon state warns and still runs the harness doctor", async () => {
+        const lines = captureLog();
+        const observed: string[] = [];
+        const code = await runDoctor(
+            { argv: ["--harness", "pi"] },
+            {
+                observeDaemon: async () => {
+                    throw new Error("probe failed");
+                },
+                dispatchDoctor: async (adapter) => {
+                    observed.push(adapter.kind);
+                    return 0;
+                },
+            },
+        );
+        expect(code).toBe(0);
+        expect(observed).toEqual(["pi"]);
+        expect(lines.warn).toHaveLength(1);
+        expect(lines.error).toEqual([]);
+    });
+
+    test("the default observation runs the doctor command", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-doctor-observe-"));
+        try {
+            const result = await observeDaemon({ XDG_DATA_HOME: join(root, "data") });
+            expect(result.command).toBe("doctor");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });

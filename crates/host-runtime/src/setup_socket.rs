@@ -2,7 +2,8 @@
 //!
 //! This module deliberately has no dependency on application frame types or
 //! decoders. Its closed message set can authenticate one current-format ring,
-//! activate it, commit it, and observe peer lifetime.
+//! refuse an authenticated peer with a descriptor-free [`SetupRefusal`] in place
+//! of the grant, activate the ring, commit it, and observe peer lifetime.
 
 use std::io::{self, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
@@ -17,6 +18,7 @@ use rustix::net::{
     SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+pub use shm_transport::setup_refusal::SetupRefusal;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
 use tokio::net::UnixStream;
 use tokio::time::{Instant, timeout_at};
@@ -103,20 +105,6 @@ enum ServerMessage {
     Committed,
 }
 
-/// When every authenticated connection slot is held, the host sends the authenticated peer
-/// `{"type":"refused","reason":"connection_limit"}` with zero descriptors.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum RefusalMessage {
-    Refused { reason: RefusalReason },
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum RefusalReason {
-    ConnectionLimit,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerClose {
     Goodbye,
@@ -134,8 +122,10 @@ pub enum SetupError {
     MissingDescriptors,
     DuplicateDescriptors,
     TruncatedAncillary,
-    /// The host authenticated the peer and refused it because every authenticated connection slot is held.
+    /// The host authenticated the peer and refused it with [`SetupRefusal::ConnectionLimit`].
     ConnectionLimit,
+    /// The host authenticated the peer and refused it with [`SetupRefusal::TransportQuarantined`].
+    TransportQuarantined,
 }
 
 impl From<io::Error> for SetupError {
@@ -156,6 +146,9 @@ impl std::fmt::Display for SetupError {
             Self::DuplicateDescriptors => "setup socket transferred unexpected descriptors",
             Self::TruncatedAncillary => "setup socket ancillary data was truncated",
             Self::ConnectionLimit => "setup socket peer was refused at the host's connection limit",
+            Self::TransportQuarantined => {
+                "setup socket peer was refused because quarantined ring charges fill the host"
+            }
         })
     }
 }
@@ -216,6 +209,14 @@ pub async fn send_grant(
 }
 
 /// Receives one grant and exactly six close-on-exec descriptors.
+///
+/// When the first fragment carries zero descriptors, `receive_grant` reads the message as a possible
+/// [`SetupRefusal`]. It maps [`SetupRefusal::ConnectionLimit`] to [`SetupError::ConnectionLimit`] and
+/// [`SetupRefusal::TransportQuarantined`] to [`SetupError::TransportQuarantined`]. Expiry of `deadline` while
+/// the rest of that message is outstanding returns [`SetupError::Timeout`]. Rights attached to a later
+/// fragment return [`SetupError::DuplicateDescriptors`]. `receive_grant` maps every remaining
+/// `read_refusal_from_prefix` error to [`SetupError::MissingDescriptors`]. [`activate_client`] checks the
+/// grant's `type` tag.
 pub async fn receive_grant(
     stream: &mut UnixStream,
     deadline: Instant,
@@ -260,11 +261,11 @@ pub async fn receive_grant(
     }
     if descriptors.is_empty() {
         return Err(
-            match read_message_from_prefix::<RefusalMessage>(stream, bytes, deadline).await {
-                Ok(RefusalMessage::Refused {
-                    reason: RefusalReason::ConnectionLimit,
-                }) => SetupError::ConnectionLimit,
-                _ => SetupError::MissingDescriptors,
+            match read_refusal_from_prefix(stream, bytes, deadline).await {
+                Ok(SetupRefusal::ConnectionLimit) => SetupError::ConnectionLimit,
+                Ok(SetupRefusal::TransportQuarantined) => SetupError::TransportQuarantined,
+                Err(error @ (SetupError::Timeout | SetupError::DuplicateDescriptors)) => error,
+                Err(_) => SetupError::MissingDescriptors,
             },
         );
     }
@@ -281,20 +282,14 @@ pub async fn receive_grant(
     Ok((value, descriptors))
 }
 
-/// Sends the authenticated peer the connection-limit refusal with zero descriptors. The caller
-/// closes the socket after sending the refusal.
-pub async fn refuse_connection_limit(
+/// Sends the authenticated peer `refusal` with zero descriptors. The caller closes the socket after
+/// sending it.
+pub async fn refuse(
     stream: &mut UnixStream,
+    refusal: SetupRefusal,
     deadline: Instant,
 ) -> Result<(), SetupError> {
-    write_message(
-        stream,
-        &RefusalMessage::Refused {
-            reason: RefusalReason::ConnectionLimit,
-        },
-        deadline,
-    )
-    .await
+    write_message(stream, &refusal, deadline).await
 }
 
 /// Performs current-format activation and commit on the control-only socket.
@@ -468,6 +463,78 @@ async fn read_message_from_prefix<T: DeserializeOwned>(
     serde_json::from_slice(&prefix[4..]).map_err(|_| SetupError::InvalidMessage)
 }
 
+/// Completes a refusal candidate whose first fragment carried zero descriptors. The caller's absolute
+/// `deadline` covers all continuation reads.
+async fn read_refusal_from_prefix(
+    stream: &mut UnixStream,
+    mut message: Vec<u8>,
+    deadline: Instant,
+) -> Result<SetupRefusal, SetupError> {
+    while message.len() < 4 {
+        receive_descriptor_free(stream, &mut message, 4, deadline).await?;
+    }
+    let len = u32::from_le_bytes(message[..4].try_into().expect("four-byte prefix")) as usize;
+    if len > MAX_SETUP_MESSAGE_LEN {
+        return Err(SetupError::MessageTooLarge);
+    }
+    let total = 4 + len;
+    if message.len() > total {
+        return Err(SetupError::InvalidMessage);
+    }
+    while message.len() < total {
+        receive_descriptor_free(stream, &mut message, total, deadline).await?;
+    }
+    serde_json::from_slice(&message[4..]).map_err(|_| SetupError::InvalidMessage)
+}
+
+/// `recvmsg` uses an empty control buffer. Rights attached to the received bytes set `MSG_CTRUNC`; the kernel
+/// closes those descriptors and the read returns [`SetupError::DuplicateDescriptors`].
+async fn receive_descriptor_free(
+    stream: &mut UnixStream,
+    message: &mut Vec<u8>,
+    limit: usize,
+    deadline: Instant,
+) -> Result<(), SetupError> {
+    let start = message.len();
+    message.resize(limit, 0);
+    let received = loop {
+        if let Err(error) = timeout_at(deadline, stream.readable())
+            .await
+            .map_err(|_| SetupError::Timeout)
+            .and_then(|ready| ready.map_err(SetupError::from))
+        {
+            message.truncate(start);
+            return Err(error);
+        }
+        let mut iov = [IoSliceMut::new(&mut message[start..])];
+        let mut ancillary = RecvAncillaryBuffer::default();
+        match stream.try_io(Interest::READABLE, || {
+            recvmsg(
+                stream.as_fd(),
+                &mut iov,
+                &mut ancillary,
+                RecvFlags::DONTWAIT | RecvFlags::CMSG_CLOEXEC,
+            )
+            .map_err(io::Error::from)
+        }) {
+            Ok(received) => break received,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
+            Err(error) => {
+                message.truncate(start);
+                return Err(error.into());
+            }
+        }
+    };
+    message.truncate(start + received.bytes);
+    if received.flags.contains(ReturnFlags::CTRUNC) {
+        return Err(SetupError::DuplicateDescriptors);
+    }
+    if received.bytes == 0 {
+        return Err(SetupError::Io(io::ErrorKind::UnexpectedEof.into()));
+    }
+    Ok(())
+}
+
 async fn write_message<T: Serialize>(
     stream: &mut UnixStream,
     value: &T,
@@ -595,7 +662,7 @@ mod tests {
     async fn connection_limit_refusal_is_its_own_setup_error() {
         let deadline = Instant::now() + Duration::from_secs(1);
         let (mut reader, mut writer) = UnixStream::pair().expect("socket pair");
-        refuse_connection_limit(&mut writer, deadline)
+        refuse(&mut writer, SetupRefusal::ConnectionLimit, deadline)
             .await
             .expect("refusal writes");
         drop(writer);
@@ -609,27 +676,97 @@ mod tests {
         expected.extend_from_slice(body);
         assert_eq!(written, expected, "the refusal has the literal wire shape");
 
-        let (mut server, mut client) = UnixStream::pair().expect("socket pair");
-        refuse_connection_limit(&mut server, deadline)
-            .await
-            .expect("refusal writes");
-        drop(server);
-        assert!(matches!(
-            receive_grant(&mut client, deadline).await,
-            Err(SetupError::ConnectionLimit)
-        ));
+        for (refusal, expected) in [
+            (
+                br#"{"type":"refused","reason":"connection_limit"}"#.as_slice(),
+                "ConnectionLimit",
+            ),
+            (
+                br#"{"type":"refused","reason":"transport_quarantined"}"#.as_slice(),
+                "TransportQuarantined",
+            ),
+            (
+                br#"{"type":"refused","reason":"busy"}"#.as_slice(),
+                "MissingDescriptors",
+            ),
+            (
+                br#"["refused","connection_limit"]"#.as_slice(),
+                "MissingDescriptors",
+            ),
+            (
+                br#"{"type":"refused","reason":{"connection_limit":null}}"#.as_slice(),
+                "MissingDescriptors",
+            ),
+        ] {
+            let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+            server.write_all(&framed(refusal)).await.unwrap();
+            drop(server);
+            let error = receive_grant(&mut client, deadline)
+                .await
+                .expect_err("a descriptor-free reply is never a grant");
+            assert_eq!(
+                format!("{error:?}"),
+                expected,
+                "{}",
+                String::from_utf8_lossy(refusal)
+            );
+        }
+    }
+
+    fn framed(body: &[u8]) -> Vec<u8> {
+        let mut bytes = (body.len() as u32).to_le_bytes().to_vec();
+        bytes.extend_from_slice(body);
+        bytes
+    }
+
+    fn send_with_rights(stream: &UnixStream, bytes: &[u8], rights: &[BorrowedFd<'_>]) {
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut ancillary = SendAncillaryBuffer::new(&mut space);
+        assert!(ancillary.push(SendAncillaryMessage::ScmRights(rights)));
+        let sent = sendmsg(
+            stream.as_fd(),
+            &[IoSlice::new(bytes)],
+            &mut ancillary,
+            SendFlags::empty(),
+        )
+        .expect("sendmsg");
+        assert_eq!(sent, bytes.len());
+    }
+
+    /// The test passes `prefix` directly to `read_refusal_from_prefix` to fix the split at the body boundary.
+    #[tokio::test]
+    async fn a_refusal_tail_that_carries_a_descriptor_is_a_setup_failure() {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let body = br#"{"type":"refused","reason":"connection_limit"}"#;
+        let prefix = (body.len() as u32).to_le_bytes().to_vec();
 
         let (mut server, mut client) = UnixStream::pair().expect("socket pair");
-        server
-            .write_all(
-                &encode_message(&serde_json::json!({"type": "refused", "reason": "busy"})).unwrap(),
-            )
-            .await
-            .unwrap();
+        server.write_all(body).await.expect("clean tail");
+        assert!(matches!(
+            read_refusal_from_prefix(&mut client, prefix.clone(), deadline).await,
+            Ok(SetupRefusal::ConnectionLimit)
+        ));
+
+        let (server, mut client) = UnixStream::pair().expect("socket pair");
+        let attached: OwnedFd = tempfile::tempfile().expect("descriptor").into();
+        send_with_rights(&server, body, &[attached.as_fd()]);
+        assert!(matches!(
+            read_refusal_from_prefix(&mut client, prefix, deadline).await,
+            Err(SetupError::DuplicateDescriptors)
+        ));
+    }
+
+    /// Keeping the writer open leaves the body read pending until the handshake deadline.
+    #[tokio::test]
+    async fn a_stalled_refusal_body_is_a_handshake_timeout() {
+        let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+        server.write_all(&46u32.to_le_bytes()).await.unwrap();
+        let deadline = Instant::now() + Duration::from_millis(200);
         assert!(matches!(
             receive_grant(&mut client, deadline).await,
-            Err(SetupError::MissingDescriptors)
+            Err(SetupError::Timeout)
         ));
+        drop(server);
     }
 
     #[tokio::test]

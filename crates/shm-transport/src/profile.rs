@@ -388,6 +388,22 @@ impl AdmissionController {
             .map(|_| ())
     }
 
+    /// Checks `profile` against the quarantined charges alone, at their recorded values. `Ok(false)` means
+    /// `profile` exceeds admission capacity even with zero active charges.
+    pub fn fits_beside_quarantine(&self, profile: &TargetProfile) -> Result<bool, AdmissionError> {
+        let accounting = self
+            .accounting
+            .lock()
+            .map_err(|_| AdmissionError::AccountingUnavailable)?;
+        let quarantine_only = Accounting {
+            active: ResourceCharges::ZERO,
+            quarantined: accounting.quarantined,
+        };
+        Ok(self
+            .check_admission(quarantine_only, profile.charges(), None)
+            .is_ok())
+    }
+
     /// Charges `profile` if every limit holds. Call before creating mappings or workers so a
     /// rejected connection never touches the kernel. Limits are checked in field order and the
     /// first exceeded one is returned.

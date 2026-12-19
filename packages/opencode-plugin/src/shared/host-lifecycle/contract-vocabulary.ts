@@ -90,6 +90,7 @@ export const FAILING_REASONS = [
     "publication_missing",
     "authentication_failed",
     "connection_limit",
+    "transport_quarantined",
     "unsupported_proof_version",
     "incompatible_control",
     "incompatible_daemon",

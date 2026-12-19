@@ -29,6 +29,7 @@ import {
     sourceClaimVersion,
 } from "../../shared/host-client";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { createStartRefusalAnnouncer } from "../../shared/host-lifecycle/start-notice";
 import {
     __moduleTransportTest,
     buildManagedStartupEnvelope,
@@ -1011,6 +1012,126 @@ describe("connection backoff is not a connection failure", () => {
             }),
         ).rejects.toMatchObject({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" });
         expect(transport.connectionGeneration).toBe(before);
+    });
+});
+
+describe("a transport refusal on a managed connection", () => {
+    const refusal = (code: string) =>
+        Object.assign(new Error("daemon refused the connection"), {
+            name: "HostClientError",
+            code,
+        });
+    const announced = () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const notices: string[] = [];
+        announcer.listen((notice) => notices.push(notice));
+        return { announcer, notices };
+    };
+
+    test("a refused redial of the cached client retires it, backs off without dialing, then demands once", async () => {
+        const { announcer, notices } = announced();
+        let demands = 0;
+        const demandStart = Object.assign(
+            async () => {
+                demands += 1;
+                announcer.refused("connection_limit", "close_another_harness_process");
+                return { ok: false, reason: "connection_limit", storage: null };
+            },
+            {
+                refused: (reason: string, remediation: string | null) =>
+                    announcer.refused(reason, remediation),
+            },
+        );
+        const transport = internals(new HostModuleTransport({ demandStart }));
+        let opens = 0;
+        const cached = {
+            routeOpen: async () => {
+                opens += 1;
+                throw refusal("connection_limit");
+            },
+            closeRoute: async () => {},
+            authenticated: null,
+        } as unknown as HostClient;
+        transport.client = cached;
+        transport.connectionCertification = {};
+        const generation = transport.connectionGeneration;
+        const call = () =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+
+        await expect(call()).rejects.toMatchObject({ code: "connection_limit" });
+        expect(opens).toBe(1);
+        expect(transport.client).toBeNull();
+        expect(transport.connectionGeneration).toBe(generation + 1);
+        expect(transport.nextProbeMs).toBeGreaterThan(performance.now());
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain("(connection_limit)");
+
+        await expect(call()).rejects.toMatchObject({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" });
+        expect(demands).toBe(0);
+        expect(opens).toBe(1);
+
+        transport.nextProbeMs = 0;
+        await expect(call()).rejects.toMatchObject({ code: "connection_limit" });
+        expect(demands).toBe(1);
+        expect(opens).toBe(1);
+        expect(notices).toHaveLength(1);
+    });
+
+    test("a refused application dial after a ready demand reaches the announcer", async () => {
+        const { announcer, notices } = announced();
+        const demandStart = Object.assign(
+            async () => ({
+                ok: true,
+                reason: "started",
+                storage: "ready" as const,
+                authenticatedDaemonId: new Uint8Array([7]),
+            }),
+            {
+                refused: (reason: string, remediation: string | null) =>
+                    announcer.refused(reason, remediation),
+            },
+        );
+        const transport = internals(new HostModuleTransport({ demandStart }));
+        transport.clientOptions = () => {
+            throw refusal("transport_quarantined");
+        };
+        await expect(transport.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+            code: "transport_quarantined",
+        });
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain("(transport_quarantined)");
+        expect(transport.nextProbeMs).toBeGreaterThan(performance.now());
+    });
+
+    test("an explicit connection reports no refusal and starts no demand", async () => {
+        let reports = 0;
+        let demands = 0;
+        const demandStart = Object.assign(
+            async () => {
+                demands += 1;
+                return { ok: true, reason: "started", storage: "ready" as const };
+            },
+            { refused: () => (reports += 1) },
+        );
+        const transport = internals(
+            new HostModuleTransport({
+                connectionFile: join(tmpdir(), "unused-eidnara-host.json"),
+                demandStart,
+            }),
+        );
+        transport.clientOptions = () => {
+            throw refusal("connection_limit");
+        };
+        await expect(transport.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+            code: "connection_limit",
+        });
+        expect(reports).toBe(0);
+        expect(demands).toBe(0);
     });
 });
 

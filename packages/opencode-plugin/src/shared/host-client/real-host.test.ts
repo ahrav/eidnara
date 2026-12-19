@@ -122,6 +122,27 @@ afterEach(async () => {
 });
 
 describe("TypeScript client against a real host process", () => {
+    it.skipIf(!RUNNABLE)(
+        "a connection past the host limit rejects through the built addon with code connection_limit",
+        async () => {
+            const dataDir = mkdtempSync(join(tmpdir(), "eidnara-real-host-limit-"));
+            dataDirs.push(dataDir);
+            const host = await startHost(dataDir);
+            // The example host keeps the default limit of five connections.
+            for (let held = 0; held < 5; held += 1) await connect(host);
+            const refused = HostClient.connect({ connectionFile: host.connectionFile });
+            void refused.then(
+                (client) => clients.push(client),
+                () => undefined,
+            );
+            await expect(refused).rejects.toMatchObject({
+                name: "HostClientError",
+                code: "connection_limit",
+            });
+        },
+        60_000,
+    );
+
     it("names why it skips", () => {
         if (RUNNABLE) return;
         const reason =

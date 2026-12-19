@@ -157,6 +157,10 @@
           "remediation": "close_another_harness_process"
         },
         {
+          "id": "transport_quarantined",
+          "remediation": "inspect_daemon_process"
+        },
+        {
           "id": "unsupported_proof_version",
           "remediation": "align_versions"
         },
