@@ -25,8 +25,10 @@ sessions, and a long session keeps working inside its context window.
 - **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
   `eidnara_memory`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
-  drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` keeps the harness's own
-  compaction and leaves the memory layer on.
+  drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` leaves the context window
+  to the harness's own compaction and keeps the memory layer on. A native compaction setting that setup turned off
+  stays off until `eidnara doctor --force` turns it back on; see
+  [Turning Eidnara off or removing it](#turning-eidnara-off-or-removing-it).
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
@@ -129,6 +131,29 @@ What a fresh install does:
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
   must resolve from the same `HOME`. When it does not, the daemon stays off and `eidnara daemon start` reports
   `harness_unavailable`.
+
+## Turning Eidnara off or removing it
+
+While Eidnara manages the context window, setup turns off OpenCode's `compaction.auto` and OMP's
+`compaction.enabled`, and while Eidnara memory is on it sets OMP's `memory.backend` to `off`. These settings stay
+off after Eidnara is turned off or removed, so no compaction manager runs. Restore them before removing anything:
+
+1. Set `"enabled": false` in `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`.
+2. Run `eidnara doctor --force`. It sets OpenCode's `compaction.auto` and OMP's `compaction.enabled` back to
+   `true`. Setup also set OpenCode's `compaction.prune` to `false`, OpenCode's default; set it back to `true` by
+   hand if you used it.
+3. For OMP memory, run `omp config set memory.backend <backend>` with the backend setup named when it asked to
+   turn memory off. `eidnara doctor` names this step while it is open.
+
+Pi needs no restore step: setup writes only its package entry. To remove Eidnara once `eidnara doctor` shows no
+`No compaction manager is active` warning:
+
+- OpenCode: delete the `file://` entry of `@eidnara/opencode` from the `plugin` list of `opencode.jsonc` and
+  `tui.jsonc`.
+- Pi: delete the Eidnara entry from `packages` in `~/.pi/agent/settings.json`.
+- OMP: run `omp plugin uninstall @eidnara/pi`.
+- Run `eidnara daemon stop`. Deleting `$XDG_DATA_HOME/eidnara` also deletes the stored memory, and deleting
+  `$XDG_CONFIG_HOME/eidnara` deletes the configuration.
 
 ## Configuration
 

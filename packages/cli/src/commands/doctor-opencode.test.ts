@@ -717,6 +717,52 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("warns when Eidnara is disabled and compaction.auto is false, and turns auto back on only under --force", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, {
+            plugin: [PLUGIN_ENTRY, "@tarquinen/opencode-dcp"],
+            compaction: { auto: false, prune: false },
+        });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            enabled: false,
+            history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+        });
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
+        });
+        const { successes, restore } = captureDoctorLog();
+        const readCompaction = () =>
+            (parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as { compaction?: unknown })
+                .compaction;
+
+        try {
+            expect(await runDoctor({ force: false })).toBe(0);
+            expect(warnings).toContain(
+                "No compaction manager is active: Eidnara is disabled (enabled: false) and OpenCode auto-compaction is disabled (compaction.auto=false)",
+            );
+            expect(
+                successes.some((m) => m.startsWith("Eidnara is disabled (enabled: false)")),
+            ).toBe(false);
+            expect(readCompaction()).toEqual({ auto: false, prune: false });
+
+            expect(await runDoctor({ force: true })).toBe(0);
+            expect(successes).toContain("Fixed: Enabled auto-compaction");
+            expect(warnings.some((m) => m.startsWith("Still unresolved after repair:"))).toBe(
+                false,
+            );
+            expect(readCompaction()).toEqual({ auto: true, prune: false });
+            const repaired = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
+                plugin?: unknown[];
+            };
+            expect(repaired.plugin).toContain("@tarquinen/opencode-dcp");
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("fails a package-name plugin entry, which OpenCode fetches from the npm registry", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: ["@eidnara/opencode"] });
