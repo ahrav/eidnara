@@ -1,0 +1,27 @@
+{
+  "name": "requests outside the binding or the contract are denied or refused, and a lost store is unavailable",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "india", "rationale": "a memory the requests aim at", "writer": "agent:pi", "lineage": "kept"}},
+    {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "denied"}]
+    }}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"user": "u-1"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "handle_of": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "g", "source": "elsewhere", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "already_bound"}}},
+    {"bind": {"gateway": "v", "workspace": "a", "principal": "p", "host_session": "s", "versions": [7], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "unsupported_version"}}},
+    {"store": "unavailable"},
+    {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
+    {"workspace": {"name": "c", "directory": "absent", "existing_project": true, "unresolved": true}},
+    {"bind": {"gateway": "u", "workspace": "c", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "directory_unresolved"}}}
+  ]
+}

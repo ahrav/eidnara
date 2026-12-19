@@ -1,0 +1,15 @@
+{
+  "name": "a corrected memory reads changed at its first pair and content at its latest",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a", "directory": "project", "existing_project": true}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "golf", "rationale": "the first text", "writer": "agent:pi", "lineage": "kept"}},
+    {"correct": {"memory": "kept", "summary": "golf hotel", "rationale": "the corrected text"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"retire": {"memory": "kept"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"find": {"gateway": "g", "query": "golf", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"excludes": ["kept"]}}}
+  ]
+}

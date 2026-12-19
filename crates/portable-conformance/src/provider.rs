@@ -1,0 +1,183 @@
+//! The provider interface: what the suite asks of a build, a scripted peer or a test stub.
+//!
+//! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
+//! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
+//! Find and Read through named gateways. A gateway starts at the first call that names it, holds at most one
+//! binding, and ends at `close`; closing a gateway and binding it again is how a case restarts one.
+//!
+//! The interface has no write of the contract: `seed` is a test path of the provider, and no call carries a
+//! daemon key or any other authority beyond what the request itself holds.
+
+use std::fmt;
+
+use portable_contract::{
+    BindAnswer, BindRequest, FindAnswer, FindRequest, MemoryContent, ReadAnswer, ReadRequest,
+    Request,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+/// A provider of the contract, as the suite drives it.
+///
+/// Bind, Find and Read take and return the contract's types. A provider that speaks to a process writes
+/// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
+/// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
+/// decoded answer still fails the case.
+pub trait Provider {
+    /// The identity of the build behind this provider, which the report names.
+    fn build_identity(&self) -> String;
+
+    /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
+    /// rows of a binding's memory one Find reads, or `None` for the provider's own setting.
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
+
+    /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
+    /// memory; a workspace and a retirement return `None`, and the suite fails a case whose put or correction
+    /// returns `None`.
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
+
+    /// Puts the store into a state a case asks for.
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
+
+    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding.
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError>;
+
+    /// Sends a Find on the gateway.
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError>;
+
+    /// Sends a Read on the gateway.
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError>;
+
+    /// Ends the gateway and the binding it holds.
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
+}
+
+/// What `open` tells the suite about the store it opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// An absolute directory under which the case's directory names stand: the suite gives a directory `d` the
+    /// path `<root>/d`, the same path for every workspace that names `d`.
+    pub root: String,
+}
+
+/// A setup statement, with the case's names turned into the values the provider sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
+    /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
+    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent.
+    Workspace {
+        workspace: String,
+        directory: Option<String>,
+        existing_project: bool,
+        resolves: bool,
+    },
+    /// A new memory of the workspace.
+    Put { workspace: String, memory: Memory },
+    /// A correction of the memory stored under this pair: it keeps its category and takes new text.
+    Correct {
+        key: String,
+        revision: u64,
+        summary: String,
+        rationale: String,
+    },
+    /// The retirement of the memory stored under this pair.
+    Retire { key: String, revision: u64 },
+}
+
+/// A memory's text and its writer, as a put states them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Memory {
+    /// The text a Read of the memory answers.
+    pub content: MemoryContent,
+    /// Who wrote the memory, as the writer names itself, such as an integration's actor. A Read's provenance
+    /// answers it as the memory's source kind.
+    pub writer: String,
+    /// The lineage name the writer chose, which a Read's provenance answers as it stands.
+    pub lineage: String,
+}
+
+/// The key and revision a provider gave a memory when it stored a statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub key: String,
+    pub revision: u64,
+}
+
+/// A state a case puts the store into. The derived-state lag needs the capability it names.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum StoreState {
+    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`.
+    Unavailable,
+    /// The derived state that serves this source is behind its records.
+    Behind { source: String },
+}
+
+/// A request as the suite sends it: the contract's typed request, and members that the contract does not
+/// define, which a case adds to the request object to see it refused.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sent<T> {
+    pub request: T,
+    /// Members the line's request object holds besides the request's own fields. The case format refuses one
+    /// that shares a name with a field of the request, so the typed request and the line agree on every field.
+    pub extra: Map<String, Value>,
+}
+
+impl Sent<BindRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    pub fn line(&self) -> Vec<u8> {
+        line(&Request::Bind(self.request.clone()), &self.extra)
+    }
+}
+
+impl Sent<FindRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    pub fn line(&self) -> Vec<u8> {
+        line(&Request::Find(self.request.clone()), &self.extra)
+    }
+}
+
+impl Sent<ReadRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    pub fn line(&self) -> Vec<u8> {
+        line(&Request::Read(self.request.clone()), &self.extra)
+    }
+}
+
+fn line(request: &Request, extra: &Map<String, Value>) -> Vec<u8> {
+    let mut value = serde_json::to_value(request).expect("a request encodes");
+    if let Some(Value::Object(fields)) = value
+        .as_object_mut()
+        .and_then(|operation| operation.values_mut().next())
+    {
+        fields.extend(extra.clone());
+    }
+    let mut line = serde_json::to_vec(&value).expect("a JSON value encodes");
+    line.push(b'\n');
+    line
+}
+
+/// A provider that could not do what the suite asked; the case it served fails with this message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderError(pub String);
+
+impl fmt::Display for ProviderError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ProviderError {}
