@@ -387,10 +387,12 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 }
 
 /// A chunk read by the commits of a scope serves, in the full read's order, every row whose scope can match the
-/// term: a decision and an observation of an exact, a set and a redacted term, also inside a commit that another
-/// scope shares and after a position inside a commit. It leaves out a commit that holds no such row, so a row
-/// with no scope and a row whose scope has no term on the dimension are served only where they share a commit.
-/// The expected rows are listed by hand from the commits below.
+/// term: a decision and an observation of an exact, a set, a range and a redacted term, also inside a commit
+/// that another scope shares, after a position inside a commit, and at a snapshot before the row's retirement.
+/// It leaves out a commit that holds no such row, so a row with no scope and a row whose scope has no term on
+/// the dimension are served only where they share a commit. A scope whose rows outnumber the rest of the store
+/// is read by the walk, which serves the full read's rows. The expected rows are listed by hand from the
+/// commits below.
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
@@ -495,13 +497,23 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                 },
             ))?;
             envelope.insert_scope(scope_with("redacted", exact("project", SECRET)))?;
+            envelope.insert_scope(scope_with(
+                "ranged",
+                ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some("a".to_string()),
+                    range_end: Some("z".to_string()),
+                    ..ScopeTermSpec::default()
+                },
+            ))?;
             envelope.insert_scope(scope_with("branch", exact("branch", "main")))?;
             envelope.insert_scope(scope_with("filler", exact("project", "filler")))?;
             Ok(String::new())
         })
         .unwrap();
-    // The rows of another project outnumber the rows of every scope read below, so each read seeks its
-    // commits; a store without them is read by the walk, which serves the full read's rows.
+    // The rows of another project outnumber the rows of every other scope, so a read of one of those seeks its
+    // commits, and a read of that project walks.
     for commit in 0..2 {
         store
             .commit(intent(&format!("filler-{commit}"), '1'), |envelope| {
@@ -515,7 +527,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .unwrap();
     }
     // Each inner list is one commit, oldest first: the object, its scope, and whether it is an observation.
-    let commits: [&[(&str, Option<&str>, bool)]; 8] = [
+    let commits: [&[(&str, Option<&str>, bool)]; 9] = [
         &[
             ("d-one-1", Some("one"), false),
             ("d-two-1", Some("two"), false),
@@ -527,6 +539,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             ("d-none-2", None, false),
         ],
         &[("d-redacted-1", Some("redacted"), false)],
+        &[("d-ranged-1", Some("ranged"), false)],
         &[("d-branch-1", Some("branch"), false)],
         &[("o-one-1", Some("one"), true)],
         &[
@@ -552,7 +565,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     let before_retirement = store.tip().unwrap();
     store
         .commit(intent("retire", '1'), |envelope| {
-            envelope.retire_decision("d-one-2")?;
+            envelope.retire_decision("d-one-1")?;
             Ok(String::new())
         })
         .unwrap();
@@ -565,44 +578,48 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         .unwrap();
     let tip = store.tip().unwrap();
 
-    // Every row of a read, chunk after chunk from the last row served.
-    let read = |by_commits: bool, requested: i64, value: &str, min_rows: usize| {
-        let term = ScopeTermFilter {
-            dimension: Dimension::Project,
-            value,
+    // Every row of a read, chunk after chunk from the last row served, each chunk within `payload_budget`.
+    let read_within =
+        |by_commits: bool, requested: i64, value: &str, min_rows: usize, payload_budget: u64| {
+            let term = ScopeTermFilter {
+                dimension: Dimension::Project,
+                value,
+            };
+            let mut served: Vec<VisibleRow> = Vec::new();
+            loop {
+                let after = served.last().map(|row| ServingPosition {
+                    created_commit_seq: row.object.created_commit_seq,
+                    object_id: &row.object.object_id,
+                });
+                let chunk = if by_commits {
+                    store.visible_chunk_as_of_naming_scope(
+                        Surface::ExplicitSearch,
+                        requested,
+                        after,
+                        min_rows,
+                        payload_budget,
+                        term,
+                    )
+                } else {
+                    store.visible_chunk_as_of_in_scope(
+                        Surface::ExplicitSearch,
+                        requested,
+                        after,
+                        min_rows,
+                        payload_budget,
+                        Some(term),
+                    )
+                }
+                .unwrap();
+                let exhausted = chunk.exhausted;
+                served.extend(chunk.rows.into_iter().map(|entry| entry.row));
+                if exhausted {
+                    return served;
+                }
+            }
         };
-        let mut served: Vec<VisibleRow> = Vec::new();
-        loop {
-            let after = served.last().map(|row| ServingPosition {
-                created_commit_seq: row.object.created_commit_seq,
-                object_id: &row.object.object_id,
-            });
-            let chunk = if by_commits {
-                store.visible_chunk_as_of_naming_scope(
-                    Surface::ExplicitSearch,
-                    requested,
-                    after,
-                    min_rows,
-                    u64::MAX,
-                    term,
-                )
-            } else {
-                store.visible_chunk_as_of_in_scope(
-                    Surface::ExplicitSearch,
-                    requested,
-                    after,
-                    min_rows,
-                    u64::MAX,
-                    Some(term),
-                )
-            }
-            .unwrap();
-            let exhausted = chunk.exhausted;
-            served.extend(chunk.rows.into_iter().map(|entry| entry.row));
-            if exhausted {
-                return served;
-            }
-        }
+    let read = |by_commits: bool, requested: i64, value: &str, min_rows: usize| {
+        read_within(by_commits, requested, value, min_rows, u64::MAX)
     };
     let ids = |rows: &[VisibleRow]| -> Vec<String> {
         rows.iter()
@@ -613,22 +630,24 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     // The full read keeps the rows with no scope and the scope with no project term; the read by commits
     // serves them only from a commit a matching row shares, which `d-none-2` does.
     let full = [
+        "d-one-2",
         "d-one-3",
         "o-one-1",
         "d-branch-1",
+        "d-ranged-1",
         "d-redacted-1",
         "d-either-1",
         "d-none-2",
         "d-none-1",
-        "d-one-1",
     ];
     let by_commits = [
+        "d-one-2",
         "d-one-3",
         "o-one-1",
+        "d-ranged-1",
         "d-redacted-1",
         "d-either-1",
         "d-none-2",
-        "d-one-1",
     ];
     for min_rows in [1, 2, 3, 100] {
         assert_eq!(
@@ -636,38 +655,93 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             full,
             "min_rows {min_rows}"
         );
+    }
+    // Seven rows name a scope that can match `one`. A chunk they cannot fill is read by their commits, also
+    // when a payload budget of one byte ends each chunk at its first commit; a chunk they can fill walks.
+    assert_eq!(ids(&read(true, tip, "one", 100)), by_commits);
+    assert_eq!(ids(&read_within(true, tip, "one", 100, 1)), by_commits);
+    for min_rows in [1, 2, 3] {
         assert_eq!(
             ids(&read(true, tip, "one", min_rows)),
-            by_commits,
+            full,
             "min_rows {min_rows}"
         );
     }
-    // Before the retirement the snapshot holds `d-one-2`, ahead of `d-one-3` in its commit.
+    // Before its retirement the snapshot holds `d-one-1`, the one row of its scope in its commit.
     assert_eq!(
-        ids(&read(true, before_retirement, "one", 1)),
+        ids(&read(true, before_retirement, "one", 100)),
         [
             "d-one-2",
             "d-one-3",
             "o-one-1",
+            "d-ranged-1",
             "d-redacted-1",
             "d-either-1",
             "d-none-2",
             "d-one-1"
         ]
     );
+    // A position inside a commit serves the rest of that commit and the older commits.
+    let after = |object_id: &str| {
+        let position = read(false, before_retirement, "one", 100)
+            .into_iter()
+            .find(|row| row.object.object_id == object_id)
+            .unwrap();
+        let chunk = store
+            .visible_chunk_as_of_naming_scope(
+                Surface::ExplicitSearch,
+                before_retirement,
+                Some(ServingPosition {
+                    created_commit_seq: position.object.created_commit_seq,
+                    object_id,
+                }),
+                100,
+                u64::MAX,
+                ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "one",
+                },
+            )
+            .unwrap();
+        assert!(chunk.exhausted);
+        chunk
+            .rows
+            .into_iter()
+            .map(|entry| entry.row.object.object_id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(after("d-either-1"), ["d-none-2", "d-one-1"]);
+    assert_eq!(
+        after("d-one-2"),
+        by_commits[1..]
+            .iter()
+            .copied()
+            .chain(["d-one-1"])
+            .collect::<Vec<_>>()
+    );
     // The scopes whose term can match each value, and the rows of those scopes in serving order.
     let matching: [(&str, &[&str], &[&str]); 3] = [
         (
             "two",
-            &["two", "redacted"],
-            &["d-two-3", "d-redacted-1", "d-two-2", "d-two-1"],
+            &["two", "ranged", "redacted"],
+            &[
+                "d-two-3",
+                "d-ranged-1",
+                "d-redacted-1",
+                "d-two-2",
+                "d-two-1",
+            ],
         ),
         (
             "three",
-            &["either", "redacted"],
-            &["d-redacted-1", "d-either-1"],
+            &["either", "ranged", "redacted"],
+            &["d-ranged-1", "d-redacted-1", "d-either-1"],
         ),
-        ("absent", &["redacted"], &["d-redacted-1"]),
+        (
+            "absent",
+            &["ranged", "redacted"],
+            &["d-ranged-1", "d-redacted-1"],
+        ),
     ];
     for (value, scopes, expected) in matching {
         for min_rows in [1, 100] {
@@ -693,6 +767,12 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             );
         }
     }
+    // The 40 rows of `filler` outnumber the rest of the store, so its read walks and serves what the full
+    // read serves, the rows with no scope among them.
+    let walked = ids(&read(true, tip, "filler", 100));
+    assert_eq!(walked, ids(&read(false, tip, "filler", 100)));
+    assert_eq!(walked.len(), 45);
+    assert!(walked.contains(&"d-none-1".to_string()));
 }
 
 #[test]

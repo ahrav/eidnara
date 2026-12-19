@@ -7114,9 +7114,11 @@ fn sized_decision(index: i64, scope_id: Option<&str>, summary_bytes: usize) -> D
     spec
 }
 
-/// The kernel's scope prefilter keeps a decision with no scope for every project, and the route's scope filter
-/// serves it to none. A page whose first chunk holds more of those than the row cap reads on, so the project
-/// rows older than them are served and the read reports no truncation.
+/// A project's page serves its rows on both sides of more decisions with no scope than the row cap, and reports
+/// no truncation. Three rows cannot fill a page, so the kernel reads the project's commits and leaves those
+/// decisions out. Once the project's rows can fill a page the kernel walks: its scope prefilter keeps a decision
+/// with no scope for every project, the route's scope filter serves it to none, and a page whose chunk holds
+/// more of those than the rows it asked for reads on.
 #[tokio::test]
 async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -7178,6 +7180,46 @@ async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     let named = daemon.call(daemon.route, named).await;
     assert_state(&named, "available", None);
     assert_eq!(named["rows"], json!([read["rows"][0], read["rows"][2]]));
+
+    // Eight more project rows than a page holds, newer than every row above: the project can now fill a page,
+    // so its second page is read by the walk, past the decisions with no scope.
+    let grown: Vec<i64> = (10..10 + (MAX_READ_ROWS + 8) as i64).collect();
+    for (batch, indexes) in grown.chunks(256).enumerate() {
+        let operations = indexes.iter().copied().map(insert_decision).collect();
+        let response = daemon
+            .commit(&format!("grown-{batch}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let first = daemon.read("explicit_search", None).await;
+    assert_state(&first, "available", None);
+    assert_eq!(first["truncated"], true);
+    let first_rows = first["rows"].as_array().unwrap();
+    assert_eq!(first_rows.len(), MAX_READ_ROWS);
+    let last = &first_rows[MAX_READ_ROWS - 1]["object"];
+    let mut second = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        first["known_as_of"].as_i64(),
+    );
+    second["before"] = json!({
+        "created_commit_seq": last["created_commit_seq"],
+        "object_id": last["object_id"],
+    });
+    let second = daemon.call(daemon.route, second).await;
+    assert_state(&second, "available", None);
+    let served = served_order(&second);
+    assert_eq!(served.len(), 8 + 3);
+    assert_eq!(
+        served[8..],
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    assert_eq!(second["truncated"], false);
     daemon.handler.shutdown().await.unwrap();
 }
 

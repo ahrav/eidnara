@@ -297,7 +297,7 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.tip()?,
     };
-    // The kernel reads the commits that hold a row whose scope can name the project, so the page's cost follows the project's rows and not the rows other projects keep in the store. A row `ScopeFilter` serves names the project, so it stands in such a commit.
+    // Where the project's rows cannot fill the chunk, the kernel reads the commits that hold a row whose scope can name the project, so the page's cost follows those commits and not the rows other projects keep in the store; otherwise it walks every commit. A row `ScopeFilter` serves names the project, so it stands in such a commit.
     let scope = project.scope_term();
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
