@@ -116,7 +116,7 @@ pub struct FindResult {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_word"
+        deserialize_with = "word"
     )]
     pub label: Option<Label>,
 }
@@ -254,7 +254,7 @@ pub struct Provenance {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_word"
+        deserialize_with = "word"
     )]
     pub label: Option<Label>,
     #[serde(deserialize_with = "word")]
@@ -286,18 +286,10 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 /// Decodes a word only from a JSON string, so that no other value reads as a word; serde would read `{"w":null}`
-/// as the word `w`.
+/// as the word `w`. An optional word decodes the same way, so a present `null` is no word either.
 fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
     let word = String::deserialize(deserializer)?;
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
-}
-
-fn optional_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    Option::<String>::deserialize(deserializer)?
-        .map(|word| serde_json::from_value(Value::String(word)).map_err(D::Error::custom))
-        .transpose()
 }
 
 /// Keeps each string of a list that is a known word and drops every other entry.

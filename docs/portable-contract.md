@@ -17,7 +17,7 @@ Three parties take part.
 
 - The **gateway** is trusted code of this product. It reads requests, works them against the daemon and writes
   answers. It holds the daemon's key, and no message of the contract carries that key. Bind, which the host
-  alone sends, carries the grant; a Find or a Read carries no authority beyond the handle that names it.
+  alone sends, carries the grant; a Find or a Read carries no authority beyond the handle, which names the binding.
 - The **host** is the trusted parent process that starts the gateway and holds its standard input and output.
   The host alone sends Bind.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
@@ -137,12 +137,20 @@ operations `find` and `read`.
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
 - `existing_project: true` states that the workspace is the existing project at `directory`. This statement
   alone maps a workspace to an existing project, and with it the directory names which one: the project that the
-  product's own integrations bind when started in that directory. The provider resolves the directory's real
-  path and takes the nearest directory at or above it that holds an entry named `.git`, a directory or a file,
-  or the real path itself where none does; the binding reaches the memory of the project at that root, under the
-  identity the project already has. A directory anywhere inside a checkout thus reaches the checkout's project,
-  and a subdirectory maps to no other project. A directory that does not resolve is refused with
-  `directory_unresolved`, and a statement with no `directory` is refused with `malformed_request`.
+  product's own integrations bind when started in that directory. At Bind, the provider resolves the
+  directory's real path once and takes the nearest directory at or above it that holds an entry named `.git`, a
+  directory or a file, or the real path itself where none does; the binding reaches the memory of the project at
+  that root, under the identity the project already has. A directory inside a checkout thus reaches the project
+  of the innermost checkout that holds it, a nested clone or a submodule among them. A directory that does not
+  resolve is refused with `directory_unresolved`, and a statement with no `directory` is refused with
+  `malformed_request`.
+- A mapped Bind is also refused with `directory_unresolved` where the directory's real path is the home
+  directory of the user the gateway runs as, or where the project root found from it is that home directory: a
+  directory under the home directory with no `.git` nearer than one in the home directory itself. The product's
+  own integrations bind no project there unless their user opted in to a home project, and the contract has no
+  such opt-in; binding the walk's root would also give every directory under such a home one shared project, the
+  sharing by accident that the integrations' own rule prevents. A host refused this way binds the workspace
+  without the statement, under the workspace's own identity, and reaches no existing project.
 - The two members carry authority together: a binding with the statement reaches whatever existing project the
   named directory lies in. A host sets the directory and the statement from its own trusted configuration,
   never from a tool caller's input.
@@ -198,7 +206,7 @@ Bind refuses with one word of a closed list, checked in the table's order, so th
 | `malformed_request` | the request fails its shape or its ranges |
 | `already_bound` | this gateway already holds a binding |
 | `unsupported_version` | the request's versions and the build's share none |
-| `directory_unresolved` | the statement maps the workspace, and the directory does not resolve |
+| `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, or its project root is the home directory |
 | `reserved_path_present` | the workspace is unmapped, and `/eidnara-workspace` exists |
 | `daemon_unreachable` | the gateway cannot reach a running daemon |
 
@@ -453,7 +461,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | an unknown label | label | Read it as `disputed`. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions`, or stop. |
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
-| `directory_unresolved` | Bind | Fix the directory, or bind without the statement. |
+| `directory_unresolved` | Bind | Fix the directory, or bind without the statement under the workspace's own identity. |
 | `reserved_path_present` | Bind | Remove `/eidnara-workspace`, or map an existing project. |
 | `daemon_unreachable` | Bind | Start the daemon, then bind again; the one retryable refusal. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
@@ -489,8 +497,9 @@ Requests are closed and answers are open.
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A
-  word is a JSON string: an `outcome` that is not a string reads as `unavailable`, and any other word that is
-  not a string leaves the answer line undecodable, so the client discards it.
+  word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
+  `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
+  `null` among them, leaves the answer line undecodable, so the client discards it.
 
 So a later build adds within one version: an answer field, an answer word with a fallback above, a capability,
 a source, an operation with a capability of its own, and an optional request field that a capability gates. A
@@ -537,8 +546,8 @@ Version 1 keeps workspaces apart, and no more. The principal is required at Bind
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
-project. A later version that keeps
-principals apart does so under a new version number, with a scope word of its own.
+project. A later version that keeps principals apart does so under a new version number, with a scope word of its
+own.
 
 ## Untrusted text
 
@@ -565,6 +574,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   `[{"source":"memory","operations":["find","read"]}]`;
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
+- no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
+  Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that reads past the rows other workspaces keep in the same store, so a Find's time grows with the size
   of the whole store, as the section on timing states;
 - `unavailable` for a request it cannot work because the daemon is lost, after which it exits, so the client

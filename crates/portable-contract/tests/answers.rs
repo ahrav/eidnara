@@ -483,4 +483,28 @@ fn a_word_that_is_not_a_string_is_no_word() {
         panic!("a bound answer decodes as bound")
     };
     assert_eq!(capabilities[0].operations, vec![Operation::Read]);
+    for refusal in [r#"{"current":null}"#, "null"] {
+        let line = format!(r#"{{"request_id":"r-1","refusal":{refusal}}}"#);
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
+    for coverage in [
+        r#""outcome":"complete","freshness":{"current":null}"#,
+        r#""outcome":"partial","gap":"deadline","freshness":{"current":null}"#,
+    ] {
+        let line = format!(
+            r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory",{coverage}}}]}}"#
+        );
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    for label in [r#"{"inferred":null}"#, "null"] {
+        let line = format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":1,"label":{label}}}],"sources":[]}}"#
+        );
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        let line = format!(
+            r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","label":{label},"scope":"workspace"}}}}"#
+        );
+        assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
 }

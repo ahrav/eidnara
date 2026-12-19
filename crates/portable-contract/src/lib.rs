@@ -7,8 +7,8 @@
 //! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
 //! fallback.
 //!
-//! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words within one version. A release
-//! of this crate that adds a public field raises its minor version.
+//! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
+//! within one version. A release of this crate that adds a public field raises its minor version.
 
 mod answer;
 mod request;

@@ -16,9 +16,10 @@ use crate::{
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
-/// these types checks field names alone and also reads a struct from a JSON array, so a provider decodes request
-/// lines through `decode_request`. The provider then makes the one range check that needs its capabilities, that
-/// `candidates` names only sources it lists with `candidates: true`, before it weighs the handle.
+/// these types checks field names and JSON types but no range, and it also reads a struct from a JSON array, so a
+/// provider decodes request lines through `decode_request`. The provider then makes the one range check that
+/// needs its capabilities, that `candidates` names only sources it lists with `candidates: true`, before it weighs
+/// the handle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -43,7 +44,9 @@ pub struct BindRequest {
     /// The operations the host allows this binding: words of the source-name form. A word the build does not
     /// know is allowed here and served nowhere, so a host of a later version can bind to any build.
     pub operations: Vec<String>,
-    /// Where the host's session runs. It identifies nothing and is never sent to the daemon.
+    /// Where the host's session runs. Without `existing_project` it identifies nothing and nothing of it reaches
+    /// the daemon; with it, it names the existing project the binding reaches, so a host sets both from its own
+    /// trusted configuration.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -138,7 +141,8 @@ pub struct Malformed {
 /// A line over [`MAX_LINE_BYTES`] with its newline, or one that is not UTF-8, is refused unread, so its refusal
 /// carries no request id. Every other line is refused when it does not parse as exactly one request object,
 /// when a field is unknown, repeated, missing or of another JSON type, when a number is not an integer, or when
-/// a value is out of range.
+/// a value is out of range. The provider then refuses `candidates` for a source it does not list with
+/// `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES || std::str::from_utf8(line).is_err() {
@@ -298,7 +302,7 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
 
         fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<LooseBody, A::Error> {
             let mut request_id = None;
-            while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+            while let Some(key) = map.next_key::<String>()? {
                 if key != "request_id" {
                     map.next_value::<IgnoredAny>()?;
                 } else if request_id.replace(map.next_value::<String>()?).is_some() {
