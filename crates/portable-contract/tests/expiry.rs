@@ -39,6 +39,10 @@ fn an_unparsable_text_never_expires() {
         format!("{REQUIRED}Owner: someone\nExpires at: 1000\n"),
         format!("{REQUIRED}Trigger: again\nExpires at: 1000\n"),
         "Trigger: deploy\nRejected strategy: force push\nExpires at: 1000\n".to_owned(),
+        "Rejected strategy: force push\nRejection reason: loses history\nExpires at: 1000\n"
+            .to_owned(),
+        "Trigger: deploy\nRejection reason: loses history\nExpires at: 1000\n".to_owned(),
+        format!("{REQUIRED}trigger: lower case\nExpires at: 1000\n"),
         "Trigger: deploy\nRejected strategy: force push\nRejection reason:   \nExpires at: 1000\n"
             .to_owned(),
         format!("{REQUIRED}just words\nExpires at: 1000\n"),
@@ -72,6 +76,11 @@ fn the_largest_expiry_and_leading_zeros_parse() {
     ));
     assert!(expired_at(&with_expiry("0001000"), 1000));
     assert!(!expired_at(&with_expiry("0001000"), 999));
+    // ECMAScript's `Number` reads any count of leading zeros.
+    assert!(expired_at(
+        &with_expiry(&format!("{}1000", "0".repeat(30))),
+        1000
+    ));
 }
 
 #[test]
@@ -101,4 +110,14 @@ fn trimming_removes_u_feff_and_keeps_u_0085() {
     // ECMAScript's trim keeps U+0085, which Rust's removes, so the value holds a character that is no digit.
     assert!(!expired_at(&with_expiry("\u{85}1000\u{85}"), u64::MAX));
     assert!(!expired_at(&with_expiry("1000\u{85}"), u64::MAX));
+    // The same trim decides labels and blank lines: a label after U+FEFF parses, and a line of U+0085 alone is
+    // neither blank nor labelled.
+    assert!(expired_at(
+        &format!("\u{feff}{}", with_expiry("1000")),
+        1000
+    ));
+    assert!(!expired_at(
+        &format!("{REQUIRED}\u{85}\nExpires at: 1000\n"),
+        u64::MAX
+    ));
 }

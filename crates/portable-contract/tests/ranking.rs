@@ -12,8 +12,13 @@ fn entry<'a>(text: &'a str, recency: u64, id: &'a str) -> RankEntry<'a> {
 
 #[test]
 fn more_matched_terms_outrank_a_newer_entry() {
-    let entries = [entry("alpha only", 9, "a"), entry("Beta and ALPHA", 1, "b")];
-    assert_eq!(rank("alpha beta", 5, &entries), [1, 0]);
+    let entries = [
+        entry("alpha only", 9, "a"),
+        entry("Beta and ALPHA", 1, "b"),
+        entry("alpha alpha alpha", 8, "c"),
+    ];
+    // A repeated term counts once, so "c" holds one term against two of "b".
+    assert_eq!(rank("alpha beta", 5, &entries), [1, 0, 2]);
 }
 
 #[test]
@@ -85,6 +90,8 @@ fn terms_are_lowered_split_and_kept_once_in_first_seen_order() {
 fn a_term_is_at_least_two_utf16_units() {
     // U+2000B is one character of two UTF-16 units; "x" is one unit.
     assert_eq!(query_terms("\u{2000B} x"), ["\u{2000B}"]);
+    // "é" is two UTF-8 bytes and "中" three, each one UTF-16 unit.
+    assert!(query_terms("é 中").is_empty());
 }
 
 #[test]

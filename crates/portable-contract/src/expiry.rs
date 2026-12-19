@@ -29,24 +29,24 @@ const MAX_EXPIRY_MS: u64 = (1 << 53) - 1;
 
 /// Whether a memory has expired at `now_ms`, milliseconds since 1970-01-01T00:00:00Z.
 ///
-/// Only a memory of category [`REJECTED_APPROACH`] expires, and only when its whole `text` parses and holds an
-/// `Expires at` line at or before `now_ms`. The text splits into lines at each line feed, a carriage return
-/// before it dropped, and a line blank after trimming is skipped. Every other line is a label before its first
-/// colon and a value after it, each trimmed; the text does not parse when a line has no colon or begins with
-/// one, a label is repeated or is not one of the eleven labels of the contract document, `Trigger`, `Rejected
-/// strategy` or `Rejection reason` is missing or blank, or `Expires at` is not ASCII digits alone naming an
-/// integer from 1 to 2^53-1. Leading zeros are allowed. Trimming removes what ECMAScript's
-/// `String.prototype.trim` removes, as the plugins do: U+FEFF among them, and not U+0085, unlike
+/// Only a memory of category [`REJECTED_APPROACH`] expires, and only when its whole `summary` parses and holds
+/// an `Expires at` line at or before `now_ms`; the rationale takes no part. The summary splits into lines at each
+/// line feed, a carriage return before it dropped, and a line blank after trimming is skipped. Every other line
+/// is a label before its first colon and a value after it, each trimmed; the summary does not parse when a line
+/// has no colon or begins with one, a label is repeated or is not one of the eleven labels of the contract
+/// document, `Trigger`, `Rejected strategy` or `Rejection reason` is missing or blank, or `Expires at` is not
+/// ASCII digits alone naming an integer from 1 to 2^53-1. Leading zeros are allowed. Trimming removes what
+/// ECMAScript's `String.prototype.trim` removes, as the plugins do: U+FEFF among them, and not U+0085, unlike
 /// [`str::trim`].
 #[must_use]
-pub fn expired(category: &str, text: &str, now_ms: u64) -> bool {
-    category == REJECTED_APPROACH && expiry(text).flatten().is_some_and(|at| at <= now_ms)
+pub fn expired(category: &str, summary: &str, now_ms: u64) -> bool {
+    category == REJECTED_APPROACH && expiry(summary).is_some_and(|at| at <= now_ms)
 }
 
-/// The expiry a text names: `None` when it does not parse, `Some(None)` when it parses with no expiry.
-fn expiry(text: &str) -> Option<Option<u64>> {
+/// The expiry a summary names: `None` when it names none or does not parse.
+fn expiry(summary: &str) -> Option<u64> {
     let mut values: [Option<&str>; LABELS.len()] = [None; LABELS.len()];
-    for line in text.split('\n') {
+    for line in summary.split('\n') {
         // Trimming also removes a carriage return before the line feed.
         if js_trim(line).is_empty() {
             continue;
@@ -63,15 +63,13 @@ fn expiry(text: &str) -> Option<Option<u64>> {
     {
         return None;
     }
-    let Some(digits) = values[EXPIRES_AT] else {
-        return Some(None);
-    };
+    let digits = values[EXPIRES_AT]?;
     // `parse` alone would also take a leading `+`.
     if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let at = digits.parse::<u64>().ok()?;
-    (1..=MAX_EXPIRY_MS).contains(&at).then_some(Some(at))
+    (1..=MAX_EXPIRY_MS).contains(&at).then_some(at)
 }
 
 /// `text` without the leading and trailing characters that ECMAScript's `String.prototype.trim` removes: its
