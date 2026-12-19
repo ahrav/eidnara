@@ -57,6 +57,7 @@ interface RepairPlan {
     installPlugin: boolean;
     disableCompaction: boolean;
     disableMemory: boolean;
+    enableCompaction: boolean;
     /** The `memory.backend` value a failed repair restores; set with `disableMemory`. */
     priorMemoryBackend: string | null;
     writeUserConfig: boolean;
@@ -157,6 +158,7 @@ async function runHealthChecks(options: {
         installPlugin: false,
         disableCompaction: false,
         disableMemory: false,
+        enableCompaction: false,
         priorMemoryBackend: null,
         writeUserConfig: false,
         hostSupported: true,
@@ -220,7 +222,14 @@ async function runHealthChecks(options: {
         }
 
         const compaction = options.deps.getOmpSetting(omp.path, "compaction.enabled");
-        if (compaction === false) add(results, "pass", "OMP native compaction is disabled");
+        if (compaction === false && !eidnara.compactionEnabled) {
+            add(
+                results,
+                "warn",
+                "No compaction manager is active: OMP native compaction is disabled and Eidnara compaction is off in the shared config; `doctor --force` turns OMP compaction back on",
+            );
+            repairPlan.enableCompaction = true;
+        } else if (compaction === false) add(results, "pass", "OMP native compaction is disabled");
         else if (compaction === true && !eidnara.compactionEnabled) {
             add(
                 results,
@@ -233,8 +242,15 @@ async function runHealthChecks(options: {
         } else add(results, "fail", "Could not read OMP compaction.enabled");
 
         const memory = options.deps.getOmpSetting(omp.path, "memory.backend");
-        if (memory === "off") add(results, "pass", "OMP automatic memory backend is disabled");
-        else if (typeof memory === "string" && !eidnara.memoryEnabled) {
+        if (memory === "off" && !eidnara.memoryEnabled) {
+            add(
+                results,
+                "warn",
+                "No automatic memory is active: OMP memory.backend=off and Eidnara memory is off in the shared config; run `omp config set memory.backend <backend>` to turn an OMP backend back on",
+            );
+        } else if (memory === "off") {
+            add(results, "pass", "OMP automatic memory backend is disabled");
+        } else if (typeof memory === "string" && !eidnara.memoryEnabled) {
             add(
                 results,
                 "pass",
@@ -438,6 +454,22 @@ async function repair(
     }
     const omp = deps.detectOmpBinary();
     if (!omp) return { fixed, failed };
+    // Enabling native compaction requires only the OMP binary, so doctor runs that repair before
+    // the Eidnara plugin checks.
+    if (plan.enableCompaction) {
+        const result = deps.runOmpCommand(
+            omp.path,
+            ["config", "set", "compaction.enabled", "true"],
+            10_000,
+        );
+        if (result.ok) {
+            prompts.log.success("Set OMP compaction.enabled=true");
+            fixed += 1;
+        } else {
+            failed += 1;
+            prompts.log.error(result.stderr || "Could not set OMP compaction.enabled");
+        }
+    }
     // Enabling the plugin on an unverified host would run it beside both
     // native managers, which stay on below.
     if (!plan.hostSupported) {
@@ -638,7 +670,13 @@ export async function runDoctor(options: RunOmpDoctorOptions = {}): Promise<numb
     const first = await runHealthChecks({ cwd, prompts, deps });
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
     if (!options.force) return first.fail === 0 ? 0 : 1;
-    if (first.fail === 0 && !first.repairPlan.writeUserConfig) return 0;
+    if (
+        first.fail === 0 &&
+        !first.repairPlan.writeUserConfig &&
+        !first.repairPlan.enableCompaction
+    ) {
+        return 0;
+    }
     const repaired = await repair(first.repairPlan, deps, prompts, cwd);
     prompts.log.info(
         repaired.failed > 0

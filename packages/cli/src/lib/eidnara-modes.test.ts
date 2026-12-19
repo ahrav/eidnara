@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectModeOverrides, projectModeWarning, readEidnaraModes } from "./eidnara-modes";
+import { loadUserTierConfigText } from "@eidnara/opencode/config";
+import {
+    eidnaraModesOf,
+    projectModeOverrides,
+    projectModeWarning,
+    readEidnaraModes,
+} from "./eidnara-modes";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -131,39 +137,18 @@ describe("readEidnaraModes", () => {
         });
     });
 
-    it("resolves the compaction mode setup produces once it writes the summarizer model", () => {
-        const planned = "anthropic/claude-haiku-4-5";
-        const missing = join(tmpdir(), "missing-eidnara.jsonc");
-        expect(readEidnaraModes(missing, { summarizerModel: planned }).compactionEnabled).toBe(
-            true,
-        );
-        expect(
-            readEidnaraModes(write("empty.jsonc", "{}"), { summarizerModel: planned })
-                .compactionEnabled,
-        ).toBe(true);
-        expect(
-            readEidnaraModes(write("off.jsonc", `{"compaction":{"enabled":false}}`), {
-                summarizerModel: planned,
-            }).compactionEnabled,
-        ).toBe(false);
-        expect(
-            readEidnaraModes(write("disabled.jsonc", `{"enabled":false}`), {
-                summarizerModel: planned,
-            }).compactionEnabled,
-        ).toBe(false);
-        expect(
-            readEidnaraModes(write("unresolved.jsonc", `{"compaction":{"enabled":"x"}}`), {
-                summarizerModel: planned,
-            }).compactionEnabled,
-        ).toBe(false);
-        expect(
-            readEidnaraModes(
-                write("module.jsonc", `{"history_summarizer":{"module_model":"m/n"}}`),
-                {
-                    summarizerModel: planned,
-                },
-            ).compactionEnabled,
-        ).toBe(true);
+    it("derives the modes of a user-tier text that is not on disk", () => {
+        const path = join(tmpdir(), "proposed-eidnara.jsonc");
+        const modesOf = (text: string) => eidnaraModesOf(loadUserTierConfigText(path, text));
+        expect(modesOf(`{${model}}`).compactionEnabled).toBe(true);
+        expect(modesOf(`{"compaction":{"enabled":false},${model}}`).compactionEnabled).toBe(false);
+        expect(modesOf(`{"enabled":false,${model}}`)).toEqual({
+            enabled: false,
+            compactionEnabled: false,
+            memoryEnabled: false,
+            admission: admitted,
+        });
+        expect(modesOf(`{"unknown_key":1,${model}}`).admission.status).toBe("unresolved");
     });
 });
 
