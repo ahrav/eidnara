@@ -548,6 +548,18 @@ impl RawClient {
         }
     }
 
+    /// Reads the grant that follows authentication: `None` for a grant, `Some(error)` when
+    /// `receive_grant` fails.
+    pub async fn grant_error(
+        &mut self,
+        budget: Duration,
+    ) -> Option<host_runtime::setup_socket::SetupError> {
+        let deadline = tokio::time::Instant::now() + budget;
+        host_runtime::setup_socket::receive_grant(&mut self.stream, deadline)
+            .await
+            .err()
+    }
+
     /// Returns true when the host closed the connection without sending more frames.
     pub async fn closed_within(&mut self, budget: Duration) -> bool {
         let mut byte = [0u8; 1];

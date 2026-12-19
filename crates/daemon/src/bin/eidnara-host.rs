@@ -143,6 +143,7 @@ fn publication_deadline(outer: Instant, cap: Duration, stop_committed: bool) -> 
 const SCHEMA: &str = "eidnara.daemon/v1";
 /// Reason for a running incarnation whose credential did not authenticate; `finish` also fails the publication check on it.
 const AUTHENTICATION_FAILED: &str = "authentication_failed";
+const CONNECTION_LIMIT: &str = "connection_limit";
 
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
@@ -176,6 +177,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "storage_unavailable" | "kernel_unavailable" => Some("inspect_storage"),
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
+        "connection_limit" => Some("close_another_harness_process"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
         "kernel_capacity_warn" => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
@@ -646,10 +648,12 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Option<String> {
+    /// Returns the authenticated daemon version, or the failure reason: [`CONNECTION_LIMIT`] when
+    /// the daemon refused the connection at its limit, otherwise [`AUTHENTICATION_FAILED`].
+    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, &'static str> {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return None;
+            return Err(AUTHENTICATION_FAILED);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
@@ -659,9 +663,10 @@ impl Runtime {
                 Ok(Ok(client)) => {
                     let daemon_ver = client.daemon_ver().to_owned();
                     let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-                    Some(daemon_ver)
+                    Ok(daemon_ver)
                 }
-                _ => None,
+                Ok(Err(error)) if error.code() == CONNECTION_LIMIT => Err(CONNECTION_LIMIT),
+                _ => Err(AUTHENTICATION_FAILED),
             }
         })
     }
@@ -680,9 +685,13 @@ impl Runtime {
             // An unreachable or stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A timeout reports an unknown outcome because the request may already have been written.
             match tokio::time::timeout(remaining, async {
-                let client = Client::connect(&path)
-                    .await
-                    .map_err(|_| SHUTDOWN_AUTHENTICATION_FAILED)?;
+                let client = Client::connect(&path).await.map_err(|error| {
+                    if error.code() == CONNECTION_LIMIT {
+                        CONNECTION_LIMIT
+                    } else {
+                        SHUTDOWN_AUTHENTICATION_FAILED
+                    }
+                })?;
                 let result = client.host_shutdown().await;
                 let _ = client.close().await;
                 result.map_err(|error| match error.outcome() {
@@ -899,7 +908,7 @@ fn start_phase(
         // The daemon publishes only after taking its fences.
         if let Some(daemon_ver) = publication
             .exists()
-            .then(|| runtime.authenticate(&publication, deadline))
+            .then(|| runtime.authenticate(&publication, deadline).ok())
             .flatten()
             && let Ok(observed) = probe()
             && observed.state == LifecycleState::Running
@@ -1629,13 +1638,20 @@ fn cmd_start(
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let Some(daemon_ver) = runtime.authenticate(&publication, auth_deadline) else {
-                return match probe() {
-                    Ok(fresh) if fresh.state == LifecycleState::Stopped => {
-                        start_from_stopped(launcher_envelope)
-                    }
-                    _ => DaemonResult::new(command, false, "running", "authentication_failed"),
-                };
+            let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
+                Ok(daemon_ver) => daemon_ver,
+                // The published endpoint answered the handshake with CONNECTION_LIMIT, so the command reports it as running.
+                Err(CONNECTION_LIMIT) => {
+                    return DaemonResult::new(command, false, "running", CONNECTION_LIMIT);
+                }
+                Err(_) => {
+                    return match probe() {
+                        Ok(fresh) if fresh.state == LifecycleState::Stopped => {
+                            start_from_stopped(launcher_envelope)
+                        }
+                        _ => DaemonResult::new(command, false, "running", "authentication_failed"),
+                    };
+                }
             };
             if !daemon_version_compatible(&daemon_ver) {
                 let mut result =
@@ -1749,6 +1765,8 @@ fn stop_phase(
         }
         // After an in-flight frame times out, probe determines whether the host committed it.
         Err(SHUTDOWN_OUTCOME_UNKNOWN) => commit_uncertain = true,
+        // The endpoint answered the handshake with CONNECTION_LIMIT, so the command reports it as running.
+        Err(CONNECTION_LIMIT) => return (false, Err(("running", CONNECTION_LIMIT))),
         // `SHUTDOWN_FAILED`: the request was never sent, because the host rejected it, the budget expired, or the connection closed under it. A daemon that exited after the connect is a completed stop; otherwise it keeps serving.
         Err(_) => {
             return match probe() {
@@ -1918,15 +1936,19 @@ fn cmd_restart(
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
         match runtime.authenticate(&publication, auth_deadline) {
-            Some(_) => match serve::credential_identity_key(&publication) {
+            Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(key) => Some(key),
                 Err(_) => {
                     return DaemonResult::new(command, false, "running", "authentication_failed")
                         .with_effects(effects(false, false));
                 }
             },
+            Err(CONNECTION_LIMIT) => {
+                return DaemonResult::new(command, false, "running", CONNECTION_LIMIT)
+                    .with_effects(effects(false, false));
+            }
             // The incumbent can exit between the settle probe and this attempt; a stopped observation continues on the stopped path so the command restores service instead of reporting a daemon that is gone.
-            None => match probe() {
+            Err(_) => match probe() {
                 Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                     observed = fresh;
                     None
@@ -2346,6 +2368,7 @@ mod tests {
             "kernel_unavailable",
             "local_embeddings_degraded",
             "not_running",
+            "connection_limit",
             "kernel_capacity_warn",
             "kernel_lagging",
         ];

@@ -75,6 +75,20 @@ enum ServerMessage {
     Committed,
 }
 
+/// `receive_grant` reads `{"type":"refused","reason":"connection_limit"}` as the host's
+/// connection-limit refusal when the message carries zero descriptors.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum RefusalMessage {
+    Refused { reason: RefusalReason },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RefusalReason {
+    ConnectionLimit,
+}
+
 pub struct PendingSetup {
     stream: UnixStream,
     descriptors: Option<[OwnedFd; SETUP_DESCRIPTOR_COUNT]>,
@@ -333,6 +347,21 @@ fn receive_grant(
             _ => return Err(invalid()),
         }
     }
+    if descriptors.is_empty() {
+        return Err(
+            match read_message_from_prefix::<RefusalMessage>(
+                stream,
+                bytes,
+                deadline,
+                MAX_SETUP_MESSAGE_LEN,
+            ) {
+                Ok(RefusalMessage::Refused {
+                    reason: RefusalReason::ConnectionLimit,
+                }) => connection_limit(),
+                _ => invalid(),
+            },
+        );
+    }
     if descriptors.len() != SETUP_DESCRIPTOR_COUNT {
         return Err(invalid());
     }
@@ -569,6 +598,29 @@ pub(crate) fn is_identity_mismatch(failure: &io::Error) -> bool {
         .is_some_and(|inner| inner.is::<IdentityMismatch>())
 }
 
+pub(crate) const CONNECTION_LIMIT_MESSAGE: &str = "shared-memory connection limit reached";
+
+#[derive(Debug)]
+pub(crate) struct ConnectionLimit;
+
+impl std::fmt::Display for ConnectionLimit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(CONNECTION_LIMIT_MESSAGE)
+    }
+}
+
+impl std::error::Error for ConnectionLimit {}
+
+fn connection_limit() -> io::Error {
+    io::Error::other(ConnectionLimit)
+}
+
+pub(crate) fn is_connection_limit(failure: &io::Error) -> bool {
+    failure
+        .get_ref()
+        .is_some_and(|inner| inner.is::<ConnectionLimit>())
+}
+
 fn timed_out() -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
@@ -721,6 +773,34 @@ mod tests {
         if let Some(same) = super::same_open_file(first.as_fd(), dup.as_fd()).expect("kcmp") {
             assert!(same, "kcmp must identify a dup");
         }
+    }
+
+    #[test]
+    fn a_descriptor_free_refusal_reports_the_connection_limit() {
+        use std::io::Write;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let receive = |body: &[u8]| {
+            let (mut host, mut client) =
+                std::os::unix::net::UnixStream::pair().expect("socket pair");
+            let mut frame = (body.len() as u32).to_le_bytes().to_vec();
+            frame.extend_from_slice(body);
+            host.write_all(&frame).expect("setup message writes");
+            drop(host);
+            super::receive_grant(&mut client, deadline)
+                .err()
+                .expect("a descriptor-free message is no grant")
+        };
+
+        let refused = receive(br#"{"type":"refused","reason":"connection_limit"}"#);
+        assert!(super::is_connection_limit(&refused));
+        assert_eq!(
+            refused.to_string(),
+            "shared-memory connection limit reached"
+        );
+
+        let other = receive(br#"{"type":"refused","reason":"busy"}"#);
+        assert!(!super::is_connection_limit(&other));
+        assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]

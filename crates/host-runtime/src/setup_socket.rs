@@ -103,6 +103,20 @@ enum ServerMessage {
     Committed,
 }
 
+/// When every authenticated connection slot is held, the host sends the authenticated peer
+/// `{"type":"refused","reason":"connection_limit"}` with zero descriptors.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum RefusalMessage {
+    Refused { reason: RefusalReason },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RefusalReason {
+    ConnectionLimit,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerClose {
     Goodbye,
@@ -120,6 +134,8 @@ pub enum SetupError {
     MissingDescriptors,
     DuplicateDescriptors,
     TruncatedAncillary,
+    /// The host authenticated the peer and refused it because every authenticated connection slot is held.
+    ConnectionLimit,
 }
 
 impl From<io::Error> for SetupError {
@@ -139,6 +155,7 @@ impl std::fmt::Display for SetupError {
             Self::MissingDescriptors => "setup socket descriptor transfer is incomplete",
             Self::DuplicateDescriptors => "setup socket transferred unexpected descriptors",
             Self::TruncatedAncillary => "setup socket ancillary data was truncated",
+            Self::ConnectionLimit => "setup socket peer was refused at the host's connection limit",
         })
     }
 }
@@ -241,6 +258,16 @@ pub async fn receive_grant(
             _ => return Err(SetupError::DuplicateDescriptors),
         }
     }
+    if descriptors.is_empty() {
+        return Err(
+            match read_message_from_prefix::<RefusalMessage>(stream, bytes, deadline).await {
+                Ok(RefusalMessage::Refused {
+                    reason: RefusalReason::ConnectionLimit,
+                }) => SetupError::ConnectionLimit,
+                _ => SetupError::MissingDescriptors,
+            },
+        );
+    }
     if descriptors.len() < RING_DESCRIPTOR_COUNT {
         return Err(SetupError::MissingDescriptors);
     }
@@ -252,6 +279,22 @@ pub async fn receive_grant(
         .map_err(|_| SetupError::MissingDescriptors)?;
     let value = read_message_from_prefix(stream, bytes, deadline).await?;
     Ok((value, descriptors))
+}
+
+/// Sends the authenticated peer the connection-limit refusal with zero descriptors. The caller
+/// closes the socket after sending the refusal.
+pub async fn refuse_connection_limit(
+    stream: &mut UnixStream,
+    deadline: Instant,
+) -> Result<(), SetupError> {
+    write_message(
+        stream,
+        &RefusalMessage::Refused {
+            reason: RefusalReason::ConnectionLimit,
+        },
+        deadline,
+    )
+    .await
 }
 
 /// Performs current-format activation and commit on the control-only socket.
@@ -540,6 +583,47 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(1);
         server
             .write_all(&encode_message(&serde_json::json!({"type": "grant_message"})).unwrap())
+            .await
+            .unwrap();
+        assert!(matches!(
+            receive_grant(&mut client, deadline).await,
+            Err(SetupError::MissingDescriptors)
+        ));
+    }
+
+    #[tokio::test]
+    async fn connection_limit_refusal_is_its_own_setup_error() {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let (mut reader, mut writer) = UnixStream::pair().expect("socket pair");
+        refuse_connection_limit(&mut writer, deadline)
+            .await
+            .expect("refusal writes");
+        drop(writer);
+        let mut written = Vec::new();
+        reader
+            .read_to_end(&mut written)
+            .await
+            .expect("refusal bytes");
+        let body = br#"{"type":"refused","reason":"connection_limit"}"#;
+        let mut expected = (body.len() as u32).to_le_bytes().to_vec();
+        expected.extend_from_slice(body);
+        assert_eq!(written, expected, "the refusal has the literal wire shape");
+
+        let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+        refuse_connection_limit(&mut server, deadline)
+            .await
+            .expect("refusal writes");
+        drop(server);
+        assert!(matches!(
+            receive_grant(&mut client, deadline).await,
+            Err(SetupError::ConnectionLimit)
+        ));
+
+        let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+        server
+            .write_all(
+                &encode_message(&serde_json::json!({"type": "refused", "reason": "busy"})).unwrap(),
+            )
             .await
             .unwrap();
         assert!(matches!(

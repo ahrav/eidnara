@@ -132,6 +132,9 @@ pub async fn run_connection<H: HostHandler>(
 
     // Authenticated capacity is acquired before the generation is published.
     let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
+        // `receive_grant` maps this refusal to `SetupError::ConnectionLimit` on the client.
+        let refusal_deadline = Instant::now() + shared.timing.transport_setup_deadline;
+        let _ = crate::setup_socket::refuse_connection_limit(&mut stream, refusal_deadline).await;
         return;
     };
     drop(handshake_permit);

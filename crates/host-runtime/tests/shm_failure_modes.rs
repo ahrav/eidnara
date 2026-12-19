@@ -264,7 +264,10 @@ async fn exact_capacity_succeeds_and_plus_one_creates_no_ring_resources() {
     let second = Client::connect(host.publication_path()).await.unwrap();
     let before = support::process_resources::observe(std::process::id()).unwrap();
 
-    assert!(Client::connect(host.publication_path()).await.is_err());
+    let error = Client::connect(host.publication_path())
+        .await
+        .expect_err("a third connection exceeds max_connections = 2");
+    assert_eq!(error.code(), "connection_limit");
     support::process_resources::await_envelope(
         std::process::id(),
         before,

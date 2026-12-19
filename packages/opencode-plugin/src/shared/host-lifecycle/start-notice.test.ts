@@ -4,8 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import {
+    announceDemandOutcome,
+    createLazyManagedDemandStart,
+} from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import type { DaemonResultV1 } from "./contract";
 import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
@@ -258,6 +262,56 @@ describe("managed start notice", () => {
         expect(seen).toHaveLength(2);
         expect(seen[0]).toContain("unsupported_install_layout");
         expect(seen[1]).toContain("harness_unavailable");
+    });
+
+    it("names a store that did not open and a full connection table without saying the daemon did not start", () => {
+        const storage = managedStartNotice("storage_unavailable", "inspect_storage", {});
+        expect(storage).toContain("Eidnara is off in this process: its daemon is running");
+        expect(storage).toContain("the memory store did not open (storage_unavailable)");
+        expect(storage).toContain("Suggested fix: inspect storage.");
+        expect(storage).toContain("Run `eidnara doctor` for details.");
+        expect(storage).not.toContain("did not start");
+
+        const limit = managedStartNotice("connection_limit", "close_another_harness_process", {});
+        expect(limit).toContain("every connection slot is in use (connection_limit)");
+        expect(limit).toContain("Suggested fix: close another harness process.");
+        expect(limit).not.toContain("did not start");
+    });
+
+    it("announces storage_unavailable and connection_limit once each", () => {
+        expect(isPersistentStartRefusal("storage_unavailable")).toBe(true);
+        expect(isPersistentStartRefusal("connection_limit")).toBe(true);
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        for (let turn = 0; turn < 3; turn++) {
+            announcer.refused("storage_unavailable", "inspect_storage");
+            announcer.refused("connection_limit", "close_another_harness_process");
+        }
+        expect(seen).toHaveLength(2);
+        expect(seen[0]).toContain("storage_unavailable");
+        expect(seen[1]).toContain("connection_limit");
+    });
+
+    it("reports a started daemon whose memory store is unavailable as storage_unavailable", () => {
+        const started = { ok: true, reason: "started", remediation: null } as DaemonResultV1;
+        const refusals: Array<[string, string | null]> = [];
+        const onRefusal = (reason: string, remediation: string | null): void => {
+            refusals.push([reason, remediation]);
+        };
+        announceDemandOutcome({ result: started, storage: "unavailable" }, onRefusal);
+        announceDemandOutcome({ result: started, storage: "ready" }, onRefusal);
+        announceDemandOutcome({ result: started, storage: "starting" }, onRefusal);
+        announceDemandOutcome({ result: started, storage: null }, onRefusal);
+        expect(refusals).toEqual([["storage_unavailable", "inspect_storage"]]);
+
+        const refused = {
+            ok: false,
+            reason: "connection_limit",
+            remediation: "close_another_harness_process",
+        } as DaemonResultV1;
+        announceDemandOutcome({ result: refused, storage: null }, onRefusal);
+        expect(refusals.at(-1)).toEqual(["connection_limit", "close_another_harness_process"]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

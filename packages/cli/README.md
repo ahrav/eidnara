@@ -54,10 +54,14 @@ for the other harnesses only.
 
 ## Doctor
 
-`doctor` reports the harness installation, the plugin entry, the user and
-project configuration, configuration conflicts, the log file, and history_summarizer
-dumps. It writes nothing. `doctor --force` repairs configuration only, and what
-it repairs depends on the harness:
+`doctor` reports the shared daemon's state and each failing or warning
+daemon check, such as `readiness.storage` when the memory store did not open
+or `readiness.transport` with `connection_limit` when every connection slot is
+held; a failing daemon check makes `doctor` exit `1`. It then reports the
+harness installation, the plugin entry, the user and project configuration,
+configuration conflicts, the log file, and history_summarizer dumps. It writes
+nothing. `doctor --force` repairs configuration only, and what it repairs
+depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
@@ -111,6 +115,12 @@ budget. If the lock is still busy at that point, startup reports
 operation. Filesystem and ownership validation failures are not retried.
 `stop`, `restart`, and read-only probes retain their shorter lock-contention
 policy.
+
+The daemon serves at most five authenticated connections at once. Each harness
+process holds one, and a lifecycle command holds one while it runs. A command
+the running daemon refuses at that limit reports `connection_limit` with
+remediation `close_another_harness_process`, and `status` and `doctor` report
+readiness `transport` as `unavailable (connection_limit)`.
 
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and

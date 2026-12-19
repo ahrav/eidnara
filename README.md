@@ -121,6 +121,11 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the
 harness it runs model calls with.
 
+When a harness process cannot use the daemon, it shows one notice for each reason: a toast in the OpenCode TUI, a
+warning in Pi. A running daemon whose memory store did not open names `storage_unavailable`, and a running daemon
+with every connection slot in use names `connection_limit`; the daemon serves five connections at once.
+`eidnara doctor` lists the failing daemon check.
+
 What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.

@@ -159,6 +159,39 @@ export function renderDaemonHuman(result: DaemonResultV1): string {
     return lines.join("\n");
 }
 
+export interface DaemonDoctorLine {
+    status: "pass" | "info" | "warn" | "fail";
+    message: string;
+}
+
+export function observeDaemon(
+    env: Record<string, string | undefined> = process.env,
+): Promise<DaemonResultV1> {
+    return defaultDependencies.createPolicy(env, "doctor").doctor();
+}
+
+/** `eidnara doctor` reports the daemon state, then one line for each failing or warning check. */
+export function daemonDoctorLines(result: DaemonResultV1): DaemonDoctorLine[] {
+    const lines: DaemonDoctorLine[] = [
+        {
+            status: result.ok ? "pass" : "info",
+            message: `Daemon: ${result.state} (${result.reason})`,
+        },
+    ];
+    for (const check of result.checks) {
+        if (check.status !== "fail" && check.status !== "warn") continue;
+        const fix =
+            check.remediation === null
+                ? ""
+                : `; suggested fix: ${check.remediation.replaceAll("_", " ")}`;
+        lines.push({
+            status: check.status,
+            message: `Daemon check ${check.id}: ${check.reason}${fix}`,
+        });
+    }
+    return lines;
+}
+
 export async function runDaemonCommand(
     args: string[],
     dependencies: DaemonCommandDependencies = defaultDependencies,
