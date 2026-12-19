@@ -147,9 +147,16 @@ extends, and corroborates nothing.
 
 `outcome` issues one `review.use_outcome` read for a decision object id and
 prints the number of unretired serves of that decision and the number of those
-serves a `mark_disputed` or `contradict` followed. Each count is exact through
-2^53. An unready Kernel, a count outside that range, or any other answer prints
-`unavailable`, never zero, and exits `1`.
+serves a `mark_disputed` or `contradict` followed. A serve is a Kernel record
+the daemon writes when a pass that composed a session's `<project-memory>`
+block with the decision commits: one record per harness, session, and served
+set of decisions, so a session served the decision in two different sets
+counts twice. The daemon writes it whether or not the plugin then publishes
+the block or sends a model request, so the count shows compositions the daemon
+recorded and gives no evidence that the model received or used the rule. A pass
+that finds the Kernel not ready or every write slot taken records nothing. Each
+count is exact through 2^53. An unready Kernel, a count outside that range, or
+any other answer prints `unavailable`, never zero, and exits `1`.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.
