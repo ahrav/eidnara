@@ -74,8 +74,8 @@ fault. `F1` through `F3` are inputs rather than faults; the rows say so.
 | Class | Description | Available today |
 | --- | --- | --- |
 | **F0** test execution in CI | A workflow job that builds and runs the checks a record's oracle lives in | **Yes.** `ci.yml:118` and `:126` run `cargo test --workspace --all-targets --all-features --locked` under two toolchains; `:122` runs `--doc`. Every binary and inline module in scope executes, twice, on `ubuntu-latest` (`:14`). Two `#[ignore]` tests and six ORT-gated early returns are the whole exception list; see `F8` |
-| **F1** a committed vector and a test-local oracle | Fixed inputs, a committed output literal, and an implementation of the same derivation that does not call the crate | **Yes, for four of five vector records.** `raw_client::proof` (`tests/support/raw_client.rs:251-269`) is an HMAC transcript written against the protocol text; `raw_client::header` and `decode_header` (`:271-299`) are a hand-written codec; `vector_inputs()` supplies the proof inputs. The closure-digest oracle is a Python `json.dumps(sort_keys=True, indent=2)` run recorded in the evidence file and not in the tree. The bundle-fingerprint oracle is `tests/fixtures/generate-local_embeddings-tiny.py`, in the tree but run by hand. The credential-fingerprint oracle is a Python run recorded in the evidence file only |
-| **F2** a single-field perturbation of a vector input | One input byte changed, so the output must change | **Partial.** `proof_folds_every_input` (`tests/protocol_vectors.rs:75`) perturbs key, both nonces, and daemon id, but against `raw_client::proof`, not `compute_proof`. `ordered_extensions_are_part_of_manifest_identity` (`tests/harness_closure.rs:408`) perturbs one manifest field. `one_bit_changes_to_each_artifact_disable_the_lane` (`tests/local_embeddings_bundle.rs:282`) perturbs each of seven artifacts. `credential_fingerprint_matches_the_committed_vector` (`src/model_execution/subprocess.rs:1660`) perturbs the key only (`:1674-1679`). No perturbation of the host proof, the credential row fields, or the header fields exists |
+| **F1** a committed vector and a test-local oracle | Fixed inputs, a committed output literal, and an implementation of the same derivation that does not call the crate | **Yes, for four of five vector records.** `raw_client::proof` (`tests/support/raw_client.rs:251-269`) is an HMAC transcript written against the protocol text; `raw_client::header` and `decode_header` (`:271-299`) are a hand-written codec; `vector_inputs()` supplies the proof inputs. At `572315a` the closure-digest oracle was a Python `json.dumps(sort_keys=True, indent=2)` run recorded in the evidence file and not in the tree, the bundle-fingerprint oracle was `tests/fixtures/generate-synapse-tiny.py`, in the tree but run by hand, and the credential-fingerprint oracle was a Python run recorded in the evidence file only. After `572315a` each of those three records also has an in-tree Rust oracle that runs whenever CI runs the Rust test jobs; the `F1` caveats below name them and their limits |
+| **F2** a single-field perturbation of a vector input | One logical input field changed while the other inputs are held fixed, so the output must change; a one-byte edit, a whole-digest replacement, and a selector change each count as one field | **Partial.** At `572315a`, `proof_folds_every_input` (`tests/protocol_vectors.rs:75`) perturbs key, both nonces, and daemon id, but against `raw_client::proof`, not `compute_proof`; `ordered_extensions_are_part_of_manifest_identity` (`tests/harness_closure.rs:408`) perturbs one manifest field; `credential_fingerprint_matches_the_committed_vector` (`src/model_execution/subprocess.rs:1660`) perturbs the key only (`:1674-1679`); and no perturbation of the host proof, the credential row fields, or the header fields exists. After `572315a`, `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint` (`crates/host-runtime/src/local_embeddings/bundle.rs:1114`) changes each listed field of one synthetic bundle manifest with two initializers alone and asserts that `canonical_fingerprint` moves; it covers only the fields it mutates. The one-bit artifact flip is an `F7` file-integrity fault, because `load_bundle` rejects it by the artifact's own digest before the fingerprint comparison |
 | **F3** environment value shapes | Relative, empty, and absent `XDG_DATA_HOME` and `HOME` | **Yes, and it is a pure function.** `default_data_root(DataRootEnv)` (`src/instance.rs:155`) takes the two values as arguments; `default_root_follows_xdg_then_home` (`:867`) drives all five shapes (`:878-903`). The production arm that reads the process environment (`:138-141`) is not driven, by design |
 | **F4** managed-subtree replacement under a held lock | `<root>/eidnara` renamed away while a coordination lock is held, then a second independent opener | **Yes.** `independent_openers_see_one_stable_coordination_identity` (`src/lifecycle.rs:2001`) renames at `:2018` and reopens at `:2020-2021`; `a_replaced_lifecycle_child_cannot_mint_a_second_transaction_owner` (`:1981`) renames the lifecycle child at `:1988`; `a_replaced_eidnara_subtree_is_not_reported_stopped_while_the_daemon_lives` (`:2032`) renames at `:2043` under a live `InstanceGuard`. All three use `temp_root()` and `std::fs::rename` |
 | **F5** a hostile or reordered closure manifest | An unknown field, a reordered array, a hash mismatch, a traversal or symlink source | **Yes.** `setup()` in `tests/harness_closure.rs` builds a candidate; `:418` inserts an unknown field, `:408` reverses `extensions`, `:325` mismatches hashes, `:360` plants traversal and symlink sources. Reordering JSON object keys on input is not built, and cannot reach the digest by construction (`src/harness_closure.rs:254-259`) |
@@ -93,12 +93,46 @@ fault. `F1` through `F3` are inputs rather than faults; the rows say so.
 
 Three availability caveats cut across the classes.
 
-**`F1`'s oracles are of three different kinds, and only one runs.** The
-`raw_client` codec and HMAC are executed by every CI run. The Python
-fingerprint generator is in the tree and executed by nobody. The digest and
-credential Python oracles exist only as evidence-file transcripts. So "an
-oracle outside the crate" means three different things across five records,
-and only the proof and header records have an oracle a CI failure can name.
+**At `572315a`, `F1`'s oracles were of three different kinds, and only one
+ran.** The `raw_client` codec and HMAC were executed by every CI run. The
+Python fingerprint generator was in the tree and executed by nobody. The digest
+and credential Python oracles existed only as evidence-file transcripts. So
+"an oracle outside the crate" meant three different things across five
+records, and only the proof and header records had an oracle a CI failure could
+name.
+
+**After `572315a`, every `F1` record has an in-tree oracle that runs whenever CI
+runs the Rust test jobs, and the Python runs in the evidence files are
+historical.** The Rust test jobs are `test-shards`, selected by the `test` path
+filter, and `stable`, selected by the `rust` filter
+(`.github/workflows/ci.yml:702-709`, `:808-815`). Both run on every push to
+`main`, merge-group, scheduled, and dispatched run, when the filter step fails,
+and on a pull request whose changed paths match the filter; every path under
+`crates/**` matches both (`.github/workflows/ci.yml:117-118`, `:147-157`). The
+`stable` job runs its test step only when the stable toolchain differs from
+1.98 (`.github/workflows/ci.yml:858-859`). A pull request that changes only
+files under `docs/properties/host-runtime/` runs neither job. The three added
+oracles have these limits:
+
+- `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
+  (`crates/host-runtime/tests/local_embeddings_fixture.rs:189`) regenerates the
+  bundle and its fingerprint with the file's own `canonical_fingerprint` and
+  compares the bytes with the committed files. It does not call the crate, and
+  it covers the committed manifest's shape: a name selector and one initializer
+  with an ASCII name.
+- `manifest_digest_matches_an_external_canonicalization_of_the_fixture_text`
+  (`crates/host-runtime/tests/harness_closure.rs:499`) hashes the fixture's raw
+  JSON after a parse into `serde_json::Value`, whose default `BTreeMap` sorts
+  the keys, and `serde_json::to_vec_pretty`. Production canonicalizes through
+  the same two steps, so the test's independence covers the typed `Serialize`
+  impl only.
+- `credential_fingerprint_matches_the_documented_derivation_across_rows`
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3457`) checks
+  `source_claim` for the environment rows it generates against a test-local
+  encoder that imports `SOURCE_CLAIM_DOMAIN` and
+  `SOURCE_CLAIM_CANONICALIZATION` from production, so a wrong value of either
+  constant is caught only by the committed literal
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3372`).
 
 **`F8`'s absence makes six green tests vacuous, and the records that name them
 say `partial`.** A reader who counts `wrong_ort_identity_disables_the_lane` as
@@ -123,9 +157,9 @@ part had; the exceptions are marked.
 | --- | --- | --- |
 | host-proof-construction-matches-the-committed-vectors | **`F1` plus `F2`.** The committed inputs (`tests/protocol_vectors.rs` `vector_inputs()`), the test-local HMAC (`raw_client::proof`), and a perturbation of each input applied to **both** `compute_proof` and the oracle | **Partial, and the split is per side.** The literal side is fully built: `src/auth.rs:641` pins `compute_proof`, `protocol_vectors.rs:33` pins `raw_client::proof`, and the two literals agree byte for byte. The equality side exists only through a live handshake at `:221` with no perturbation. `proof_folds_every_input` (`:75`) perturbs the oracle alone, so the record's `Check:` as written, `compute_proof(...) == raw_client::proof(...)` under every single-field perturbation, has no test that calls both functions on the same perturbed input. The fixture cost is one loop over the existing `vector_inputs()` |
 | canonical-route-open-declares-its-exact-body-length | **`F1`, no fault.** The 167-byte literal and the committed 21-byte header, decoded by the test-local decoder | **Yes, as the record states it.** `canonical_route_open_body_is_167_bytes` (`:196`) and `committed_header_vectors_decode_to_their_documented_fields` (`:160`) are complete for the check's own text. What is not built is the host-side reading: no test feeds the committed bytes to `wire.rs`'s decoder or sends the 167-byte body through a host. `little_endian_and_frozen_prefix_layout` (`src/wire.rs:670`) pins the host layout by offset, so the two sides agree by inspection, not by a shared assertion |
-| harness-closure-manifest-digest-is-canonical | **`F1` plus `F5`.** The committed `pi-valid.json`, its digest literal, and a field change plus a key reordering | **Yes for the literal, partial for the two invariance clauses.** `canonical_manifest_digest_is_pinned` (`tests/harness_closure.rs:429`) is complete. "Changes when any field changes" is tested for `extensions` order only (`:408`). "Unchanged under key reordering" has no test and holds by construction (`src/harness_closure.rs:254-259` sorts the serialized value), so the cheapest honest oracle is a test that reorders input keys and asserts equality, which would pass on the current implementation and fire if canonicalization were removed. The out-of-tree Python oracle cannot fail a CI run |
+| harness-closure-manifest-digest-is-canonical | **`F1` plus `F5`.** The committed `pi-valid.json`, its digest literal, and a field change plus a key reordering | **Yes for the literal, partial for the two invariance clauses, at `572315a`.** `canonical_manifest_digest_is_pinned` (`tests/harness_closure.rs:429`) is complete. "Changes when any field changes" is tested for `extensions` order only (`:408`). "Unchanged under key reordering" has no test and holds by construction (`src/harness_closure.rs:254-259` sorts the serialized value), so the cheapest honest oracle is a test that reorders input keys and asserts equality, which would pass on the current implementation and fire if canonicalization were removed. The out-of-tree Python oracle cannot fail a CI run. After `572315a`, `manifest_digest_matches_an_external_canonicalization_of_the_fixture_text` (`crates/host-runtime/tests/harness_closure.rs:499`) recomputes the digest from the fixture text whenever CI runs the Rust test jobs, within the independence limit the `F1` caveat above states |
 | credential-fingerprint-derives-from-the-product-domain | **`F1` plus `F6`.** The documented row, the committed literal, and a snapshot with several credentials so the per-value cap and the row selection are exercised | **Yes, with one unresolvable clause.** `credential_fingerprint_matches_the_committed_vector` (`src/model_execution/subprocess.rs:1660`) pins the literal and one key change; `provider_rows_exclude_ambient_credentials_and_enforce_caps` (`tests/model_execution_subprocess.rs:2840`) exercises selection and the 16 KiB per-value cap (`subprocess.rs:161`). The record's open question is a code fact: `CREDENTIAL_ROW_CAP_BYTES` (`:51`) has zero readers, so no test can exercise a cap that nothing enforces. That clause is blocked on a product decision, not a fixture |
-| local_embeddings-bundle-fingerprint-covers-every-artifact | **`F1` plus `F7`.** The committed `local_embeddings-tiny` manifest and its fingerprint, then one bit flipped in each artifact and a stale fingerprint in the manifest | **Yes, with the independence living outside the run.** `the_committed_fixture_carries_its_canonical_fingerprint` (`tests/local_embeddings_bundle.rs:375`) compares the stored fingerprint with the crate's own `canonical_fingerprint` (`:384-388`); `a_stale_fingerprint_disables_the_lane` (`:358`) and `one_bit_changes_to_each_artifact_disable_the_lane` (`:282`) cover disagreement and artifact change; `fingerprint_binds_initializer_names_to_their_hashes` (`src/local_embeddings/bundle.rs:899`) covers the initializer lines. "Covers every artifact" is asserted by the seven-name list at `:283-291`, not by enumerating the pre-image lines at `bundle.rs:577` onward, so an artifact added to the bundle and omitted from the pre-image is caught only when the generator is re-run by hand |
+| local_embeddings-bundle-fingerprint-covers-every-artifact | **`F1` plus `F2` plus `F7`.** The committed `local_embeddings-tiny` manifest and its fingerprint (`F1`); one manifest field changed alone so `canonical_fingerprint` must move (`F2`), which the mutation test added after `572315a` does only for the fields it mutates; and a stale fingerprint in the manifest (`F7`). One bit flipped in each artifact is an `F7` file-integrity fault, because the loader rejects the flip by the artifact's own digest before the fingerprint comparison | **Partial: yes for the committed manifest's shape; no test changes an initializer past the second slot or the initializer count, which the check covers.** At `572315a` the fingerprint test compared the stored fingerprint with the crate's recomputation, and the Python generator ran by hand. After `572315a`, `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle` (`crates/host-runtime/tests/local_embeddings_fixture.rs:189`) regenerates the manifest with the file's own `canonical_fingerprint` and compares the bytes with the committed files; it does not call the crate. `the_committed_fixture_carries_its_canonical_fingerprint` (`crates/host-runtime/tests/local_embeddings_bundle.rs:410`) loads that committed manifest, which `load_bundle` admits only when the crate recomputes the same fingerprint (`crates/host-runtime/src/local_embeddings/bundle.rs:285-291`), and pins the literal (`crates/host-runtime/tests/local_embeddings_bundle.rs:427-431`). The two tests meet only through the committed `manifest.json`, whose output selector is a name and whose one initializer has an ASCII name, so their agreement pins no other selector form and no multibyte name. `a_stale_fingerprint_disables_the_lane` (`crates/host-runtime/tests/local_embeddings_bundle.rs:393`) covers disagreement. `one_bit_changes_to_each_artifact_disable_the_lane` (`crates/host-runtime/tests/local_embeddings_bundle.rs:317`) flips each of the seven artifacts named at `crates/host-runtime/tests/local_embeddings_bundle.rs:318-326`, and `load_bundle` rejects each flip by that artifact's own digest (`crates/host-runtime/src/local_embeddings/bundle.rs:819-821`) before the fingerprint comparison, so the test proves file integrity, not pre-image coverage. `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint` (`crates/host-runtime/src/local_embeddings/bundle.rs:1114`), added after `572315a`, changes each listed field alone in one synthetic manifest with two initializers, requires each result to pass `validate_manifest`, which checks manifest fields only, and shows that the fingerprint moves; it does not call `load_bundle` and mutates initializer slots 0 and 1 only. `fingerprint_binds_initializer_names_to_their_hashes` (`crates/host-runtime/src/local_embeddings/bundle.rs:1087`) holds every hash fixed while swapping two names. A crate-only omission of an input the generator covers fails the bundle load whenever the committed manifest carries the generator's fingerprint, as it does now, so it needs no regeneration to fail. A generator change that alters the emitted bytes fails the fixture byte comparison until the fixture is regenerated. After regeneration, `load_bundle` reads the regenerated manifest from the fixture directory. When the generator's pre-image encoding disagrees with the crate's for that manifest, the load fails before the pinned literal is compared. When both encoders compute the same new digest for changed fixture data, such as a new `table_epoch`, the load succeeds and the pinned literal comparison fails. An input omitted from both pre-image builders and from the mutation list is caught by neither test. The fixture and bundle tests run whenever CI runs the Rust test jobs |
 
 ### Placement and identity on disk
 
@@ -153,20 +187,23 @@ part had; the exceptions are marked.
 | local_embeddings-requests-are-validated-before-any-inference | **`F14`.** Each violation class sent to a ready lane with a counting engine; two equal requests | **Yes, the strongest position in the set.** `DeterministicEngine::calls` is a direct oracle for "before any inference", and the five named `tests/local_embeddings_protocol.rs` checks (`:641`, `:820`, `:941`, `:1270`, `:1302`) all read it. The depth preflight has an inline table (`src/local_embeddings/protocol.rs:1035-1120`) and the request key has JavaScript golden vectors (`:1003`). Nothing is missing for the check as stated |
 | local_embeddings-inference-runs-through-a-sealed-runtime-image | **`F16` for the memfd mechanics, `F8` plus `F16` for a real library.** A source rewritten after staging; a load through `/proc/self/fd`; the digest compared | **Yes for the mechanics, no in CI for the load.** `source_replacement_cannot_change_verified_loader_bytes` (`src/local_embeddings/inference.rs:343`) is complete for seals, rejected write, replacement resistance, and digest, over 28 bytes of text. The memfd name `host-onnxruntime` (`:134`, `:138`) is in the guarantee and asserted nowhere; a `readlink` on the load path would pin it and is one line. The "loaded image" clause, meaning ONNX Runtime actually initialized from the memfd, is `certified_bundle_loads_and_serves_expected_vectors` (`tests/local_embeddings_bundle.rs:572`) and `all_four_operations_serve_certified_vectors_over_the_wire` (`tests/local_embeddings_roundtrip.rs:120`), both of which return without the library |
 
-**Totals: 8 fully non-vacuous today, 7 partial, 1 partial with a clause
-blocked on a product decision.** The eight are the header vectors, the data
+**Totals: 7 fully non-vacuous today, 8 partial, 1 partial with a clause
+blocked on a product decision.** The seven are the header vectors, the data
 root, the child environment, the protocol shapes, request validation, and,
-counting their named checks as complete for the check text, the bundle
-fingerprint, the manifest digest literal, and the credential-fingerprint
-literal. The seven partials split three ways: two need one assertion over an
-existing fixture (the proof equality, the lifetime-lock inode); three need one
-test over an existing fixture (the post-eviction resend, the never-exits
-baseline, the inference-time fault); two are gated on `F8` (the wrong-ORT
+counting their named checks as complete for the check text, the manifest
+digest literal and the credential-fingerprint literal. The eight partials split
+four ways: two need one assertion over an existing fixture (the proof
+equality, the lifetime-lock inode); three need one test over an existing
+fixture (the post-eviction resend, the never-exits baseline, the
+inference-time fault); one needs a mutation test over a manifest with at least
+three initializers that also changes the initializer count (the bundle
+fingerprint, whose check covers every initializer while its named checks
+change initializer slots 0 and 1 only); two are gated on `F8` (the wrong-ORT
 clause of degrade, the real-load clause of the sealed image). The blocked
 clause is `CREDENTIAL_ROW_CAP_BYTES`, which nothing reads.
 
-Note the shape of that eight: none needs a fault in the ordinary sense, and
-five need only a value. That is what cataloging vectors, identities, and
+Note the shape of that seven: none needs a fault in the ordinary sense. That
+is what cataloging vectors, identities, and
 closed schemas produces. The ModelExecution and LocalEmbeddings records that do need faults
 have their fixtures; what they lack is one composition each.
 

@@ -1201,8 +1201,8 @@ mod tests {
         for (name, mutate) in fields {
             let mut manifest = baseline.clone();
             mutate(&mut manifest, &replacement);
-            // Every mutated manifest is a loadable bundle, so the campaign speaks only
-            // about values the loader admits.
+            // The test exercises manifest validation through `validate_manifest` on the
+            // in-memory manifest.
             validate_manifest(&manifest)
                 .unwrap_or_else(|error| panic!("{name} left the manifest invalid: {error:?}"));
             let after = canonical_fingerprint(&manifest);
