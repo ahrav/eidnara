@@ -1,0 +1,124 @@
+//! The reference ranking, by cases worked by hand: each expected order is read off the entries, not computed.
+
+use portable_contract::{RankEntry, query_terms, rank};
+
+fn entry<'a>(text: &'a str, recency: u64, id: &'a str) -> RankEntry<'a> {
+    RankEntry {
+        text,
+        recency,
+        id: id.as_bytes(),
+    }
+}
+
+#[test]
+fn more_matched_terms_outrank_a_newer_entry() {
+    let entries = [entry("alpha only", 9, "a"), entry("Beta and ALPHA", 1, "b")];
+    assert_eq!(rank("alpha beta", 5, &entries), [1, 0]);
+}
+
+#[test]
+fn equal_counts_order_by_recency_then_by_id_bytes() {
+    let entries = [
+        entry("alpha", 5, "x"),
+        entry("alpha", 7, "y"),
+        entry("alpha", 3, "a"),
+        entry("alpha", 3, "Z"),
+    ];
+    // "Z" is 0x5A and "a" is 0x61, so byte order puts "Z" first, where a locale order would not.
+    assert_eq!(rank("alpha", 5, &entries), [1, 0, 3, 2]);
+}
+
+#[test]
+fn the_limit_cuts_after_the_order() {
+    let entries = [
+        entry("alpha", 1, "a"),
+        entry("alpha", 3, "b"),
+        entry("alpha", 2, "c"),
+    ];
+    assert_eq!(rank("alpha", 2, &entries), [1, 2]);
+    assert_eq!(rank("alpha", 1, &entries), [1]);
+}
+
+#[test]
+fn an_entry_with_no_term_is_no_result() {
+    let entries = [entry("gamma", 9, "a"), entry("alphabet", 1, "b")];
+    // "alphabet" contains the term "alpha"; "gamma" contains no term.
+    assert_eq!(rank("alpha delta", 5, &entries), [1]);
+}
+
+#[test]
+fn a_query_with_no_term_gives_no_result() {
+    let entries = [entry("a b c !! x", 1, "a")];
+    for query in ["", "a b c", "!! -- ??", "x"] {
+        assert!(query_terms(query).is_empty(), "{query:?} has no term");
+        assert!(
+            rank(query, 5, &entries).is_empty(),
+            "{query:?} ranks nothing"
+        );
+    }
+}
+
+#[test]
+fn equal_input_gives_equal_order() {
+    let entries = [
+        entry("alpha beta", 2, "m"),
+        entry("beta", 2, "k"),
+        entry("alpha", 2, "k"),
+        entry("alpha beta", 2, "c"),
+    ];
+    // Two entries match both terms and two match one; the two of one term tie in all three keys and keep their
+    // input order.
+    let first = rank("alpha beta", 3, &entries);
+    assert_eq!(first, [3, 0, 1]);
+    assert_eq!(rank("alpha beta", 3, &entries), first);
+}
+
+#[test]
+fn terms_are_lowered_split_and_kept_once_in_first_seen_order() {
+    assert_eq!(
+        query_terms("Foo foo BAR-baz_1, x FOO"),
+        ["foo", "bar", "baz_1"]
+    );
+}
+
+#[test]
+fn a_term_is_at_least_two_utf16_units() {
+    // U+2000B is one character of two UTF-16 units; "x" is one unit.
+    assert_eq!(query_terms("\u{2000B} x"), ["\u{2000B}"]);
+}
+
+#[test]
+fn a_letter_with_a_diacritic_matches_in_both_cases() {
+    let entries = [entry("une école", 1, "a"), entry("UNE ÉCOLE", 2, "b")];
+    assert_eq!(query_terms("ÉCOLE"), ["école"]);
+    assert_eq!(rank("ÉCOLE", 5, &entries), [1, 0]);
+    assert_eq!(rank("école", 5, &entries), [1, 0]);
+}
+
+#[test]
+fn a_term_of_a_script_with_no_case_matches() {
+    let entries = [entry("אמר שלום לכולם", 1, "a"), entry("אמר", 2, "b")];
+    assert_eq!(query_terms("שלום"), ["שלום"]);
+    assert_eq!(rank("שלום", 5, &entries), [0]);
+}
+
+#[test]
+fn a_term_with_an_underscore_and_a_digit_stays_whole() {
+    let entries = [
+        entry("set max_retry2 to 5", 1, "a"),
+        entry("max retry2", 2, "b"),
+    ];
+    assert_eq!(query_terms("max_retry2"), ["max_retry2"]);
+    assert_eq!(rank("max_retry2", 5, &entries), [0]);
+}
+
+#[test]
+fn vowel_signs_keep_a_word_whole_and_a_virama_splits_it() {
+    // किताब is KA, VOWEL SIGN I, TA, VOWEL SIGN AA, BA: the vowel signs are Alphabetic, so the word stays whole,
+    // where a split on letters and numbers would leave three pieces of one unit each and no term.
+    assert_eq!(query_terms("किताब"), ["किताब"]);
+    // नमस्ते is NA, MA, SA, VIRAMA, TA, VOWEL SIGN E: the virama is not Alphabetic and splits the word.
+    assert_eq!(query_terms("नमस्ते"), ["नमस", "ते"]);
+    // A combining acute accent splits a word too.
+    assert_eq!(query_terms("cafe\u{301}s"), ["cafe"]);
+}

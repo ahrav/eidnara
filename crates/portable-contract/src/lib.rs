@@ -9,8 +9,15 @@
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
 //! within one version. A release of this crate that adds a public field raises its minor version.
+//!
+//! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions that
+//! every provider calls: the expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is
+//! outside the contract.
 
 mod answer;
+mod client;
+mod expiry;
+mod rank;
 mod request;
 
 pub use answer::{
@@ -18,6 +25,9 @@ pub use answer::{
     Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody, ReadOutcome, Refusal,
     Scope, SourceReport, decode_answer,
 };
+pub use client::{BindReply, Canceller, Client, Reply};
+pub use expiry::{REJECTED_APPROACH, expired};
+pub use rank::{RankEntry, query_terms, rank};
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
 };
