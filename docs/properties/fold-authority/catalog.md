@@ -322,7 +322,7 @@ Impact: High. Before #898, "enabled" did not establish folding capability.
 Open questions:
 - OQ-4 (#1060, catalog owner): the refusal notification and the command
   descriptions say `compaction.enabled: false` even when the cause is an
-  empty chain (`hooks/context/command-handler.ts:505-513`,
+  empty chain (`hooks/context/command-handler.ts:517-525`,
   `features/builtin-commands/commands.ts:7-8`), and the test pins that text.
   Should the text name both causes? Needs human input.
 - The TUI comment at `packages/opencode-plugin/src/tui/index.tsx:1098` (at
