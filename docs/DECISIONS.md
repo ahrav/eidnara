@@ -346,3 +346,19 @@ repository, on the evaluation host.
   and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
+
+### D24. The portable memory interface campaign: its first deliverable and three starting rulings
+
+- State: in force from 2026-12-19.
+- Choice: the portable memory interface campaign, whose pull requests use the branch prefix `eid/eid-1/`, first
+  delivers a release that publishes a versioned public contract, shared fixtures, a reference client, conformance
+  tests, and a pinned build that installs. Through it a caller binds behind a trusted gateway and finds and reads
+  existing memory; retrieval is read-only first. Three rulings hold from the campaign's start. (a) The first
+  release's pinned build targets the one supported platform. (b) Storage keeps its single baseline through the
+  first increment. (c) The ten ignored tests that print timings, that no check runs and that nothing names leave by
+  #1322; every other ignored test that prints a timing it measured is named by a property record and stays.
+- Reason: (a) the release manifest lists one supported platform; (b) every existing project keeps its identity and
+  its memories; (c) a property record that cites a probe is a target that names it, so removing the probe would
+  change its record.
+- Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
+  `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
