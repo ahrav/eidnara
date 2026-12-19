@@ -3,6 +3,12 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import {
+    applyCapturePause,
+    CAPTURE_PAUSED_STATUS_LINE,
+    CAPTURE_RESUMED_STATUS_LINE,
+    resetCapturePausesForTest,
+} from "@eidnara/opencode/shared/capture-pause";
+import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
@@ -457,5 +463,31 @@ describe("Pi status dialog", () => {
             fake.kernel.snapshot("explicit_search"),
         );
         expect(detail.memoryCount).toBe(2);
+    });
+
+    it("shows the whole capture pause line at the dialog's width", async () => {
+        const sessionId = "ses-status-paused";
+        try {
+            applyCapturePause(sessionId, "pause");
+            const paused = renderingContext(sessionId, 78);
+            await showStatusDialog(
+                fakePi,
+                paused.ctx as never,
+                deps(),
+                daemonSource(DAEMON_STATUS),
+            );
+            expect(paused.text()).toContain(CAPTURE_PAUSED_STATUS_LINE);
+            applyCapturePause(sessionId, "resume");
+            const resumed = renderingContext(sessionId, 78);
+            await showStatusDialog(
+                fakePi,
+                resumed.ctx as never,
+                deps(),
+                daemonSource(DAEMON_STATUS),
+            );
+            expect(resumed.text()).toContain(CAPTURE_RESUMED_STATUS_LINE);
+        } finally {
+            resetCapturePausesForTest();
+        }
     });
 });

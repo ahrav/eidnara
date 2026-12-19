@@ -6,6 +6,7 @@ import {
     CAPTURE_PAUSED_STATUS_LINE,
     isCapturePaused,
     resetCapturePausesForTest,
+    transformCapturePaused,
 } from "../../shared/capture-pause";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -556,32 +557,66 @@ describe("createEidnaraCommandHandler", () => {
         afterEach(() => resetCapturePausesForTest());
 
         it("pauses and resumes the session with one display-only notice per command", async () => {
-            const showCaptureNotice = mock(async (_notice: unknown) => {});
+            const showCaptureNotice = mock(async (_sessionId: string, _notice: unknown) => {});
             const { run, calls, sendNotification } = setup(() => ({ ok: true }), {
                 showCaptureNotice,
             });
             await expectSentinel(run("eidnara-capture", "ses-capture", "pause"), "eidnara-capture");
             expect(isCapturePaused("ses-capture")).toBe(true);
             expect(showCaptureNotice).toHaveBeenCalledTimes(1);
-            expect(showCaptureNotice.mock.calls[0]?.[0]).toMatchObject({ level: "warning" });
+            expect(showCaptureNotice.mock.calls[0]?.[0]).toBe("ses-capture");
+            expect(showCaptureNotice.mock.calls[0]?.[1]).toMatchObject({ level: "warning" });
             await expectSentinel(
                 run("eidnara-capture", "ses-capture", "resume"),
                 "eidnara-capture",
             );
             expect(isCapturePaused("ses-capture")).toBe(false);
             expect(showCaptureNotice).toHaveBeenCalledTimes(2);
+            expect(showCaptureNotice.mock.calls[1]?.[0]).toBe("ses-capture");
             expect(sendNotification).not.toHaveBeenCalled();
             expect(calls).toHaveLength(0);
         });
 
         it("answers an unknown argument with the usage and leaves capture on", async () => {
-            const showCaptureNotice = mock(async (_notice: unknown) => {});
+            const showCaptureNotice = mock(async (_sessionId: string, _notice: unknown) => {});
             const { run } = setup(() => ({ ok: true }), { showCaptureNotice });
             await expectSentinel(run("eidnara-capture", "ses-capture", "stop"), "eidnara-capture");
             expect(isCapturePaused("ses-capture")).toBe(false);
-            expect(showCaptureNotice.mock.calls[0]?.[0]).toMatchObject({
+            expect(showCaptureNotice.mock.calls[0]?.[1]).toMatchObject({
                 text: expect.stringContaining("Usage:"),
             });
+        });
+
+        it("pauses and throws the sentinel when the notice rejects or throws", async () => {
+            for (const showCaptureNotice of [
+                mock(async (_sessionId: string, _notice: unknown) => {
+                    throw new Error("TUI socket gone");
+                }),
+                mock((_sessionId: string, _notice: unknown): Promise<void> => {
+                    throw new Error("disposed client");
+                }),
+            ]) {
+                resetCapturePausesForTest();
+                const { run } = setup(() => ({ ok: true }), { showCaptureNotice });
+                await expectSentinel(
+                    run("eidnara-capture", "ses-capture", "pause"),
+                    "eidnara-capture",
+                );
+                expect(isCapturePaused("ses-capture")).toBe(true);
+                expect(showCaptureNotice).toHaveBeenCalledTimes(1);
+            }
+        });
+
+        it("leaves a deleted session without a pause entry or a notice", async () => {
+            const showCaptureNotice = mock(async (_sessionId: string, _notice: unknown) => {});
+            const { run } = setup(() => ({ ok: true }), {
+                showCaptureNotice,
+                isSessionDeleted: (sessionId) => sessionId === "ses-gone",
+            });
+            await expectSentinel(run("eidnara-capture", "ses-gone", "pause"), "eidnara-capture");
+            expect(isCapturePaused("ses-gone")).toBe(false);
+            expect(transformCapturePaused("ses-gone")).toBe(false);
+            expect(showCaptureNotice).not.toHaveBeenCalled();
         });
     });
 

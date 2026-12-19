@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { applyCapturePause, resetCapturePausesForTest } from "./capture-pause";
 import {
     createMemoryCaptureDrain,
     flushMemoryCapture,
@@ -516,6 +517,29 @@ describe("memory capture drain", () => {
         ]);
         expect(failed).toEqual([]);
         expect(drain.pending("/project")).toBeUndefined();
+    });
+
+    it("drops a queued rerun whose session paused after it was scheduled", async () => {
+        const daemon = controlledDaemon();
+        const settled: string[] = [];
+        const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onSettled: (passScope) => settled.push(passScope.sessionId),
+            onFailed: () => {
+                throw new Error("must not fail");
+            },
+        });
+        try {
+            drain.schedule({ ...scope, sessionId: "running" });
+            drain.schedule({ ...scope, sessionId: "paused-later" });
+            await tick();
+            applyCapturePause("paused-later", "pause");
+            daemon.waiting.shift()?.resolve({ state: "ready" });
+            await drain.settle();
+            expect(daemon.drained).toEqual(["/project"]);
+            expect(settled).toEqual(["running"]);
+        } finally {
+            resetCapturePausesForTest();
+        }
     });
 
     it("drains different projects concurrently", async () => {

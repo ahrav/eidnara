@@ -22,11 +22,15 @@ sessions, and a long session keeps working inside its context window.
   eligible for the block after the limit passes. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
   the block and appears in `eidnara_search` results. A stale rule leaves the block.
-- **Pausing capture.** `/eidnara-capture pause` keeps the current session out of memory until
+- **Pausing capture.** `/eidnara-capture pause` stops automatic capture for the current session until
   `/eidnara-capture resume` or the end of the harness process, and `/eidnara-status` shows the pause. Messages
-  written while the session is paused stay out of memory in that process; what the session said before the pause
-  is still extracted. A fork of a paused session, and the session reopened by a new harness process, capture
-  again and can offer messages written during the pause.
+  written while the session is paused stay out of automatic capture in that process. Sources the session queued
+  before the pause stay queued for extraction; a message from before the pause that capture had not yet taken
+  stays out. After a resume, capture takes only the user messages written from then on, until the harness process
+  ends: the agent's answers, file records, failed-command facts, source capture, and facts from history summaries
+  stay out, since they can repeat what was said during the pause. Memories the agent writes with `eidnara_memory`
+  are stored as usual. A fork of a paused session, and the session reopened by a new harness process, capture
+  again and can capture messages written during the pause.
 - **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
   `eidnara_memory`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent

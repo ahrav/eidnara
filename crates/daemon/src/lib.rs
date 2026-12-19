@@ -5497,6 +5497,8 @@ impl HandlerCore {
             return Some("authority_project_resolution_failed");
         };
         let config = self.effective_config(&binding.project_root);
+        let memory_enabled = config.memory_enabled && !parsed.capture_paused;
+        let collect_user_memory = config.user_memory_collection_enabled && !parsed.capture_paused;
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -5646,9 +5648,8 @@ impl HandlerCore {
                                         now_ms: now,
                                         failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                                         publication_fence: Some(publication_fence.as_ref()),
-                                        collect_user_memory_candidates: config
-                                            .user_memory_collection_enabled,
-                                        memory_enabled: config.memory_enabled,
+                                        collect_user_memory_candidates: collect_user_memory,
+                                        memory_enabled,
                                     },
                                 )
                                 .map(history_summarizer::HistorySummarizerReattachOutcome::Republished);
@@ -5691,10 +5692,9 @@ impl HandlerCore {
                                 validate_options: history_summarizer_validate::ValidateOptions {
                                     sequence_offset: prior_history_segments.len() as u64 + 1,
                                     in_emergency: false,
-                                    memory_enabled: config.memory_enabled,
+                                    memory_enabled,
                                     auto_promote: config.auto_promote,
-                                    user_memory_collection_enabled: config
-                                        .user_memory_collection_enabled,
+                                    user_memory_collection_enabled: collect_user_memory,
                                     force_keep_last_history_segment: false,
                                 },
                                 publication_floor_ordinal: range.to_ordinal,
@@ -5761,9 +5761,8 @@ impl HandlerCore {
                                     failure_backoff_at_ms: now
                                         + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                                     publication_fence: Some(publication_fence.as_ref()),
-                                    collect_user_memory_candidates: config
-                                        .user_memory_collection_enabled,
-                                    memory_enabled: config.memory_enabled,
+                                    collect_user_memory_candidates: collect_user_memory,
+                                    memory_enabled,
                                 },
                             )
                             .map(|_| ())
@@ -6181,13 +6180,14 @@ impl HandlerCore {
                 ),
                 boundary,
                 // `project_memory` was read under `binding.config`; the gate must come from the same config or a reload between bind and fire pairs `memory_enabled: true` with no read.
-                memory_enabled: binding.config.memory_enabled,
+                memory_enabled: binding.config.memory_enabled && !parsed.capture_paused,
                 project_memory: project_memory.cloned().or_else(|| {
                     self.project_facts_read(binding, &binding.config, &parsed.session_id)
                 }),
                 auto_promote: cfg.auto_promote,
-                user_memory_collection_enabled: cfg.user_memory_collection_enabled,
-                extraction_free: false,
+                user_memory_collection_enabled: cfg.user_memory_collection_enabled
+                    && !parsed.capture_paused,
+                extraction_free: parsed.capture_paused,
                 in_emergency: parsed.emergency_recovery_armed,
                 force_keep_last_history_segment: false,
                 fold_is_only_reclaim,
@@ -6381,10 +6381,11 @@ impl HandlerCore {
                     cfg.history_summarizer_context_limit_tokens,
                 ),
                 boundary: boundary.clone(),
-                memory_enabled: cfg.memory_enabled,
+                memory_enabled: cfg.memory_enabled && !parsed.capture_paused,
                 auto_promote: cfg.auto_promote,
-                user_memory_collection_enabled: cfg.user_memory_collection_enabled,
-                extraction_free: false,
+                user_memory_collection_enabled: cfg.user_memory_collection_enabled
+                    && !parsed.capture_paused,
+                extraction_free: parsed.capture_paused,
                 in_emergency: false,
                 force_keep_last_history_segment: false,
                 fold_is_only_reclaim: true,
@@ -41612,6 +41613,37 @@ mod tests {
                 "{case}: {second}"
             );
             assert!(m0_text(&second).contains("autonomous summary"), "{case}");
+        }
+    }
+
+    /// The producer supplies the same fact even when the prompt disables extraction, isolating
+    /// the effect of `capture_paused`.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_paused_pass_folds_history_and_keeps_no_summarizer_fact() {
+        for paused in [true, false] {
+            let producer = Arc::new(ProducerState::default());
+            *producer.next_fact.lock().unwrap() = Some("Staging uses port 4321.".to_string());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut transform = request(big_messages());
+            transform["capture_paused"] = json!(paused);
+            let fired = call_transform_request(&handler, transform).await;
+            assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+            wait_for_count(&producer.starts, 1).await;
+            wait_for_idle(&store).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            assert_eq!(
+                prompt.contains("<extraction>disabled</extraction>"),
+                paused,
+                "{prompt}"
+            );
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(state.counters.published, 1, "{state:?}");
+            assert_eq!(
+                state.memory_reviewer_nonadmission.latest.is_some(),
+                !paused,
+                "{state:?}"
+            );
         }
     }
 

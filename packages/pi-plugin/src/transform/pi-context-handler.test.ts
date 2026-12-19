@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
-import { resetCapturePausesForTest } from "@eidnara/opencode/shared/capture-pause";
+import {
+    applyCapturePause,
+    resetCapturePausesForTest,
+} from "@eidnara/opencode/shared/capture-pause";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -315,23 +318,10 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
-    it("holds a paused session out of capture and offers only what follows a resume", async () => {
-        const transforms: Json[] = [];
-        const captured: string[] = [];
-        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
-            async (input) => {
-                const body = input.body as Json;
-                if (input.method === "transform.boundary") return { anchors: [] };
-                if (input.method === "transform") {
-                    transforms.push(body);
-                    return keepWindow(body);
-                }
-                if (input.method === "memory.capture")
-                    for (const message of body.messages as Array<{ text: string }>)
-                        captured.push(message.text);
-                return { state: "accepted" };
-            },
-        );
+    it("holds a paused session out of capture and offers only the user's messages after a resume", async () => {
+        const { call, transforms } = daemon(keepWindow);
+        const methodsFrom = (start: number) =>
+            call.mock.calls.slice(start).map(([input]) => input.method);
         // The delays keep the pre-pause and post-resume turns in distinct milliseconds from their
         // respective capture boundaries.
         const later = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -340,21 +330,74 @@ describe("Pi context handler under createAgentSession", () => {
                 cwd: root,
                 extensionFactories: [eidnaraPiExtension],
             });
+            harness.respond([
+                fauxAssistantMessage("Staging noted."),
+                fauxAssistantMessage("Card 4242 noted."),
+                fauxAssistantMessage("Production and card 4242 noted."),
+            ]);
             await harness.session.prompt("Staging uses port 4000.");
             expect(transforms.at(-1)?.capture_paused).toBeUndefined();
+            await __test.settleMemoryCapture();
             await later();
             await harness.session.prompt("/eidnara-capture pause");
+            const pausedAt = call.mock.calls.length;
             await harness.session.prompt("The customer's card ends in 4242.");
             expect(transforms.at(-1)?.capture_paused).toBe(true);
+            await __test.settleMemoryCapture();
+            expect(methodsFrom(pausedAt)).not.toContain("memory.capture");
+            expect(methodsFrom(pausedAt)).not.toContain("memory.capture.next");
             await later();
             await harness.session.prompt("/eidnara-capture resume");
             await later();
             await harness.session.prompt("Production uses port 5000.");
             expect(transforms.at(-1)?.capture_paused).toBe(true);
             await __test.settleMemoryCapture();
-            expect(captured).toContain("Staging uses port 4000.");
-            expect(captured).toContain("Production uses port 5000.");
-            expect(captured.join("\n")).not.toContain("4242");
+            const captured = call.mock.calls
+                .filter(([input]) => input.method === "memory.capture")
+                .flatMap(([input]) =>
+                    (input.body as { messages: Array<{ text: string }> }).messages.map(
+                        ({ text }) => text,
+                    ),
+                );
+            expect(captured).toEqual([
+                "Staging uses port 4000.",
+                "Staging noted.",
+                "Production uses port 5000.",
+            ]);
+        } finally {
+            call.mockRestore();
+            resetCapturePausesForTest();
+        }
+    });
+
+    it("stops a checkpoint's later batches and its drain when a pause lands mid-checkpoint", async () => {
+        let pausedAt: number | undefined;
+        const methods: string[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                methods.push(input.method);
+                if (input.method === "transform.boundary") return { anchors: [] };
+                if (input.method === "transform") return keepWindow(body);
+                if (input.method === "memory.capture" && pausedAt === undefined) {
+                    pausedAt = methods.length;
+                    applyCapturePause(String(body.session_id), "pause");
+                }
+                return { state: "accepted" };
+            },
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            // 70,000 bytes split into five 16 KiB fragments; the fifth starts a second batch.
+            await harness.session.prompt("x".repeat(70_000));
+            await __test.settleMemoryCapture();
+            expect(pausedAt).toBeDefined();
+            const after = methods.slice(pausedAt);
+            expect(after).not.toContain("memory.capture");
+            expect(after).not.toContain("memory.capture.next");
         } finally {
             call.mockRestore();
             resetCapturePausesForTest();

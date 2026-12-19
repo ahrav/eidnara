@@ -17,10 +17,7 @@ import {
     resolveModelCalibration,
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import {
-    CAPTURE_PAUSED_STATUS_LINE,
-    isCapturePaused,
-} from "@eidnara/opencode/shared/capture-pause";
+import { captureStatusLine } from "@eidnara/opencode/shared/capture-pause";
 import {
     formatThresholdClampNote,
     formatThresholdPercent,
@@ -128,7 +125,7 @@ interface StatusDialogDetail {
     tailHygiene?: TailHygieneStatus;
     newWorkTokens: number;
     totalInputTokens: number;
-    capturePaused: boolean;
+    capturePausedLine?: string;
 }
 
 export async function showStatusDialog(
@@ -370,7 +367,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     );
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
-    if (s.capturePaused) lines.push(theme.fg("warning", CAPTURE_PAUSED_STATUS_LINE));
+    if (s.capturePausedLine) lines.push(theme.fg("warning", s.capturePausedLine));
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -572,7 +569,7 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         newWorkTokens: 0,
         totalInputTokens: 0,
-        capturePaused: isCapturePaused(sessionId),
+        capturePausedLine: captureStatusLine(sessionId),
     };
 }
 

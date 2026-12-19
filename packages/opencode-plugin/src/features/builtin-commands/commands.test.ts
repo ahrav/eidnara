@@ -20,6 +20,12 @@ describe("getEidnaraBuiltinCommands", () => {
         );
     });
 
+    it("leaves /eidnara-capture unregistered where no command hook handles it", () => {
+        expect(Object.keys(getEidnaraBuiltinCommands(true, false)).sort()).toEqual(
+            EXPECTED_KEYS.filter((key) => key !== "eidnara-capture").sort(),
+        );
+    });
+
     it("gives every command a template matching its key", () => {
         for (const [key, command] of Object.entries(getEidnaraBuiltinCommands())) {
             expect(command.template).toBe(key);

@@ -9,9 +9,8 @@ import {
     applyCapturePause,
     CAPTURE_PAUSE_COMMAND,
     CAPTURE_PAUSE_USAGE_NOTICE,
-    CAPTURE_PAUSED_STATUS_LINE,
     type CapturePauseNotice,
-    isCapturePaused,
+    captureStatusLine,
     parseCapturePauseArgs,
 } from "../../shared/capture-pause";
 import {
@@ -441,7 +440,7 @@ export function createEidnaraCommandHandler(deps: {
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
     onFlush?: (sessionId: string) => void;
-    showCaptureNotice?: (notice: CapturePauseNotice) => Promise<void>;
+    showCaptureNotice?: (sessionId: string, notice: CapturePauseNotice) => Promise<void>;
     sendNotification: (
         sessionId: string,
         text: string,
@@ -515,13 +514,17 @@ export function createEidnaraCommandHandler(deps: {
             const sessionId = input.sessionID;
 
             if (input.command === CAPTURE_PAUSE_COMMAND) {
+                // A deleted session's pause entry would outlive the session.
+                if (deps.isSessionDeleted?.(sessionId)) throwSentinel(input.command);
                 const action = parseCapturePauseArgs(input.arguments);
                 const notice =
                     action === undefined
                         ? CAPTURE_PAUSE_USAGE_NOTICE
                         : applyCapturePause(sessionId, action);
                 sessionLog(sessionId, `/${CAPTURE_PAUSE_COMMAND}: ${notice.text}`);
-                await deps.showCaptureNotice?.(notice).catch(() => undefined);
+                await Promise.resolve()
+                    .then(() => deps.showCaptureNotice?.(sessionId, notice))
+                    .catch(() => undefined);
                 throwSentinel(input.command);
             }
 
@@ -619,7 +622,8 @@ export function createEidnaraCommandHandler(deps: {
                         : undefined,
                 );
                 const lines = ["## Eidnara Status"];
-                if (isCapturePaused(sessionId)) lines.push("", CAPTURE_PAUSED_STATUS_LINE);
+                const captureLine = captureStatusLine(sessionId);
+                if (captureLine !== undefined) lines.push("", captureLine);
                 if (deps.compactionOff) {
                     lines.push(
                         "",
