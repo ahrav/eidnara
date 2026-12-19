@@ -7,7 +7,12 @@ range; when that key is absent, null, or not a number, a finite deprecated
 `memory.budget_tokens` is selected. An in-range selected value is stored; an
 out-of-range one leaves the default `4000` and adds a warning beginning
 `ignoring /memory/<key>:`. The deprecation warning for `memory.budget_tokens` is
-a separate warning. This record is invalidated.
+a separate warning. `parse_tier` judges each numeric budget leaf of a tier file
+on its literal text: `literal_number` reads the members on the leaf's pointer
+path as `serde_json::value::RawValue` and parses the leaf's text with
+`str::parse::<f64>`, which is correctly rounded and gives the value JavaScript
+`Number` gives. The tier's other numbers keep serde_json's default reading.
+This record is invalidated.
 
 The test `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
 merges user-only objects with no project tier. For each key alone it keeps
@@ -19,8 +24,10 @@ resolves to `4000`.
 writes literal JSONC to the user tier file, beside `memory.enabled: false`, and
 reads it through a fresh `ConfigCache` for each key: `500`, `20000`, `4321.5`,
 and `2.0000000000000001e4` are kept; `4.9999999999999997e2`, `2.0000000000000002e4`,
-and `1.7976931348623158e308` resolve to `4000` with the range warning, and
-`1e400` makes the file invalid JSONC.
+and `17976931348623157e292` resolve to `4000` with the range warning, and
+`1e400` makes the file invalid JSONC. The short and the 769-digit padded decimal
+spellings of `20000 + 2^-39` are kept, and those of `500 - 3e-14` resolve to
+`4000` with the range warning.
 `memory_budget_range_and_default_match_the_plugin_schema` compares the bounds
 and the default with `assets/eidnara.schema.json`. Project rejection is checked
 separately by

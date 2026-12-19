@@ -923,10 +923,10 @@ drives `pass_then_sweep`
 then on. The key is `/contradiction_candidates/enabled`
 (`crates/daemon/src/config.rs:1290`), user-only and default false
 (`contradiction_candidates_default_off_and_only_the_user_tier_enables_them`,
-`crates/daemon/src/config.rs:3028`); a configuration resolved before a
+`crates/daemon/src/config.rs:3076`); a configuration resolved before a
 user-tier rewrite keeps its value
 (`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`,
-`crates/daemon/src/config.rs:3246`). These three lines are in the current tree,
+`crates/daemon/src/config.rs:3294`). These three lines are in the current tree,
 corrected by symbol from lines 1270, 2654, and 2858. A bound route keeps the
 value it was bound with
 (`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`,

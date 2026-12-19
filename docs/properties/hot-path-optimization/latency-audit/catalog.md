@@ -3492,7 +3492,7 @@ evaluation of this area and its disposition are recorded in
 [memo-bound]: ../../../../crates/daemon/src/config.rs#L478
 [memo-margin]: ../../../../crates/daemon/src/config.rs#L483
 [identity]: ../../../../crates/daemon/src/config.rs#L508-L565
-[t-memo]: ../../../../crates/daemon/src/config.rs#L3931-L4319
+[t-memo]: ../../../../crates/daemon/src/config.rs#L3979-L4367
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7

@@ -560,7 +560,7 @@ Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
 ([line 2350 at `0ff62b29a`](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2350)),
 a test that exists only at that tree; the current tree has
 `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
-(`crates/daemon/src/config.rs:3874`) in its place, which asserts that a
+(`crates/daemon/src/config.rs:3922`) in its place, which asserts that a
 rewrite restoring the mtime is read.
 Impact: High. Route mode alone is not a session-wide authority fact, which
 is why FA-N02 stores one.

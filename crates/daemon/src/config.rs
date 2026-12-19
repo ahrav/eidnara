@@ -1023,7 +1023,7 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
     cache.path = path.clone();
     let shown = path.display();
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(&path) {
-        Ok((raw, stamp)) => match serde_json::from_str(&strip_jsonc(&raw)) {
+        Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
             Err(error) => (
                 None,
@@ -1055,7 +1055,7 @@ fn merge_tiers(user: Option<&Value>, project: Option<&Value>) -> DaemonConfig {
 
 fn emit_warnings(warnings: Vec<String>) {
     for warning in warnings {
-        eprintln!("daemon: config warning: {warning}");
+        host_runtime::stderr_line(format!("daemon: config warning: {warning}"));
     }
 }
 
@@ -2022,6 +2022,40 @@ fn apply_memory_budget(
     }
 }
 
+/// Budget range checks use the nearest binary64 value of each numeric budget literal, the value
+/// JavaScript `Number` gives.
+fn parse_tier(json: &str) -> serde_json::Result<Value> {
+    let mut tier: Value = serde_json::from_str(json)?;
+    for key in [
+        ConfigKey::MemoryInjectionBudgetTokens,
+        ConfigKey::MemoryBudgetTokens,
+    ] {
+        if let Some(leaf) = tier
+            .pointer_mut(key.pointer())
+            .filter(|leaf| leaf.is_number())
+            && let Some(budget) = literal_number(json, key.pointer())
+        {
+            *leaf = Value::from(budget);
+        }
+    }
+    Ok(tier)
+}
+
+/// `str::parse::<f64>` rounds the literal to the nearest binary64 value. A repeated key resolves to
+/// its last member, as in `Value`.
+fn literal_number(json: &str, pointer: &str) -> Option<f64> {
+    type RawMembers<'a> = std::collections::BTreeMap<String, &'a serde_json::value::RawValue>;
+    let mut text = json;
+    for segment in pointer.split('/').skip(1) {
+        text = serde_json::from_str::<RawMembers<'_>>(text)
+            .ok()?
+            .get(segment)
+            .copied()?
+            .get();
+    }
+    text.parse::<f64>().ok().filter(|number| number.is_finite())
+}
+
 /// Normalizes JSONC syntax to JSON without validating the result.
 ///
 /// Preserves comment markers and escapes inside strings. A block comment becomes one space so
@@ -2482,6 +2516,16 @@ mod tests {
         let user = dir.path().join("user.jsonc");
         let project = dir.path().join("project");
         let deprecation = "deprecated key /memory/budget_tokens in user tier; use /memory/injection_budget_tokens";
+        // 20000 + 2^-39 is the midpoint between 20000 and the next binary64 value and rounds to even,
+        // 20000. `below_500` is 500 - 3e-14, which rounds to 500 - 2^-44. Each padded significand has
+        // 769 digits, one more than core's `DecimalSeq` stores.
+        let above_20000 = format!("20000.{}1818989403545856475830078125", "0".repeat(11));
+        let above_20000_padded = format!(
+            "20000000000000001818989403545856475830078125{}e-764",
+            "0".repeat(725)
+        );
+        let below_500 = format!("499.{}7", "9".repeat(13));
+        let below_500_padded = format!("49999999999999997{}e-766", "0".repeat(752));
         for key in ["injection_budget_tokens", "budget_tokens"] {
             let range_warning = format!(
                 "ignoring /memory/{key}: expected a number from 500 to 20000; the budget stays 4000 tokens"
@@ -2492,10 +2536,14 @@ mod tests {
                 ("4321.5", Some(4_321.5)),
                 // This literal rounds to the inclusive upper bound, 20000.
                 ("2.0000000000000001e4", Some(20_000.0)),
+                (above_20000.as_str(), Some(20_000.0)),
+                (above_20000_padded.as_str(), Some(20_000.0)),
                 ("4.9999999999999997e2", None),
+                (below_500.as_str(), None),
+                (below_500_padded.as_str(), None),
                 ("2.0000000000000002e4", None),
                 // This literal rounds to `f64::MAX`, a finite number above the range.
-                ("1.7976931348623158e308", None),
+                ("17976931348623157e292", None),
             ] {
                 std::fs::write(
                     &user,

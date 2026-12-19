@@ -615,10 +615,10 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs:3288-3448`) supplies all 41 registered keys with
+(`crates/daemon/src/config.rs:3336-3496`) supplies all 41 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2889-2934`) asserts four rows for each memory
+(`crates/daemon/src/config.rs:2937-2982`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
 project false, and no user tier with project true and with project false. No
 single independent per-key oracle covers this whole contract.
@@ -687,14 +687,14 @@ the unchanged closed gate; `:1671-1700` pins all twelve privileged key names
 there, including all four budget keys; `:1705-1815` and `:1820-1855` are the
 hostile fixture and pointer inventory described above. In the current tree,
 `privileged_keys_are_the_model_budget_and_schedule_levers`
-(`crates/daemon/src/config.rs:2939-2985`) pins 29 privileged names, including
+(`crates/daemon/src/config.rs:2987-3033`) pins 29 privileged names, including
 both memory switches; `project_threshold_may_only_raise`
-(`crates/daemon/src/config.rs:2355-2372`) and
+(`crates/daemon/src/config.rs:2389-2406`) and
 `project_tier_cannot_raise_the_user_memory_gate`
-(`crates/daemon/src/config.rs:2846-2886`) assert the exact refusal for a
+(`crates/daemon/src/config.rs:2894-2934`) assert the exact refusal for a
 lowered threshold and an opened user-memory gate; and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2889-2934`) asserts the four memory-switch rows
+(`crates/daemon/src/config.rs:2937-2982`) asserts the four memory-switch rows
 above. That daemon test has no row whose project value equals the user's. The
 loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the

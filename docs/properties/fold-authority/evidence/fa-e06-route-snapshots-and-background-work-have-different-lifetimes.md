@@ -55,7 +55,7 @@ Checks at HEAD:
   a configuration edit is visible to the live read after an mtime change. The
   test exists only at that tree; the current tree has
   `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
-  (`crates/daemon/src/config.rs:3874`) in its place, which asserts that a
+  (`crates/daemon/src/config.rs:3922`) in its place, which asserts that a
   rewrite restoring the mtime is read.
 
 Citation corrections from `265df096` to HEAD: `lib.rs:211-251` (binding and
