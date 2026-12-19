@@ -29,7 +29,8 @@ const BASE_OVERLAY_SHA256: &str =
     "973181a0af049fb4c0ae06160cd022b1beae3660b87ac9fa4d498864912b3487";
 
 /// The rules the embedded overlay adds to `main`'s document.
-const ADDED_RULES: [&str; 10] = [
+const ADDED_RULES: [&str; 11] = [
+    "magic-google-oauth-token",
     "magic-value-basic-authorization",
     "magic-value-client-attached",
     "magic-value-client-option",
@@ -144,12 +145,18 @@ fn every_rule_of_main_is_embedded_as_main_compiles_it() {
     added.sort_unstable();
     assert_eq!(added, ADDED_RULES);
     assert_eq!(matched + added.len(), embedded.len());
-    // `active` yields rules in evaluation order, and the added rules close it.
-    let order: Vec<&str> = EMBEDDED
+    // `active` yields rules in evaluation order, and the rules of `main`'s document keep
+    // the order `main` evaluates them in.
+    let kept: Vec<&str> = EMBEDDED
+        .active(ScanProfile::Comprehensive)
+        .map(|rule| rule.declaration.name.as_str())
+        .filter(|name| !ADDED_RULES.contains(name))
+        .collect();
+    let base: Vec<&str> = BASE
         .active(ScanProfile::Comprehensive)
         .map(|rule| rule.declaration.name.as_str())
         .collect();
-    assert_eq!(order[order.len() - ADDED_RULES.len()..], ADDED_RULES);
+    assert_eq!(kept, base);
 }
 
 struct Row {

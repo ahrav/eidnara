@@ -384,6 +384,19 @@ const SECRET_TEXT_PATTERNS: Array<{
         replacement: "<STRIPE_KEY_REDACTED>",
     },
     {
+        // One placeholder covers a routable GitLab token whole, its `.` and nine-character suffix included.
+        pattern: /\bglpat-[A-Za-z0-9_-]{20,}(?:\.[0-9a-z]{9}\b)?/g,
+        replacement: "<GITLAB_PAT_REDACTED>",
+    },
+    {
+        pattern: /\bnpm_[A-Za-z0-9]{36}\b/g,
+        replacement: "<NPM_TOKEN_REDACTED>",
+    },
+    {
+        pattern: /\bya29\.[A-Za-z0-9_-]{20,}/g,
+        replacement: "<GOOGLE_OAUTH_TOKEN_REDACTED>",
+    },
+    {
         // Header form. A known scheme is kept and the credential after it is replaced, whether it
         // is one opaque token (`Bearer`, `Basic`) or a `name=value` list (`Digest`). The credential
         // has no minimum length once the header names it: `Basic YTpi` encodes `a:b`. The gap

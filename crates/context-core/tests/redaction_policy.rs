@@ -157,6 +157,32 @@ fn a_value_shape_keeps_its_own_label_without_a_key_name() {
 }
 
 #[test]
+fn a_bare_google_oauth_access_token_is_redacted_and_nearby_text_is_kept() {
+    let token = ["ya29.", "a0AfB_byC1x9Lm2", "Qp7Rt4-Kz8Wn3"].concat();
+    let input = format!("Call the service with {token} and rotate it after.");
+    let redaction = redact_durable_text(&input);
+    assert_eq!(
+        redaction.text,
+        "Call the service with <GOOGLE_OAUTH_TOKEN_REDACTED> and rotate it after."
+    );
+    assert_eq!(redaction.detections.len(), 1);
+    assert_eq!(redaction.detections[0].secret_type, "google_oauth_token");
+    assert_eq!(redaction.detections[0].offset, input.find("ya29.").unwrap());
+    assert_eq!(redaction.detections[0].length, token.len());
+    // The rule matches `ya29.` at the start of a word followed by at least 20 base64url
+    // characters.
+    for input in [
+        "The ya29 prefix marks a Google OAuth access token.".to_owned(),
+        "ya29.short".to_owned(),
+        format!("papaya29.{}", &token[5..]),
+    ] {
+        let redaction = redact_durable_text(&input);
+        assert_eq!(redaction.text, input);
+        assert!(redaction.detections.is_empty(), "{input}");
+    }
+}
+
+#[test]
 fn only_the_value_span_is_replaced_around_an_assignment() {
     // The engine this replaces rewrote `key <ws> = <ws> value` as `key=<REDACTED:…>`,
     // collapsing the spacing because it replaced its whole match. Replacing only the
