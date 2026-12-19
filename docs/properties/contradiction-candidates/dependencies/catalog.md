@@ -24,7 +24,8 @@ issues, no incident history, no git-history lens.
 
 Assumption (inferred): "default build" means the daemon built without the
 `test-support` feature and run with `DaemonConfig::default()`
-(`crates/daemon/src/config.rs:192-221`): `memory_enabled: true`,
+(`crates/daemon/src/config.rs:298-334` in the current tree; corrected by symbol
+from lines 192 to 221): `memory_enabled: true`,
 `source_capture_enabled: false`, `contradiction_candidates_enabled: false`.
 
 Every documented guarantee below is a claim under test. Every `file:line`

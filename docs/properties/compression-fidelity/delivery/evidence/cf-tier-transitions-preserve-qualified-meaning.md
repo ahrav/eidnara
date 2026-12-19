@@ -33,8 +33,9 @@ integrity, lifecycle, compatibility. Inspected 2026-09-19 at
   warm m0/m1 replay; status unaudited. It does not execute the producer.
 
 Reachability is **default-production**: compaction defaults enabled in
-[config.rs:268-300](../../../../../crates/daemon/src/config.rs#L282-L315), and
-the composition functions above are ordinary serving code. Stored legacy input
+[config.rs:298-334](../../../../../crates/daemon/src/config.rs#L298-L334), the
+`impl Default` block in the current tree (corrected by symbol from lines 282 to
+315), and the composition functions above are ordinary serving code. Stored legacy input
 is a compatibility variant, not a claim that fresh tierless output validates.
 
 ## Failure scenario

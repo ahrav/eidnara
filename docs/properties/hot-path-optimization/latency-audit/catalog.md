@@ -3153,7 +3153,7 @@ evaluation of this area and its disposition are recorded in
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
-[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L287
+[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L303
 [expand]: ../../../../crates/daemon/src/lib.rs#L4519
 [store-pc]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4863
 [history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#L5369
@@ -3231,8 +3231,8 @@ evaluation of this area and its disposition are recorded in
 [floor-a]: ../../../../crates/daemon/src/lib.rs#L9014-L9018
 [floor-b]: ../../../../crates/daemon/src/lib.rs#L9073-L9078
 [completed-call]: ../../../../crates/daemon/src/lib.rs#L10439
-[cfg-models]: ../../../../crates/daemon/src/config.rs#L285
-[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L299
+[cfg-models]: ../../../../crates/daemon/src/config.rs#L301
+[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L317
 [cas-retry]: ../../../../crates/daemon/src/transform.rs#L1942-L1981
 [stable-call]: ../../../../crates/daemon/src/transform.rs#L1986
 [descend]: ../../../../crates/memory-store/src/lib.rs#L9964
@@ -3472,8 +3472,8 @@ evaluation of this area and its disposition are recorded in
 [occurrence]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L630
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
-[sched-default]: ../../../../crates/daemon/src/config.rs#L300
-[sched-accept]: ../../../../crates/daemon/src/config.rs#L1306-L1328
+[sched-default]: ../../../../crates/daemon/src/config.rs#L318
+[sched-accept]: ../../../../crates/daemon/src/config.rs#L1721-L1739
 [eff-cfg]: ../../../../crates/daemon/src/lib.rs#L4944-L4953
 [binding-doc]: ../../../../crates/daemon/src/lib.rs#L237-L248
 [call-reattach]: ../../../../crates/daemon/src/lib.rs#L5205
@@ -3481,19 +3481,19 @@ evaluation of this area and its disposition are recorded in
 [call-fire-caller]: ../../../../crates/daemon/src/lib.rs#L5614
 [call-wrapup]: ../../../../crates/daemon/src/lib.rs#L6020
 [call-bind]: ../../../../crates/daemon/src/lib.rs#L13233
-[eff-proj]: ../../../../crates/daemon/src/config.rs#L518-L528
-[eff-warn]: ../../../../crates/daemon/src/config.rs#L575-L700
-[tier-cached]: ../../../../crates/daemon/src/config.rs#L787-L823
-[merge]: ../../../../crates/daemon/src/config.rs#L1151
-[raise-only]: ../../../../crates/daemon/src/config.rs#L947-L949
-[memo]: ../../../../crates/daemon/src/config.rs#L417-L515
-[memo-serves]: ../../../../crates/daemon/src/config.rs#L434-L441
-[memo-store]: ../../../../crates/daemon/src/config.rs#L668-L698
-[memo-bound]: ../../../../crates/daemon/src/config.rs#L328
-[memo-margin]: ../../../../crates/daemon/src/config.rs#L333
-[identity]: ../../../../crates/daemon/src/config.rs#L358-L415
-[t-memo]: ../../../../crates/daemon/src/config.rs#L2915-L3331
-[t-mtime]: ../../../../crates/daemon/src/config.rs#L2846-L2896
+[eff-proj]: ../../../../crates/daemon/src/config.rs#L690-L698
+[eff-warn]: ../../../../crates/daemon/src/config.rs#L805-L922
+[tier-cached]: ../../../../crates/daemon/src/config.rs#L1017-L1047
+[merge]: ../../../../crates/daemon/src/config.rs#L1462
+[raise-only]: ../../../../crates/daemon/src/config.rs#L1486-L1497
+[memo]: ../../../../crates/daemon/src/config.rs#L567-L685
+[memo-serves]: ../../../../crates/daemon/src/config.rs#L584-L591
+[memo-store]: ../../../../crates/daemon/src/config.rs#L909-L920
+[memo-bound]: ../../../../crates/daemon/src/config.rs#L478
+[memo-margin]: ../../../../crates/daemon/src/config.rs#L483
+[identity]: ../../../../crates/daemon/src/config.rs#L508-L565
+[t-memo]: ../../../../crates/daemon/src/config.rs#L3770-L4158
+[t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7
 [pb-tls]: ../../../../crates/host-runtime/src/panic_boundary.rs#L11-L13
@@ -3556,3 +3556,11 @@ recipes, and the `owned-llmrunner` and `claude-code-anthropic` profiles send
 beside the native window, or the Pi check that aligned rows with `messages` is
 invalidated; line anchors into files #993 changed are as of their earlier
 recorded head.
+
+## Dated note (2026-12-19, #1308)
+
+#1308 resolved the link definitions into `crates/daemon/src/config.rs` by
+symbol: a relative link names its line in the current tree, and `t-mtime` is
+pinned to the baseline commit, the only tree that holds its test. Earlier
+sweeps had moved each definition by later changes' line offsets onto other
+code.

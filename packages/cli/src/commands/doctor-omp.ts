@@ -17,7 +17,7 @@ import { OmpAdapter } from "../adapters/omp";
 import type { PluginEntryResult } from "../adapters/types";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { collectPiHistorySummarizerDumps, collectPiRecentSessions } from "../lib/diagnostics-pi";
-import { projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
+import { displayedProjectPath, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
 import { writeNewFile } from "../lib/fs-utils";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { capBodyToGithubLimit } from "../lib/issue-body";
@@ -43,9 +43,11 @@ import {
     hasHomeDir,
 } from "../lib/paths";
 import { type PromptIO, promptIO } from "../lib/prompts";
+import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 
 const MIN_OMP_VERSION = "17.1.7";
+const LOADER_WARNING_MAX_LENGTH = 600;
 type Status = "pass" | "warn" | "fail" | "info";
 interface CheckResult {
     status: Status;
@@ -120,7 +122,9 @@ function selfVersion(): string {
         try {
             const value = req(path) as { version?: unknown };
             if (typeof value.version === "string") return value.version;
-        } catch {}
+        } catch {
+            // `req` throws for a candidate path with no readable package.json.
+        }
     }
     return "unknown";
 }
@@ -161,15 +165,15 @@ async function runHealthChecks(options: {
     // native managers count as conflicts; a manager Eidnara has switched off
     // stays on, and a project-tier disagreement is only reported.
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
-    const modeOverrides = projectModeOverrides(
-        resolveEidnaraProjectConfigPath(options.cwd),
-        eidnara,
-    );
-    if (modeOverrides.length > 0) {
+    // The project parse check below reports an `unreadable` project config as a failure.
+    if (
+        projectModeOverrides(resolveEidnaraProjectConfigPath(options.cwd), eidnara).kind ===
+        "memory-opt-out"
+    ) {
         add(
             results,
             "warn",
-            `Project config overrides ${modeOverrides.join(", ")}; OMP's native settings follow the shared config, so this project may run both Eidnara and the native manager, or neither.`,
+            "Project config overrides memory.enabled: false; OMP's native settings follow the shared config, so this project may run neither Eidnara memory nor the native memory manager.",
         );
     }
     const loaded = loadPiConfig({ cwd: options.cwd });
@@ -312,8 +316,15 @@ async function runHealthChecks(options: {
         }
         // The runtime loader downgrades a malformed file to a warning and runs
         // on defaults, so the parse result is checked here to surface it as a failure.
+        // A project file is repository content, so its failure line carries a fixed reason.
         const parsed = readJsoncLenient(detected.path);
-        if (parsed.parseError) {
+        if (parsed.parseError && label === "project") {
+            add(
+                results,
+                "fail",
+                `Invalid Eidnara project config ${displayedProjectPath(detected.path)}: the file is unreadable, is not a JSONC object, or holds a reserved key such as constructor`,
+            );
+        } else if (parsed.parseError) {
             add(results, "fail", `Invalid Eidnara ${label} config: ${parsed.parseError}`);
         } else {
             add(results, "pass", `Eidnara ${label} config parses: ${basename(detected.path)}`);
@@ -321,7 +332,10 @@ async function runHealthChecks(options: {
     }
     if (loaded.warnings.length === 0)
         add(results, "pass", "Eidnara runtime config loads successfully");
-    else for (const warning of loaded.warnings.slice(0, 5)) add(results, "warn", warning);
+    else
+        for (const warning of loaded.warnings.slice(0, 5)) {
+            add(results, "warn", printableLine(warning, LOADER_WARNING_MAX_LENGTH));
+        }
 
     if (!ompPathsAvailable) {
         add(results, "fail", "OMP user-level paths are unavailable: HOME is unset or not absolute");

@@ -30,6 +30,10 @@ No enablement, deployment or runtime tests ran in this pass.
 - [Scheduler task][scheduler] names review-user-memories, not the RP2.1 slices.
   [Bridge][bridge] requires a bound project and Rust-owned task inputs.
 
+The [config] and [keys] links name the test and the `ConfigKey` enum through
+`pointer()` in the current tree; #1308 resolved them by symbol from lines 2023
+to 2071 and 592 to 686, which no longer held them.
+
 Reachability: `test-only`. No production RP2.9 evidence gate evaluates class,
 freshness, resource and harness acceptance for N1.3 hook activation. Incoming
 requests do reach existing absent-route rejection and configuration omits the
@@ -97,8 +101,8 @@ scheduler record rather than duplicating lease/receipt rules.
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
 [handler]: ../../../../../crates/daemon/src/lib.rs#L11945-L11963
 [dispatch]: ../../../../../crates/daemon/src/lib.rs#L12633-L12704
-[config]: ../../../../../crates/daemon/src/config.rs#L2023-L2071
-[keys]: ../../../../../crates/daemon/src/config.rs#L592-L686
+[config]: ../../../../../crates/daemon/src/config.rs#L3440-L3495
+[keys]: ../../../../../crates/daemon/src/config.rs#L1181-L1323
 [facade]: ../../../../../crates/daemon/src/lib.rs#L10303-L10315
 [routes]: ../../../../../crates/daemon/src/lib.rs#L34108-L34148
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L25-L36

@@ -921,13 +921,14 @@ enabled sweep runs;
 drives `pass_then_sweep`
 (`crates/daemon/src/memory_reviewer/lifecycle.rs:482`) with the flag off and
 then on. The key is `/contradiction_candidates/enabled`
-(`crates/daemon/src/config.rs:1270`), user-only and default false
+(`crates/daemon/src/config.rs:1290`), user-only and default false
 (`contradiction_candidates_default_off_and_only_the_user_tier_enables_them`,
-`config.rs:2654`); a configuration resolved before a user-tier rewrite keeps
-its value
+`crates/daemon/src/config.rs:2867`); a configuration resolved before a
+user-tier rewrite keeps its value
 (`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`,
-`config.rs:2858`), and a bound route keeps the value it was bound
-with
+`crates/daemon/src/config.rs:3085`). These three lines are in the current tree,
+corrected by symbol from lines 1270, 2654, and 2858. A bound route keeps the
+value it was bound with
 (`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`,
 `crates/daemon/src/lib.rs:21707`), which also shows the status block carrying
 the key with every counter zero. Pass arm (#1167):

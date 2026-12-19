@@ -1,7 +1,9 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
-import { readJsoncLenient } from "./jsonc-config";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { printableLine } from "./terminal-text";
 
 export interface EidnaraModes {
     enabled: boolean;
@@ -32,17 +34,51 @@ export function readEidnaraModes(
     };
 }
 
-/**
- * Host native settings are global, so setup decides from the shared config
- * and only reports a project-tier disagreement.
- */
-export function projectModeOverrides(projectConfigPath: string, shared: EidnaraModes): string[] {
-    const { value: project, parseError } = readJsoncLenient(projectConfigPath);
-    if (parseError !== undefined) return [`settings this check cannot read (${parseError})`];
-    // `project-security.ts` strips a project-tier `enabled` and compaction mode before the config is resolved, so the shared config alone decides both.
+export type ProjectModeReport =
+    | { kind: "memory-opt-out" }
+    | { kind: "none" }
+    | { kind: "unreadable" };
+
+/** Host native settings are global, so setup uses the shared modes and reports a project memory opt-out. */
+export function projectModeOverrides(
+    projectConfigPath: string,
+    shared: EidnaraModes,
+): ProjectModeReport {
+    let project: unknown;
+    try {
+        project = parseConfigJsonc(readRegularFileSync(projectConfigPath));
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ENOENT"
+            ? { kind: "none" }
+            : { kind: "unreadable" };
+    }
+    if (!isRecord(project)) return { kind: "unreadable" };
+    // `project-security.ts` discards a project-tier `enabled` and the `enabled` leaf of its `compaction` block, each with a warning.
     // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project `false` over a shared `true` changes the memory mode.
     const memory = isRecord(project.memory) ? project.memory.enabled : undefined;
-    return memory === false && shared.memoryEnabled ? ["memory.enabled: false"] : [];
+    return memory === false && shared.memoryEnabled ? { kind: "memory-opt-out" } : { kind: "none" };
+}
+
+const PROJECT_PATH_MAX_LENGTH = 300;
+
+/** `printableLine` keeps a repository-controlled project path on one bounded warning line. */
+export function displayedProjectPath(path: string): string {
+    return printableLine(path, PROJECT_PATH_MAX_LENGTH);
+}
+
+export function unreadableProjectConfigWarning(projectConfigPath: string): string {
+    return `Project config ${displayedProjectPath(projectConfigPath)} could not be read as a JSONC object, so setup did not compare its mode settings with the shared config.`;
+}
+
+export function projectModeWarning(
+    projectConfigPath: string,
+    shared: EidnaraModes,
+    optOutEffect: string,
+): string | undefined {
+    const report = projectModeOverrides(projectConfigPath, shared);
+    if (report.kind === "unreadable") return unreadableProjectConfigWarning(projectConfigPath);
+    if (report.kind === "none") return undefined;
+    return `Project config ${displayedProjectPath(projectConfigPath)} overrides memory.enabled: false; ${optOutEffect}`;
 }
 
 /** With `enabled: false` the plugin skips every hook, so a native manager must stay on whatever the compaction setting says. */

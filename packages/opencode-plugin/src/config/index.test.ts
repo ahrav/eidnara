@@ -980,19 +980,22 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const bothLeaves = ["enabled", "auto_promote"] as const;
     const rejection = (leaf: string) =>
         `[project config] ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`;
-    const keptWarning = (leaf: string) =>
-        `[config] Config recovery kept memory.${leaf} false because a config file sets it to false.`;
+    const kept = (prefix: string, leaf: string, tier: "user" | "project") =>
+        `${prefix} Config recovery kept memory.${leaf} false because the ${tier} config sets it to false.`;
     const switchWarnings = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter(
             (warning) => warning.includes("/memory/") && warning.includes("from project tier"),
         );
     const recoveryKept = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter((warning) => warning.includes("Config recovery kept"));
+    const ignoredProject =
+        "[config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+    const allDefaults = "Config recovery failed, using all defaults.";
 
-    it("applies a project false for memory.enabled and memory.auto_promote and keeps a user-tier false over a project true or a non-boolean", () => {
+    it("applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project", () => {
         for (const leaf of bothLeaves) {
             const load = (user: boolean | undefined, project: unknown) => {
-                const { config } = loadDetailedWithTierFiles(
+                const result = loadDetailedWithTierFiles(
                     user === undefined
                         ? {}
                         : { "eidnara.jsonc": JSON.stringify({ memory: { [leaf]: user } }) },
@@ -1001,11 +1004,11 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                 return {
                     leaf,
                     project,
-                    value: config.memory[leaf],
-                    warnings: (config.configWarnings ?? []).filter((warning) =>
-                        warning.includes(`/memory/${leaf}`),
-                    ),
-                    kept: recoveryKept(config.configWarnings),
+                    value: result.config.memory[leaf],
+                    warnings: result.config.configWarnings ?? [],
+                    sources: result.sources,
+                    loadOutcome: result.loadOutcome,
+                    recovered: result.recoveredTopLevelKeys,
                 };
             };
 
@@ -1015,10 +1018,20 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     project,
                     value: false,
                     warnings: [rejection(leaf)],
-                    kept: [],
+                    sources: { userConfig: "ok", projectConfig: "schema-recovery" },
+                    loadOutcome: "schema-recovery",
+                    recovered: [],
                 });
             }
-            const accepted = { leaf, project: false, value: false, warnings: [], kept: [] };
+            const accepted = {
+                leaf,
+                project: false,
+                value: false,
+                warnings: [],
+                sources: { userConfig: "ok", projectConfig: "ok" },
+                loadOutcome: "ok",
+                recovered: [],
+            };
             expect(load(false, false)).toEqual(accepted);
             expect(load(true, false)).toEqual(accepted);
             expect(load(undefined, false)).toEqual(accepted);
@@ -1049,61 +1062,45 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                 project,
                 switches: switches(config.memory.enabled, config.memory.auto_promote),
                 autoSearch: config.memory.auto_search.enabled,
-                warnings: switchWarnings(config.configWarnings),
-                kept: recoveryKept(config.configWarnings),
+                warnings: config.configWarnings ?? [],
             }).toEqual({
                 user,
                 project,
                 switches: expected,
                 autoSearch: false,
                 warnings: rejected.map(rejection),
-                kept: [],
             });
         }
     });
 
-    it("marks the project source when it ignores a project memory switch and keeps it ok when the switch applies", () => {
-        const load = (user: boolean, project: boolean) =>
-            loadDetailedWithUserAndProjectConfig(
-                JSON.stringify({ memory: { enabled: user } }),
-                JSON.stringify({ memory: { enabled: project } }),
-            );
-
-        const rejected = load(false, true);
-        expect(rejected.sources).toEqual({ userConfig: "ok", projectConfig: "schema-recovery" });
-        expect(rejected.loadOutcome).toBe("schema-recovery");
-        expect(rejected.recoveredTopLevelKeys).toEqual([]);
-
-        for (const user of [true, false]) {
-            const applied = load(user, false);
-            expect({
-                user,
-                sources: applied.sources,
-                loadOutcome: applied.loadOutcome,
-                warnings: switchWarnings(applied.config.configWarnings),
-            }).toEqual({
-                user,
-                sources: { userConfig: "ok", projectConfig: "ok" },
-                loadOutcome: "ok",
-                warnings: [],
-            });
-        }
-    });
-
-    it("keeps each literal false of either tier when recovery of an unrelated project command falls back to all defaults", () => {
-        const rows: [Partial<Switches>, Partial<Switches>, Switches, readonly string[]][] = [
-            [switches(false, false), {}, switches(false, false), bothLeaves],
-            [{ enabled: false }, {}, switches(false, true), ["enabled"]],
-            [{}, { auto_promote: false }, switches(true, false), ["auto_promote"]],
-            [switches(true, true), {}, switches(true, true), []],
+    it("falls back to the validated user tier, plus each project false, when an unrelated project command fails recovery", () => {
+        const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
+            [switches(false, false), undefined, switches(false, false), []],
+            [{ enabled: false }, undefined, switches(false, true), []],
+            [
+                {},
+                { auto_promote: false },
+                switches(true, false),
+                [kept("[config]", "auto_promote", "project")],
+            ],
+            [
+                switches(true, true),
+                switches(false, false),
+                switches(false, false),
+                [
+                    kept("[config]", "enabled", "project"),
+                    kept("[config]", "auto_promote", "project"),
+                ],
+            ],
+            [switches(true, true), undefined, switches(true, true), []],
         ];
         for (const entry of [{ description: "no template" }, { template: 7 }]) {
-            for (const [user, project, expected, kept] of rows) {
+            for (const [user, project, expected, keptWarnings] of rows) {
                 const { config } = loadDetailedWithTierFiles(
                     { "eidnara.jsonc": JSON.stringify({ memory: user }) },
                     {
                         "eidnara.jsonc": JSON.stringify({
-                            memory: project,
+                            ...(project === undefined ? {} : { memory: project }),
                             command: { review: entry },
                         }),
                     },
@@ -1114,9 +1111,9 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     entry,
                     user,
                     project,
-                    fellBack: warnings.includes(
-                        "[config] Config recovery failed, using all defaults.",
-                    ),
+                    fellBack: warnings.includes(ignoredProject),
+                    allDefaults: warnings.some((warning) => warning.includes(allDefaults)),
+                    command: config.command,
                     switches: switches(config.memory.enabled, config.memory.auto_promote),
                     kept: recoveryKept(warnings),
                 }).toEqual({
@@ -1124,11 +1121,128 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     user,
                     project,
                     fellBack: true,
+                    allDefaults: false,
+                    command: undefined,
                     switches: expected,
-                    kept: kept.map(keptWarning),
+                    kept: keptWarnings,
                 });
             }
         }
+    });
+
+    it("keeps the user's enabled false, compaction, and threshold when a project file holding only an invalid command fails recovery", () => {
+        const user = {
+            enabled: false,
+            compaction: { enabled: false },
+            execute_threshold_percentage: 80,
+        };
+        const project = { command: { review: { template: 7 } } };
+
+        const { config } = loadDetailedWithUserAndProjectConfig(
+            JSON.stringify(user),
+            JSON.stringify(project),
+        );
+
+        expect({
+            enabled: config.enabled,
+            compaction: config.compaction.enabled,
+            threshold: config.execute_threshold_percentage,
+            command: config.command,
+            fellBack: (config.configWarnings ?? []).includes(ignoredProject),
+        }).toEqual({
+            enabled: false,
+            compaction: false,
+            threshold: 80,
+            command: undefined,
+            fellBack: true,
+        });
+    });
+
+    it("keeps the user's memory.auto_capture false through the same failure and leaves the other capture gates on", async () => {
+        const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
+        const project = JSON.stringify({ command: { review: { template: 7 } } });
+        const load = (memory: Record<string, boolean>) =>
+            loadDetailedWithUserAndProjectConfig(
+                JSON.stringify({ memory, execute_threshold_percentage: 80 }),
+                project,
+            ).config;
+
+        const optedOut = load({ auto_capture: false });
+        const control = load({ auto_capture: true });
+
+        expect({
+            enabled: optedOut.enabled,
+            memory: [
+                optedOut.memory.enabled,
+                optedOut.memory.auto_promote,
+                optedOut.memory.auto_capture,
+            ],
+            threshold: optedOut.execute_threshold_percentage,
+            captures: memoryAutoCaptureEnabled(optedOut),
+            controlCaptures: memoryAutoCaptureEnabled(control),
+            fellBack: [optedOut, control].map((config) =>
+                (config.configWarnings ?? []).includes(ignoredProject),
+            ),
+        }).toEqual({
+            enabled: true,
+            memory: [true, true, false],
+            threshold: 80,
+            captures: false,
+            controlCaptures: true,
+            fellBack: [true, true],
+        });
+    });
+
+    it("keeps a user file's memory false when its own command fails recovery, and rejects a project true against it", () => {
+        const userFile = {
+            "eidnara.jsonc": JSON.stringify({
+                memory: switches(false, false),
+                command: { review: { template: 7 } },
+            }),
+        };
+        const userKept = bothLeaves.map((leaf) => kept("[user config]", leaf, "user"));
+        const load = (projectFiles: Record<string, string>) => {
+            const result = loadDetailedWithTierFiles(userFile, projectFiles);
+            return {
+                switches: switches(result.config.memory.enabled, result.config.memory.auto_promote),
+                rejected: switchWarnings(result.config.configWarnings),
+                kept: recoveryKept(result.config.configWarnings),
+                projectSource: result.sources.projectConfig,
+            };
+        };
+        const project = (body: Record<string, unknown>) => ({
+            "eidnara.jsonc": JSON.stringify(body),
+        });
+
+        expect(load({})).toEqual({
+            switches: switches(false, false),
+            rejected: [],
+            kept: userKept,
+            projectSource: "ok",
+        });
+        expect(load(project({ memory: switches(true, true) }))).toEqual({
+            switches: switches(false, false),
+            rejected: bothLeaves.map(rejection),
+            kept: userKept,
+            projectSource: "schema-recovery",
+        });
+        // The project's string value for `command.review.template` lets the merged config pass validation.
+        expect(
+            load(project({ memory: switches(true, true), command: { review: { template: "x" } } })),
+        ).toEqual({
+            switches: switches(false, false),
+            rejected: bothLeaves.map(rejection),
+            kept: userKept,
+            projectSource: "schema-recovery",
+        });
+        expect(
+            load(project({ memory: { enabled: false }, command: { review: { template: "x" } } })),
+        ).toEqual({
+            switches: switches(false, false),
+            rejected: [],
+            kept: userKept,
+            projectSource: "ok",
+        });
     });
 });
 

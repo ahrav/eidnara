@@ -11,6 +11,14 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 #859 PR C's run at `0ff62b29a`; a TypeScript row that names #904 ran in
 #904's `check:repo` and again in #859 PR A's.
 
+#1308 resolved the `crates/daemon/src/config.rs` rows and the fold-authority
+parity rows of both plugin loader tests by test name at `0ff62b29a` and restored
+each line to that tree; earlier sweeps had moved them by later changes' line
+offsets onto other code. `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`
+exists only at that tree; the current tree has
+`tier_cache_reloads_a_rewrite_that_keeps_its_mtime` in its place, which asserts
+that a rewrite restoring the mtime is read.
+
 ## Daemon and store
 
 | Check | Location | Records | Recorded run | Status |
@@ -28,20 +36,20 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 | `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict` | `crates/memory-store/src/lib.rs:30156` | FA-E09 | #905 | unaudited |
 | `selected_range_identity_drift_during_await_rejects_without_cooldown` | `crates/daemon/src/history_summarizer.rs:4125` | FA-E09 | #905 | unaudited |
 | `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:4179` | FA-E09 | #905 | unaudited |
-| `tier_policy_ignores_project_models_and_rejects_project_lowering` | `crates/daemon/src/config.rs:1651` | FA-E10 | #859 PR A | unaudited |
-| `compaction_enabled_defaults_true_and_is_user_tier_only` | `crates/daemon/src/config.rs:1758` | FA-E10 | #859 PR A | unaudited |
-| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2382` | FA-E10 | #859 PR A | unaudited |
-| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2496` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
-| `an_oversized_tier_file_is_ignored_with_a_warning` | `crates/daemon/src/config.rs:1527` | FA-E10 | #859 PR A | unaudited |
-| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2536` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2693` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2700` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2775` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2790` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2801` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2866` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:3958` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:3988` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `tier_policy_ignores_project_models_and_rejects_project_lowering` | `crates/daemon/src/config.rs:1509` | FA-E10 | #859 PR A | unaudited |
+| `compaction_enabled_defaults_true_and_is_user_tier_only` | `crates/daemon/src/config.rs:1616` | FA-E10 | #859 PR A | unaudited |
+| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2237` | FA-E10 | #859 PR A | unaudited |
+| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2350` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
+| `an_oversized_tier_file_is_ignored_with_a_warning` | `crates/daemon/src/config.rs:1420` | FA-E10 | #859 PR A | unaudited |
+| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2390` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2539` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2546` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2573` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2588` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2599` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2664` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:2711` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:2741` | FA-N01 | #898 (#852); #859 PR A | unaudited |
 | `an_unresolved_configuration_adopts_nothing` | `crates/daemon/src/fold_authority_handler_tests.rs:203` | FA-N01, FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `the_first_committing_pass_adopts_over_a_state_sync_row` | `crates/daemon/src/fold_authority_handler_tests.rs:135` | FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `a_losing_first_adopter_converges_on_the_winner` | `crates/daemon/src/fold_authority_handler_tests.rs:163` | FA-N02 | #903 (#855); #859 PR A | unaudited |
@@ -178,12 +186,12 @@ B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 | "leaves the user config untouched when the project layer set auto=true" | `packages/opencode-plugin/src/shared/conflict-fixer.test.ts:290` | FA-E13 | #904 (#856) | unaudited |
 | "does NOT flip compaction.auto to false when compaction-off" | `packages/opencode-plugin/src/shared/conflict-fixer.test.ts:706` | FA-E13 | #904 (#856) | unaudited |
 | "a stalled summarizer and an unknown daemon path render without a conflict" | `packages/opencode-plugin/src/plugin/rpc-handlers.test.ts:246` | FA-E14, FA-E05 (stall rendering) | #904 (#856) `check:repo` | unaudited |
-| "every row matches through the production loader" | `packages/opencode-plugin/src/config/index.test.ts:1313` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
-| "withdraws fold authority and says so when the configuration is unresolved" | `packages/opencode-plugin/src/config/index.test.ts:1323` | FA-N01 | #898 (#852); #904 (#856) | unaudited |
-| "skips substitution of an excluded chain value, so a FIFO target never blocks" | `packages/opencode-plugin/src/config/index.test.ts:1342` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
-| "warns for every excluded chain value with its key" | `packages/opencode-plugin/src/config/index.test.ts:1357` | FA-N01 | #898 (#852); #904 (#856) | unaudited |
-| "rejects a raw lenient read that skips the loader pipeline" | `packages/opencode-plugin/src/config/index.test.ts:1378` | FA-N01, FA-E12 | #898 (#852); #904 (#856) | unaudited |
-| "every row matches through the Pi loader" | `packages/pi-plugin/src/config/index.test.ts:938` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
+| "every row matches through the production loader" | `packages/opencode-plugin/src/config/index.test.ts:1114` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
+| "withdraws fold authority and says so when the configuration is unresolved" | `packages/opencode-plugin/src/config/index.test.ts:1124` | FA-N01 | #898 (#852); #904 (#856) | unaudited |
+| "skips substitution of an excluded chain value, so a FIFO target never blocks" | `packages/opencode-plugin/src/config/index.test.ts:1143` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
+| "warns for every excluded chain value with its key" | `packages/opencode-plugin/src/config/index.test.ts:1158` | FA-N01 | #898 (#852); #904 (#856) | unaudited |
+| "rejects a raw lenient read that skips the loader pipeline" | `packages/opencode-plugin/src/config/index.test.ts:1179` | FA-N01, FA-E12 | #898 (#852); #904 (#856) | unaudited |
+| "every row matches through the Pi loader" | `packages/pi-plugin/src/config/index.test.ts:765` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
 | `it.each` mode-by-host rows of "compaction-off mode matrix (issue #266)" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:502` | FA-N07, FA-E13 | #899 (#853); #904 (#856) | unaudited |
 | `it.each` "native folds + auto=false + %s → disable, keeping the auto=true patch" (DCP, OMO) | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:558` | FA-N07 | #899 (#853); #904 (#856) | unaudited |
 | "reports an environment-forced auto=false under native folds as unresolved by its source" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:578` | FA-N07, FA-E13 | #899 (#853); #904 (#856) | unaudited |

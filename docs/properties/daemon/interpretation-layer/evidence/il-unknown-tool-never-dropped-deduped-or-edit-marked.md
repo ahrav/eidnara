@@ -76,7 +76,8 @@ Covered for class decisions.
 - Conclusion: resolved with answer: the label follows the source's rationale.
 
 ### Q: Does the record run under `DaemonConfig::default()`, as the source's label says?
-- Sources examined: `crates/daemon/src/config.rs:191`, `:233-239`;
+- Sources examined: `crates/daemon/src/config.rs:301`, `:378-382` in the current
+  tree, corrected by symbol from lines 191 and 233 to 239;
   `crates/daemon/src/transform.rs:3352-3353`, `:3366-3372`, `:4135`; `crates/daemon/src/selection.rs:958`, `:980`; `config.rs:168`.
 - Findings: no. The default `model_chain` is empty, so `eidnara_folds()` is
   false and `apply_once` hands the request to `apply_additive_only`, which

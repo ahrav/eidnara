@@ -548,9 +548,9 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [status-read]: ../../../../../crates/daemon/src/lib.rs#L6267-L6321
 [age]: ../../../../../crates/daemon/src/lib.rs#L6321-L6332
 [health-read]: ../../../../../crates/daemon/src/lib.rs#L7937-L7976
-[cfg-compaction]: ../../../../../crates/daemon/src/config.rs#L150
-[cfg-models]: ../../../../../crates/daemon/src/config.rs#L148
-[cfg-user-mem]: ../../../../../crates/daemon/src/config.rs#L155
+[cfg-compaction]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L121
+[cfg-models]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L119
+[cfg-user-mem]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L126
 [plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L265-L268
 
 [cas-retry]: ../../../../../crates/daemon/src/transform.rs#L1951-L1990

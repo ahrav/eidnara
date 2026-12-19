@@ -39,7 +39,7 @@ import {
 } from "../adapters/opencode";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
-import { type EidnaraModes, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
+import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { restoreFiles, snapshotFiles } from "../lib/file-snapshot";
 import {
     assertJsoncConfigsParseable,
@@ -78,12 +78,12 @@ function resolveWriterModes(
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
-    const overrides = projectModeOverrides(projectConfigPath, modes);
-    if (overrides.length > 0) {
-        log.warn(
-            `Project config ${projectConfigPath} overrides ${overrides.join(", ")}; OpenCode's native settings follow the shared config, so this project may run both Eidnara and native compaction, or neither. Adjust one of the configs if that is not intended.`,
-        );
-    }
+    const warning = projectModeWarning(
+        projectConfigPath,
+        modes,
+        "OpenCode's native settings follow the shared config, and Eidnara memory is off in this project. Adjust one of the configs if that is not intended.",
+    );
+    if (warning !== undefined) log.warn(warning);
     return modes;
 }
 

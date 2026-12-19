@@ -1342,6 +1342,8 @@ impl ConfigKey {
             | Self::HistorySummarizerContextLimitTokens
             | Self::MemoryClassifierReviewUserMemoriesSchedule
             | Self::UserMemoriesEnabled
+            | Self::MemoryEnabled
+            | Self::MemoryAutoPromote
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
@@ -1361,14 +1363,12 @@ impl ConfigKey {
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
-            | Self::MemoryEnabled
             | Self::MemoryAutoInjectEnabled
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
             | Self::TerseTextCompressionEnabled
             | Self::TerseTextCompressionMinChars
-            | Self::MemoryAutoPromote
             | Self::SmartDrops
             | Self::TemporalAwareness
             | Self::PromptSurfaceGuidanceOverrideText
@@ -2331,6 +2331,18 @@ mod tests {
         let project = serde_json::json!({ "execute_threshold_percentage": 91 });
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(cfg.execute_threshold_percentage, 90.0);
+
+        let (cfg, warnings) = merge_tiers_with_warnings(
+            Some(&serde_json::json!({ "execute_threshold_percentage": 80 })),
+            Some(&serde_json::json!({ "execute_threshold_percentage": 40 })),
+        );
+        assert_eq!(cfg.execute_threshold_percentage, 80.0);
+        assert_eq!(
+            warnings,
+            [
+                "ignoring /execute_threshold_percentage from project tier; project tier may only raise it"
+            ]
+        );
     }
 
     #[test]
@@ -2699,6 +2711,17 @@ mod tests {
         );
         assert!(!cfg.user_memory_collection_enabled);
         assert!(warnings.is_empty(), "{warnings:?}");
+
+        let (_, warnings) = merge_tiers_with_warnings(
+            Some(&closed_user),
+            Some(&serde_json::json!({ "user_memories": { "enabled": true } })),
+        );
+        assert_eq!(
+            warnings,
+            [
+                "ignoring /user_memories/enabled from project tier; project tier may only turn it off"
+            ]
+        );
     }
 
     #[test]
@@ -2765,6 +2788,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModuleFallbackModels,
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
+                ConfigKey::MemoryEnabled,
                 ConfigKey::MemoryAutoCapture,
                 ConfigKey::MemoryPastedTextEnabled,
                 ConfigKey::SourceCaptureEnabled,
@@ -2782,6 +2806,7 @@ mod tests {
                 ConfigKey::MemoryInjectionBudgetTokens,
                 ConfigKey::MemoryBudgetTokens,
                 ConfigKey::UserProfileBudgetTokens,
+                ConfigKey::MemoryAutoPromote,
                 ConfigKey::UserMemoriesEnabled,
                 ConfigKey::MemoryClassifierReviewUserMemoriesSchedule,
                 ConfigKey::HistorySummarizerContextLimitTokens,

@@ -629,6 +629,9 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
 const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote"] as const;
 
+export const PROJECT_TIER_IGNORED =
+    "Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+
 /**
  * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
  * leaf (`memory.enabled` or `memory.auto_promote`) of an object-valued project `memory` block
@@ -656,26 +659,35 @@ export function constrainProjectMemorySwitches(args: {
     return warnings;
 }
 
+/** A decoded config tier and the name a restored-switch warning gives it. */
+export interface MemoryOptOutTier {
+    tier: "user" | "project";
+    raw: Record<string, unknown>;
+}
+
 /**
- * A literal `false` for `memory.enabled` or `memory.auto_promote` in any of `tiers` survives a
- * schema recovery that falls back to defaults: `config` takes that `false`, with one warning per
- * restored switch.
+ * `config` takes a literal `false` for `memory.enabled` or `memory.auto_promote` from any of
+ * `tiers` when its own value differs, with one warning per restored switch that names every tier
+ * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
+ * that replaced the value the tier set.
  */
 export function keepMemorySwitchOptOuts(
     config: { memory: { enabled: boolean; auto_promote: boolean } },
-    tiers: readonly Record<string, unknown>[],
+    tiers: readonly MemoryOptOutTier[],
 ): string[] {
     const warnings: string[] = [];
     for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
         if (config.memory[leaf] === false) continue;
-        const optedOut = tiers.some(
-            (tier) => isPlainObject(tier.memory) && tier.memory[leaf] === false,
-        );
-        if (!optedOut) continue;
+        const sources = tiers
+            .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
+            .map(({ tier }) => tier);
+        if (sources.length === 0) continue;
         config.memory[leaf] = false;
-        warnings.push(
-            `Config recovery kept memory.${leaf} false because a config file sets it to false.`,
-        );
+        const holders =
+            sources.length === 1
+                ? `the ${sources[0]} config sets`
+                : `the ${sources.join(" and ")} configs set`;
+        warnings.push(`Config recovery kept memory.${leaf} false because ${holders} it to false.`);
     }
     return warnings;
 }

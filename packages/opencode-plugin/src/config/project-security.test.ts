@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
     constrainProjectThresholdOverrides,
+    keepMemorySwitchOptOuts,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 
@@ -1126,5 +1127,34 @@ describe("constrainProjectThresholdOverrides", () => {
                 ),
             ]);
         }
+    });
+});
+
+describe("keepMemorySwitchOptOuts", () => {
+    const config = (enabled: boolean, auto_promote: boolean) => ({
+        memory: { enabled, auto_promote },
+    });
+
+    it("names every tier that holds the restored false and only ever writes false", () => {
+        const both = config(true, true);
+        expect(
+            keepMemorySwitchOptOuts(both, [
+                { tier: "user", raw: { memory: { enabled: false } } },
+                { tier: "project", raw: { memory: { enabled: false, auto_promote: false } } },
+            ]),
+        ).toEqual([
+            "Config recovery kept memory.enabled false because the user and project configs set it to false.",
+            "Config recovery kept memory.auto_promote false because the project config sets it to false.",
+        ]);
+        expect(both).toEqual(config(false, false));
+
+        const untouched = config(true, false);
+        expect(
+            keepMemorySwitchOptOuts(untouched, [
+                { tier: "user", raw: { memory: { enabled: "false", auto_promote: true } } },
+                { tier: "project", raw: { memory: false } },
+            ]),
+        ).toEqual([]);
+        expect(untouched).toEqual(config(true, false));
     });
 });

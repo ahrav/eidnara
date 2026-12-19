@@ -2,6 +2,8 @@
 
 Baseline: `913234433ae36a80a6e22c6aac14c7f9aab74386`, 2026-09-10.
 The [scope and provenance](../catalog.md#scope-and-provenance) apply here.
+The `sched-default` and `sched-accept` links name their lines in the current
+tree; #1308 resolved them by symbol.
 
 ## Discovery trigger
 
@@ -180,8 +182,8 @@ The frozen copy is a test-only function kept because the change replaces
 [t-extreme]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L2568
 [t-vixie]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L2582
 [sched-due]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735-L737
-[sched-default]: ../../../../../crates/daemon/src/config.rs#L194
-[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1306-L1328
+[sched-default]: ../../../../../crates/daemon/src/config.rs#L318
+[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1721-L1739
 [jump-head]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L254-L366
 [advance-head]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L567-L606
 [diff-head]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L2078-L2565

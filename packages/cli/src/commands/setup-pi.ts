@@ -7,7 +7,7 @@ import { stringify as stringifyJsonc } from "comment-json";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
-import { type EidnaraModes, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
+import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { pickModel } from "../lib/model-picker";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
@@ -401,12 +401,12 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(process.cwd());
-    const overrides = projectModeOverrides(projectConfigPath, eidnara);
-    if (overrides.length > 0) {
-        prompts.log.warn(
-            `Project config ${projectConfigPath} overrides ${overrides.join(", ")}; ${host.displayName}'s native settings follow the shared config, so this project may run both Eidnara and the native manager, or neither. Adjust one of the configs if that is not intended.`,
-        );
-    }
+    const projectWarning = projectModeWarning(
+        projectConfigPath,
+        eidnara,
+        `${host.displayName}'s native settings follow the shared config, so this project may run neither Eidnara memory nor the native memory manager. Adjust one of the configs if that is not intended.`,
+    );
+    if (projectWarning !== undefined) prompts.log.warn(projectWarning);
     const rollbackHost =
         (await host.beforeWrite?.({
             binaryPath: binary.path,
