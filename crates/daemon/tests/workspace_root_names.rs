@@ -10,9 +10,10 @@
 //! valid route identities on the host wire, and the tests hold each to what the idea needs of the tree: the
 //! wire admits it, the daemon keeps its spelling, and no call resolves or creates it.
 //!
-//! - `/proc/eidnara-workspace/<hex64>`. The process file system holds only the names the kernel gives it: a
-//!   lookup of another name and a `mkdir` of it both answer that no such entry exists. The daemon reads that
-//!   root as it reads the specification's, a directory that is absent, so a bind logs nothing.
+//! - `/proc/eidnara-workspace/./<hex64>`, the specification's root moved under the process file system. That
+//!   file system holds only the names the kernel gives it: a lookup of another name and a `mkdir` of it both
+//!   answer that no such entry exists. The daemon reads that root as it reads the specification's, a directory
+//!   that is absent, so a bind logs nothing.
 //! - A root of exactly 4,096 bytes in one component. Linux resolves and creates no path of 4,096 bytes or more
 //!   (`PATH_MAX` counts the ending NUL), and the wire admits a `project_root` of up to 4,096 bytes, so this is
 //!   the one length that is a route identity and no path. The daemon's read of a project config file under it
@@ -49,10 +50,10 @@ fn workspace_hex(workspace: &str) -> String {
     sha256_hex(&bytes)
 }
 
-/// A root under the process file system: a function of the workspace id alone, as the specification's root is.
+/// The specification's root under the process file system, a function of the workspace id alone.
 fn proc_root(workspace: &str) -> PathBuf {
     PathBuf::from(format!(
-        "/proc/eidnara-workspace/{}",
+        "/proc/eidnara-workspace/./{}",
         workspace_hex(workspace)
     ))
 }
