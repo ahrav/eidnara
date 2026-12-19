@@ -94,6 +94,10 @@ pub struct ValidateOptions {
     /// Explicit wrapup runs retain their final history_segment instead of deleting it during cleanup.
     #[serde(default)]
     pub force_keep_last_history_segment: bool,
+    /// An extraction-free firing publishes history segments only: validation drops its facts,
+    /// events, user observations, and primer candidates, whatever the model returned.
+    #[serde(default)]
+    pub extraction_free: bool,
 }
 
 fn default_true() -> bool {
@@ -109,6 +113,7 @@ impl Default for ValidateOptions {
             auto_promote: true,
             user_memory_collection_enabled: false,
             force_keep_last_history_segment: false,
+            extraction_free: false,
         }
     }
 }
@@ -686,7 +691,7 @@ pub fn validate_history_summarizer_output(
         .first()
         .zip(history_segments.last())
         .map(|(first, last)| first.start_message..=last.end_message);
-    let (extraction, facts) = if !options.memory_enabled {
+    let (extraction, facts) = if !options.memory_enabled || options.extraction_free {
         (ExtractionOutcome::NotRequested, Vec::new())
     } else if let Some(failure) = parsed.fact_syntax_failure {
         (ExtractionOutcome::Rejected { failure }, Vec::new())
@@ -735,7 +740,9 @@ pub fn validate_history_summarizer_output(
         .events
         .into_iter()
         .filter(|event| {
-            if options.force_keep_last_history_segment {
+            if options.extraction_free {
+                false
+            } else if options.force_keep_last_history_segment {
                 matches!(event.at_history_segment, Some(index) if (1..persisted_count).contains(&index))
             } else {
                 keep_side_channel(event.at_history_segment, persisted_count, discarded_last)
@@ -746,7 +753,8 @@ pub fn validate_history_summarizer_output(
         .primer_candidates
         .into_iter()
         .filter(|candidate| {
-            !options.force_keep_last_history_segment
+            !options.extraction_free
+                && !options.force_keep_last_history_segment
                 && keep_side_channel(
                     candidate.origin_history_segment_index,
                     persisted_count,
@@ -759,7 +767,8 @@ pub fn validate_history_summarizer_output(
         .user_observations
         .into_iter()
         .filter(|observation| {
-            !options.force_keep_last_history_segment
+            !options.extraction_free
+                && !options.force_keep_last_history_segment
                 && keep_side_channel(
                     observation.origin_history_segment_index,
                     persisted_count,
@@ -2237,5 +2246,55 @@ full narrative
         assert_eq!(result.history_segments.len(), 2);
         assert_eq!(result.events.len(), 1);
         assert_eq!(result.events[0].at_history_segment, Some(1));
+    }
+
+    #[test]
+    fn an_extraction_free_firing_keeps_history_and_drops_every_candidate() {
+        let extra = r#"
+<facts>
+<PROJECT_RULES>
+* [at_history_segment=1] [s1:0-5] Keep the rule.
+</PROJECT_RULES>
+</facts>
+<events>
+<causal_incident at_history_segment="1"><summary>The card ends in 4242.</summary></causal_incident>
+</events>
+<user_observations>
+* [at_history_segment=1] The user prefers short answers.
+</user_observations>
+<primer_candidates>
+<primer at_history_segment="1">Which card ends in 4242?</primer>
+</primer_candidates>
+"#;
+        let text = xml(&[(1, 2, "first"), (3, 4, "second")], 5, extra);
+        let validate = |extraction_free: bool| {
+            validate_history_summarizer_output(
+                &text,
+                &aliased_chunk(1, 4),
+                &[],
+                ValidateOptions {
+                    in_emergency: true,
+                    extraction_free,
+                    ..ValidateOptions::default()
+                },
+            )
+            .expect("the output validates")
+        };
+
+        let kept = validate(false);
+        assert_eq!(kept.extraction, ExtractionOutcome::Accepted { count: 1 });
+        assert_eq!(kept.facts.len(), 1);
+        assert_eq!(kept.events.len(), 1);
+        assert_eq!(kept.user_observations.len(), 1);
+        assert_eq!(kept.primer_candidates.len(), 1);
+
+        let dropped = validate(true);
+        assert_eq!(dropped.history_segments, kept.history_segments);
+        assert_eq!(dropped.unprocessed_from, kept.unprocessed_from);
+        assert_eq!(dropped.extraction, ExtractionOutcome::NotRequested);
+        assert!(dropped.facts.is_empty());
+        assert!(dropped.events.is_empty());
+        assert!(dropped.user_observations.is_empty());
+        assert!(dropped.primer_candidates.is_empty());
     }
 }

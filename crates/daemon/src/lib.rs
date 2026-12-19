@@ -5510,6 +5510,7 @@ impl HandlerCore {
         let config = self.effective_config(&binding.project_root);
         let memory_enabled = config.memory_enabled && !parsed.capture_paused;
         let collect_user_memory = config.user_memory_collection_enabled && !parsed.capture_paused;
+        let extraction_free = parsed.capture_paused;
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -5707,6 +5708,7 @@ impl HandlerCore {
                                     auto_promote: config.auto_promote,
                                     user_memory_collection_enabled: collect_user_memory,
                                     force_keep_last_history_segment: false,
+                                    extraction_free,
                                 },
                                 publication_floor_ordinal: range.to_ordinal,
                                 now_ms: now,
@@ -41795,13 +41797,39 @@ mod tests {
         }
     }
 
-    /// The producer supplies the same fact even when the prompt disables extraction, isolating
-    /// the effect of `capture_paused`.
+    /// The producer returns a fact, an event, and a primer candidate even when the prompt
+    /// disables extraction, isolating the effect of `capture_paused`.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_paused_pass_folds_history_and_keeps_no_summarizer_fact() {
+    async fn a_paused_pass_folds_history_and_keeps_no_summarizer_candidate() {
         for paused in [true, false] {
             let producer = Arc::new(ProducerState::default());
-            *producer.next_fact.lock().unwrap() = Some("Staging uses port 4321.".to_string());
+            let hook_producer = Arc::clone(&producer);
+            *producer
+                .on_await_output
+                .lock()
+                .expect("await-output hook mutex") = Some(Box::new(move || {
+                let prompt = hook_producer
+                    .prompts
+                    .lock()
+                    .expect("prompts mutex")
+                    .last()
+                    .cloned()
+                    .expect("producer prompt");
+                let (start, end) = prompt_ordinal_range(&prompt).expect("prompt ordinal range");
+                let text = format!(
+                    r#"<output><history_segments><history_segment start="{start}" end="{end}" title="paused arc" episode_type="feature" importance="60"><p1>paused summary</p1><p2>short summary</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>* Staging uses port 4321.</PROJECT_RULES></facts><events><causal_incident at_history_segment="1"><summary>The card ends in 4242.</summary></causal_incident></events><primer_candidates><primer at_history_segment="1">Which card ends in 4242?</primer></primer_candidates><meta><messages_processed>{start}-{end}</messages_processed><unprocessed_from>{}</unprocessed_from></meta></output>"#,
+                    end + 1
+                );
+                hook_producer
+                    .await_results
+                    .lock()
+                    .expect("await results mutex")
+                    .push_back(Ok(ProducerOutput {
+                        text,
+                        length_capped: false,
+                        model: None,
+                    }));
+            }));
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::clone(&producer), default_test_config());
             let mut transform = request(big_messages());
@@ -41818,11 +41846,18 @@ mod tests {
             );
             let state = store.load("ses").unwrap().meta.history_summarizer;
             assert_eq!(state.counters.published, 1, "{state:?}");
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            let kept = usize::from(!paused);
             assert_eq!(
                 state.memory_reviewer_nonadmission.latest.is_some(),
                 !paused,
                 "{state:?}"
             );
+            assert_eq!(
+                store.load_history_segment_events("ses").unwrap().len(),
+                kept
+            );
+            assert_eq!(store.load_primer_candidates("ses").unwrap().len(), kept);
         }
     }
 

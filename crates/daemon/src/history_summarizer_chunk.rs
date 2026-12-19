@@ -1071,6 +1071,7 @@ pub fn assemble_history_summarizer_firing(
                 auto_promote: config.auto_promote,
                 user_memory_collection_enabled: config.user_memory_collection_enabled,
                 force_keep_last_history_segment: config.force_keep_last_history_segment,
+                extraction_free: config.extraction_free,
             },
             now_ms,
             failure_backoff_at_ms: config.failure_backoff_at_ms,

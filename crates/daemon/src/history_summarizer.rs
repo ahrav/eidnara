@@ -3370,6 +3370,7 @@ mod tests {
             auto_promote: true,
             user_memory_collection_enabled: false,
             force_keep_last_history_segment: false,
+            extraction_free: false,
         }
     }
 
@@ -6723,6 +6724,7 @@ mod tests {
                 auto_promote: true,
                 user_memory_collection_enabled: true,
                 force_keep_last_history_segment: false,
+                extraction_free: false,
             },
         )
         .expect("validation succeeds");
@@ -6748,6 +6750,7 @@ mod tests {
                 auto_promote: true,
                 user_memory_collection_enabled: true,
                 force_keep_last_history_segment: false,
+                extraction_free: false,
             },
         )
         .expect("history still validates");
