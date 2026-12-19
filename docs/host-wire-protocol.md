@@ -2812,8 +2812,10 @@ well, because the window, its folded history, and native summaries can still hol
 A pass that carries `capture_paused: true` is served as any other pass. It queues no capture source, judges no
 failed command, records no named file, and offers nothing to source capture. Its history summarizer firing, a
 wrapup of its snapshot, and the recovery of a firing it observes run with `memory.enabled` and user-observation
-collection treated as off: the summarizer prompt asks for history segments only, and the publication keeps no
-fact and no user observation. An omitted field and `capture_paused: false` leave the ordinary rules in effect.
+collection treated as off: the summarizer prompt asks for history segments only, validation keeps the
+history segments alone and drops every fact, event, user observation, and primer candidate the model returns, and
+a reserved publication it would republish settles unpublished. An omitted field and `capture_paused: false`
+leave the ordinary rules in effect.
 
 After a resume, a checkpoint offers only user messages written after the resume. A message whose write time is
 missing or unreadable counts as written during the pause. On Pi the write time is the earlier of the entry's
