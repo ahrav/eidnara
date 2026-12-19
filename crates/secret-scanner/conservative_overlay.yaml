@@ -407,3 +407,10 @@ rules:
   radius: 256
   value_group: value
   credential_form: private_key_body
+# A Google OAuth access token: `ya29.` and a base64url body of at least 20
+# characters. The body admits `-`, so the rule carries no trailing word
+# boundary, as for `magic-anthropic-api-key`.
+- name: magic-google-oauth-token
+  regex: '\bya29\.[A-Za-z0-9_-]{20,}'
+  anchors: [ya29.]
+  radius: 256

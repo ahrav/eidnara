@@ -475,6 +475,41 @@ describe("redactSecretText — credential shapes", () => {
         expect(redactSecretText("sk_live_short")).toBe("sk_live_short");
     });
 
+    test("redacts bare GitLab, npm, and Google OAuth tokens", () => {
+        const gitlab = `glpat-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`;
+        const npm = `npm_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1"}${"Hs5Jf0GaTe3Y"}`;
+        const google = `ya29.${"a0AfB_byC1x9Lm2"}${"Qp7Rt4-Kz8Wn3"}`;
+        expect(redactSecretText(`push with ${gitlab} now`)).toBe(
+            "push with <GITLAB_PAT_REDACTED> now",
+        );
+        expect(redactSecretText(`${gitlab}${"Ab3dE5fGh7"}.01abc23de`)).toBe(
+            "<GITLAB_PAT_REDACTED>",
+        );
+        expect(redactSecretText(`publish with ${npm} now`)).toBe(
+            "publish with <NPM_TOKEN_REDACTED> now",
+        );
+        expect(redactSecretText(`call with ${google} now`)).toBe(
+            "call with <GOOGLE_OAUTH_TOKEN_REDACTED> now",
+        );
+        for (const token of [gitlab, npm, google]) {
+            expect(sanitizeDiagnosticText(`log: ${token}`), token).not.toContain(token);
+            expect(hasShareabilitySensitiveText(token), token).toBe(true);
+        }
+    });
+
+    test("ordinary text near the GitLab, npm, and Google OAuth prefixes stays as written", () => {
+        for (const input of [
+            "Run npm install, then push the branch to GitLab and call the Google API.",
+            "glpat-short",
+            "npm_config_registry=https://registry.npmjs.org/",
+            `npm_${"a".repeat(35)}`,
+            "ya29.short",
+            `papaya29.${"a0AfBbyC1x9Lm2Qp7Rt4"}`,
+        ]) {
+            expect(redactSecretText(input), input).toBe(input);
+        }
+    });
+
     test("a URL with a port, a path colon, or no password is not userinfo", () => {
         for (const url of [
             "http://localhost:8080/health",
