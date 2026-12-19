@@ -2,6 +2,9 @@
 
 Baseline: `913234433ae36a80a6e22c6aac14c7f9aab74386`, 2026-09-10.
 The [scope and provenance](../catalog.md#scope-and-provenance) apply here.
+A link into `crates/daemon/src/config.rs` that is pinned to the baseline commit
+names its line at the baseline; a relative link into that file names its line in
+the current tree. #1308 resolved each of them by symbol.
 
 ## Discovery trigger
 
@@ -26,7 +29,7 @@ privilege rules that a project tier must never bypass.
   bounded read of the override file on every call, no mtime gate), and
   returned a clone of the merged config on every call. At HEAD that work is
   the memo miss path of [`effective_from_sources`][eff-warn], which returns
-  a new `Arc` at [`:636`][eff-clone]. Its doc at [`:515-519`][eff-warn-doc]
+  a new `Arc` at [`:908`][eff-clone]. Its doc at [`:800-804`][eff-warn-doc]
   says tier read failures are reported on every load so a long-running
   daemon keeps surfacing them.
 - One [`ConfigCache`][cache-struct] holds one `user` and one `project`
@@ -42,7 +45,7 @@ privilege rules that a project tier must never bypass.
   wrapup path at [`:5956`][call-wrapup]. [`bind`][call-bind] freezes a copy
   into `SessionBinding`, whose doc at [`:248-249`][binding-doc] says config
   can change while the route stays open.
-- The mtime test at [`:2644-2682`][t-mtime] rewrites the user file with the
+- The mtime test at [`:2165-2202`][t-mtime] rewrites the user file with the
   original mtime restored and asserts the old value is returned, then
   asserts a new mtime reloads; that is the staleness contract at HEAD.
 
@@ -83,8 +86,8 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 
 ### Q: Keep reporting tier read failures on every load?
 
-- Sources examined: [`:515-519`][eff-warn-doc], [`:520-638`][eff-warn],
-  [`read_tier_cached:725-761`][tier-cached].
+- Sources examined: [`:800-804`][eff-warn-doc], [`:805-922`][eff-warn],
+  [`read_tier_cached:368-398`][tier-cached].
 - Findings: The cache bypasses its hit path when `warning` is set, so a
   failing file is re-read and re-warned on every call. The doc states this as
   intent. A merged cache that stores the result silences the repeat unless it
@@ -163,18 +166,18 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 [call-fire]: ../../../../../crates/daemon/src/lib.rs#L5562
 [call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L5968
 [call-bind]: ../../../../../crates/daemon/src/lib.rs#L13098-L13099
-[tier-struct]: ../../../../../crates/daemon/src/config.rs#L301-L311
-[cache-struct]: ../../../../../crates/daemon/src/config.rs#L314-L320
-[eff-proj]: ../../../../../crates/daemon/src/config.rs#L517-L527
-[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L574-L578
-[eff-warn]: ../../../../../crates/daemon/src/config.rs#L579-L699
-[eff-clone]: ../../../../../crates/daemon/src/config.rs#L697
-[tier-cached]: ../../../../../crates/daemon/src/config.rs#L786-L822
-[guidance]: ../../../../../crates/daemon/src/config.rs#L855-L919
-[merge]: ../../../../../crates/daemon/src/config.rs#L1150
-[raise-only]: ../../../../../crates/daemon/src/config.rs#L946-L948
-[t-mtime]: ../../../../../crates/daemon/src/config.rs#L2776-L2826
-[memo-head]: ../../../../../crates/daemon/src/config.rs#L416-L514
-[identity-head]: ../../../../../crates/daemon/src/config.rs#L357-L414
-[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L574-L699
-[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L2845-L3253
+[tier-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L222-L228
+[cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
+[eff-proj]: ../../../../../crates/daemon/src/config.rs#L690-L698
+[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L800-L804
+[eff-warn]: ../../../../../crates/daemon/src/config.rs#L805-L922
+[eff-clone]: ../../../../../crates/daemon/src/config.rs#L908
+[tier-cached]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L368-L398
+[guidance]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L414-L496
+[merge]: ../../../../../crates/daemon/src/config.rs#L1462
+[raise-only]: ../../../../../crates/daemon/src/config.rs#L1486-L1497
+[t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
+[memo-head]: ../../../../../crates/daemon/src/config.rs#L567-L685
+[identity-head]: ../../../../../crates/daemon/src/config.rs#L508-L565
+[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L805-L922
+[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L3770-L4158

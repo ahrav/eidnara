@@ -12,6 +12,9 @@ timing-sensitive case; no workspace pass is claimed.
 The system is `eidnara`, at
 `913234433ae36a80a6e22c6aac14c7f9aab74386`, checked on 2026-09-10.
 The [catalog scope](catalog.md#scope-and-provenance) governs this inventory.
+#1308 resolved the link definitions into `crates/daemon/src/config.rs` by test
+name: a relative link names the test in the current tree, and `t-mtime` is
+pinned to the baseline commit, the only tree that holds its test.
 The supplied audit motivates inspection of these checks; external plans and
 incidents are not supplied, and final scope confirmation is pending.
 
@@ -869,19 +872,19 @@ not a claim that no related check exists anywhere in the repository.
 [t-extreme]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L2568
 [t-golden-cron]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L1557
 [t-sched-cron]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L1027
-[t-mtime]: ../../../../crates/daemon/src/config.rs#L2777
-[t-memo-change]: ../../../../crates/daemon/src/config.rs#L2846
-[t-memo-raise]: ../../../../crates/daemon/src/config.rs#L2920
-[t-memo-fallback]: ../../../../crates/daemon/src/config.rs#L2977
-[t-memo-unread]: ../../../../crates/daemon/src/config.rs#L3017
-[t-memo-symlink]: ../../../../crates/daemon/src/config.rs#L3100
-[t-memo-relink]: ../../../../crates/daemon/src/config.rs#L3141
-[t-memo-future]: ../../../../crates/daemon/src/config.rs#L3183
-[t-memo-exchange]: ../../../../crates/daemon/src/config.rs#L3201
-[t-memo-map]: ../../../../crates/daemon/src/config.rs#L3069
-[t-raise]: ../../../../crates/daemon/src/config.rs#L1922
-[t-gate]: ../../../../crates/daemon/src/config.rs#L2263
-[t-hostile]: ../../../../crates/daemon/src/config.rs#L2332
+[t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
+[t-memo-change]: ../../../../crates/daemon/src/config.rs#L3770
+[t-memo-raise]: ../../../../crates/daemon/src/config.rs#L3842
+[t-memo-fallback]: ../../../../crates/daemon/src/config.rs#L3899
+[t-memo-unread]: ../../../../crates/daemon/src/config.rs#L3938
+[t-memo-symlink]: ../../../../crates/daemon/src/config.rs#L4021
+[t-memo-relink]: ../../../../crates/daemon/src/config.rs#L4062
+[t-memo-future]: ../../../../crates/daemon/src/config.rs#L4104
+[t-memo-exchange]: ../../../../crates/daemon/src/config.rs#L4122
+[t-memo-map]: ../../../../crates/daemon/src/config.rs#L3990
+[t-raise]: ../../../../crates/daemon/src/config.rs#L2329
+[t-gate]: ../../../../crates/daemon/src/config.rs#L2685
+[t-hostile]: ../../../../crates/daemon/src/config.rs#L3127
 [t-panic-internal]: ../../../../crates/host-runtime/tests/dispatch.rs#L551
 [t-panic-stderr]: ../../../../crates/host-runtime/tests/dispatch.rs#L603
 [t-panic-child]: ../../../../crates/host-runtime/tests/dispatch.rs#L643

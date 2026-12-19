@@ -110,4 +110,35 @@ describe("Pi in-process re-init latch (#247)", () => {
         expect(enabled.commands.length).toBeGreaterThan(0);
         expect(__test.isPiEidnaraActiveInProcess()).toBe(true);
     }, 15_000);
+
+    it("a user enabled false holds when a project command fails config recovery", async () => {
+        const root = isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(userConfigPath(root), JSON.stringify({ enabled: false }));
+        const project = join(root, "project");
+        mkdirSync(join(project, ".eidnara"), { recursive: true });
+        writeFileSync(
+            join(project, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ command: { review: { template: 7 } } }),
+        );
+        const originalCwd = process.cwd();
+        process.chdir(project);
+        try {
+            const disabled = createCountingPi();
+            await eidnaraPiExtension(disabled.pi);
+            expect(disabled.events).toEqual([]);
+            expect(disabled.tools).toEqual([]);
+            expect(disabled.commands).toEqual([]);
+
+            rmSync(userConfigPath(root));
+            const enabled = createCountingPi();
+            await eidnaraPiExtension(enabled.pi);
+            expect(enabled.events).toContain("session_shutdown");
+            expect(enabled.commands.length).toBeGreaterThan(0);
+        } finally {
+            process.chdir(originalCwd);
+        }
+    }, 15_000);
 });

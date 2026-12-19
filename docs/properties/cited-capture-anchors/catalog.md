@@ -11,7 +11,8 @@ reference against the branch that adds this part, based on `3a3b916b7`. U2
 ([#1135](https://github.com/ahrav/eidnara/issues/1135)), and U4
 ([#1136](https://github.com/ahrav/eidnara/issues/1136)) re-verify every
 reference at their own branches. A reference `path:line` names the first line of
-the function, constant, or test it cites at the latest of those branches.
+the function, constant, or test it cites at the latest of those branches. #1308
+re-verified every reference into `crates/daemon/src/config.rs` at its branch.
 
 ## Scope
 
@@ -77,11 +78,13 @@ code named, and states the intended reachability. Every existing check named in 
 - `default-production`: reached with the shipped configuration. Memory
   capture runs when `memory_enabled`, `auto_promote`, and
   `memory_auto_capture` are on (`crates/daemon/src/memory_capture.rs:1883`),
-  and all three default to on (`crates/daemon/src/config.rs:199-199`, `:201`, `:207`).
+  and all three default to on (`crates/daemon/src/config.rs:304-304`, `:316`,
+  `:307`; corrected by symbol from lines 200, 202, and 208).
 - `explicit-config-only`: reached only when source capture is enabled, or,
   where a record says so, when `memory.statement_reading.enabled` is set
   (default off);
-  `source_capture_enabled` defaults to off (`crates/daemon/src/config.rs:202`).
+  `source_capture_enabled` defaults to off (`crates/daemon/src/config.rs:309`;
+  corrected by symbol from line 203).
 - `test-only`: no production caller at the branch tip. Nothing outside
   `crates/kernel` calls `evaluate_batch` or builds an `ApplicabilityRequest`.
 

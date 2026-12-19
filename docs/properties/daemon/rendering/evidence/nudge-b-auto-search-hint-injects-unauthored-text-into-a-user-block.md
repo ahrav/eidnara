@@ -103,7 +103,8 @@ The selection is a local inverse-document-frequency sum, not a call into
   least one token that appears in fewer than half the pool.
 - `:8953-8958` — the top score must clear `score_threshold`, which is
   `req.auto_search_score_threshold`, default 0.6
-  (`crates/daemon/src/config.rs:39`).
+  (`crates/daemon/src/config.rs:43`, `DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD` in the
+  current tree, corrected by symbol from line 40).
 
 A caller therefore has fine-grained influence over which archived fragments get
 injected: pick rare tokens that appear in the history_segment you want surfaced.

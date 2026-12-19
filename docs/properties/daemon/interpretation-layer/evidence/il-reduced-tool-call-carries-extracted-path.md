@@ -46,7 +46,8 @@ A `reduced_block` test over a flattened call with an input under each key of
   to high.
 
 ### Q: Does the record run under `DaemonConfig::default()`, as the source's label says?
-- Sources examined: `crates/daemon/src/config.rs:190`, `:232-238`;
+- Sources examined: `crates/daemon/src/config.rs:301`, `:378-382` in the current
+  tree, corrected by symbol from lines 191 and 233 to 239;
   `crates/daemon/src/transform.rs:3352-3353`, `:3366-3372`, `:5201`, `:11895`.
 - Findings: no. The default `model_chain` is empty, so `eidnara_folds()` is
   false and `apply_once` hands the request to `apply_additive_only`, which

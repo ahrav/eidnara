@@ -10,12 +10,18 @@ behavior, test counts, or CI selection.
 
 | Subject | Current disposition | Evidence |
 | --- | --- | --- |
-| Adjacent-only model-chain premise | Invalidated; uniqueness guarantee and unaudited regression check retained | Full deduplication at `crates/daemon/src/config.rs:1011-1015`; non-adjacent-repeat check at `crates/daemon/src/config.rs:2311-2320` |
-| Silent malformed-file premise | Invalidated; path-bearing diagnostic guarantee retained | Tier warning storage at `crates/daemon/src/config.rs:407-438`, collection at `crates/daemon/src/config.rs:307-327`, and existing check at `crates/daemon/src/config.rs:2259-2308` |
-| Clamp diagnostics and threshold floor | Active; user-only inputs isolate range behavior from tier warnings | Clamps at `crates/daemon/src/config.rs:811-813` and `crates/daemon/src/config.rs:888-930`; zero rejection at `crates/daemon/src/config.rs:1017-1023` |
+| Adjacent-only model-chain premise | Invalidated; uniqueness guarantee and unaudited regression check retained | Full deduplication at `config.rs:950-953`; non-adjacent-repeat check at `config.rs:2185-2194` |
+| Silent malformed-file premise | Invalidated; path-bearing diagnostic guarantee retained | Tier warning storage at `config.rs:362-393`, collection at `config.rs:262-282`, and existing check at `config.rs:2133-2182` |
+| Clamp diagnostics and threshold floor | Active; user-only inputs isolate range behavior from tier warnings | Clamps at `config.rs:750-752` and `config.rs:827-869`; zero rejection at `config.rs:955-961` |
 | Model-map differential | Active; scheduler map tests exist, but do not compare both walks | The golden deserializes maps and resolves them (`crates/daemon/src/scheduler.rs:923-932`, `crates/daemon/src/scheduler.rs:1011-1013`, `crates/daemon/src/scheduler.rs:1087-1096`); the daemon adapter remains scalar (`crates/daemon/src/transform.rs:5447-5454`) |
-| Chunk-budget totality | Active; proof corrected to the final integer clamp, not cast saturation | `crates/daemon/src/config.rs:28-29`, `crates/daemon/src/config.rs:39-46`, and existing boundary check at `crates/daemon/src/config.rs:1565-1571` |
+| Chunk-budget totality | Active; proof corrected to the final integer clamp, not cast saturation | `config.rs:28-29`, `config.rs:39-46`, and existing boundary check at `config.rs:1449-1455` |
 | Config-reader integration and CI | Existing coverage is inventoried as unaudited; the no-CI/no-integration premise is retired | Nondefault 500-token user-config check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`; workspace nextest at `.github/workflows/ci.yml:413-417` |
+
+Each bare `config.rs` coordinate in this table names a line of
+`crates/daemon/src/config.rs` in the tree of #330 (`63c22d924`), the working
+tree based on `74044960e`; that base commit is not in this repository's history.
+#1308 restored those coordinates by symbol, because earlier sweeps had moved
+each one by later changes' line offsets onto unrelated code.
 
 Counts are record and row censuses, not adequacy verdicts:
 
@@ -385,8 +391,11 @@ pointer" while its verdict column said **No**.
 `crates/daemon/src`, and then named as absence. `history_summarizer_timeout_ms` is read at
 `pi-plugin/src/index.ts:676` and threaded through `:1297`, `:1313`, `:1332`;
 `history_budget_percentage` at `:693` and `:1229`; `output_reserve` through
-`setOutputReserveConfig` at `pi-plugin/src/config/index.ts:427` and `:600`. Checked
-per key. The bucket is empty once the search leaves one crate.
+`setOutputReserveConfig` at lines 427 and 600 of `pi-plugin/src/config/index.ts`.
+These discovery-time lines come from the source tree the catalog was copied
+from, which this repository does not hold, so they are unverified here; in the
+current tree the import and call are `packages/pi-plugin/src/config/index.ts:32`
+and `:544`. Checked per key. The bucket is empty once the search leaves one crate.
 
 **The replacement, and why the axis matters more than the number.** The matrix cuts
 by *which channel carries the key to the Rust reader*: 24 parsed by the Rust config

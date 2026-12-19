@@ -20,7 +20,11 @@ import {
 } from "./fold-authority";
 import type { LoadOutcome } from "./load-outcome";
 import {
+    constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
+    keepMemorySwitchOptOuts,
+    type MemoryOptOutTier,
+    PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 import { pruneNestedConfigLeaf } from "./prune-config-leaf";
@@ -283,9 +287,18 @@ interface ConfigRecovery {
     issuePaths: readonly PropertyKey[][];
 }
 
+/** Supplies tier context to `parsePluginConfig` when schema recovery fails. */
+interface RecoveryFallback {
+    /** The tier `rawConfig` came from, named when an opt-out survives the all-defaults result. */
+    tier: MemoryOptOutTier["tier"];
+    /** The validated user tier of a merged parse, whose clone replaces the all-defaults result. */
+    userTier?: EidnaraPluginConfig;
+}
+
 function parsePluginConfig(
     rawConfig: Record<string, unknown>,
     recoveries: ConfigRecovery[] = [],
+    retryFailure: RecoveryFallback = { tier: "user" },
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     assertKnownConfigKeys(rawConfig);
@@ -408,7 +421,17 @@ function parsePluginConfig(
         };
     }
 
+    if (retryFailure.userTier !== undefined) {
+        warnings.push(PROJECT_TIER_IGNORED);
+        return {
+            ...structuredClone(retryFailure.userTier),
+            configWarnings: [...preMigrationWarnings, ...warnings],
+        };
+    }
     warnings.push("Config recovery failed, using all defaults.");
+    warnings.push(
+        ...keepMemorySwitchOptOuts(defaults, [{ tier: retryFailure.tier, raw: rawConfig }]),
+    );
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
@@ -526,20 +549,26 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
+        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        projectSanitized = stripWarnings.length > 0 || thresholdWarnings.length > 0;
-        for (const warning of [...stripWarnings, ...thresholdWarnings]) {
+        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        projectSanitized = sanitizerWarnings.length > 0;
+        for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);
         }
     }
 
     const mergedRecoveries: ConfigRecovery[] = [];
-    const config = parsePluginConfig(mergedRaw, mergedRecoveries);
+    // When both tiers load and merged config recovery fails, `parsePluginConfig` falls back to `trustedBaseConfig`.
+    const config = parsePluginConfig(mergedRaw, mergedRecoveries, {
+        tier: userLoaded ? "user" : "project",
+        userTier: userLoaded && projectLoaded ? trustedBaseConfig : undefined,
+    });
     if (userLoaded && projectLoaded) {
         // A project override can hide an invalid user field from the merged parse.
         // The user-tier warning is kept unless the merged parse emitted the same warning.
@@ -556,6 +585,12 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
                 return `[project config] ${w}`;
             }),
         );
+    }
+    for (const warning of keepMemorySwitchOptOuts(config, [
+        { tier: "user", raw: userLoaded?.config ?? {} },
+        { tier: "project", raw: projectRaw },
+    ])) {
+        allWarnings.push(`[config] ${warning}`);
     }
 
     const admission = admissionOf(userLoaded, projectLoaded);
@@ -626,7 +661,10 @@ function parseRefusedTier(
     try {
         return parsePluginConfig(retained);
     } catch {
-        return parsePluginConfig({});
+        const config = parsePluginConfig({});
+        const kept = keepMemorySwitchOptOuts(config, [{ tier: "user", raw: written }]);
+        if (kept.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...kept];
+        return config;
     }
 }
 

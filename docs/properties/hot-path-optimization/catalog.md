@@ -878,7 +878,7 @@ them without creating implementation tickets.
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
 [pass-read]: ../../../crates/daemon/src/lib.rs#L9819-L9828
 [memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
-[memory-default]: ../../../crates/daemon/src/config.rs#L287
+[memory-default]: ../../../crates/daemon/src/config.rs#L304
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L346

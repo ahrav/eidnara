@@ -13,15 +13,26 @@ Source snapshot: working tree based on
 2026-09-09. Rust references below name `crates/daemon/src/config.rs`.
 TypeScript references name files under `packages/opencode-plugin/src/config/`.
 The [PR's decisions](https://github.com/ahrav/eidnara/pull/330) establish the
-intended tier policy; source and tests establish implementation evidence.
-The absent source-catalog `CONFIGURATION.md` is not current evidence.
+tier policy of that snapshot, which kept `memory.enabled` and
+`memory.auto_promote` project-allowed. [#1308](https://github.com/ahrav/eidnara/pull/1308)
+replaces that decision for these two switches only: a project may only turn
+either off, as `docs/host-wire-protocol.md:1727-1728` and the schema descriptions
+(`packages/opencode-plugin/src/config/schema/eidnara.ts:792` and `:819`) state.
+Source and tests establish implementation evidence. The absent source-catalog
+`CONFIGURATION.md` is not current evidence. A reference labeled "in the current
+tree" names its line in the tree of #1308; every other Rust line reference
+names the snapshot.
 
 ## Evidence trail
 
 `ConfigKey::pointer()` (`config.rs:588-618`) names 25 consumed keys.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
-implementation, not the expected policy used by the check.
+source snapshot, not the expected policy used by the check. In the current tree,
+`tier_class()` (`crates/daemon/src/config.rs:1379-1439`) assigns 30 of 41 keys
+to `UserOnly`, seven to `ProjectAllowed`, and four to `ProjectRaiseOnly`:
+`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`, and
+`user_memories.enabled`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
 examines each supplied project key. A user-only key warns without calling
@@ -31,20 +42,50 @@ holds. A changed but rejected candidate warns; an unchanged candidate does not.
 The effective threshold is clamped to `[1, 90]` after the merge.
 
 The predicates at `:682-692` require a higher threshold or a gate transition
-from open to closed. The schedule is user-only (`:667`), so a project cannot
+from open to closed. In the current tree the predicates for `memory.enabled`
+and `memory.auto_promote` (`crates/daemon/src/config.rs:1424-1431`) require the
+switch to go from true to false, and a rejected value warns with "project tier
+may only turn it off" (`crates/daemon/src/config.rs:1460`). The TypeScript
+loaders reach the same effective values before the merge through
+`constrainProjectMemorySwitches`
+(`packages/opencode-plugin/src/config/project-security.ts:644-660`), which
+removes any project leaf other than a literal `false` over a user `false`. Their
+diagnostics differ for a non-boolean project value over a user `false`: the
+loaders warn, and the daemon reads no value and stays silent; the effective
+value is `false` in all three.
+
+The loaders keep a literal `false` through schema recovery with
+`keepMemorySwitchOptOuts`
+(`packages/opencode-plugin/src/config/project-security.ts:674-693`). A parse
+that falls back to schema defaults restores the switches from its own input, so
+a user-tier parse keeps the user's `false` (OpenCode
+`packages/opencode-plugin/src/config/index.ts:298`, Pi
+`packages/pi-plugin/src/config/index.ts:267`). A merged parse that cannot be
+repaired returns a clone of the validated user tier and ignores the project
+config for that load (`packages/opencode-plugin/src/config/index.ts:424`,
+`packages/pi-plugin/src/config/index.ts:399`). After the merged parse, each
+loader restores a `false` from the decoded user tier or the sanitized project
+tier (`packages/opencode-plugin/src/config/index.ts:589`,
+`packages/pi-plugin/src/config/index.ts:547`); in Pi this also restores a
+project `false` that the fallback to a user block dropped.
+
+The schedule is user-only (`config.rs:667`), so a project cannot
 reopen the gate through `memory_classifier.tasks.review-user-memories.schedule`.
 `memory_classifier.inject_docs` is also user-only (`:669`), in agreement with the
 catalog's configuration-table row. `smart_drops` and `temporal_awareness` are
 project-allowed (`:680-681`); a project may override either boolean direction,
 not only its default value.
 
-The twelve privileged keys are named at `:627-640`. Their budget keys are
-`memory.injection_budget_tokens`, its `memory.budget_tokens` alias,
-`memory.user_profile_budget_tokens`, and `history_summarizer.context_limit_tokens`. The
-`const` assertion at `:696-708` forbids `ProjectAllowed` for a privileged key.
-It does not enforce
-the complete policy: changing a user-only key to raise-only, or changing an
-unprivileged key's class, needs an independent expected result to detect it.
+The twelve privileged keys of the snapshot are named at `:627-640`. Their
+budget keys are `memory.injection_budget_tokens`, its `memory.budget_tokens`
+alias, `memory.user_profile_budget_tokens`, and
+`history_summarizer.context_limit_tokens`. The `const` assertion at `:696-708`
+forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
+policy: changing a user-only key to raise-only, or changing an unprivileged
+key's class, needs an independent expected result to detect it. In the current
+tree `privileged()` (`crates/daemon/src/config.rs:1335-1363`) names 29 keys,
+including `memory.enabled` and `memory.auto_promote`, so a change of either
+switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
@@ -73,11 +114,22 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias. Assert final values and warning keys independently of `tier_class`,
-`privileged`, and `ALL`. Include the user-only guidance-path resolution, not
-only the in-memory merge. Unknown keys must not change the effective config.
+alias, with a distinct project value for each of the 30 user-only keys the
+catalog Check names. Assert final values and warning keys independently of
+`tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
+resolution, not only the in-memory merge.
 
-Existing checks remain `unaudited`:
+Observe tier policy and file admission apart. In the in-memory merge, the
+project tier is read only through the registered pointers, so a key outside
+`ConfigKey::pointer()` leaves the effective config unchanged. File admission is
+a separate verdict: an unknown key inside the `history_summarizer` or
+`compaction` block of a file-backed tier marks the configuration `Unresolved`
+and withdraws fold authority (`authority_rejections`,
+`crates/daemon/src/config.rs:1914` in the current tree), even when a previously
+admitted copy of that tier still supplies its values.
+
+Existing checks remain `unaudited`. The first seven are snapshot evidence at
+`74044960e`:
 
 - `config.rs:1297-1302`, `:1317-1350`, and `:1353-1387` assert specific
   threshold and budget outcomes with literal expectations.
@@ -86,14 +138,29 @@ Existing checks remain `unaudited`:
   `:1916-1931` asserts that project config cannot turn user docs injection off.
 - `:1637-1666` asserts that project flags and schedules cannot open a closed
   user-memory gate, and a no-op closed gate emits no warning.
-- `:1671-1700` pins twelve privileged names and rejects `ProjectAllowed` for
-  them, but does not pin each key's exact class.
-- `:1705-1815` supplies all 25 keys and asserts selected outputs, including
-  all three effective token budgets. Its warning count at `:1786-1796` is
-  derived from the implementation's classes.
+- `:1671-1700` pins the snapshot's twelve privileged names and rejects
+  `ProjectAllowed` for them, but does not pin each key's exact class.
+- `:1705-1815` supplies all 25 keys registered at the snapshot and asserts
+  selected outputs, including all three effective token budgets. Its warning
+  count at `:1786-1796` is derived from the implementation's classes.
 - `:1820-1855` checks pointer registration and prohibits raw `.pointer("`
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
+- In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
+  (`crates/daemon/src/config.rs:2778-2824`) pins 29 privileged names, including
+  both memory switches, and the hostile fixture
+  (`crates/daemon/src/config.rs:3127-3287`) supplies all 41 registered keys with
+  a warning count derived from the classes.
+- In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
+  (`crates/daemon/src/config.rs:2728-2773`) asserts four rows for each memory
+  switch: user `false` with project `true`, which reads `false` with the exact
+  warning; user `true` with project `false`, which reads `false` with no
+  warning; and no user tier with project `true` and with project `false`, which
+  read the project value with no warning. It has no row whose project value
+  equals the user's. The OpenCode and Pi loader tests named "project memory
+  switches" assert the agreeing-false row, a non-boolean project value over a
+  user `false` (the loaders warn; the daemon reads no value), both switches in
+  one project block, and the opt-outs through schema recovery.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 
@@ -144,11 +211,15 @@ claim; the current disposition follows them.
 
 - Sources examined: the PR's explicit decision to retain `smart_drops` and
   `temporal_awareness` as project-allowed; `config.rs:657-693`; the merge at
-  `:710-755`; the tests listed above.
+  `:710-755`; the tests listed above; for the two memory switches, #1308,
+  `docs/host-wire-protocol.md:1727-1728`, and the schema descriptions named in
+  the source snapshot section.
 - Findings: the policy explicitly permits both flags, denies project docs
   injection and schedules, and only lets a project close the user-memory gate.
-  The catalog's explicit permissions are the expected contract; the class table
-  is the implementation checked against it.
+  #1308 replaces the snapshot's decision for `memory.enabled` and
+  `memory.auto_promote` only: a project may only turn either off. The catalog's
+  explicit permissions are the expected contract; the class table is the
+  implementation checked against it.
 - Missing evidence: a full independent per-key policy regression check.
 - Conclusion: resolved with answer for policy intent. Exercise remains partial;
   existing tests are recorded as unaudited rather than claimed as full proof.

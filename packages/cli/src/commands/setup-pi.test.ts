@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -133,9 +134,7 @@ afterEach(() => {
     else process.env.XDG_CONFIG_HOME = originalConfigHome;
 
     for (const path of tempRoots.splice(0)) {
-        try {
-            chmodSync(join(path, "locked"), 0o755);
-        } catch {}
+        if (existsSync(join(path, "locked"))) chmodSync(join(path, "locked"), 0o755);
         rmSync(path, { recursive: true, force: true });
     }
 });
@@ -689,7 +688,7 @@ describe("runSetup", () => {
         expect(config.enabled).toBe(false);
     });
 
-    it("warns about a project-level disable without changing the shared-config modes", async () => {
+    it("reports a project memory opt-out, not a project-level disable, without changing the shared-config modes", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -699,7 +698,7 @@ describe("runSetup", () => {
         mkdirSync(join(project, ".eidnara"), { recursive: true });
         writeFileSync(
             join(project, ".eidnara", "eidnara.jsonc"),
-            JSON.stringify({ enabled: false }),
+            JSON.stringify({ enabled: false, memory: { enabled: false } }),
         );
         const originalCwd = process.cwd();
         process.chdir(project);
@@ -715,7 +714,7 @@ describe("runSetup", () => {
                     getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
                 },
             };
-            let seen: { enabled: boolean } | undefined;
+            let seen: { enabled: boolean; memoryEnabled: boolean } | undefined;
             const host: PiCompatibleSetupHost = {
                 displayName: "Fake",
                 cliName: "fake",
@@ -737,15 +736,78 @@ describe("runSetup", () => {
 
             expect(code).toBe(0);
             expect(seen?.enabled).toBe(true);
+            // Setup reports the project's `memory.enabled: false` override but passes `memoryEnabled: true` to `beforeWrite`.
+            expect(seen?.memoryEnabled).toBe(true);
             expect(prompts.messages.join("\n")).toContain(
-                `warn:Project config ${join(project, ".eidnara", "eidnara.jsonc")} overrides enabled: false;`,
+                `warn:Project config ${join(realpathSync(project), ".eidnara", "eidnara.jsonc")} overrides memory.enabled: false;`,
             );
         } finally {
             process.chdir(originalCwd);
         }
     });
 
-    it("warns when the project config re-enables modes the shared config turned off", async () => {
+    it("reports an unreadable project file without its text and a reserved-key file's memory opt-out", async () => {
+        const sentinel = "SENTINEL-4f2a";
+        const run = async (projectText: string) => {
+            const root = makeTempRoot();
+            const agentDir = join(root, ".pi", "agent");
+            setConfigEnv(root, agentDir);
+            mkdirSync(agentDir, { recursive: true });
+            const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+            const project = join(root, "project");
+            mkdirSync(join(project, ".eidnara"), { recursive: true });
+            writeFileSync(join(project, ".eidnara", "eidnara.jsonc"), projectText);
+            const originalCwd = process.cwd();
+            process.chdir(project);
+            try {
+                const env: SetupEnvironment = {
+                    detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+                    getPiVersion: () => "1.10.0",
+                    getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+                    paths: {
+                        getPiAgentConfigDir: () => agentDir,
+                        getPiUserConfigPath: () => configPath,
+                        getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+                    },
+                };
+                const host: PiCompatibleSetupHost = {
+                    displayName: "Fake",
+                    cliName: "fake",
+                    packageSource: "npm:fake",
+                    ensurePluginEntry: async () => ({
+                        ok: true,
+                        action: "already_present",
+                        message: "present",
+                        configPath: "unused",
+                    }),
+                };
+                const prompts = new MockPrompts({ confirms: [true, false] });
+                expect(await runSetup({ prompts, env, host })).toBe(0);
+                return {
+                    path: join(realpathSync(project), ".eidnara", "eidnara.jsonc"),
+                    transcript: prompts.messages.join("\n"),
+                };
+            } finally {
+                process.chdir(originalCwd);
+            }
+        };
+
+        const malformed = await run(`{\n  // ${sentinel} \u001b[2K\n  "note": 1\n  nope\n}\n`);
+        expect(malformed.transcript).toContain(
+            `warn:Project config ${malformed.path} could not be read as a JSONC object, so setup did not compare its mode settings with the shared config.`,
+        );
+        expect(malformed.transcript).not.toContain(sentinel);
+        expect(malformed.transcript).not.toContain("\u001b");
+        expect(malformed.transcript).not.toContain("overrides");
+
+        const reserved = await run(`{"constructor":{},"memory":{"enabled":false}}`);
+        expect(reserved.transcript).toContain(
+            `warn:Project config ${reserved.path} overrides memory.enabled: false;`,
+        );
+        expect(reserved.transcript).not.toContain("could not be read");
+    });
+
+    it("stays silent when the project config re-enables modes the shared config turned off", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -800,9 +862,7 @@ describe("runSetup", () => {
                 memoryEnabled: false,
                 admission: { status: "admitted" },
             });
-            expect(prompts.messages.join("\n")).toContain(
-                "overrides enabled: true, memory.enabled: true;",
-            );
+            expect(prompts.messages.join("\n")).not.toContain("overrides");
         } finally {
             process.chdir(originalCwd);
         }

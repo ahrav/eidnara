@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
+import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { piPassFields } from "../transform/pi-pass-inputs";
 import { loadPiConfig, loadPiConfigDetailed } from "./index";
 
 const tempRoots: string[] = [];
@@ -666,6 +669,309 @@ describe("loadPiConfig", () => {
 
         expect(result.config.execute_threshold_percentage).toBe(90);
         expect(result.warnings.join("\n")).toContain("execute_threshold_percentage");
+    });
+
+    describe("project memory switches", () => {
+        type Switches = { enabled: boolean; auto_promote: boolean };
+        const switches = (enabled: boolean, auto_promote: boolean): Switches => ({
+            enabled,
+            auto_promote,
+        });
+        const bothLeaves = ["enabled", "auto_promote"] as const;
+        const rejection = (leaf: string) =>
+            `[project config] ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`;
+        const kept = (leaf: string, tier: "user" | "project") =>
+            `[merged config] Config recovery kept memory.${leaf} false because the ${tier} config sets it to false.`;
+        const switchWarnings = (warnings: readonly string[]) =>
+            warnings.filter(
+                (warning) => warning.includes("/memory/") && warning.includes("from project tier"),
+            );
+        const recoveryKept = (warnings: readonly string[]) =>
+            warnings.filter((warning) => warning.includes("Config recovery kept"));
+        const ignoredProject =
+            "[merged config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+        const allDefaults = "Config recovery failed, using all defaults.";
+        const load = (user: unknown, project: unknown) => {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            if (user !== undefined) writeUserConfig(home, JSON.stringify(user));
+            if (project !== undefined) writeProjectConfig(cwd, JSON.stringify(project));
+            return loadPiConfigDetailed({ cwd });
+        };
+
+        it("applies a PROJECT false for memory.enabled and memory.auto_promote and keeps a USER false over a PROJECT true or a non-boolean", () => {
+            for (const leaf of bothLeaves) {
+                const row = (user: boolean | undefined, project: unknown) => {
+                    const result = load(
+                        user === undefined ? undefined : { memory: { [leaf]: user } },
+                        { memory: { [leaf]: project } },
+                    );
+                    return {
+                        leaf,
+                        project,
+                        value: result.config.memory[leaf],
+                        warnings: result.warnings,
+                    };
+                };
+
+                for (const project of [true, "yes", 1, null]) {
+                    expect(row(false, project)).toEqual({
+                        leaf,
+                        project,
+                        value: false,
+                        warnings: [rejection(leaf)],
+                    });
+                }
+                const accepted = { leaf, project: false, value: false, warnings: [] };
+                expect(row(false, false)).toEqual(accepted);
+                expect(row(true, false)).toEqual(accepted);
+                expect(row(undefined, false)).toEqual(accepted);
+                expect(row(undefined, true)).toEqual({ ...accepted, project: true, value: true });
+            }
+        });
+
+        it("constrains each switch of one PROJECT memory block on its own and keeps the block's other leaves", () => {
+            const off = switches(false, false);
+            const on = switches(true, true);
+            const rows: [Switches, Switches, Switches, readonly string[]][] = [
+                [switches(false, true), switches(true, false), off, ["enabled"]],
+                [switches(true, false), switches(false, true), off, ["auto_promote"]],
+                [off, on, off, bothLeaves],
+                [switches(true, false), on, switches(true, false), ["auto_promote"]],
+            ];
+            for (const [user, project, expected, rejected] of rows) {
+                const result = load(
+                    { memory: user },
+                    { memory: { ...project, auto_search: { enabled: false } } },
+                );
+                const { memory } = result.config;
+
+                expect({
+                    user,
+                    project,
+                    switches: switches(memory.enabled, memory.auto_promote),
+                    autoSearch: memory.auto_search.enabled,
+                    warnings: result.warnings,
+                }).toEqual({
+                    user,
+                    project,
+                    switches: expected,
+                    autoSearch: false,
+                    warnings: rejected.map(rejection),
+                });
+            }
+        });
+
+        it("falls back to the validated USER tier, plus each PROJECT false, when a PROJECT command with a numeric template fails recovery", () => {
+            const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
+                [switches(false, false), undefined, switches(false, false), []],
+                [{ enabled: false }, undefined, switches(false, true), []],
+                [
+                    {},
+                    { auto_promote: false },
+                    switches(true, false),
+                    [kept("auto_promote", "project")],
+                ],
+                [
+                    switches(true, true),
+                    switches(false, false),
+                    switches(false, false),
+                    [kept("enabled", "project"), kept("auto_promote", "project")],
+                ],
+                [switches(true, true), undefined, switches(true, true), []],
+            ];
+            for (const [user, project, expected, keptWarnings] of rows) {
+                const result = load(
+                    { memory: user },
+                    {
+                        ...(project === undefined ? {} : { memory: project }),
+                        command: { review: { template: 7 } },
+                    },
+                );
+                const { memory } = result.config;
+
+                expect({
+                    user,
+                    project,
+                    fellBack: result.warnings.includes(ignoredProject),
+                    allDefaults: result.warnings.some((warning) => warning.includes(allDefaults)),
+                    command: result.config.command,
+                    switches: switches(memory.enabled, memory.auto_promote),
+                    kept: recoveryKept(result.warnings),
+                }).toEqual({
+                    user,
+                    project,
+                    fellBack: true,
+                    allDefaults: false,
+                    command: undefined,
+                    switches: expected,
+                    kept: keptWarnings,
+                });
+            }
+        });
+
+        it("keeps the USER enabled false, compaction, and threshold when a PROJECT file holding only an invalid command fails recovery", () => {
+            const result = load(
+                {
+                    enabled: false,
+                    compaction: { enabled: false },
+                    execute_threshold_percentage: 80,
+                },
+                { command: { review: { template: 7 } } },
+            );
+
+            expect({
+                enabled: result.config.enabled,
+                compaction: result.config.compaction.enabled,
+                threshold: result.config.execute_threshold_percentage,
+                command: result.config.command,
+                fellBack: result.warnings.includes(ignoredProject),
+            }).toEqual({
+                enabled: false,
+                compaction: false,
+                threshold: 80,
+                command: undefined,
+                fellBack: true,
+            });
+        });
+
+        it("keeps the USER memory.auto_capture false through the same failure and leaves the other capture gates on", () => {
+            const project = { command: { review: { template: 7 } } };
+            const optedOut = load(
+                { memory: { auto_capture: false }, execute_threshold_percentage: 80 },
+                project,
+            );
+            const control = load(
+                { memory: { auto_capture: true }, execute_threshold_percentage: 80 },
+                project,
+            );
+            const { memory } = optedOut.config;
+
+            expect({
+                enabled: optedOut.config.enabled,
+                memory: [memory.enabled, memory.auto_promote, memory.auto_capture],
+                threshold: optedOut.config.execute_threshold_percentage,
+                captures: memoryAutoCaptureEnabled(optedOut.config),
+                controlCaptures: memoryAutoCaptureEnabled(control.config),
+                fellBack: [optedOut, control].map((result) =>
+                    result.warnings.includes(ignoredProject),
+                ),
+            }).toEqual({
+                enabled: true,
+                memory: [true, true, false],
+                threshold: 80,
+                captures: false,
+                controlCaptures: true,
+                fellBack: [true, true],
+            });
+        });
+
+        it("keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it", () => {
+            const user = { memory: switches(false, false), command: { review: { template: 7 } } };
+            const row = (project: Record<string, unknown> | undefined) => {
+                const result = load(user, project);
+                const { memory } = result.config;
+                return {
+                    switches: switches(memory.enabled, memory.auto_promote),
+                    rejected: switchWarnings(result.warnings),
+                    kept: recoveryKept(result.warnings),
+                };
+            };
+
+            expect(row(undefined)).toEqual({
+                switches: switches(false, false),
+                rejected: [],
+                kept: bothLeaves.map((leaf) => kept(leaf, "user")),
+            });
+            for (const project of [
+                { memory: switches(true, true) },
+                { memory: switches(true, true), command: { review: { template: "x" } } },
+            ]) {
+                expect([project, row(project)]).toEqual([
+                    project,
+                    {
+                        switches: switches(false, false),
+                        rejected: bothLeaves.map(rejection),
+                        kept: [],
+                    },
+                ]);
+            }
+            const accepted = { memory: { enabled: false }, command: { review: { template: "x" } } };
+            expect(row(accepted)).toEqual({
+                switches: switches(false, false),
+                rejected: [],
+                kept: [],
+            });
+        });
+
+        it("keeps each PROJECT false when an invalid PROJECT memory leaf restores the USER memory block", () => {
+            const result = load(
+                { memory: switches(true, true) },
+                { memory: { ...switches(false, false), retrieval_count_promotion_threshold: 0 } },
+            );
+            const { memory } = result.config;
+
+            expect({
+                recovered: result.recoveredTopLevelKeys,
+                allDefaults: result.warnings.some((warning) => warning.includes(allDefaults)),
+                switches: switches(memory.enabled, memory.auto_promote),
+                kept: recoveryKept(result.warnings),
+            }).toEqual({
+                recovered: ["memory"],
+                allDefaults: false,
+                switches: switches(false, false),
+                kept: [kept("enabled", "project"), kept("auto_promote", "project")],
+            });
+        });
+
+        it("names an invalid USER memory leaf as a user field and keeps the PROJECT's valid memory siblings", () => {
+            const user = { memory: { enabled: false, injection_budget_tokens: 1 } };
+            const userLeaf =
+                '[merged config] "memory": invalid nested field(s) "injection_budget_tokens" in the user config, using defaults for those.';
+            for (const project of [
+                { memory: { enabled: true } },
+                { memory: { enabled: true, auto_search: { enabled: false } } },
+            ]) {
+                const result = load(user, project);
+                const config = result.config;
+                const sent = piPassFields({
+                    config,
+                    promptSurface: promptSurfaceWireFields(
+                        undefined,
+                        config.prompt_surface,
+                        "faux/faux-model",
+                    ),
+                    geometry: undefined,
+                    providerId: null,
+                    modelKey: null,
+                    systemPromptHash: "",
+                    reduceRegistered: false,
+                    todowriteRegistered: false,
+                    messages: [],
+                    completedAtMs: () => undefined,
+                    now: 0,
+                });
+
+                expect({
+                    project,
+                    enabled: config.memory.enabled,
+                    autoSearch: sent.auto_search_enabled,
+                    rejected: switchWarnings(result.warnings),
+                    userLeaf: result.warnings.includes(userLeaf),
+                    blamesProject: result.warnings.some((warning) =>
+                        warning.includes("Check the project's eidnara.jsonc"),
+                    ),
+                }).toEqual({
+                    project,
+                    enabled: false,
+                    autoSearch: project.memory.auto_search?.enabled ?? true,
+                    rejected: [rejection("enabled")],
+                    userLeaf: true,
+                    blamesProject: false,
+                });
+            }
+        });
     });
 
     it("reports schema-recovery when a source rejected a prototype-pollution key", () => {

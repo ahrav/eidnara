@@ -26,7 +26,7 @@ At HEAD `0ff62b29a`:
 - Replaced: `prepare_history_summarizer` returns `native_authority` first
   whenever the pass's applied authority is native
   (`crates/daemon/src/lib.rs:9453-9464`). An empty binding chain gives
-  native intent (`crates/daemon/src/config.rs:359-363`), so a fresh session
+  native intent (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`), so a fresh session
   with the default empty chain adopts native and never reaches the late
   check.
 - Surviving: under an applied Eidnara authority, `prepare_history_summarizer_fire`

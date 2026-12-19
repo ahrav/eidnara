@@ -13,10 +13,12 @@ ran green in a recorded run (#859 PR A at `fd0b52aa5` for Rust; #904's
 ## Evidence trail
 
 Package references are verified at `d7b330113`, the package tree of #859
-PR C's head; Rust references are verified at `0ff62b29a`.
+PR C's head; Rust references are verified at `0ff62b29a`. A reference into the
+OpenCode or Pi loader or the CLI mode reader also names its line in the tree of
+#1308, with a full repository path and the label "in the current tree".
 
 - Daemon predicate: `DaemonConfig::eidnara_folds`
-  (`crates/daemon/src/config.rs:238-242`) is `admission == Admitted &&
+  (`crates/daemon/src/config.rs:181-185`) is `admission == Admitted &&
   compaction_enabled && !model_chain.is_empty()`. The default config has an
   empty chain and `compaction_enabled: true` (`:142-144`).
 - Daemon resolution: `ConfigCache::effective_with_warnings` (`:310-380`)
@@ -35,14 +37,19 @@ PR C's head; Rust references are verified at `0ff62b29a`.
   The chain normalizer is `normalizeSummarizerChain`
   (`packages/opencode-plugin/src/config/fold-authority.ts:22-32`).
 - TypeScript resolution: the user tier is screened before substitution
-  (`screenUserTier`, `fold-authority.ts:159-181`, called at
-  `config/index.ts:139`); excluded chain literals are blanked at their token
-  span (`excludedModelValues`, `fold-authority.ts:97-157`). Admission is
-  `admissionOf` (`config/index.ts:602-607`); an unresolved admission sets
-  `compaction.enabled = false` (`withdrawUnresolvedFoldAuthority`,
-  `fold-authority.ts:197-206`, called at `config/index.ts:561-564`). Pi uses
-  the same screen and withdrawal (`packages/pi-plugin/src/config/index.ts:94`,
-  `:480-485`).
+  (`screenUserTier`, `fold-authority.ts:159-181`, called at line 139 of
+  `config/index.ts`; `packages/opencode-plugin/src/config/index.ts:143` in the
+  current tree); excluded chain literals are blanked at their token span
+  (`excludedModelValues`, `fold-authority.ts:97-157`). Admission is
+  `admissionOf` (lines 602-607 of `config/index.ts`;
+  `packages/opencode-plugin/src/config/index.ts:637-642` in the current tree); an
+  unresolved admission sets `compaction.enabled = false`
+  (`withdrawUnresolvedFoldAuthority`, `fold-authority.ts:197-206`, called at
+  lines 561-564 of `config/index.ts`;
+  `packages/opencode-plugin/src/config/index.ts:595-598` in the current tree).
+  Pi uses the same screen and withdrawal (lines 94 and 480-485 of
+  `pi-plugin/src/config/index.ts`; `packages/pi-plugin/src/config/index.ts:98`
+  and `:553-558` in the current tree).
 - The fixture's `contract` field defines the supported-input limit (regular
   UTF-8 files of at most 1 MiB, final component not a symlink, valid JSONC
   before substitution) and says an unresolved row "leaves folding to the
@@ -51,7 +58,7 @@ PR C's head; Rust references are verified at `0ff62b29a`.
 - Negative controls: `the_pre_parsed_merge_seam_fails_the_fixture`
   (`config.rs:2573`), `jsonc_only_discovery_fails_the_fixture` (`:2588`), and
   "rejects a raw lenient read that skips the loader pipeline"
-  (`packages/opencode-plugin/src/config/index.test.ts:1217`).
+  (`packages/opencode-plugin/src/config/index.test.ts:1179`).
 
 Gate results of the runs cited, as recorded:
 
@@ -108,7 +115,8 @@ path and must fail.
 
 ### Q: Does the CLI run the fixture?
 
-- Sources examined: `packages/cli/src/lib/eidnara-modes.ts:17-64`.
+- Sources examined: lines 17-64 of `lib/eidnara-modes.ts`
+  (`packages/cli/src/lib/eidnara-modes.ts:19-95` in the current tree).
 - Findings: No. The CLI reads the user tier alone through
   `loadUserTierConfigDetailed` by design (setup edits global host settings),
   so project-tier rows do not apply to it. `eidnara-modes.test.ts:24`, `:53`,

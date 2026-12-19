@@ -5,7 +5,8 @@
 //! tier sets any key; project values apply only as their class permits.
 //! Model selection, memory and user-profile budgets, history_summarizer context and cache
 //! TTL, unattended task schedules, docs injection, and source capture are user-only.
-//! Projects may only raise the execute threshold or close the user-memory gate.
+//! A project value for a raise-only key applies when it tightens the effective config
+//! ([`TierClass::ProjectRaiseOnly`]).
 //! No environment variable supplies a configuration value.
 //!
 //! The summarizer chain, the admission verdict, and [`DaemonConfig::eidnara_folds`] match the
@@ -1166,9 +1167,10 @@ pub enum TierClass {
     /// The project tier may only raise the bar: a higher threshold or a closed
     /// gate. `tighter(before, after)` decides whether the project's value moved
     /// the effective config in that direction; any other change is ignored with
-    /// a warning.
+    /// a warning that ends with `refusal`.
     ProjectRaiseOnly {
         tighter: fn(&DaemonConfig, &DaemonConfig) -> bool,
+        refusal: &'static str,
     },
 }
 
@@ -1340,6 +1342,8 @@ impl ConfigKey {
             | Self::HistorySummarizerContextLimitTokens
             | Self::MemoryClassifierReviewUserMemoriesSchedule
             | Self::UserMemoriesEnabled
+            | Self::MemoryEnabled
+            | Self::MemoryAutoPromote
             | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
@@ -1359,14 +1363,12 @@ impl ConfigKey {
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
-            | Self::MemoryEnabled
             | Self::MemoryAutoInjectEnabled
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
             | Self::TerseTextCompressionEnabled
             | Self::TerseTextCompressionMinChars
-            | Self::MemoryAutoPromote
             | Self::SmartDrops
             | Self::TemporalAwareness
             | Self::PromptSurfaceGuidanceOverrideText
@@ -1406,24 +1408,32 @@ impl ConfigKey {
             | Self::PromptSurfaceGuidanceOverrideText
             | Self::PromptSurfaceGuidanceOverridePath
             | Self::CacheTtl => TierClass::UserOnly,
-            Self::MemoryEnabled
-            | Self::AutoSearchEnabled
+            Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
             | Self::TerseTextCompressionEnabled
             | Self::TerseTextCompressionMinChars
-            | Self::MemoryAutoPromote
             | Self::SmartDrops
             | Self::TemporalAwareness => TierClass::ProjectAllowed,
             Self::ExecuteThresholdPercentage => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| {
                     after.execute_threshold_percentage > before.execute_threshold_percentage
                 },
+                refusal: RAISE_ONLY_REFUSAL,
+            },
+            Self::MemoryEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| before.memory_enabled && !after.memory_enabled,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            Self::MemoryAutoPromote => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| before.auto_promote && !after.auto_promote,
+                refusal: TURN_OFF_ONLY_REFUSAL,
             },
             Self::UserMemoriesEnabled => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| {
                     before.user_memory_collection_enabled && !after.user_memory_collection_enabled
                 },
+                refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
     }
@@ -1442,6 +1452,12 @@ const _: () = {
         index += 1;
     }
 };
+
+/// When a project threshold is below the effective one, the warning ends with `RAISE_ONLY_REFUSAL`.
+const RAISE_ONLY_REFUSAL: &str = "project tier may only raise it";
+/// When a project value would enable a gate disabled in the effective config, the warning ends
+/// with `TURN_OFF_ONLY_REFUSAL`.
+const TURN_OFF_ONLY_REFUSAL: &str = "project tier may only turn it off";
 
 pub(crate) fn merge_tiers_with_warnings(
     user: Option<&Value>,
@@ -1467,14 +1483,14 @@ pub(crate) fn merge_tiers_with_warnings(
                     key.pointer()
                 )),
                 TierClass::ProjectAllowed => apply_key(&mut cfg, project, *key, &mut warnings),
-                TierClass::ProjectRaiseOnly { tighter } => {
+                TierClass::ProjectRaiseOnly { tighter, refusal } => {
                     let mut candidate = cfg.clone();
                     apply_key(&mut candidate, project, *key, &mut warnings);
                     if tighter(&cfg, &candidate) {
                         cfg = candidate;
                     } else if candidate != cfg {
                         warnings.push(format!(
-                            "ignoring {} from project tier; project tier may only raise it",
+                            "ignoring {} from project tier; {refusal}",
                             key.pointer()
                         ));
                     }
@@ -2303,7 +2319,10 @@ mod tests {
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(cfg.model_chain, vec!["cheap", "fallback"]);
         assert_eq!(cfg.execute_threshold_percentage, 80.0);
-        assert!(cfg.memory_enabled);
+        assert!(
+            !cfg.memory_enabled,
+            "a project tier cannot turn memory back on"
+        );
     }
 
     #[test]
@@ -2312,6 +2331,18 @@ mod tests {
         let project = serde_json::json!({ "execute_threshold_percentage": 91 });
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(cfg.execute_threshold_percentage, 90.0);
+
+        let (cfg, warnings) = merge_tiers_with_warnings(
+            Some(&serde_json::json!({ "execute_threshold_percentage": 80 })),
+            Some(&serde_json::json!({ "execute_threshold_percentage": 40 })),
+        );
+        assert_eq!(cfg.execute_threshold_percentage, 80.0);
+        assert_eq!(
+            warnings,
+            [
+                "ignoring /execute_threshold_percentage from project tier; project tier may only raise it"
+            ]
+        );
     }
 
     #[test]
@@ -2635,7 +2666,10 @@ mod tests {
         });
         assert!(merge_tiers(Some(&user), None).user_memory_collection_enabled);
         let cfg = merge_tiers(Some(&user), Some(&project));
-        assert!(cfg.auto_promote);
+        assert!(
+            !cfg.auto_promote,
+            "a project tier cannot turn auto-promotion back on"
+        );
         assert!(
             !cfg.user_memory_collection_enabled,
             "project tier may lower the user-memory gate"
@@ -2677,6 +2711,65 @@ mod tests {
         );
         assert!(!cfg.user_memory_collection_enabled);
         assert!(warnings.is_empty(), "{warnings:?}");
+
+        let (_, warnings) = merge_tiers_with_warnings(
+            Some(&closed_user),
+            Some(&serde_json::json!({ "user_memories": { "enabled": true } })),
+        );
+        assert_eq!(
+            warnings,
+            [
+                "ignoring /user_memories/enabled from project tier; project tier may only turn it off"
+            ]
+        );
+    }
+
+    #[test]
+    fn project_tier_may_only_turn_memory_and_auto_promote_off() {
+        type Switch = (&'static str, &'static str, fn(&DaemonConfig) -> bool);
+        let switches: [Switch; 2] = [
+            ("enabled", "/memory/enabled", |cfg| cfg.memory_enabled),
+            ("auto_promote", "/memory/auto_promote", |cfg| {
+                cfg.auto_promote
+            }),
+        ];
+        for (leaf, pointer, read) in switches {
+            let tier = |value: bool| serde_json::json!({ "memory": { leaf: value } });
+
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&tier(false)), Some(&tier(true)));
+            assert!(
+                !read(&cfg),
+                "user false and project true read false: {pointer}"
+            );
+            assert_eq!(
+                warnings,
+                [format!(
+                    "ignoring {pointer} from project tier; project tier may only turn it off"
+                )],
+                "{pointer}"
+            );
+
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&tier(true)), Some(&tier(false)));
+            assert!(
+                !read(&cfg),
+                "user true and project false read false: {pointer}"
+            );
+            assert!(warnings.is_empty(), "{pointer}: {warnings:?}");
+
+            let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&tier(true)));
+            assert!(
+                read(&cfg),
+                "an unset user tier and project true read the default true: {pointer}"
+            );
+            assert!(warnings.is_empty(), "{pointer}: {warnings:?}");
+
+            let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&tier(false)));
+            assert!(
+                !read(&cfg),
+                "an unset user tier and project false read false: {pointer}"
+            );
+            assert!(warnings.is_empty(), "{pointer}: {warnings:?}");
+        }
     }
 
     /// `history_summarizer.model`, `memory.injection_budget_tokens`, and `cache_ttl` are
@@ -2695,6 +2788,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModuleFallbackModels,
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
+                ConfigKey::MemoryEnabled,
                 ConfigKey::MemoryAutoCapture,
                 ConfigKey::MemoryPastedTextEnabled,
                 ConfigKey::SourceCaptureEnabled,
@@ -2712,6 +2806,7 @@ mod tests {
                 ConfigKey::MemoryInjectionBudgetTokens,
                 ConfigKey::MemoryBudgetTokens,
                 ConfigKey::UserProfileBudgetTokens,
+                ConfigKey::MemoryAutoPromote,
                 ConfigKey::UserMemoriesEnabled,
                 ConfigKey::MemoryClassifierReviewUserMemoriesSchedule,
                 ConfigKey::HistorySummarizerContextLimitTokens,
@@ -3034,7 +3129,7 @@ mod tests {
             "history_summarizer": { "module_model": "user/model", "module_fallback_models": ["user/fb"] },
             "execute_threshold_percentage": 70,
             "user_memories": { "enabled": false },
-            "memory": { "auto_capture": false },
+            "memory": { "enabled": false, "auto_promote": false, "auto_capture": false },
             "source_capture": { "enabled": false },
             "memory_classifier": { "inject_docs": false }
         });
@@ -3098,6 +3193,14 @@ mod tests {
             );
         }
         assert_eq!(cfg.model_chain, user_only.model_chain);
+        assert!(
+            !cfg.memory_enabled,
+            "project tier cannot turn memory back on"
+        );
+        assert!(
+            !cfg.auto_promote,
+            "project tier cannot turn auto-promotion back on"
+        );
         assert!(
             !cfg.memory_auto_capture,
             "project tier cannot enable unattended capture"

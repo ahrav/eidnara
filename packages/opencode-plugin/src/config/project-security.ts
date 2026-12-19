@@ -627,6 +627,71 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     return warnings;
 }
 
+const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote"] as const;
+
+export const PROJECT_TIER_IGNORED =
+    "Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+
+/**
+ * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
+ * leaf (`memory.enabled` or `memory.auto_promote`) of an object-valued project `memory` block
+ * unless it is `false`, and returns one warning per removed leaf, so the merged leaf keeps the
+ * user's `false` even when the project leaf is invalid.
+ *
+ * Precondition: `projectRaw.memory` is an object when present. `stripUnsafeProjectConfigFields`
+ * establishes it, because `USER_ONLY_LEAF_PARENTS` lists `memory`.
+ */
+export function constrainProjectMemorySwitches(args: {
+    projectRaw: Record<string, unknown>;
+    trustedBaseConfig: { memory?: { enabled?: unknown; auto_promote?: unknown } };
+}): string[] {
+    const memory = args.projectRaw.memory;
+    if (!isPlainObject(memory)) return [];
+    const warnings: string[] = [];
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+        if (!(leaf in memory) || memory[leaf] === false) continue;
+        if (args.trustedBaseConfig.memory?.[leaf] !== false) continue;
+        delete memory[leaf];
+        warnings.push(
+            `ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`,
+        );
+    }
+    return warnings;
+}
+
+/** A decoded config tier and the name a restored-switch warning gives it. */
+export interface MemoryOptOutTier {
+    tier: "user" | "project";
+    raw: Record<string, unknown>;
+}
+
+/**
+ * `config` takes a literal `false` for `memory.enabled` or `memory.auto_promote` from any of
+ * `tiers` when its own value differs, with one warning per restored switch that names every tier
+ * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
+ * that replaced the value the tier set.
+ */
+export function keepMemorySwitchOptOuts(
+    config: { memory: { enabled: boolean; auto_promote: boolean } },
+    tiers: readonly MemoryOptOutTier[],
+): string[] {
+    const warnings: string[] = [];
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+        if (config.memory[leaf] === false) continue;
+        const sources = tiers
+            .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
+            .map(({ tier }) => tier);
+        if (sources.length === 0) continue;
+        config.memory[leaf] = false;
+        const holders =
+            sources.length === 1
+                ? `the ${sources[0]} config sets`
+                : `the ${sources.join(" and ")} configs set`;
+        warnings.push(`Config recovery kept memory.${leaf} false because ${holders} it to false.`);
+    }
+    return warnings;
+}
+
 /**
  * The merged threshold is always rewritten from the trusted value plus any project raises, so
  * `mergedRaw` never carries a project value the sanitizer did not recognize.

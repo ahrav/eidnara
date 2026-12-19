@@ -12,7 +12,11 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
+    constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
+    keepMemorySwitchOptOuts,
+    type MemoryOptOutTier,
+    PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
 import { pruneNestedConfigLeaf } from "@eidnara/opencode/config/prune-config-leaf";
@@ -204,13 +208,12 @@ function mergeRawConfigs(
 /** Omitting keys absent from `userRaw` preserves per-leaf pruning during project-config recovery. */
 function userTierFallbackFor(
     projectRaw: Record<string, unknown>,
-    userRaw: Record<string, unknown> | undefined,
+    userRaw: Record<string, unknown>,
     trustedBaseConfig: EidnaraConfig,
 ): Map<string, unknown> {
     // SAFETY: the parsed user-tier config is a plain data object; it is read by top-level key name only.
     const trusted = trustedBaseConfig as unknown as Record<string, unknown>;
     const fallback = new Map<string, unknown>();
-    if (userRaw === undefined) return fallback;
     for (const key of Object.keys(projectRaw)) {
         if (Object.hasOwn(userRaw, key)) fallback.set(key, trusted[key]);
     }
@@ -219,13 +222,51 @@ function userTierFallbackFor(
 
 interface ParsePiConfigOptions {
     recoveredTopLevelKeys?: string[];
-    /** Stores user-tier values used instead of schema defaults when recovery rejects merged top-level keys. */
-    userTierFallback?: ReadonlyMap<string, unknown>;
+    /** The tier `rawConfig` came from, named when an opt-out survives the all-defaults result. */
+    tier?: MemoryOptOutTier["tier"];
+    /** `merged` accompanies `rawConfig` when a sanitized project overlay extends the user tier. */
+    merged?: {
+        /** Recovery uses the mapped user-tier value when the overlay supplies an issue for the key. */
+        userTierFallback: ReadonlyMap<string, unknown>;
+        projectOverlay: Record<string, unknown>;
+        /** The validated user tier, whose clone replaces the all-defaults result. */
+        userTier: EidnaraConfig;
+    };
+}
+
+function hasOwnPath(value: unknown, path: readonly PropertyKey[]): boolean {
+    let cursor: unknown = value;
+    for (const segment of path) {
+        if (cursor === null || typeof cursor !== "object" || !Object.hasOwn(cursor, segment)) {
+            return false;
+        }
+        cursor = (cursor as Record<PropertyKey, unknown>)[segment];
+    }
+    return true;
+}
+
+/**
+ * The overlay supplies an issue when it holds the deepest part of `path` present in `merged`: the
+ * invalid leaf it wrote, or the entry whose required leaf is missing.
+ */
+function overlaySuppliesIssue(
+    merged: Record<string, unknown>,
+    overlay: Record<string, unknown>,
+    path: readonly PropertyKey[],
+): boolean {
+    let depth = 0;
+    let cursor: unknown = merged;
+    for (const segment of path) {
+        if (cursor === null || typeof cursor !== "object" || !Object.hasOwn(cursor, segment)) break;
+        cursor = (cursor as Record<PropertyKey, unknown>)[segment];
+        depth += 1;
+    }
+    return depth > 0 && hasOwnPath(overlay, path.slice(0, depth));
 }
 
 function parsePiConfig(
     rawConfig: Record<string, unknown>,
-    { recoveredTopLevelKeys = [], userTierFallback }: ParsePiConfigOptions = {},
+    { recoveredTopLevelKeys = [], tier = "user", merged }: ParsePiConfigOptions = {},
 ): {
     config: EidnaraConfig;
     warnings: string[];
@@ -260,11 +301,15 @@ function parsePiConfig(
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
         const isAgentConfig = key === "context_researcher";
+        const issuePaths = issuePathsByKey.get(key) ?? [];
+        const projectIssue =
+            merged !== undefined &&
+            issuePaths.some((path) => overlaySuppliesIssue(migrated, merged.projectOverlay, path));
 
-        // A project config key with a user-tier fallback restores that fallback instead
-        // of forcing the schema default.
-        if (userTierFallback?.has(key)) {
-            const fallback = userTierFallback.get(key);
+        // When the project overlay supplies an issue for a key with a user-tier fallback,
+        // recovery restores the user-tier value.
+        if (projectIssue && merged.userTierFallback.has(key)) {
+            const fallback = merged.userTierFallback.get(key);
             if (fallback === undefined) {
                 delete patched[key];
             } else {
@@ -287,7 +332,6 @@ function parsePiConfig(
         // For object-valued keys, recovery prunes only invalid nested leaves and keeps valid siblings.
         // Recovery keeps valid `memory` siblings when one nested field is invalid.
         // Recovery deletes the entire key only when the error is at that key or its value is not an object.
-        const issuePaths = issuePathsByKey.get(key) ?? [];
         const rawValue = migrated[key];
         const allNested =
             issuePaths.length > 0 &&
@@ -331,8 +375,9 @@ function parsePiConfig(
             }
             if (prunedBlock !== undefined) {
                 patched[key] = prunedBlock;
+                const owner = merged !== undefined && !projectIssue ? " in the user config" : "";
                 warnings.push(
-                    `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.`,
+                    `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.`,
                 );
                 continue;
             }
@@ -351,7 +396,12 @@ function parsePiConfig(
         return { config: retryParsed.data, warnings };
     }
 
+    if (merged !== undefined) {
+        warnings.push(PROJECT_TIER_IGNORED);
+        return { config: structuredClone(merged.userTier), warnings };
+    }
     warnings.push("Config recovery failed, using all defaults.");
+    warnings.push(...keepMemorySwitchOptOuts(defaults, [{ tier, raw: rawConfig }]));
     return { config: defaults, warnings };
 }
 
@@ -442,7 +492,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
     const trustedBaseConfig = parsePiConfig(userRaw ?? {}).config;
-    let userTierFallback: Map<string, unknown> | undefined;
+    let merged: ParsePiConfigOptions["merged"];
+    let projectRaw: Record<string, unknown> = {};
 
     for (const loaded of mergeFiles) {
         const prefix = loaded.scope === "user" ? "[user config]" : "[project config]";
@@ -454,11 +505,23 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
         if (loaded.scope === "project") {
             assertKnownConfigKeys(loaded.config);
-            const projectRaw = { ...loaded.config };
+            projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
-            userTierFallback = userTierFallbackFor(projectRaw, userRaw, trustedBaseConfig);
+            for (const warning of constrainProjectMemorySwitches({
+                projectRaw,
+                trustedBaseConfig,
+            })) {
+                warnings.push(`${prefix} ${warning}`);
+            }
+            if (userRaw !== undefined) {
+                merged = {
+                    userTierFallback: userTierFallbackFor(projectRaw, userRaw, trustedBaseConfig),
+                    projectOverlay: projectRaw,
+                    userTier: trustedBaseConfig,
+                };
+            }
             rawConfig = mergeRawConfigs(rawConfig, projectRaw);
             for (const warning of constrainProjectThresholdOverrides({
                 mergedRaw: rawConfig,
@@ -473,10 +536,20 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     }
 
     const recoveredTopLevelKeys: string[] = [];
-    const parsed = parsePiConfig(rawConfig, { recoveredTopLevelKeys, userTierFallback });
+    const parsed = parsePiConfig(rawConfig, {
+        recoveredTopLevelKeys,
+        tier: userRaw === undefined ? "project" : "user",
+        merged,
+    });
     setOutputReserveConfig(parsed.config.output_reserve);
     setWindowOverlayPath(parsed.config.models?.window_overlay_path);
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
+    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
+        { tier: "user", raw: userRaw ?? {} },
+        { tier: "project", raw: projectRaw },
+    ])) {
+        warnings.push(`[merged config] ${warning}`);
+    }
     const admission = admissionOf(loadedFiles);
     warnings.push(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(

@@ -18,7 +18,9 @@ Package references are verified at `d7b330113`, the package tree of #859
 PR C's head; no file under `packages/` changes after it. Between #904 (`57a820bb6`) and `d7b330113` the package tree takes the
 review changes merged through `main` (fold-authority warning delivery and
 reconciliation); `d7b330113` itself changes only comments and generated TUI
-source, and package contents are equal across the three #859 slices.
+source, and package contents are equal across the three #859 slices. A
+reference into the OpenCode or Pi loader also names its line in the tree of
+#1308, with a full repository path and the label "in the current tree".
 
 Clauses and their disposition at HEAD:
 
@@ -27,8 +29,12 @@ Clauses and their disposition at HEAD:
   path helper (`config/config-paths.ts:40-44`).
 - "Expands user-tier variables before parsing": preserved outside the chain
   keys, replaced inside them. `loadConfigTextDetailed`
-  (`config/index.ts:131-195`) runs `screenUserTier` on the raw user text
-  (`:137-140`) before `substituteConfigVariables` (`:141-145`;
+  (`config/index.ts:131-195`;
+  `packages/opencode-plugin/src/config/index.ts:135-199` in the current tree)
+  runs `screenUserTier` on the raw user text (`config/index.ts:137-140`;
+  `packages/opencode-plugin/src/config/index.ts:141-144` in the current tree)
+  before `substituteConfigVariables` (`config/index.ts:141-145`;
+  `packages/opencode-plugin/src/config/index.ts:145-149` in the current tree;
   `config/variable.ts:106`). The screen blanks every chain literal that is
   blank or holds `{env:`/`{file:` at its token span, so it is never
   substituted or read (`config/fold-authority.ts:97-181`).
@@ -38,7 +44,9 @@ Clauses and their disposition at HEAD:
 - "Rejects the module keys as unknown": replaced. The summarizer schema
   declares `module_model`, `module_fallback_models`, and
   `context_limit_tokens` (`config/schema/eidnara.ts:132-152`), so
-  `assertKnownConfigKeys` (`:963-971`) no longer throws for them.
+  `assertKnownConfigKeys` (`:782-790`; corrected by symbol from lines 963 to
+  971; `packages/opencode-plugin/src/config/schema/eidnara.ts:980-988` in the
+  current tree) no longer throws for them.
 - "Project sanitizer strips model, fallback, disallowed-tool, hidden-agent
   escalation, disable, and cost-cap fields": preserved and extended.
   `HISTORY_SUMMARIZER_USER_ONLY_FIELDS` (`config/project-security.ts:24-31`)
@@ -48,12 +56,15 @@ Clauses and their disposition at HEAD:
   `stripUnsafeProjectConfigFields` (`:347-570`, loops `:518`, `:536`,
   `:548`, `:556`).
 - Added by #898: the admission verdict and the withdrawal of fold authority
-  for an unresolved configuration (see FA-N01). Pi shares the screen
-  (`packages/pi-plugin/src/config/index.ts:94`).
+  for an unresolved configuration (see FA-N01). Pi shares the screen (line 94
+  of `pi-plugin/src/config/index.ts`; `packages/pi-plugin/src/config/index.ts:98`
+  in the current tree).
 
 Spec citations at `265df096` that moved: `config/index.ts:108-115` (the
-substitution call) is now `:141-147`; `config/project-security.ts:23-36` is
-`:23-39`; lines 512 to 564 are `:521-584`. The existing checks moved:
+substitution call) is now `:141-147` at `d7b330113`
+(`packages/opencode-plugin/src/config/index.ts:145-151` in the current tree);
+`config/project-security.ts:23-36` is `:23-39`; lines 512 to 564 are `:521-584`.
+The existing checks moved:
 `config/index.test.ts:695` ("leaves {env:} and {file:} tokens literal in
 project config and warns") is now `:715`, and `:740` ("keeps
 history_summarizer model selection user-owned when project config tries to
@@ -91,7 +102,7 @@ the project tier; each sanitizer field in the project tier.
   `model` and `module_model` in the project tier and expects `admitted`, an
   empty chain, and `false`; "every row matches through the production
   loader" (`config/index.test.ts:1114`) and the Pi row test
-  (`packages/pi-plugin/src/config/index.test.ts:810`) pass it.
+  (`packages/pi-plugin/src/config/index.test.ts:765`) pass it.
 - Missing evidence: A warning assertion for the stripped module keys.
 - Conclusion: resolved with answer; the fixture row witnesses the effect.
 

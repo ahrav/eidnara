@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectModeOverrides, readEidnaraModes } from "./eidnara-modes";
+import { projectModeOverrides, projectModeWarning, readEidnaraModes } from "./eidnara-modes";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -161,22 +161,124 @@ describe("projectModeOverrides", () => {
         memoryEnabled: true,
         admission: { status: "admitted" } as const,
     };
+    const optOut = { kind: "memory-opt-out" };
+    const none = { kind: "none" };
+    const unreadable = { kind: "unreadable" };
 
-    it("reports enabled and memory disagreements, not the stripped compaction mode", () => {
+    it("reports a project memory opt-out, not the stripped enabled or compaction modes", () => {
         const project = write(
             "p.jsonc",
             `{"enabled":false,"compaction":{"enabled":true},"memory":{"enabled":false}}`,
         );
-        expect(projectModeOverrides(project, shared)).toEqual([
-            "enabled: false",
-            "memory.enabled: false",
-        ]);
+        expect(projectModeOverrides(project, shared)).toEqual(optOut);
+    });
+
+    it("reports the memory opt-out of a project file with a reserved key, which the loaders drop and keep the rest", () => {
+        const project = write("c.jsonc", `{"constructor":{},"memory":{"enabled":false}}`);
+        expect(projectModeOverrides(project, shared)).toEqual(optOut);
     });
 
     it("stays silent when the project agrees or says nothing", () => {
         expect(
             projectModeOverrides(write("q.jsonc", `{"compaction":{"enabled":false}}`), shared),
-        ).toEqual([]);
-        expect(projectModeOverrides(join(tmpdir(), "missing.jsonc"), shared)).toEqual([]);
+        ).toEqual(none);
+        expect(projectModeOverrides(join(tmpdir(), "missing.jsonc"), shared)).toEqual(none);
+        expect(
+            projectModeOverrides(write("s.jsonc", `{"memory":{"enabled":false}}`), {
+                ...shared,
+                memoryEnabled: false,
+            }),
+        ).toEqual(none);
+    });
+
+    it("stays silent for a project top-level enabled in either direction, which the loaders strip", () => {
+        expect(projectModeOverrides(write("e.jsonc", `{"enabled":false}`), shared)).toEqual(none);
+        expect(
+            projectModeOverrides(write("f.jsonc", `{"enabled":true}`), {
+                ...shared,
+                enabled: false,
+                memoryEnabled: false,
+            }),
+        ).toEqual(none);
+    });
+
+    it("stays silent when the project turns memory on, which the loaders ignore over a shared false", () => {
+        const project = write("r.jsonc", `{"memory":{"enabled":true}}`);
+        expect(projectModeOverrides(project, { ...shared, memoryEnabled: false })).toEqual(none);
+        expect(projectModeOverrides(project, shared)).toEqual(none);
+    });
+
+    it("stays silent for a non-boolean project memory.enabled, which the loaders never apply as false", () => {
+        for (const value of [`"no"`, "0", "null"]) {
+            const project = write("n.jsonc", `{"memory":{"enabled":${value}}}`);
+            expect([value, projectModeOverrides(project, shared)]).toEqual([value, none]);
+        }
+    });
+
+    it("reports a syntax error, a non-object root, and a path it cannot read as unreadable", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-modes-dir-"));
+        roots.push(directory);
+        for (const path of [
+            write("syntax.jsonc", "{ nope\n"),
+            write("array.jsonc", "[]"),
+            write("scalar.jsonc", `"memory"`),
+            directory,
+        ]) {
+            expect([path, projectModeOverrides(path, shared)]).toEqual([path, unreadable]);
+        }
+    });
+
+    it("renders an unreadable project file with a fixed reason and a bounded printable path", () => {
+        const sentinel = "SENTINEL-4f2a";
+        const project = write(
+            "bad.jsonc",
+            `{\n  // ${sentinel} \u001b[2K\n  "note": 1\n  nope\n}\n`,
+        );
+        expect(projectModeOverrides(project, shared)).toEqual(unreadable);
+        expect(projectModeWarning(project, shared, "EFFECT")).toBe(
+            `Project config ${project} could not be read as a JSONC object, so setup did not compare its mode settings with the shared config.`,
+        );
+
+        const root = mkdtempSync(join(tmpdir(), "eidnara-modes-path-"));
+        roots.push(root);
+        const directory = join(root, "repo\u001b[2K", "d".repeat(200), "d".repeat(200));
+        mkdirSync(directory, { recursive: true });
+        const deep = join(directory, "eidnara.jsonc");
+        writeFileSync(deep, `{"memory":{"enabled":false}}`);
+        const warning = projectModeWarning(deep, shared, "EFFECT") ?? "";
+        const shown = warning.slice("Project config ".length, warning.indexOf(" overrides "));
+        expect({
+            control: warning.includes("\u001b"),
+            length: shown.length,
+            truncated: shown.endsWith("..."),
+            tail: warning.endsWith(" overrides memory.enabled: false; EFFECT"),
+        }).toEqual({ control: false, length: 300, truncated: true, tail: true });
+        expect(projectModeWarning(join(tmpdir(), "missing.jsonc"), shared, "EFFECT")).toBe(
+            undefined,
+        );
+    });
+});
+
+describe("readEidnaraModes and the Pi loader", () => {
+    it("agree on a user memory false when the user file's own command fails recovery", async () => {
+        const { loadPiConfig } = await import("@eidnara/pi/config");
+        const user = write(
+            "eidnara.jsonc",
+            JSON.stringify({ memory: { enabled: false }, command: { review: { template: 7 } } }),
+        );
+        const previous = process.env.XDG_CONFIG_HOME;
+        const xdg = mkdtempSync(join(tmpdir(), "eidnara-modes-xdg-"));
+        const cwd = mkdtempSync(join(tmpdir(), "eidnara-modes-cwd-"));
+        roots.push(xdg, cwd);
+        mkdirSync(join(xdg, "eidnara"), { recursive: true });
+        writeFileSync(join(xdg, "eidnara", "eidnara.jsonc"), readFileSync(user));
+        process.env.XDG_CONFIG_HOME = xdg;
+        try {
+            const pi = loadPiConfig({ cwd }).config.memory.enabled;
+            expect([readEidnaraModes(user).memoryEnabled, pi]).toEqual([false, false]);
+        } finally {
+            if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = previous;
+        }
     });
 });

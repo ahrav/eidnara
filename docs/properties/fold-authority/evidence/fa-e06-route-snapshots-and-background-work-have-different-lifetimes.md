@@ -51,8 +51,11 @@ Checks at HEAD:
   chain while the handler's live configuration has none, so preparation
   reads the live one.
 - `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`
-  (`crates/daemon/src/config.rs:2477`): a configuration edit is visible to the
-  live read after an mtime change.
+  (`crates/daemon/src/config.rs:2350` at `0ff62b29a`): a configuration edit is visible to the
+  live read after an mtime change. The test exists only at that tree; the
+  current tree has `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
+  (`crates/daemon/src/config.rs:3713`) in its place, which asserts that a
+  rewrite restoring the mtime is read.
 
 Citation corrections from `265df096` to HEAD: `lib.rs:211-251` (binding and
 route table) is now `:227-263`; the live read at `:5722` is `:5428`; the

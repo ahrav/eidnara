@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { runDoctor } from "./doctor-omp";
 
 const FOLDING_USER_TIER = `${JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } })}\n`;
+/** `SENTINEL` detects leaked file text; the ESC byte detects leaked terminal control data. */
+const SENTINEL = "SENTINEL-4f2a";
+const MALFORMED_PROJECT = `{\n  // ${SENTINEL} \u001b[2K\n  "note": 1\n  nope\n}\n`;
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
@@ -417,7 +428,7 @@ describe("OMP doctor", () => {
             JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
         );
         writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{ nope\n");
+        writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), MALFORMED_PROJECT);
         process.env.HOME = root;
         process.env.PI_CODING_AGENT_DIR = agentDir;
         process.env.XDG_CONFIG_HOME = join(root, ".config");
@@ -445,7 +456,50 @@ describe("OMP doctor", () => {
         });
 
         expect(code).toBe(1);
-        expect(prompts.messages.join("\n")).toContain("Invalid Eidnara project config");
+        const projectLines = prompts.messages.filter((message) =>
+            message.includes("Project config"),
+        );
+        const failures = prompts.messages.filter((message) =>
+            message.includes("Invalid Eidnara project config"),
+        );
+        expect({ projectLines, failures }).toEqual({
+            projectLines: [],
+            failures: [
+                `error:FAIL Invalid Eidnara project config ${join(root, ".eidnara", "eidnara.jsonc")}: the file is unreadable, is not a JSONC object, or holds a reserved key such as constructor`,
+            ],
+        });
+        const output = prompts.messages.join("\n");
+        expect(output).not.toContain(SENTINEL);
+        expect(output).not.toContain("\u001b");
+    });
+
+    it("keeps a malformed project file's text out of the local issue report", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-project-issue-"));
+        roots.push(root);
+        mkdirSync(join(root, ".eidnara"), { recursive: true });
+        writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), MALFORMED_PROJECT);
+        process.env.HOME = root;
+        process.env.XDG_CONFIG_HOME = join(root, ".config");
+        process.env.XDG_DATA_HOME = join(root, ".local", "share");
+
+        const code = await runDoctor({
+            cwd: root,
+            issue: true,
+            prompts: new MockPrompts(),
+            deps: {
+                detectOmpBinary: () => null,
+                now: () => new Date("2026-04-28T12:34:56Z"),
+                execFileSync: (() => {
+                    throw new Error("gh unavailable");
+                }) as never,
+            },
+        });
+
+        expect(code).toBe(0);
+        const report = readFileSync(join(root, "eidnara-omp-issue-20260428T123456Z.md"), "utf-8");
+        expect(report).toContain("- FAIL: Invalid Eidnara project config");
+        expect(report).not.toContain(SENTINEL);
+        expect(report).not.toContain("\u001b");
     });
 
     it("reports an uninstalled plugin with the install command and does not try to repair it", async () => {
@@ -608,6 +662,111 @@ describe("OMP doctor", () => {
         );
         expect(output).not.toContain("conflicts with Eidnara");
         expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
+    });
+
+    it("plans the memory repair from the shared config when a project turns memory off", async () => {
+        for (const projectText of [
+            JSON.stringify({ memory: { enabled: false } }),
+            `{"constructor":{},"memory":{"enabled":false}}`,
+        ]) {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-project-memory-"));
+            roots.push(root);
+            const agentDir = join(root, ".omp", "agent");
+            const pluginDir = join(root, "plugin");
+            mkdirSync(agentDir, { recursive: true });
+            mkdirSync(pluginDir, { recursive: true });
+            mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+            mkdirSync(join(root, ".eidnara"), { recursive: true });
+            writeFileSync(
+                join(pluginDir, "package.json"),
+                JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
+            );
+            writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), projectText);
+            process.env.HOME = root;
+            process.env.PI_CODING_AGENT_DIR = agentDir;
+            process.env.XDG_CONFIG_HOME = join(root, ".config");
+            process.env.XDG_DATA_HOME = join(root, ".local", "share");
+            const prompts = new MockPrompts();
+
+            await runDoctor({
+                cwd: root,
+                prompts,
+                deps: {
+                    detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
+                    getOmpVersion: () => "17.1.7",
+                    listOmpPlugins: () => [
+                        { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
+                    ],
+                    getOmpSetting: ((_path: string, key: string) =>
+                        key === "compaction.enabled" ? false : "mnemopi") as never,
+                    runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
+                },
+            });
+
+            const output = prompts.messages.join("\n");
+            expect([
+                projectText,
+                output.includes("warn:WARN Project config overrides memory.enabled: false;"),
+            ]).toEqual([projectText, true]);
+            expect(output).toContain(
+                "error:FAIL OMP memory.backend=mnemopi duplicates Eidnara memory injection",
+            );
+            expect(output).not.toContain("stays enabled because Eidnara memory is off");
+        }
+    });
+
+    it("keeps OMP memory on when the shared config's memory false survives a failed recovery of its own command", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-recovered-"));
+        roots.push(root);
+        const agentDir = join(root, ".omp", "agent");
+        const pluginDir = join(root, "plugin");
+        const configDir = join(root, ".config", "eidnara");
+        mkdirSync(agentDir, { recursive: true });
+        mkdirSync(pluginDir, { recursive: true });
+        mkdirSync(configDir, { recursive: true });
+        writeFileSync(
+            join(pluginDir, "package.json"),
+            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
+        );
+        writeFileSync(
+            join(configDir, "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+                memory: { enabled: false },
+                command: { review: { template: 7 } },
+            }),
+        );
+        process.env.HOME = root;
+        process.env.PI_CODING_AGENT_DIR = agentDir;
+        process.env.XDG_CONFIG_HOME = join(root, ".config");
+        process.env.XDG_DATA_HOME = join(root, ".local", "share");
+        const calls: string[][] = [];
+        const prompts = new MockPrompts();
+
+        await runDoctor({
+            cwd: root,
+            force: true,
+            prompts,
+            deps: {
+                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
+                getOmpVersion: () => "17.1.7",
+                listOmpPlugins: () => [
+                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
+                ],
+                getOmpSetting: ((_path: string, key: string) =>
+                    key === "compaction.enabled" ? false : "mnemopi") as never,
+                runOmpCommand: (_path, args) => {
+                    calls.push(args);
+                    return { ok: true, stdout: agentDir, stderr: "" };
+                },
+            },
+        });
+
+        expect(prompts.messages.join("\n")).toContain(
+            "OMP memory.backend=mnemopi stays enabled because Eidnara memory is off",
+        );
+        expect(calls.some((args) => args.includes("memory.backend"))).toBe(false);
     });
 
     it("treats enabled: false as turning both Eidnara managers off", async () => {

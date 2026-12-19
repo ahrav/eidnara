@@ -30,7 +30,10 @@ verified at, then checked against the current line. A record that names an
 earlier commit of the stack as a state (`286ffaf81` or `d7b330113` for PR A,
 `b45416ac0` for PR B, `bdf564e3a` through `78fc312db` for PR C) describes the
 tree before a later slice changed it. The pre-rebase commits stay reachable
-under the `fold-authority/*-prerebase` branches.
+under the `fold-authority/*-prerebase` branches. #1308 restored the citations
+an earlier sweep had moved by later changes' line offsets to their lines at
+these trees, resolved by symbol, and labels a location it adds in its own tree
+"in the current tree".
 
 `Exercised` cites the recorded run of the PR that supplies it. The recorded
 runs are the gate tables of the PR descriptions:
@@ -403,7 +406,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - firing assembly needs an Eidnara
-authority and a non-empty chain (`crates/daemon/src/config.rs:359-363`).
+authority and a non-empty chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
 Status: invalidated
 Invalidated: #859 PR A (`fold-authority/m2-exit`, `fd0b52aa5`) charges each
 flushed block's serialized identities against a 256 KiB budget, so the
@@ -553,8 +556,12 @@ Corrections: `lib.rs:211-251` is now `:227-263`; `:5722` is `:5428`;
 `:5924-5925` is `:5640`; `config.rs:2158` is `:2350`.
 Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
 `:778`; `crates/daemon/src/lib.rs:42380`;
-`crates/daemon/src/config.rs:2477`
-`mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`.
+`crates/daemon/src/config.rs:2350` at `0ff62b29a`
+`mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`, a test
+that exists only at that tree; the current tree has
+`tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
+(`crates/daemon/src/config.rs:3713`) in its place, which asserts that a
+rewrite restoring the mtime is read.
 Impact: High. Route mode alone is not a session-wide authority fact, which
 is why FA-N02 stores one.
 Open questions:
@@ -568,7 +575,7 @@ Reachability: explicit-config-only - corrected from `default-production`.
 At `265df096` the folding path ran whenever `compaction_enabled` held
 (default true). Since `8b1e04944` (#903) it runs only when the stored
 authority folds (`crates/daemon/src/transform.rs:3217-3218`), which needs a
-non-empty user-tier chain (`crates/daemon/src/config.rs:359-363`).
+non-empty user-tier chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
 Status: active
 Exercised: yes - #906's recorded workspace gate runs
 `durable_scalars_join_retained_parts_by_generation`, which evaluates
@@ -740,8 +747,8 @@ Reachability: default-production - every daemon bind resolves configuration
 through `effective_for_project` (`crates/daemon/src/lib.rs:4756`).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the `.jsonc`-only discovery
-(`discover_tier`, `crates/daemon/src/config.rs:446-453`, now `.jsonc` then
-`.json`) and the array-only fallbacks (`chain_models`, `:1128-1147`, now a
+(`discover_tier`, `crates/daemon/src/config.rs:401-408` at `0ff62b29a`, now `.jsonc` then
+`.json`) and the array-only fallbacks (`chain_models`, `:1064-1082`, now a
 string or an array) under FA-N01. Surviving clauses: no variable
 substitution (`:470`), the 1 MiB bound and final-component symlink rejection
 (`:412`, `read_bounded_bytes` `:427-459`), user-tier-only chain keys
@@ -773,8 +780,8 @@ Corrections to the spec's `265df096` citations: defaults `config.rs:123-125`
 are now `:142-144`; `:274-404` is `:310-492`; `:325-370` is `:412-459`;
 `:675-691` is `:762-778`; `:772-824` is `:859-883`; the checks `:1317`,
 `:1424`, `:2045`, `:2158` are now `:1509`, `:1616`, `:2237`, `:2350`.
-Existing check: `crates/daemon/src/config.rs:1635`
-`tier_policy_ignores_project_models_and_rejects_project_lowering`; `:1742`
+Existing check, at `0ff62b29a`: `crates/daemon/src/config.rs:1509`
+`tier_policy_ignores_project_models_and_rejects_project_lowering`; `:1616`
 `compaction_enabled_defaults_true_and_is_user_tier_only`; `:2237`
 `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set`;
 `:2350` `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`;
@@ -796,10 +803,14 @@ are declared on the summarizer schema
 (`packages/opencode-plugin/src/config/schema/eidnara.ts:132-152`), so they
 are accepted, not rejected; and chain-key values are screened before
 substitution (`screenUserTier`, `config/fold-authority.ts:159-181`, called at
-`config/index.ts:137-140`), so a chain reference is excluded, not expanded.
+lines 137-140 of `config/index.ts` at `d7b330113`;
+`packages/opencode-plugin/src/config/index.ts:141-144` in the current tree),
+so a chain reference is excluded, not expanded.
 Surviving clauses: `.jsonc` before `.json` (`shared/jsonc-parser.ts:227-243`),
 user-tier substitution before parsing for the rest of the document
-(`config/index.ts:141-147`), string-or-array fallbacks
+(lines 141-147 of `config/index.ts` at `d7b330113`;
+`packages/opencode-plugin/src/config/index.ts:145-151` in the current tree),
+string-or-array fallbacks
 (`config/schema/agent-overrides.ts:54-57`), and the project sanitizer's
 strip list (`config/project-security.ts:23-39`, `:67`), now extended with the
 two module keys and `context_limit_tokens`.
@@ -808,7 +819,7 @@ expansion enabled for user config" (`config/index.test.ts:689`), "leaves
 {env:} and {file:} tokens literal in project config and warns" (`:715`), and
 "keeps history_summarizer model selection user-owned when project config
 tries to override it" (`:760`) cover the surviving clauses; the fixture rows
-through `:1114` and `packages/pi-plugin/src/config/index.test.ts:810` pin the
+through `:1114` and `packages/pi-plugin/src/config/index.test.ts:765` pin the
 replaced ones. All ran green in PR #904's `bun run check:repo` gate.
 Guarantee: TypeScript discovers `.jsonc` before `.json`, expands user-tier
 variables before parsing, accepts string-or-array fallbacks, rejects the
@@ -823,12 +834,14 @@ Confidence: high -
 [evidence](evidence/fa-e11-typescript-expands-user-config-and-rejects-module-keys.md).
 The loader, screen, schema, and sanitizer were read at `0ff62b29a`.
 Corrections to the spec's `265df096` citations: `config/index.ts:108-115` is
-now `:141-147`; `config/project-security.ts:23-36` is `:23-39`; lines 512 to 564
+`:141-147` at `d7b330113` (`packages/opencode-plugin/src/config/index.ts:145-151`
+in the current tree);
+`config/project-security.ts:23-36` is `:23-39`; lines 512 to 564
 are `:521-584`; the checks `config/index.test.ts:695` and `:740` are now
 `:715` and `:760`.
 Existing check: `packages/opencode-plugin/src/config/config-paths.test.ts:66`;
 `packages/opencode-plugin/src/config/index.test.ts:689`, `:715`, `:760`,
-`:1152`; `packages/pi-plugin/src/config/index.test.ts:810`.
+`:1114`; `packages/pi-plugin/src/config/index.test.ts:765`.
 Impact: High. A plugin-only reading of a key changes the chain the daemon
 does not see.
 Open questions:
@@ -845,8 +858,11 @@ through `readEidnaraModes` (`resolveWriterModes`,
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the raw lenient read and the
 compaction-only forwarding under FA-N01: `readEidnaraModes` calls the plugin's
-`loadUserTierConfigDetailed` (`packages/cli/src/lib/eidnara-modes.ts:21`) and
-`compactionEnabledFor` forwards the summarizer block (`:54-64`). PR #900
+`loadUserTierConfigDetailed` (line 21 of `lib/eidnara-modes.ts` at
+`d7b330113`; `packages/cli/src/lib/eidnara-modes.ts:23` in the current tree)
+and `compactionEnabledFor` forwards the summarizer block (lines 54-64 at
+`d7b330113`; `packages/cli/src/lib/eidnara-modes.ts:85-95` in the current
+tree). PR #900
 (#854) replaces "off-mode setup leaves native compaction untouched" under
 FA-N08: native folds write `{ auto: true }` and leave `prune` as found
 (`NATIVE_FOLDS_COMPACTION`, `setup-opencode.ts:267`). Surviving clause:
@@ -870,8 +886,10 @@ Required faults and enabling state: A missing or malformed file; explicit
 Confidence: high -
 [evidence](evidence/fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader.md).
 The resolver, writer, and setup selection were read at `0ff62b29a`.
-Corrections to the spec's `265df096` citations: `lib/eidnara-modes.ts:15-48`
-is now `:17-64`; `commands/setup-opencode.ts:99-101,150-168` is now
+Corrections to the spec's `265df096` citations: `lib/eidnara-modes.ts` lines
+15-48 are lines 17-64 at `d7b330113`
+(`packages/cli/src/lib/eidnara-modes.ts:19-95` in the current tree);
+`commands/setup-opencode.ts:99-101,150-168` is now
 `:112-114` and `:163-175`; the check `lib/eidnara-modes.test.ts:21` is now
 `:24`, renamed; `commands/setup-opencode.test.ts:632` and `:651` are now
 `:670` and `:689`.
@@ -995,7 +1013,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the default configuration has an empty
-chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:284-286`),
+chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:142-144` at `0ff62b29a`),
 so every daemon bind resolves the predicate through
 `ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
 every plugin boot through `loadPluginConfigDetailed`
@@ -1005,11 +1023,11 @@ Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)
 runs through the daemon's production file path in
 `every_fixture_row_matches_through_the_configuration_cache`
-(`crates/daemon/src/config.rs:2671`), green in #859 PR A's run at `fd0b52aa5`
+(`crates/daemon/src/config.rs:2539` at `0ff62b29a`), green in #859 PR A's run at `fd0b52aa5`
 (6,124 passed); through the OpenCode loader in "every row matches through the
-production loader" (`packages/opencode-plugin/src/config/index.test.ts:1152`)
+production loader" (`packages/opencode-plugin/src/config/index.test.ts:1114` at `d7b330113`)
 and the Pi loader in "every row matches through the Pi loader"
-(`packages/pi-plugin/src/config/index.test.ts:810`), both green in PR #904's
+(`packages/pi-plugin/src/config/index.test.ts:765` at `d7b330113`), both green in PR #904's
 `bun run check:repo` gate. PR #898 (#852) owns all three and their negative
 controls.
 Guarantee: Both production loaders derive the same ordered chain, the same
@@ -1042,8 +1060,8 @@ consumers found read the admission first
 (`crates/daemon/src/fold_authority.rs:105-113`;
 `packages/cli/src/commands/setup-opencode.ts:618-628`;
 `packages/cli/src/commands/doctor-opencode.ts:539-542`).
-Existing check: `crates/daemon/src/config.rs:2671`
-`every_fixture_row_matches_through_the_configuration_cache`; `:2678`
+Existing check, at `0ff62b29a`: `crates/daemon/src/config.rs:2539`
+`every_fixture_row_matches_through_the_configuration_cache`; `:2546`
 `excluded_chain_values_warn_with_their_key`; `:2573`
 `the_pre_parsed_merge_seam_fails_the_fixture`; `:2588`
 `jsonc_only_discovery_fails_the_fixture`; `:2599`
@@ -1052,8 +1070,8 @@ Existing check: `crates/daemon/src/config.rs:2671`
 `:2711`
 `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents`;
 `:2741` `retained_project_documents_are_bounded_and_the_user_document_survives_churn`;
-`packages/opencode-plugin/src/config/index.test.ts:1152`, `:1162`, `:1181`,
-`:1196`, `:1217`; `packages/pi-plugin/src/config/index.test.ts:810`.
+`packages/opencode-plugin/src/config/index.test.ts:1114`, `:1124`, `:1143`,
+`:1158`, `:1179`; `packages/pi-plugin/src/config/index.test.ts:765`.
 Impact: High. The daemon and the plugin select different fold authorities for
 one session.
 Open questions:
@@ -1103,7 +1121,7 @@ Confidence: high - [evidence](evidence/fa-n02-first-commit-adopts-authority.md).
 The field's serde default and skip (`crates/memory-store/src/lib.rs:2482-2487`),
 the SQL read and Serde error (`:13272-13315`), the planner's adopt arms
 (`fold_authority.rs:105-112`), the admission-aware intent
-(`crates/daemon/src/config.rs:359-363`), and the row-version fence
+(`crates/daemon/src/config.rs:181-185` at `0ff62b29a`), and the row-version fence
 (`transform.rs:2158-2163`) were read at HEAD; the witnesses were run in the
 cited gates. The competing adopter is a direct store commit from the
 pre-commit hook, not a second handler pass.
@@ -1250,7 +1268,7 @@ Open questions:
 Type: safety
 Reachability: default-production - an empty chain is the default, so a fresh
 session adopts native (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:359-363`) and every non-subagent
+`crates/daemon/src/config.rs:181-185` at `0ff62b29a`) and every non-subagent
 pass reaches the gate (`crates/daemon/src/lib.rs:9678-9689`).
 Status: active
 Exercised: partial - the preparation clause is covered from both callers
@@ -1530,7 +1548,7 @@ derived state. `apply_once` returns through `apply_additive_only` unless the
 session's stored authority folds (`crates/daemon/src/transform.rs:3217-3218`),
 the additive result carries `derived: None` (`:3162`), and a session adopts
 Eidnara folds only from a configuration with a non-empty user-tier chain
-(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:359-363`).
+(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
 Status: active
 Exercised: yes - #906's recorded `cargo test --workspace --all-features
 --locked` gate runs the promotion family:
@@ -1856,8 +1874,8 @@ Type: safety
 Reachability: explicit-config-only - firing assembly runs only on a session
 whose stored authority is Eidnara, and Eidnara folds only with an admitted,
 non-empty summarizer chain (`DaemonConfig::eidnara_folds`,
-`crates/daemon/src/config.rs:359-363`); the default chain is empty
-(`:183`).
+`crates/daemon/src/config.rs:181-185` at `0ff62b29a`); the default chain is empty
+(`:142` there).
 Status: active
 Exercised: yes - #859 PR C's recorded run at `0ff62b29a` (workspace tests,
 6,156 passed) ran
@@ -2687,7 +2705,9 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - a malformed project file withdraws fold
-authority in the Pi loader (`packages/pi-plugin/src/config/index.ts:480-482`).
+authority in the Pi loader (lines 480-482 of `pi-plugin/src/config/index.ts` at
+`07ea883b5`; `packages/pi-plugin/src/config/index.ts:553-555` in the current
+tree).
 Status: active
 Exercised: yes - #1069: the unresolved case in `pi-context-handler.test.ts`
 asserts `transforms.length > 0` and `outcome === "compacted"`; "submits
