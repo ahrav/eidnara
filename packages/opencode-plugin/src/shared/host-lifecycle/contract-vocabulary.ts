@@ -54,6 +54,7 @@ export const CHECK_STATUSES = ["pass", "fail", "warn", "skip"] as const;
 /** `cli.remediations` */
 export const REMEDIATIONS = [
     "align_versions",
+    "close_another_harness_process",
     "free_storage",
     "inspect_daemon_process",
     "inspect_kernel_projector",
@@ -88,6 +89,7 @@ export const FAILING_REASONS = [
     "publication_stale",
     "publication_missing",
     "authentication_failed",
+    "connection_limit",
     "unsupported_proof_version",
     "incompatible_control",
     "incompatible_daemon",

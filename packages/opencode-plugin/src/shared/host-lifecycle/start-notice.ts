@@ -134,9 +134,13 @@ export function managedStartNotice(
     attempts = 1,
 ): string {
     const lead =
-        attempts > 1
-            ? `Eidnara is off in this process: its daemon did not start in ${attempts} attempts (${reason}).`
-            : `Eidnara is off in this process: its daemon did not start (${reason}).`;
+        reason === "storage_unavailable"
+            ? "Eidnara is off in this process: its daemon is running, and the memory store did not open (storage_unavailable)."
+            : reason === "connection_limit"
+              ? "Eidnara is off in this process: its daemon is running, and every connection slot is in use (connection_limit)."
+              : attempts > 1
+                ? `Eidnara is off in this process: its daemon did not start in ${attempts} attempts (${reason}).`
+                : `Eidnara is off in this process: its daemon did not start (${reason}).`;
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const hint =
         reason === "harness_unavailable"

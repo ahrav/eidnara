@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+    CONNECTION_LIMIT_MESSAGE,
     NativeChannel,
     type NativeReceiveLease,
     ProducerCursor,
@@ -722,6 +723,38 @@ describe("mandatory shared-memory channel", () => {
             closedEarly.close();
             await expect(pending).rejects.toBeInstanceOf(HostCallError);
             expect(nativeCloseCalls).toBe(2);
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
+    test("a connection-limit refusal from the addon rejects start with code connection_limit", async () => {
+        const failures = [
+            new Error(CONNECTION_LIMIT_MESSAGE),
+            new Error("shared-memory setup failed"),
+        ];
+        const connect = spyOn(NativeChannel, "connectSetup").mockImplementation(async () => {
+            throw failures.shift();
+        });
+        const start = (): Promise<void> =>
+            new ShmFrameChannel({
+                setup: {
+                    setupSocket: "unused",
+                    key: new Uint8Array(),
+                    daemonId: new Uint8Array(),
+                    daemonVer: "0",
+                    timeoutMs: 1,
+                },
+                budget: new ByteBudget(1024),
+                maxBodyLen: 1 << 20,
+                handlers: { onFrame: () => {}, onClosed: () => {} },
+            }).start(Deadline.start(1_000));
+        try {
+            await expect(start()).rejects.toMatchObject({
+                name: "HostClientError",
+                code: "connection_limit",
+            });
+            await expect(start()).rejects.toThrow("shared-memory setup failed");
         } finally {
             connect.mockRestore();
         }

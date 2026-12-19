@@ -44,9 +44,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "36afb934a7dabb937612f07a6953377829a68da5a141eb5dd642dee8bca86ea5";
+    "3fbdd28198bec0c81eb8d6614e7fd3b938732290903e9f9f939ca34cbd0f6c46";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "f34d1d0eaf4dab3bc6505d1551506ddbf4974ee9e35f3614c584968aab43bc7c";
+    "21636d2d12e55cfce70f8a15a173dcb256fd1074e23833a71b4699367829a4b8";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -928,6 +928,85 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         .mode()
         & 0o777;
     assert_eq!(mode, 0o600, "daemon log must be owner-only");
+}
+
+/// With every connection slot held, `Client::connect` and each lifecycle command that connects report
+/// `connection_limit`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lifecycle_commands_name_a_full_connection_table() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let mut held = Vec::new();
+    for _ in 0..host_runtime::HostLimits::default().max_connections {
+        held.push(
+            host_runtime::Client::connect(&publication)
+                .await
+                .expect("a connection within the limit authenticates"),
+        );
+    }
+    let refused = host_runtime::Client::connect(&publication)
+        .await
+        .expect_err("a connection past the limit is refused");
+    assert_eq!(refused.code(), "connection_limit");
+
+    let commands: [&[&str]; 3] = [
+        &["start"],
+        &["restart", "--payload-dir", payload_arg],
+        &["stop"],
+    ];
+    for args in commands {
+        let out = run(&data, args);
+        assert_eq!(out.code, 1, "{args:?}: {} {}", out.stdout, out.stderr);
+        let value = out.json();
+        assert_result(&value, args[0], false, "running", "connection_limit");
+        assert_eq!(value["remediation"], "close_another_harness_process");
+        if args[0] == "restart" {
+            assert_eq!(effects(&value), (false, false));
+        }
+    }
+
+    // The daemon may reclaim the slot after `close()` returns, so the test retries `start`.
+    held.pop()
+        .expect("a held connection")
+        .close()
+        .await
+        .expect("client closes");
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let value = run(&data, &["start"]).json();
+        if value["reason"] == "already_running" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the released slot never served `start`: {value}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for client in held {
+        client.close().await.expect("client closes");
+    }
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
 }
 
 /// The envelope both credentialed lifecycle tests use for a start that carries two credential rows.

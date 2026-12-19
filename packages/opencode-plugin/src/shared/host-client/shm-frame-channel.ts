@@ -1,4 +1,5 @@
 import {
+    isConnectionLimitError,
     isRingFullError,
     NativeChannel,
     type NativeProducerReservation,
@@ -7,7 +8,7 @@ import {
     type ProducerCursor,
 } from "@eidnara/shm-native";
 import { armExpiryTimer, type Deadline } from "./deadline";
-import { HostCallError } from "./errors";
+import { HostCallError, HostClientError } from "./errors";
 import {
     BoundedFrameProducer,
     type ByteBudget,
@@ -228,10 +229,18 @@ export class ShmFrameChannel implements SetupFrameChannel {
                 "deadline_expired",
             );
         }
-        const native = await NativeChannel.connectSetup({
-            ...setup,
-            timeoutMs: Math.max(1, Math.ceil(deadline.remainingMs())),
-        });
+        let native: NativeChannel;
+        try {
+            native = await NativeChannel.connectSetup({
+                ...setup,
+                timeoutMs: Math.max(1, Math.ceil(deadline.remainingMs())),
+            });
+        } catch (error) {
+            if (isConnectionLimitError(error)) {
+                throw new HostClientError("daemon connection limit reached", "connection_limit");
+            }
+            throw error;
+        }
         if (this.closed) {
             native.close();
             throw new HostCallError("not_sent", "shared-memory channel closed");

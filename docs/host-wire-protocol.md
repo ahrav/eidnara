@@ -811,6 +811,18 @@ Transport setup is complete before the application wire becomes active. The owne
 
 Missing native support, malformed ancillary data, duplicate or extra descriptors, identity mismatch, token mismatch, admission failure, attachment failure, timeout, or setup-socket loss retires the connection before application traffic. Runtime pool corruption or unexpected setup-socket EOF also retires the connection. No setup or runtime failure changes transport or replays an uncertain request.
 
+When every authenticated connection slot is held, the host answers a valid `ClientAuth` with one setup message in
+place of the grant, then closes the setup socket. The message uses the setup-message framing (`u32` little-endian
+length, then UTF-8 JSON), carries zero descriptors, and has exactly this body:
+
+```json
+{"type":"refused","reason":"connection_limit"}
+```
+
+The managed Rust and TypeScript clients report it as `connection_limit`, a code apart from authentication failure
+and setup failure. The host creates no ring resources for the refused peer. Any other message without descriptors
+is a setup failure.
+
 ```mermaid
 stateDiagram-v2
   [*] --> Authenticating
@@ -3809,10 +3821,13 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | V53 | Descriptor count, identity, token, or pool geometry is invalid | Client retires setup before mapping or application traffic |
 | V54 | Native addon, attachment, or pool operation fails | Connection fails terminally; no alternate transport or frame replay |
 | V55 | Authenticated `host.status` after ring activation | One route-free response reports separate closed component states and shared-memory diagnostics; no routed application body is sent, handler detail is omitted, and starting storage refreshes until ready or unavailable |
+| V56 | Valid `ClientAuth` while every connection slot is held | `connection_limit` refusal, zero descriptors, EOF |
 
 ### 14.1 Fixture oracle
 
-Fixtures MUST use committed literal bytes and an independent decoder/oracle; importing production proof, header, or frame helpers to generate expected values proves only self-consistency. V1-V55 define deterministic cases. A green suite establishes only that checked implementations, vectors, schedules, platforms, and bounds passed.
+Fixtures MUST use committed literal bytes and an independent decoder/oracle; importing production proof, header, or
+frame helpers to generate expected values proves only self-consistency. V1-V56 define deterministic cases. A green
+suite establishes only that checked implementations, vectors, schedules, platforms, and bounds passed.
 
 ## 15. Consumer traceability
 
@@ -3833,7 +3848,7 @@ Fixtures MUST use committed literal bytes and an independent decoder/oracle; imp
 | strict connection-file shape and secure snapshot | 4 | V1-V7, V51 |
 | authentication and secret handling | 5 | V8-V11, V23-V24, V39 |
 | framing, control, and canonical literals | 6-7 | V12-V17, V40-V42 |
-| mandatory payload-pool attachment and fail-closed setup | 7.7 | AE1-AE2, V52-V54 |
+| mandatory payload-pool attachment and fail-closed setup | 7.7 | AE1-AE2, V52-V54, V56 |
 | full route handles, correlation, and terminal ownership | 8-10 | V18-V22, V27-V38, V43-V44 |
 | managed-client deadlines, control reserve, cancellation, and liveness | 9-11 | AE4-AE9, V23, V29-V30, V33-V37 |
 | restart and shutdown cleanup | 12-13 | AE7, AE13, V45-V50 |

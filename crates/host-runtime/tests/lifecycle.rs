@@ -273,14 +273,21 @@ async fn saturated_connection_capacity_closes_after_authentication() {
     let frame = first.frame_within(BUDGET).await.expect("reply");
     assert_eq!(frame.corr, corr);
 
-    // ServerProof must arrive before the post-authentication capacity close;
+    // ServerProof must arrive before the post-authentication capacity refusal;
     // An accept-time capacity check would close the second connection before `ServerProof` arrives.
     let mut second = raw_client::RawClient::connect_setup_only(&host.info)
         .await
         .expect("the proof exchange completes before promotion is refused");
     assert!(
+        matches!(
+            second.grant_error(Duration::from_secs(3)).await,
+            Some(host_runtime::setup_socket::SetupError::ConnectionLimit)
+        ),
+        "a connection beyond capacity receives the connection-limit refusal in place of a grant"
+    );
+    assert!(
         second.closed_within(Duration::from_secs(3)).await,
-        "a connection beyond capacity must be closed"
+        "a connection beyond capacity must be closed after the refusal"
     );
 
     // Releasing the first connection frees its capacity class.

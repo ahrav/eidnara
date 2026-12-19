@@ -282,7 +282,12 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
         transport: {
             ready: ["healthy"],
             starting: ["starting", "lifecycle_busy"],
-            unavailable: ["startup_timeout", "publication_missing", "authentication_failed"],
+            unavailable: [
+                "startup_timeout",
+                "publication_missing",
+                "authentication_failed",
+                "connection_limit",
+            ],
         },
         storage: {
             ready: ["healthy"],
