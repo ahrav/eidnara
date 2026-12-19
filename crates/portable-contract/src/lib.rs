@@ -1,9 +1,13 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
-//! only together with it. Requests are closed: [`decode_request`] refuses every line the contract does not
-//! define, and nothing is clamped. Answers are open: [`decode_answer`] ignores unknown fields and capabilities
-//! and reads each unknown word as its documented fallback.
+//! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a request
+//! whole, refuses every line the contract does not define, and nothing is clamped. Answers are open:
+//! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
+//! fallback.
+//!
+//! The answer word enums are `#[non_exhaustive]`, since a later build adds words within one version. A release
+//! of this crate that adds a public field raises its minor version.
 
 mod answer;
 mod request;
@@ -35,13 +39,14 @@ pub const HANDLE_BYTES: (usize, usize) = (1, 128);
 /// The fewest and most bytes of a workspace id, a principal and a host session.
 pub const NAME_BYTES: (usize, usize) = (1, 256);
 
-/// The fewest and most bytes of a source name, which holds lower-case ASCII letters, digits and `_` alone.
+/// The fewest and most bytes of a source name or an operation word, which holds lower-case ASCII letters, digits
+/// and `_` alone.
 pub const SOURCE_BYTES: (usize, usize) = (1, 64);
 
 /// The most bytes of a directory, which starts with `/`.
 pub const MAX_DIRECTORY_BYTES: usize = 4096;
 
-/// The most entries of `versions` and of `sources`.
+/// The most entries of `versions`, `sources` and `operations`.
 pub const MAX_LIST_ENTRIES: usize = 16;
 
 /// The most bytes of a query; an empty query is allowed.
@@ -66,19 +71,19 @@ pub const MAX_CANDIDATES: usize = 1024;
 pub const MAX_CANDIDATE_FIELDS: usize = 16;
 
 /// The most bytes of one candidate's search fields together.
-pub const MAX_CANDIDATE_FIELD_BYTES: usize = 4096;
+pub const MAX_CANDIDATE_FIELDS_TOTAL_BYTES: usize = 4096;
 
 /// The most bytes of one text field of a memory's content.
 pub const MAX_TEXT_FIELD_BYTES: usize = 512 * 1024;
 
 /// The most bytes of a provenance's source kind.
-pub const MAX_SOURCE_KIND_BYTES: usize = 256;
+pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 
 /// The most bytes of a provenance's lineage.
-pub const MAX_LINEAGE_BYTES: usize = 512;
+pub const MAX_LINEAGE_BYTES: usize = 4096;
 
 /// How long behind its deadline a client still accepts an answer, in milliseconds.
-pub const CLIENT_GRACE_MS: u64 = 250;
+pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// How many times in a row a client follows `changed` for one key.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
@@ -86,6 +91,7 @@ pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 /// The highest version both lists hold, or `None` when they share none.
 ///
 /// Bind's answer carries this version, so every provider chooses it with this function.
+#[must_use]
 pub fn choose_version(host: &[u32], provider: &[u32]) -> Option<u32> {
     host.iter().copied().filter(|v| provider.contains(v)).max()
 }

@@ -4,14 +4,18 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELD_BYTES, MAX_CANDIDATE_FIELDS,
-    MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, SOURCE_BYTES,
+    DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
+    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
+    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, SOURCE_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
+///
+/// [`decode_request`] is the one entry point that checks a request whole. The derived `Deserialize` of these
+/// types checks field names and JSON types alone, so a provider decodes request lines through `decode_request`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -33,8 +37,9 @@ pub struct BindRequest {
     pub host_session: String,
     /// The sources the host allows this binding.
     pub sources: Vec<String>,
-    /// The operations the host allows this binding.
-    pub operations: Vec<Operation>,
+    /// The operations the host allows this binding: words of the source-name form. A word the build does not
+    /// know is allowed here and served nowhere, so a host of a later version can bind to any build.
+    pub operations: Vec<String>,
     /// Where the host's session runs. It identifies nothing and is never sent to the daemon.
     #[serde(
         default,
@@ -51,12 +56,29 @@ pub struct BindRequest {
     pub existing_project: Option<bool>,
 }
 
-/// An operation a host allows a binding and a build serves for a source.
+/// An operation a build serves for a source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
     Find,
     Read,
+}
+
+impl Operation {
+    /// The operation's word on the line.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Find => "find",
+            Self::Read => "read",
+        }
+    }
+}
+
+impl BindRequest {
+    /// Whether the host allows this binding the operation.
+    pub fn allows(&self, operation: Operation) -> bool {
+        self.operations.iter().any(|word| word == operation.word())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,13 +129,15 @@ pub struct Malformed {
     pub request_id: Option<String>,
 }
 
-/// Decodes one request line, given without its newline.
+/// Decodes one request line, given with or without its newline.
 ///
-/// A line over [`MAX_LINE_BYTES`] is refused unread, so its refusal carries no request id. Every other line is
-/// refused when it does not parse as exactly one request, when a field is unknown, repeated, missing or of
-/// another JSON type, when a number has a fraction or an exponent, or when a value is out of range.
+/// A line over [`MAX_LINE_BYTES`] with its newline, or one that is not UTF-8, is refused unread, so its refusal
+/// carries no request id. Every other line is refused when it does not parse as exactly one request object,
+/// when a field is unknown, repeated, missing or of another JSON type, when a number is not an integer, or when
+/// a value is out of range.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
-    if line.len() >= MAX_LINE_BYTES {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    if line.len() >= MAX_LINE_BYTES || std::str::from_utf8(line).is_err() {
         return Err(Malformed { request_id: None });
     }
     let Ok(request) = serde_json::from_slice::<Request>(line) else {
@@ -124,6 +148,14 @@ pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let request_id = request.request_id();
     if !bytes_within(request_id, REQUEST_ID_BYTES) {
         return Err(Malformed { request_id: None });
+    }
+    // The derive also reads a struct from a JSON array, so the request must encode back to the line's value.
+    let same_form = serde_json::from_slice::<Value>(line)
+        .is_ok_and(|value| serde_json::to_value(&request).is_ok_and(|ours| ours == value));
+    if !same_form {
+        return Err(Malformed {
+            request_id: loose_request_id(line),
+        });
     }
     if !request.in_range() {
         return Err(Malformed {
@@ -153,25 +185,21 @@ impl Request {
 
 impl BindRequest {
     fn in_range(&self) -> bool {
-        let directory_ok = match &self.directory {
-            None => true,
-            Some(directory) => {
-                directory.starts_with('/')
-                    && directory.len() <= MAX_DIRECTORY_BYTES
-                    && !directory.contains('\0')
-            }
-        };
-        let statement_ok = match self.existing_project {
-            None => true,
-            Some(statement) => statement && self.directory.is_some(),
-        };
+        let directory_ok = self.directory.as_deref().is_none_or(|directory| {
+            directory.starts_with('/')
+                && directory.len() <= MAX_DIRECTORY_BYTES
+                && !directory.contains('\0')
+        });
+        let statement_ok = self
+            .existing_project
+            .is_none_or(|statement| statement && self.directory.is_some());
         distinct_within(&self.versions, MAX_LIST_ENTRIES)
             && !self.versions.contains(&0)
             && bytes_within(&self.workspace, NAME_BYTES)
             && bytes_within(&self.principal, NAME_BYTES)
             && bytes_within(&self.host_session, NAME_BYTES)
-            && sources_ok(&self.sources)
-            && distinct_within(&self.operations, 2)
+            && words_ok(&self.sources)
+            && words_ok(&self.operations)
             && directory_ok
             && statement_ok
     }
@@ -179,22 +207,19 @@ impl BindRequest {
 
 impl FindRequest {
     fn in_range(&self) -> bool {
-        let candidates_ok = match &self.candidates {
-            None => true,
-            Some(candidates) => {
-                let mut seen = HashSet::new();
-                !candidates.is_empty()
-                    && candidates.len() <= MAX_CANDIDATES
-                    && candidates.iter().all(|candidate| {
-                        self.sources.contains(&candidate.source)
-                            && seen.insert((&candidate.source, &candidate.key))
-                            && candidate.in_range()
-                    })
-            }
-        };
+        let candidates_ok = self.candidates.as_deref().is_none_or(|candidates| {
+            let mut seen = HashSet::new();
+            !candidates.is_empty()
+                && candidates.len() <= MAX_CANDIDATES
+                && candidates.iter().all(|candidate| {
+                    self.sources.contains(&candidate.source)
+                        && seen.insert((&candidate.source, &candidate.key))
+                        && candidate.in_range()
+                })
+        });
         bytes_within(&self.handle, HANDLE_BYTES)
             && self.query.len() <= MAX_QUERY_BYTES
-            && sources_ok(&self.sources)
+            && words_ok(&self.sources)
             && (LIMIT.0..=LIMIT.1).contains(&self.limit)
             && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
             && candidates_ok
@@ -208,14 +233,14 @@ impl Candidate {
             && self.revision <= MAX_REVISION
             && !self.fields.is_empty()
             && self.fields.len() <= MAX_CANDIDATE_FIELDS
-            && field_bytes <= MAX_CANDIDATE_FIELD_BYTES
+            && field_bytes <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
     }
 }
 
 impl ReadRequest {
     fn in_range(&self) -> bool {
         bytes_within(&self.handle, HANDLE_BYTES)
-            && source_ok(&self.source)
+            && word_ok(&self.source)
             && bytes_within(&self.key, KEY_BYTES)
             && self.revision <= MAX_REVISION
             && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
@@ -238,19 +263,20 @@ fn distinct_within<T: Eq + std::hash::Hash>(items: &[T], most: usize) -> bool {
     !items.is_empty() && items.len() <= most && items.iter().all(|item| seen.insert(item))
 }
 
-fn source_ok(source: &str) -> bool {
-    bytes_within(source, SOURCE_BYTES)
-        && source
+/// A source name or an operation word: lower-case ASCII letters, digits and `_`.
+fn word_ok(word: &str) -> bool {
+    bytes_within(word, SOURCE_BYTES)
+        && word
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
-fn sources_ok(sources: &[String]) -> bool {
-    distinct_within(sources, MAX_LIST_ENTRIES) && sources.iter().all(|source| source_ok(source))
+fn words_ok(words: &[String]) -> bool {
+    distinct_within(words, MAX_LIST_ENTRIES) && words.iter().all(|word| word_ok(word))
 }
 
-/// The request id of a line that failed to decode, when the line is one object with one operation member whose
-/// value holds `request_id` once, as a string within its bounds.
+/// The request id of a refused line, when the line is one object with one operation member whose value is an
+/// object that holds `request_id` once, as a string within its bounds.
 fn loose_request_id(line: &[u8]) -> Option<String> {
     #[derive(Deserialize)]
     #[serde(rename_all = "snake_case")]
@@ -263,6 +289,9 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
     struct LooseBody {
         request_id: Option<String>,
     }
+    let value = serde_json::from_slice::<Value>(line).ok()?;
+    let member = value.as_object()?.values().next()?;
+    member.as_object()?;
     let (Loose::Bind(body) | Loose::Find(body) | Loose::Read(body)) =
         serde_json::from_slice(line).ok()?;
     body.request_id

@@ -26,18 +26,16 @@ fn decoded<T: DeserializeOwned>(line: &str) -> T {
     decode_answer(line.as_bytes()).unwrap_or_else(|| panic!("{line} does not decode"))
 }
 
-fn source_report(line: &str) -> Coverage {
-    let answer: FindAnswer = decoded(line);
+fn source_report(answer: FindAnswer) -> Coverage {
     let FindBody::Found { sources, .. } = answer.body else {
-        panic!("{line} is a found answer")
+        panic!("{answer:?} is a found answer")
     };
     sources[0].coverage
 }
 
-fn read_outcome(line: &str) -> ReadOutcome {
-    let answer: ReadAnswer = decoded(line);
+fn read_outcome(answer: ReadAnswer) -> ReadOutcome {
     let ReadBody::Answered(outcome) = answer.body else {
-        panic!("{line} is answered")
+        panic!("{answer:?} is answered")
     };
     outcome
 }
@@ -45,7 +43,7 @@ fn read_outcome(line: &str) -> ReadOutcome {
 #[test]
 fn bind_answers_decode_and_encode_back() {
     let bound: BindAnswer = round_trip(
-        r#"{"request_id":"b-1","version":1,"handle":"opaque-1","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"notes","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-7","principal":"alice"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"opaque-1","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"notes","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-7","principal":"p-1"}}"#,
     );
     assert_eq!(
         bound,
@@ -68,7 +66,7 @@ fn bind_answers_decode_and_encode_back() {
                 ],
                 scope: BindingScope {
                     workspace: "ws-7".to_owned(),
-                    principal: "alice".to_owned(),
+                    principal: "p-1".to_owned(),
                 },
             },
         }
@@ -166,9 +164,8 @@ fn find_answers_decode_and_encode_back() {
         let line = format!(
             r#"{{"request_id":"r-3","results":[],"sources":[{{"source":"memory","outcome":"partial","gap":"{word}","freshness":"current"}}]}}"#
         );
-        let _: FindAnswer = round_trip(&line);
         assert_eq!(
-            source_report(&line),
+            source_report(round_trip(&line)),
             Coverage::Partial {
                 gap,
                 freshness: Freshness::Current
@@ -176,8 +173,7 @@ fn find_answers_decode_and_encode_back() {
         );
     }
     let line = r#"{"request_id":"r-4","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}"#;
-    let _: FindAnswer = round_trip(line);
-    assert_eq!(source_report(line), Coverage::Unavailable);
+    assert_eq!(source_report(round_trip(line)), Coverage::Unavailable);
     let refused: FindAnswer = round_trip(r#"{"request_id":"r-5","refusal":"malformed_request"}"#);
     assert_eq!(
         refused.body,
@@ -217,9 +213,8 @@ fn read_answers_decode_and_encode_back() {
         }
     );
     let changed = r#"{"request_id":"r-2","outcome":"changed","key":"k-other","revision":9}"#;
-    let _: ReadAnswer = round_trip(changed);
     assert_eq!(
-        read_outcome(changed),
+        read_outcome(round_trip(changed)),
         ReadOutcome::Changed {
             key: "k-other".to_owned(),
             revision: 9
@@ -231,8 +226,7 @@ fn read_answers_decode_and_encode_back() {
         ("unavailable", ReadOutcome::Unavailable),
     ] {
         let line = format!(r#"{{"request_id":"r-3","outcome":"{word}"}}"#);
-        let _: ReadAnswer = round_trip(&line);
-        assert_eq!(read_outcome(&line), outcome);
+        assert_eq!(read_outcome(round_trip(&line)), outcome);
     }
     let refused: ReadAnswer = round_trip(r#"{"request_id":"r-4","refusal":"malformed_request"}"#);
     assert_eq!(
@@ -271,7 +265,9 @@ fn unknown_fields_and_capabilities_are_ignored() {
     );
     assert!(matches!(found.body, FindBody::Found { results, .. } if results.len() == 1));
     assert_eq!(
-        read_outcome(r#"{"request_id":"r-1","outcome":"missing","why":"later"}"#),
+        read_outcome(decoded(
+            r#"{"request_id":"r-1","outcome":"missing","why":"later"}"#
+        )),
         ReadOutcome::Missing
     );
 }
@@ -281,16 +277,16 @@ fn each_unknown_word_decodes_to_its_fallback() {
     let find_with =
         |source: &str| format!(r#"{{"request_id":"r-1","results":[],"sources":[{source}]}}"#);
     assert_eq!(
-        source_report(&find_with(
+        source_report(decoded(&find_with(
             r#"{"source":"memory","outcome":"throttled","gap":"x"}"#
-        )),
+        ))),
         Coverage::Unavailable,
         "an unknown outcome reads as unavailable"
     );
     assert_eq!(
-        source_report(&find_with(
+        source_report(decoded(&find_with(
             r#"{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}"#
-        )),
+        ))),
         Coverage::Partial {
             gap: Gap::Unrecognized,
             freshness: Freshness::Current
@@ -298,16 +294,18 @@ fn each_unknown_word_decodes_to_its_fallback() {
         "an unknown gap reads as partial coverage"
     );
     assert_eq!(
-        source_report(&find_with(
+        source_report(decoded(&find_with(
             r#"{"source":"memory","outcome":"complete","freshness":"lagging"}"#
-        )),
+        ))),
         Coverage::Complete {
             freshness: Freshness::Stale
         },
         "an unknown freshness reads as not current"
     );
     assert_eq!(
-        read_outcome(r#"{"request_id":"r-1","outcome":"archived","revision":3}"#),
+        read_outcome(decoded(
+            r#"{"request_id":"r-1","outcome":"archived","revision":3}"#
+        )),
         ReadOutcome::Unavailable,
         "an unknown Read outcome reads as unavailable"
     );
@@ -329,9 +327,9 @@ fn each_unknown_word_decodes_to_its_fallback() {
         Some(Label::Disputed),
         "an unknown label reads as disputed"
     );
-    let content = read_outcome(
+    let content = read_outcome(decoded(
         r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"team"}}"#,
-    );
+    ));
     let ReadOutcome::Content { provenance, .. } = content else {
         panic!("content decodes as content")
     };
@@ -354,10 +352,111 @@ fn the_chosen_version_is_the_highest_both_lists_hold() {
     assert_eq!(choose_version(&[1, 3, 2], &[2, 1, 3]), Some(3));
     assert_eq!(choose_version(&[1, 2], &[2, 4]), Some(2));
     assert_eq!(choose_version(&[4, 1], &[1]), Some(1));
+    assert_eq!(choose_version(&[1, 3], &[1, 2]), Some(1));
     assert_eq!(choose_version(&[2], &[1]), None);
     assert_eq!(choose_version(&[], &[1]), None);
     assert_eq!(
         choose_version(&[1], portable_contract::SERVED_VERSIONS),
         Some(1)
     );
+}
+
+#[test]
+fn answers_without_a_request_id_or_a_label_encode_without_the_field() {
+    let anonymous: FindAnswer = round_trip(r#"{"refusal":"malformed_request"}"#);
+    assert_eq!(anonymous.request_id, None);
+    let anonymous: ReadAnswer = round_trip(r#"{"refusal":"malformed_request"}"#);
+    assert_eq!(anonymous.request_id, None);
+    let unlabelled: ReadAnswer = round_trip(
+        r#"{"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#,
+    );
+    let ReadOutcome::Content { provenance, .. } = read_outcome(unlabelled) else {
+        panic!("content decodes as content")
+    };
+    assert_eq!(provenance.label, None);
+}
+
+#[test]
+fn nested_answer_objects_are_open_and_an_unknown_refusal_reads_as_not_retryable_everywhere() {
+    let content = read_outcome(decoded(
+        r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r","title":"t"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace","writer":"w"}}"#,
+    ));
+    assert!(matches!(content, ReadOutcome::Content { revision: 1, .. }));
+    assert_eq!(
+        read_outcome(decoded(
+            r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":4,"reason":"merge"}"#
+        )),
+        ReadOutcome::Changed {
+            key: "k".to_owned(),
+            revision: 4
+        }
+    );
+    let find: FindAnswer = decoded(r#"{"request_id":"r-1","refusal":"quota_exceeded"}"#);
+    assert_eq!(
+        find.body,
+        FindBody::Refused {
+            refusal: Refusal::Unrecognized
+        }
+    );
+    let read: ReadAnswer = decoded(r#"{"request_id":"r-1","refusal":"quota_exceeded"}"#);
+    assert_eq!(
+        read.body,
+        ReadBody::Refused {
+            refusal: Refusal::Unrecognized
+        }
+    );
+}
+
+#[test]
+fn an_outcome_that_is_not_a_word_reads_as_unavailable() {
+    for outcome in ["0", "1", "2", "true", "null"] {
+        let find: FindAnswer = decoded(&format!(
+            r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory","outcome":{outcome},"freshness":"current"}}]}}"#
+        ));
+        assert_eq!(source_report(find), Coverage::Unavailable, "{outcome}");
+        let read: ReadAnswer = decoded(&format!(
+            r#"{{"request_id":"r-1","outcome":{outcome},"key":"k","revision":3}}"#
+        ));
+        assert_eq!(read_outcome(read), ReadOutcome::Unavailable, "{outcome}");
+    }
+}
+
+#[test]
+fn a_report_that_leaves_out_its_gap_or_freshness_reads_as_partial_and_not_current() {
+    let report = |entry: &str| -> FindAnswer {
+        decoded(&format!(
+            r#"{{"request_id":"r-1","results":[],"sources":[{entry}]}}"#
+        ))
+    };
+    assert_eq!(
+        source_report(report(r#"{"source":"memory","outcome":"partial"}"#)),
+        Coverage::Partial {
+            gap: Gap::Unrecognized,
+            freshness: Freshness::Stale
+        }
+    );
+    assert_eq!(
+        source_report(report(r#"{"source":"memory","outcome":"complete"}"#)),
+        Coverage::Complete {
+            freshness: Freshness::Stale
+        }
+    );
+}
+
+#[test]
+fn a_word_decoded_from_an_unknown_one_is_never_encoded() {
+    assert!(serde_json::to_string(&Refusal::Unrecognized).is_err());
+    assert!(serde_json::to_string(&Gap::Unrecognized).is_err());
+    assert!(serde_json::to_string(&Scope::Unrecognized).is_err());
+    let unknown_gap: FindAnswer = decoded(
+        r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}]}"#,
+    );
+    assert!(serde_json::to_string(&unknown_gap).is_err());
+}
+
+#[test]
+fn an_answer_given_with_its_newline_decodes() {
+    let answer: Option<ReadAnswer> =
+        decode_answer(b"{\"request_id\":\"r-1\",\"outcome\":\"missing\"}\n");
+    assert_eq!(answer.map(read_outcome), Some(ReadOutcome::Missing));
 }

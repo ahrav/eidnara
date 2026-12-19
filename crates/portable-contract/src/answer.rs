@@ -1,14 +1,16 @@
 //! Answers are open: decoding ignores unknown fields and capabilities, and each unknown word decodes to the
 //! fallback the contract states for it.
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 
 use crate::{MAX_LINE_BYTES, Operation};
 
-/// Decodes one answer line, given without its newline; `None` when the line is over [`MAX_LINE_BYTES`] or is
-/// not an answer of this type. A client discards such a line.
+/// Decodes one answer line, given with or without its newline; `None` when the line is over [`MAX_LINE_BYTES`]
+/// with its newline or is not an answer of this type. A client discards such a line.
 pub fn decode_answer<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES {
         return None;
     }
@@ -18,6 +20,7 @@ pub fn decode_answer<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
 /// A refusal word. A provider sends the defined words alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Refusal {
     UnsupportedVersion,
     MalformedRequest,
@@ -25,8 +28,9 @@ pub enum Refusal {
     ReservedPathPresent,
     DaemonUnreachable,
     AlreadyBound,
-    /// Decoded from a refusal word this crate does not know, which a client reads as not retryable.
-    #[serde(other)]
+    /// Decoded from a refusal word this crate does not know, which a client reads as not retryable. It is never
+    /// encoded.
+    #[serde(other, skip_serializing)]
     Unrecognized,
 }
 
@@ -57,7 +61,7 @@ pub enum BindBody {
     Bound {
         version: u32,
         handle: String,
-        #[serde(deserialize_with = "known_capabilities")]
+        #[serde(deserialize_with = "known")]
         capabilities: Vec<Capability>,
         scope: BindingScope,
     },
@@ -67,7 +71,7 @@ pub enum BindBody {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
     pub source: String,
-    #[serde(deserialize_with = "known_operations")]
+    #[serde(deserialize_with = "known")]
     pub operations: Vec<Operation>,
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -115,24 +119,25 @@ pub struct FindResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceReport {
     pub source: String,
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "outcome_word")]
     pub coverage: Coverage,
 }
 
 /// A source's outcome word, carried in `outcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Coverage {
     /// Every record of the source visible to the binding was read.
     Complete {
-        #[serde(default)]
+        #[serde(default = "not_current")]
         freshness: Freshness,
     },
     /// Some visible records were not read, for the reason `gap` names.
     Partial {
-        #[serde(default)]
+        #[serde(default = "unrecognized_gap")]
         gap: Gap,
-        #[serde(default)]
+        #[serde(default = "not_current")]
         freshness: Freshness,
     },
     /// The binding does not allow the source, or the build does not serve it.
@@ -142,32 +147,41 @@ pub enum Coverage {
     Unavailable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Gap {
     ScanBound,
     Deadline,
     ReadInterrupted,
     /// Decoded from a gap word this crate does not know, or from a partial report with no gap; the coverage
-    /// stays partial.
-    #[default]
-    #[serde(other)]
+    /// stays partial. It is never encoded.
+    #[serde(other, skip_serializing)]
     Unrecognized,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Freshness {
     Current,
     /// Decoded also from a freshness word this crate does not know, or from a report with none: not current.
-    #[default]
     #[serde(other)]
     Stale,
+}
+
+fn unrecognized_gap() -> Gap {
+    Gap::Unrecognized
+}
+
+fn not_current() -> Freshness {
+    Freshness::Stale
 }
 
 /// The caution the store serves a record with; a record with no caution carries no label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Label {
     Inferred,
     Outdated,
@@ -180,7 +194,7 @@ pub enum Label {
 pub struct ReadAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "outcome_word")]
     pub body: ReadBody,
 }
 
@@ -194,6 +208,7 @@ pub enum ReadBody {
 /// Read's outcome word, carried in `outcome`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ReadOutcome {
     /// The key is current at the revision the caller holds.
     Content {
@@ -235,33 +250,37 @@ pub struct Provenance {
 /// The part of the binding's scope a record belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Scope {
     /// The workspace, shared by every principal bound to it.
     Workspace,
     /// Decoded from a scope word this crate does not know; the caller shares the record no further than the
-    /// binding.
-    #[serde(other)]
+    /// binding. It is never encoded.
+    #[serde(other, skip_serializing)]
     Unrecognized,
 }
 
-/// Keeps each capability that decodes and drops every other entry.
-fn known_capabilities<'de, D: Deserializer<'de>>(
+/// Keeps each entry of a list that decodes and drops every other entry.
+fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
-) -> Result<Vec<Capability>, D::Error> {
-    let entries = Vec::<serde_json::Value>::deserialize(deserializer)?;
+) -> Result<Vec<T>, D::Error> {
+    let entries = Vec::<Value>::deserialize(deserializer)?;
     Ok(entries
         .into_iter()
         .filter_map(|entry| serde_json::from_value(entry).ok())
         .collect())
 }
 
-/// Keeps each operation word this crate knows and drops every other entry.
-fn known_operations<'de, D: Deserializer<'de>>(
+/// Decodes an object tagged by `outcome` after reading an `outcome` that is not a string as `unavailable`: serde
+/// would read a number as the index of a variant.
+fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
-) -> Result<Vec<Operation>, D::Error> {
-    let entries = Vec::<serde_json::Value>::deserialize(deserializer)?;
-    Ok(entries
-        .into_iter()
-        .filter_map(|entry| serde_json::from_value(entry).ok())
-        .collect())
+) -> Result<T, D::Error> {
+    let mut object = Map::<String, Value>::deserialize(deserializer)?;
+    if let Some(outcome) = object.get_mut("outcome")
+        && !outcome.is_string()
+    {
+        *outcome = Value::from("unavailable");
+    }
+    serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)
 }
