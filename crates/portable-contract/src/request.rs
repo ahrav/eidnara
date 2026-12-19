@@ -17,9 +17,7 @@ use crate::{
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
 /// these types checks field names and JSON types but no range, and it also reads a struct from a JSON array, so a
-/// provider decodes request lines through `decode_request`. The provider then makes the one range check that
-/// needs its capabilities, that `candidates` names only sources it lists with `candidates: true`, before it weighs
-/// the handle.
+/// provider decodes request lines through `decode_request`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {

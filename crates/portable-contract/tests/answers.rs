@@ -491,6 +491,8 @@ fn a_word_that_is_not_a_string_is_no_word() {
     for coverage in [
         r#""outcome":"complete","freshness":{"current":null}"#,
         r#""outcome":"partial","gap":"deadline","freshness":{"current":null}"#,
+        r#""outcome":"complete","freshness":null"#,
+        r#""outcome":"partial","gap":null,"freshness":"current""#,
     ] {
         let line = format!(
             r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory",{coverage}}}]}}"#

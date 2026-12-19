@@ -144,13 +144,14 @@ operations `find` and `read`.
   of the innermost checkout that holds it, a nested clone or a submodule among them. A directory that does not
   resolve is refused with `directory_unresolved`, and a statement with no `directory` is refused with
   `malformed_request`.
-- A mapped Bind is also refused with `directory_unresolved` where the directory's real path is the home
-  directory of the user the gateway runs as, or where the project root found from it is that home directory: a
-  directory under the home directory with no `.git` nearer than one in the home directory itself. The product's
-  own integrations bind no project there unless their user opted in to a home project, and the contract has no
-  such opt-in; binding the walk's root would also give every directory under such a home one shared project, the
-  sharing by accident that the integrations' own rule prevents. A host refused this way binds the workspace
-  without the statement, under the workspace's own identity, and reaches no existing project.
+- A mapped Bind is also refused with `directory_unresolved` where the directory's real path is the real path of the
+  home directory of the user the gateway runs as (from `HOME` where it is set, as the integrations find it), or
+  where the project root found from it is that home directory: a directory under the home directory with no `.git`
+  nearer than one in the home directory itself. The product's own integrations bind no project there unless their
+  user opted in to a home project, and the contract has no such opt-in; binding that root would also give every
+  directory under such a home one shared project, the sharing by accident that the integrations' own rule prevents.
+  A host refused this way binds the workspace without the statement, under the workspace's own identity, and
+  reaches no existing project.
 - The two members carry authority together: a binding with the statement reaches whatever existing project the
   named directory lies in. A host sets the directory and the statement from its own trusted configuration,
   never from a tool caller's input.
@@ -206,7 +207,7 @@ Bind refuses with one word of a closed list, checked in the table's order, so th
 | `malformed_request` | the request fails its shape or its ranges |
 | `already_bound` | this gateway already holds a binding |
 | `unsupported_version` | the request's versions and the build's share none |
-| `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, or its project root is the home directory |
+| `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, or its real path or its project root is the home directory's real path |
 | `reserved_path_present` | the workspace is unmapped, and `/eidnara-workspace` exists |
 | `daemon_unreachable` | the gateway cannot reach a running daemon |
 
@@ -499,7 +500,8 @@ Requests are closed and answers are open.
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A
   word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
-  `null` among them, leaves the answer line undecodable, so the client discards it.
+  `null` among them, is no word: where the answer needs that word, the line is undecodable and the client
+  discards it.
 
 So a later build adds within one version: an answer field, an answer word with a fallback above, a capability,
 a source, an operation with a capability of its own, and an optional request field that a capability gates. A
