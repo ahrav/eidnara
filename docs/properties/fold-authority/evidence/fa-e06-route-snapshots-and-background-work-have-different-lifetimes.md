@@ -50,11 +50,12 @@ Checks at HEAD:
   (`crates/daemon/src/lib.rs:42380`): the captured binding configuration has a
   chain while the handler's live configuration has none, so preparation
   reads the live one.
-- `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`
-  (`crates/daemon/src/config.rs:2373` at `0ff62b29a`): a configuration edit is visible to the
-  live read after an mtime change. The test exists only at that tree; the
-  current tree has `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
-  (`crates/daemon/src/config.rs:3791`) in its place, which asserts that a
+- `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` in `crates/daemon/src/config.rs`
+  ([line 2350 at `0ff62b29a`](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2350)):
+  a configuration edit is visible to the live read after an mtime change. The
+  test exists only at that tree; the current tree has
+  `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
+  (`crates/daemon/src/config.rs:3874`) in its place, which asserts that a
   rewrite restoring the mtime is read.
 
 Citation corrections from `265df096` to HEAD: `lib.rs:211-251` (binding and

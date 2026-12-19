@@ -57,7 +57,7 @@ gix = { workspace = true }
 host-runtime = { workspace = true }
 async-trait = "0.1"
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] } # numbers parse as JavaScript `Number` does
 thiserror = { workspace = true }
 # Provider context-overflow error patterns and phrase scanning; plain regex, no
 # lookarounds.

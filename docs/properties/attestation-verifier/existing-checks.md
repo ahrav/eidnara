@@ -13,12 +13,12 @@ rows #1174 added and every row pointing into a file #1174 changed at the
 #1174 branch.
 
 #1308 resolved the rows below that point into `crates/daemon/src/config.rs` and
-the two plugin loader tests by symbol in the current tree. Corrections: the
+the two plugin loader tests by symbol in its tree. Corrections it made: the
 verifier default is line 311 (the row said 293, inside `ConfigAdmission`); the
-three `config.rs` test rows are lines 4756, 4796, and 4838 (the rows said 4114,
-4154, and 4196, which fell inside other tests); the OpenCode `verifier parity
-fixture` block is line 1393 (the row said 1262, inside the source-capture parity
-block).
+three `config.rs` test rows were lines 4756, 4796, and 4838 in that tree (the
+rows said 4114, 4154, and 4196, which fell inside other tests), and the rows
+below give their current lines; the OpenCode `verifier parity fixture` block is
+line 1393 (the row said 1262, inside the source-capture parity block).
 
 ## Production guards
 
@@ -269,12 +269,12 @@ block).
 | `every_reason_and_unverifiable_class_names_a_counter` | `crates/daemon/src/attestation_verifier/bounded_pass.rs:1052` | counters block (every bucket name) | unaudited |
 | `bound_projects_follow_bound_root_order` | `crates/daemon/src/verifier_task.rs:176` | project order | unaudited |
 | `a_project_bound_through_a_symlink_gets_its_canonical_root` | `crates/daemon/src/verifier_task.rs:224` | bound roots (a project's root is the binding's canonical root, the one its scope and source capture's repository identity derive from) | unaudited |
-| `the_pass_reader_follows_the_user_tier_and_drops_a_project_tier_value` | `crates/daemon/src/config.rs:4874` | flag off (reader, reload, project tier) | unaudited |
-| `the_pass_reader_reads_the_user_tier_alone` | `crates/daemon/src/config.rs:4916` | flag off (the reader resolves the user tier and leaves a project root's tier file unread) | unaudited |
+| `the_pass_reader_follows_the_user_tier_and_drops_a_project_tier_value` | `crates/daemon/src/config.rs:4957` | flag off (reader, reload, project tier) | unaudited |
+| `the_pass_reader_reads_the_user_tier_alone` | `crates/daemon/src/config.rs:4999` | flag off (the reader resolves the user tier and leaves a project root's tier file unread) | unaudited |
 | `the_page_walks_a_scopes_live_decisions_in_commit_order_after_the_cursor` | `crates/kernel/tests/kernel_scope_decisions.rs:66` | cursor (page order, including a cursor whose object id sorts after later decisions') | unaudited |
 | `the_scope_decision_page_seeks_the_commit_sequence_index` | `crates/kernel/src/slice/read.rs:878` | page plan only: the read seeks the commit-sequence index and sorts within one sequence | unaudited |
 | `an_interrupted_tip_query_is_a_deadline` | `crates/kernel/src/slice/read.rs:979` | cursor (a tip query the budget's progress handler interrupts is `Deadline`, the page read's documented refusal) | unaudited |
-| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:4834` | flag off (project tier, Rust) | unaudited |
+| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:4917` | flag off (project tier, Rust) | unaudited |
 | `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1393`, `packages/pi-plugin/src/config/index.test.ts:1060` | flag off (project tier, both plugins) | unaudited |
 | `a_republished_document_marks_its_attestation_stale_once_and_leaves_the_model_decision_unchanged` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` | stale on byte change (AC18); `MarkStale` under the attestation's classes | unaudited |
 | `an_equal_republish_a_retired_descriptor_and_an_undecodable_witness_write_nothing` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1706` | stale on byte change (silent cases) | unaudited |

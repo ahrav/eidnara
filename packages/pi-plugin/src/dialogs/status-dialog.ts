@@ -513,11 +513,7 @@ export function buildPiStatusDetail(
     const historyBudgetPercentage = deps.historyBudgetPercentage ?? 0.15;
     const compressionBudget =
         contextLimit > 0
-            ? Math.floor(
-                  contextLimit *
-                      (Math.min(threshold.percentage, 80) / 100) *
-                      historyBudgetPercentage,
-              )
+            ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
 
     return {

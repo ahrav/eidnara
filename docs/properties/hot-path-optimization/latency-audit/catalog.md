@@ -3473,7 +3473,7 @@ evaluation of this area and its disposition are recorded in
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
 [sched-default]: ../../../../crates/daemon/src/config.rs#L318
-[sched-accept]: ../../../../crates/daemon/src/config.rs#L1721-L1739
+[sched-accept]: ../../../../crates/daemon/src/config.rs#L1723-L1741
 [eff-cfg]: ../../../../crates/daemon/src/lib.rs#L4944-L4953
 [binding-doc]: ../../../../crates/daemon/src/lib.rs#L237-L248
 [call-reattach]: ../../../../crates/daemon/src/lib.rs#L5205
@@ -3492,7 +3492,7 @@ evaluation of this area and its disposition are recorded in
 [memo-bound]: ../../../../crates/daemon/src/config.rs#L478
 [memo-margin]: ../../../../crates/daemon/src/config.rs#L483
 [identity]: ../../../../crates/daemon/src/config.rs#L508-L565
-[t-memo]: ../../../../crates/daemon/src/config.rs#L3848-L4236
+[t-memo]: ../../../../crates/daemon/src/config.rs#L3931-L4319
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7

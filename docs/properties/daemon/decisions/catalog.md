@@ -425,18 +425,24 @@ changing runtime policy.
 | [codec-b-declared-missing-capture-classes-are-never-decoded](#codec-b-declared-missing-capture-classes-are-never-decoded) | reachability | high |
 | [codec-b-pi-encoder-can-return-a-shorter-array-than-it-was-given](#codec-b-pi-encoder-can-return-a-shorter-array-than-it-was-given) | safety | high |
 
-**Twenty-seven retained records: twenty-five active and two invalidated.** The
-adjacent-only model-chain and silent malformed-config premises are invalidated
-by the implementation at `74044960ee91641dec95c8552f15282844a18b13`. Their
-guarantees, evidence files, and unaudited existing checks remain in the catalog.
+**Twenty-seven retained records: twenty-two active and five invalidated.** Three
+of the invalidated records are config premises: the adjacent-only model-chain
+and silent malformed-config premises, invalidated by the implementation at
+`74044960ee91641dec95c8552f15282844a18b13`, and the memory-budget range premise,
+invalidated by `apply_memory_budget` in `crates/daemon/src/config.rs`. The other
+two are the codec records
+`codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity`
+and `codec-b-incremental-sidecar-slice-panics-behind-a-debug-assert`.
+Their guarantees, evidence files, and unaudited existing checks remain in the
+catalog. These counts are taken from the records' `Status` lines.
 
 Semantics distribution over all retained records: **twenty-six `always`, zero
 `always-or-unreached`, zero `sometimes`, one `reachable`, zero `unreachable`**.
-The active subset has twenty-four `always` and one `reachable`. The two retained
+The active subset has twenty-one `always` and one `reachable`. The five retained
 invalidated records use `always` for their regression contracts.
 
 Type distribution: **twenty-six safety, one reachability, zero liveness**.
-The active subset has twenty-four safety and one reachability record.
+The active subset has twenty-one safety and one reachability record.
 
 Reachability distribution: **sixteen `default-production`, seven
 `explicit-config-only`, four `test-only`**, against 16/8/2 before. Two labels
@@ -450,8 +456,8 @@ relabels are recorded at the records.
 
 Confidence: twenty-seven high, zero medium, zero low.
 
-The two invalidations leave the active reachability distribution at sixteen
-`default-production`, five `explicit-config-only`, and four `test-only`. These
+The five invalidations leave the active reachability distribution at fourteen
+`default-production`, four `explicit-config-only`, and four `test-only`. These
 are record counts, not a claim that every historical evidence file has been
 revalidated.
 
@@ -460,10 +466,12 @@ revalidated.
 ## Group A: the configuration contract as a defect surface
 
 Six retained records cover bounds, commit-trigger configuration, explicit tier
-permissions, clamp diagnostics, and malformed files. Five are active. The
-malformed-file silence premise is invalidated: resolution reports read and parse
-failures. Tier-policy warnings and file warnings do not settle clamp diagnostics;
-each property needs its own input and warning oracle.
+permissions, clamp diagnostics, and malformed files. Four are active. The
+memory-budget range premise is invalidated: `apply_memory_budget` holds the
+selected budget key to `500` through `20000`. The malformed-file silence premise
+is invalidated: resolution reports read and parse failures. Tier-policy warnings
+and file warnings do not settle clamp diagnostics; each property needs its own
+input and warning oracle.
 
 ### dec-a-execute-threshold-lower-bound-is-documented-20-and-enforced-1
 
@@ -506,21 +514,30 @@ Type: safety
 Reachability: explicit-config-only
 Status: invalidated
 Exercised: yes - `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
-in `crates/daemon/src/config.rs` resolves user-only tiers with the standard key
-at `1`, `100`, `499.5`, `20000.5`, and `100000`, and the deprecated key at `128`
-and `20001`, and asserts the default `4000` and a warning naming each key; it
-also keeps `500`, `4321.5`, and `20000` with no warning. Test adequacy remains
-`unaudited`.
-Guarantee: A configured `memory.injection_budget_tokens` outside the documented
-range is rejected, clamped to the documented range, or reported.
-Check: `always` - after resolving a user-tier standard-key value,
-`500.0 <= memory_budget_tokens <= 20000.0`, or a warning names the key.
-`always` because each resolution must enforce or report the range. Keep the
-project tier absent so an ignored-project-key warning cannot satisfy this
-range check without exercising the value parser.
+in `crates/daemon/src/config.rs` merges user-only objects with no project tier.
+For each key alone it keeps `500`, `4321.5`, and `20000` with no range warning
+and resolves `1`, `100`, `128`, `499.5`, `20000.5`, `20001`, and `100000` to
+`4000` with one range warning naming the key; a standard `100` beside a
+deprecated `3000` resolves to `4000`.
+`a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`
+reads literal JSONC from the user tier file for each key, including
+`4.9999999999999997e2` and `2.0000000000000002e4`, which resolve to `4000`. Test
+adequacy remains `unaudited`.
+Guarantee: A user-tier `memory.injection_budget_tokens`, or the deprecated
+`memory.budget_tokens` when the standard key is not a finite number, outside
+`500` through `20000` leaves the default `4000` and is reported by key.
+Check: `always` - after a user-only resolution with one budget key set to `v`,
+`memory_budget_tokens == v` and no range warning when `500 <= v <= 20000`;
+otherwise `memory_budget_tokens == 4000` and a warning beginning
+`ignoring /memory/<key>:`. The deprecation warning for `/memory/budget_tokens`
+does not count as the range warning. A clamp to `500` or `20000`, or a kept
+out-of-range value with a warning, fails the check. Keep the project tier
+absent so an ignored-project-key warning cannot stand in for the range check.
+Test finite standard-key precedence as a separate condition: a finite standard
+value outside the range still blocks the deprecated key.
 Fault/timing angle: none.
-Required faults and enabling state: a user-tier `eidnara.jsonc`
-with `memory.injection_budget_tokens` set above `20000` (or below `500`).
+Required faults and enabling state: a user-tier `eidnara.jsonc` with one budget
+key set above `20000` or below `500`, and the project tier absent.
 Confidence: high - [evidence](evidence/dec-a-memory-injection-budget-documented-range-has-no-implementing-code.md).
 The source-catalog contract quotes `CONFIGURATION.md:591` as `500-20000` with
 default `4000`; that document is absent at HEAD. At
@@ -529,11 +546,14 @@ default `4000`; that document is absent at HEAD. At
 (`:664-672`); project values warn without reaching those assignments
 (`:723-733`). `lib.rs:4832-4845` passes the configured budget to the canonical
 memory reader.
-Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
-in `crates/daemon/src/config.rs` asserts the range for both keys from a user-only
-resolution; status `unaudited`. The default, precedence, and tier-policy checks
-named in the evidence remain `unaudited`; project rejection is not evidence that
-a user-tier range is enforced. The reader
+Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`,
+`a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`,
+and `memory_budget_range_and_default_match_the_plugin_schema` in
+`crates/daemon/src/config.rs`; status `unaudited`. The first two assert the
+range for each key from a user-only resolution, and the third compares the
+bounds and the default with the plugin schema. The default, precedence, and
+tier-policy checks named in the evidence remain `unaudited`; project rejection
+is not evidence that a user-tier range is enforced. The reader
 integration check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`
 loads a 500-token user value and checks trimming and revision stability; status
 `unaudited`. It does not supply an out-of-range budget.
@@ -542,10 +562,13 @@ report invalid and replace with the default set the budget the daemon composes
 the block under.
 Open questions: None.
 
-Invalidated: `apply_memory_budget` in `crates/daemon/src/config.rs` stores a
-standard or deprecated value from `500` through `20000` tokens and otherwise
-keeps the default with a warning naming the key. The guarantee and existing
-check remain recorded; this is not an open defect.
+Invalidated: `apply_memory_budget` in `crates/daemon/src/config.rs` checks the
+selected key. A finite `memory.injection_budget_tokens` number is selected even
+outside the range; when that key is absent, null, or not a number, a finite
+`memory.budget_tokens` is selected. A selected value from `500` through `20000`
+tokens is stored; any other keeps the default with a warning naming the key. The
+guarantee and existing checks remain recorded as the regression contract; this
+is not an open defect.
 
 ### dec-a-commit-cluster-trigger-config-is-inert-in-this-crate
 
@@ -592,10 +615,10 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs:3205-3365`) supplies all 41 registered keys with
+(`crates/daemon/src/config.rs:3288-3448`) supplies all 41 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2806-2851`) asserts four rows for each memory
+(`crates/daemon/src/config.rs:2889-2934`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
 project false, and no user tier with project true and with project false. No
 single independent per-key oracle covers this whole contract.
@@ -664,14 +687,14 @@ the unchanged closed gate; `:1671-1700` pins all twelve privileged key names
 there, including all four budget keys; `:1705-1815` and `:1820-1855` are the
 hostile fixture and pointer inventory described above. In the current tree,
 `privileged_keys_are_the_model_budget_and_schedule_levers`
-(`crates/daemon/src/config.rs:2856-2902`) pins 29 privileged names, including
+(`crates/daemon/src/config.rs:2939-2985`) pins 29 privileged names, including
 both memory switches; `project_threshold_may_only_raise`
-(`crates/daemon/src/config.rs:2352-2369`) and
+(`crates/daemon/src/config.rs:2355-2372`) and
 `project_tier_cannot_raise_the_user_memory_gate`
-(`crates/daemon/src/config.rs:2763-2803`) assert the exact refusal for a
+(`crates/daemon/src/config.rs:2846-2886`) assert the exact refusal for a
 lowered threshold and an opened user-memory gate; and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2806-2851`) asserts the four memory-switch rows
+(`crates/daemon/src/config.rs:2889-2934`) asserts the four memory-switch rows
 above. That daemon test has no row whose project value equals the user's. The
 loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the
@@ -708,7 +731,11 @@ Confidence: high - [evidence](evidence/dec-a-config-value-clamps-and-zero-reject
 The threshold clamp is at `config.rs:750-752`, auto-search and terse_text_compression clamps
 at `config.rs:827-846`, and budget floors at `config.rs:847-869`.
 `positive_usize_at` rejects zero (`config.rs:955-961`). None reports a range
-warning. The warning-returning merge and file resolver are observable from tests
+warning at that snapshot. In the current tree the two memory injection budget
+keys go through `apply_memory_budget` (`crates/daemon/src/config.rs`), which keeps
+the default and reports a range warning, so this record's budget floor is
+`memory.user_profile_budget_tokens` alone, still `.max(1.0)`. The warning-returning
+merge and file resolver are observable from tests
 (`config.rs:710-755`, `config.rs:262-282`).
 Existing check: none for the clamp reporting. Status `unaudited`.
 Impact: a user can receive a different effective value without an explanation.
@@ -1971,10 +1998,12 @@ claim. Existing checks and their execution are recorded in
   [dec-a-commit-cluster-trigger-config-is-inert-in-this-crate](#dec-a-commit-cluster-trigger-config-is-inert-in-this-crate),
   [dec-a-config-value-clamps-and-zero-rejection-are-invisible-to-the-caller](#dec-a-config-value-clamps-and-zero-rejection-are-invisible-to-the-caller),
   [dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list](#dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list).
-  Five instances of one absent artifact: nothing in the tree compares the resolved
-  config against `CONFIGURATION.md` (source-catalog path, not present at HEAD). Hypothesis: a single table-driven conformance
+  Four open instances of one absent artifact: nothing in the tree compares the resolved
+  config against `CONFIGURATION.md` (source-catalog path, not present at HEAD). The memory-budget
+  record's premise is invalidated: `apply_memory_budget` holds the budget to the schema range, and its
+  regression contract remains. Hypothesis: a single table-driven conformance
   check, one row per leaf carrying documented default, documented bound, expected
-  tier policy and expected warning, *dominates all five and is cheaper than any one
+  tier policy and expected warning, *dominates the four open records and is cheaper than any one
   of them*, because each record's oracle is already a row in the table above. What
   it would not cover is the clamp record's second half, that the caller is never
   told, since that is a property of the response rather than of the resolved value.

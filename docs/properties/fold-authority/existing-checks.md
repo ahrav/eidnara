@@ -38,18 +38,18 @@ that a rewrite restoring the mtime is read.
 | `tail_identity_extension_during_await_still_publishes` | `crates/daemon/src/history_summarizer.rs:4179` | FA-E09 | #905 | unaudited |
 | `tier_policy_ignores_project_models_and_rejects_project_lowering` | `crates/daemon/src/config.rs:1509` | FA-E10 | #859 PR A | unaudited |
 | `compaction_enabled_defaults_true_and_is_user_tier_only` | `crates/daemon/src/config.rs:1616` | FA-E10 | #859 PR A | unaudited |
-| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2260` | FA-E10 | #859 PR A | unaudited |
-| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2373` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
+| `module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set` | `crates/daemon/src/config.rs:2237` | FA-E10 | #859 PR A | unaudited |
+| `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` | `crates/daemon/src/config.rs:2350` | FA-E10, FA-E06 | #859 PR A (run at `fd0b52aa5`) | unaudited |
 | `an_oversized_tier_file_is_ignored_with_a_warning` | `crates/daemon/src/config.rs:1420` | FA-E10 | #859 PR A | unaudited |
-| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2413` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2617` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2624` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2651` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2666` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
-| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2677` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2742` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:2789` | FA-N01 | #898 (#852); #859 PR A | unaudited |
-| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:2819` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent` | `crates/daemon/src/config.rs:2390` | FA-E10, FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:2539` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `excluded_chain_values_warn_with_their_key` | `crates/daemon/src/config.rs:2546` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `the_pre_parsed_merge_seam_fails_the_fixture` | `crates/daemon/src/config.rs:2573` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `jsonc_only_discovery_fails_the_fixture` | `crates/daemon/src/config.rs:2588` | FA-N01, FA-E10 | #898 (#852); #859 PR A | unaudited |
+| `a_rejected_reload_keeps_the_last_admitted_configuration` | `crates/daemon/src/config.rs:2599` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks` | `crates/daemon/src/config.rs:2664` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents` | `crates/daemon/src/config.rs:2711` | FA-N01 | #898 (#852); #859 PR A | unaudited |
+| `retained_project_documents_are_bounded_and_the_user_document_survives_churn` | `crates/daemon/src/config.rs:2741` | FA-N01 | #898 (#852); #859 PR A | unaudited |
 | `an_unresolved_configuration_adopts_nothing` | `crates/daemon/src/fold_authority_handler_tests.rs:203` | FA-N01, FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `the_first_committing_pass_adopts_over_a_state_sync_row` | `crates/daemon/src/fold_authority_handler_tests.rs:135` | FA-N02 | #903 (#855); #859 PR A | unaudited |
 | `a_losing_first_adopter_converges_on_the_winner` | `crates/daemon/src/fold_authority_handler_tests.rs:163` | FA-N02 | #903 (#855); #859 PR A | unaudited |
