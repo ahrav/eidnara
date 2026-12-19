@@ -966,7 +966,8 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
 }
 
 /// I5: the library writes no log line. Its root denies the print and debug macros, and it depends on no logging
-/// crate of its own: its direct normal dependencies are these six, so no logging call compiles in it.
+/// crate of its own: its direct normal dependencies are these six, none of which re-exports one, so no print or
+/// debug macro and no logging crate compiles in it.
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [
