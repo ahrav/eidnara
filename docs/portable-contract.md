@@ -16,8 +16,8 @@ is 128 bytes of text, whatever its escaped form takes on the line.
 Three parties take part.
 
 - The **gateway** is trusted code of this product. It reads requests, works them against the daemon and writes
-  answers. It holds the daemon's key, and no message of the contract carries that key or any authority beyond
-  the handle, which names the binding the host made.
+  answers. It holds the daemon's key, and no message of the contract carries that key. Bind, which the host
+  alone sends, carries the grant; a Find or a Read carries no authority beyond the handle that names it.
 - The **host** is the trusted parent process that starts the gateway and holds its standard input and output.
   The host alone sends Bind.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
@@ -36,9 +36,9 @@ Framing:
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
   relies on no order between answers.
 - A request line and an answer line each hold at most 16 MiB: 16,777,216 bytes, counting the newline. A request
-  line over the bound is refused with `malformed_request` without being read, so its refusal carries no request
-  id; a host whose candidates need heavy escaping sends fewer of them. The section on the line bound shows that
-  every answer of a release 1 build fits.
+  line over the bound, or one that is not UTF-8, is refused with `malformed_request` without being read, so its
+  refusal carries no request id; a host whose candidates need heavy escaping sends fewer of them. The section on
+  the line bound shows that every answer of a release 1 build fits.
 - A line that does not parse, or that the contract does not define, is refused with `malformed_request`, and the
   gateway serves the next line.
 
@@ -122,9 +122,9 @@ contract defines one source, `memory`: the workspace's memory that the daemon ke
 operations `find` and `read`.
 
 - `versions` lists the contract versions the host supports.
-- `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id reach one
-  workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else they hold
-  in common; Binds whose statements map one existing project reach that project's memory, whatever their
+- `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
+  reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
+  they hold in common; Binds whose statements map one existing project reach that project's memory, whatever their
   workspace ids.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
@@ -189,7 +189,7 @@ A refused answer:
 | --- | --- | --- | --- |
 | `request_id` | string | the request's id | when the line yielded one |
 | `refusal` | string | one of the six words below | yes |
-| `versions` | list of integers | the versions the build serves | with `unsupported_version` alone |
+| `versions` | list of integers | 1 to 16 entries: the versions the build serves | with `unsupported_version` alone |
 
 Bind refuses with one word of a closed list, checked in the table's order, so the first that applies answers:
 
@@ -251,8 +251,8 @@ their positions come from the request alone, and that source's report is `comple
 
 A source takes candidates only where Bind's capabilities list `candidates: true` for it. A request that carries
 `candidates` for any other source is refused with `malformed_request` at the ranges step, before its handle is
-weighed, since a client sends a later field only where Bind listed its capability. No build of release 1 lists that capability, so release 1 refuses every Find
-that carries the field.
+weighed, since a client sends a later field only where Bind listed its capability. No build of release 1 lists that
+capability, so release 1 refuses every Find that carries the field.
 
 A later build that keeps an index of a host's records treats the index as a disposable copy: after a restart it
 reconciles the copy for records that changed or were deleted, and it reports `stale` for a source while the copy
@@ -328,20 +328,19 @@ handle, a Find before Bind, or a binding that does not allow Find answers `denie
 - **Coverage.** `complete` is answered only when every record visible to the binding in that state was read.
   Otherwise the report is `partial` with exactly one gap. A scan whose first page fails, or whose deadline ends
   before any page is read, answers `unavailable`. No match is zero results with `complete` coverage.
-- **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary
-  is read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line is
-  skipped. Every other line is a label before its first colon and a value after it, each trimmed of
-  surrounding white space. Each label
-  is one of `Trigger`, `Rejected strategy`, `Rejection reason`, `Safer alternative`, `Preconditions`,
-  `Attempted approach`, `Observed failure`, `Root cause`, `Recovery`, `Non-applicable when` and `Expires at`,
-  and none appears twice; `Trigger`, `Rejected strategy` and `Rejection reason` hold text. The memory has
-  expired when its `Expires at` value is ASCII digits alone naming an integer from 1 to 2^53-1, a count of
-  milliseconds since 1970-01-01T00:00:00Z, at or before the instant the provider received the request. A summary
-  that fails any of these never counts as expired. The rule applies before the results are cut at the limit, so
-  an expired memory never takes a place a live one would hold. Read answers a stored key as it is, expired or
-  not.
-- **Scan bound.** A provider may bound the rows one Find reads. The bound's value is the provider's launch
-  setting and no promise about time; reaching it answers the `scan_bound` gap.
+- **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary is
+  read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line is skipped.
+  Every other line is a label before its first colon and a value after it, each trimmed of the characters that
+  ECMAScript's `String.prototype.trim` removes. Each label is one of `Trigger`, `Rejected strategy`,
+  `Rejection reason`, `Safer alternative`, `Preconditions`, `Attempted approach`, `Observed failure`, `Root cause`,
+  `Recovery`, `Non-applicable when` and `Expires at`, and none appears twice; `Trigger`, `Rejected strategy` and
+  `Rejection reason` hold text. The memory has expired when its `Expires at` value is ASCII digits alone naming an
+  integer from 1 to 2^53-1, a count of milliseconds since 1970-01-01T00:00:00Z, at or before the instant the
+  provider received the request. A summary that fails any of these never counts as expired. The rule applies before
+  the results are cut at the limit, so an expired memory never takes a place a live one would hold. Read answers a
+  stored key as it is, expired or not.
+- **Scan bound.** A provider may bound the rows of the binding's memory that one Find reads. The bound's value is
+  the provider's launch setting and no promise about time; reaching it answers the `scan_bound` gap.
 - **Deadline.** Work stops at the deadline with exactly one answer: a `deadline` gap when a page was read, else
   `unavailable`.
 
@@ -374,7 +373,7 @@ Every answer holds `request_id`, when the line yielded one, and either `refusal`
 | --- | --- | --- |
 | `content` | `revision`, `content`, `provenance` | the key is the record's current key and the revisions are equal |
 | `changed` | `key`, `revision` | the record is current under another key or another revision |
-| `missing` | none | the key was never written, is another workspace's, was retired, or is not served |
+| `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, or is not served |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
 | `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, or the key's record could not be resolved |
 
@@ -488,8 +487,10 @@ Requests are closed and answers are open.
   exception: they take any word of the name form, and a word the build does not serve is served nowhere.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
-  as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, and an unknown
-  refusal as not retryable.
+  as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
+  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A
+  word is a JSON string: an `outcome` that is not a string reads as `unavailable`, and any other word that is
+  not a string leaves the answer line undecodable, so the client discards it.
 
 So a later build adds within one version: an answer field, an answer word with a fallback above, a capability,
 a source, an operation with a capability of its own, and an optional request field that a capability gates. A
@@ -535,7 +536,8 @@ far a store lags. `unavailable` carries no cause.
 Version 1 keeps workspaces apart, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory: one principal finds and reads what another's session wrote. A host
-that must keep two principals' memory apart binds them to different workspaces. A later version that keeps
+that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
+project. A later version that keeps
 principals apart does so under a new version number, with a scope word of its own.
 
 ## Untrusted text

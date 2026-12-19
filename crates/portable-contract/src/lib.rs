@@ -1,12 +1,13 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
-//! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a request
-//! whole, refuses every line the contract does not define, and nothing is clamped. Answers are open:
+//! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
+//! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
+//! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
 //! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
 //! fallback.
 //!
-//! The answer word enums are `#[non_exhaustive]`, since a later build adds words within one version. A release
+//! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words within one version. A release
 //! of this crate that adds a public field raises its minor version.
 
 mod answer;
@@ -41,7 +42,7 @@ pub const NAME_BYTES: (usize, usize) = (1, 256);
 
 /// The fewest and most bytes of a source name or an operation word, which holds lower-case ASCII letters, digits
 /// and `_` alone.
-pub const SOURCE_BYTES: (usize, usize) = (1, 64);
+pub const WORD_BYTES: (usize, usize) = (1, 64);
 
 /// The most bytes of a directory, which starts with `/`.
 pub const MAX_DIRECTORY_BYTES: usize = 4096;

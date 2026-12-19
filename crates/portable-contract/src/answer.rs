@@ -53,6 +53,7 @@ pub struct BindAnswer {
 #[serde(untagged)]
 pub enum BindBody {
     Refused {
+        #[serde(deserialize_with = "word")]
         refusal: Refusal,
         /// With `unsupported_version`, the versions the build serves.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,7 +72,7 @@ pub enum BindBody {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
     pub source: String,
-    #[serde(deserialize_with = "known")]
+    #[serde(deserialize_with = "known_words")]
     pub operations: Vec<Operation>,
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -97,6 +98,7 @@ pub struct FindAnswer {
 #[serde(untagged)]
 pub enum FindBody {
     Refused {
+        #[serde(deserialize_with = "word")]
         refusal: Refusal,
     },
     /// Results in rank order, and one report for each requested source.
@@ -111,7 +113,11 @@ pub struct FindResult {
     pub source: String,
     pub key: String,
     pub revision: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_word"
+    )]
     pub label: Option<Label>,
 }
 
@@ -130,14 +136,14 @@ pub struct SourceReport {
 pub enum Coverage {
     /// Every record of the source visible to the binding was read.
     Complete {
-        #[serde(default = "not_current")]
+        #[serde(default = "not_current", deserialize_with = "word")]
         freshness: Freshness,
     },
     /// Some visible records were not read, for the reason `gap` names.
     Partial {
-        #[serde(default = "unrecognized_gap")]
+        #[serde(default = "unrecognized_gap", deserialize_with = "word")]
         gap: Gap,
-        #[serde(default = "not_current")]
+        #[serde(default = "not_current", deserialize_with = "word")]
         freshness: Freshness,
     },
     /// The binding does not allow the source, or the build does not serve it.
@@ -201,7 +207,10 @@ pub struct ReadAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReadBody {
-    Refused { refusal: Refusal },
+    Refused {
+        #[serde(deserialize_with = "word")]
+        refusal: Refusal,
+    },
     Answered(ReadOutcome),
 }
 
@@ -242,8 +251,13 @@ pub struct Provenance {
     pub source_kind: String,
     /// The lineage name the writer chose.
     pub lineage: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_word"
+    )]
     pub label: Option<Label>,
+    #[serde(deserialize_with = "word")]
     pub scope: Scope,
 }
 
@@ -267,6 +281,33 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     let entries = Vec::<Value>::deserialize(deserializer)?;
     Ok(entries
         .into_iter()
+        .filter_map(|entry| serde_json::from_value(entry).ok())
+        .collect())
+}
+
+/// Decodes a word only from a JSON string, so that no other value reads as a word; serde would read `{"w":null}`
+/// as the word `w`.
+fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
+    let word = String::deserialize(deserializer)?;
+    serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
+}
+
+fn optional_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|word| serde_json::from_value(Value::String(word)).map_err(D::Error::custom))
+        .transpose()
+}
+
+/// Keeps each string of a list that is a known word and drops every other entry.
+fn known_words<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    deserializer: D,
+) -> Result<Vec<T>, D::Error> {
+    let entries = Vec::<Value>::deserialize(deserializer)?;
+    Ok(entries
+        .into_iter()
+        .filter(Value::is_string)
         .filter_map(|entry| serde_json::from_value(entry).ok())
         .collect())
 }

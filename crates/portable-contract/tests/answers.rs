@@ -343,6 +343,8 @@ fn an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded() {
     let padded = |total: usize| format!("{line}{}", " ".repeat(total - line.len()));
     assert!(decode_answer::<ReadAnswer>(padded(bound - 1).as_bytes()).is_some());
     assert!(decode_answer::<ReadAnswer>(padded(bound).as_bytes()).is_none());
+    assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound - 1)).as_bytes()).is_some());
+    assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound)).as_bytes()).is_none());
     assert!(decode_answer::<ReadAnswer>(br#"{"request_id":"r-1"}"#).is_none());
     assert!(decode_answer::<FindAnswer>(br#"{"request_id":"r-1","results":[]}"#).is_none());
 }
@@ -459,4 +461,26 @@ fn an_answer_given_with_its_newline_decodes() {
     let answer: Option<ReadAnswer> =
         decode_answer(b"{\"request_id\":\"r-1\",\"outcome\":\"missing\"}\n");
     assert_eq!(answer.map(read_outcome), Some(ReadOutcome::Missing));
+}
+
+#[test]
+fn a_word_that_is_not_a_string_is_no_word() {
+    let scope: Option<ReadAnswer> = decode_answer(
+        br#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":{"workspace":null}}}"#,
+    );
+    assert_eq!(scope, None);
+    let refusal: Option<BindAnswer> =
+        decode_answer(br#"{"request_id":"b-1","refusal":{"daemon_unreachable":null}}"#);
+    assert_eq!(refusal, None);
+    let gap: Option<FindAnswer> = decode_answer(
+        br#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"partial","gap":{"deadline":null},"freshness":"current"}]}"#,
+    );
+    assert_eq!(gap, None);
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":[{"find":null},"read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    let BindBody::Bound { capabilities, .. } = bound.body else {
+        panic!("a bound answer decodes as bound")
+    };
+    assert_eq!(capabilities[0].operations, vec![Operation::Read]);
 }

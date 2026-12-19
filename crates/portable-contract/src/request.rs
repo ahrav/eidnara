@@ -3,19 +3,22 @@
 
 use std::collections::HashSet;
 
+use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::{
     DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, SOURCE_BYTES,
+    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
-/// [`decode_request`] is the one entry point that checks a request whole. The derived `Deserialize` of these
-/// types checks field names and JSON types alone, so a provider decodes request lines through `decode_request`.
+/// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
+/// these types checks field names alone and also reads a struct from a JSON array, so a provider decodes request
+/// lines through `decode_request`. The provider then makes the one range check that needs its capabilities, that
+/// `candidates` names only sources it lists with `candidates: true`, before it weighs the handle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -59,6 +62,7 @@ pub struct BindRequest {
 /// An operation a build serves for a source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Operation {
     Find,
     Read,
@@ -140,27 +144,19 @@ pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     if line.len() >= MAX_LINE_BYTES || std::str::from_utf8(line).is_err() {
         return Err(Malformed { request_id: None });
     }
-    let Ok(request) = serde_json::from_slice::<Request>(line) else {
-        return Err(Malformed {
-            request_id: loose_request_id(line),
-        });
+    let refused = || Malformed {
+        request_id: loose_request_id(line),
     };
-    let request_id = request.request_id();
-    if !bytes_within(request_id, REQUEST_ID_BYTES) {
-        return Err(Malformed { request_id: None });
+    let request = serde_json::from_slice::<Request>(line).map_err(|_| refused())?;
+    // The bounds come first, since they bound the comparison below.
+    if !request.in_range() {
+        return Err(refused());
     }
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value.
     let same_form = serde_json::from_slice::<Value>(line)
         .is_ok_and(|value| serde_json::to_value(&request).is_ok_and(|ours| ours == value));
     if !same_form {
-        return Err(Malformed {
-            request_id: loose_request_id(line),
-        });
-    }
-    if !request.in_range() {
-        return Err(Malformed {
-            request_id: Some(request_id.to_owned()),
-        });
+        return Err(refused());
     }
     Ok(request)
 }
@@ -175,11 +171,12 @@ impl Request {
     }
 
     fn in_range(&self) -> bool {
-        match self {
-            Self::Bind(bind) => bind.in_range(),
-            Self::Find(find) => find.in_range(),
-            Self::Read(read) => read.in_range(),
-        }
+        bytes_within(self.request_id(), REQUEST_ID_BYTES)
+            && match self {
+                Self::Bind(bind) => bind.in_range(),
+                Self::Find(find) => find.in_range(),
+                Self::Read(read) => read.in_range(),
+            }
     }
 }
 
@@ -265,7 +262,7 @@ fn distinct_within<T: Eq + std::hash::Hash>(items: &[T], most: usize) -> bool {
 
 /// A source name or an operation word: lower-case ASCII letters, digits and `_`.
 fn word_ok(word: &str) -> bool {
-    bytes_within(word, SOURCE_BYTES)
+    bytes_within(word, WORD_BYTES)
         && word
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
@@ -276,7 +273,7 @@ fn words_ok(words: &[String]) -> bool {
 }
 
 /// The request id of a refused line, when the line is one object with one operation member whose value is an
-/// object that holds `request_id` once, as a string within its bounds.
+/// object that holds `request_id` once, as a string within its bounds. Every other value is skipped unbuilt.
 fn loose_request_id(line: &[u8]) -> Option<String> {
     #[derive(Deserialize)]
     #[serde(rename_all = "snake_case")]
@@ -285,15 +282,34 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
         Find(LooseBody),
         Read(LooseBody),
     }
-    #[derive(Deserialize)]
-    struct LooseBody {
-        request_id: Option<String>,
+    struct LooseBody(Option<String>);
+    impl<'de> Deserialize<'de> for LooseBody {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            deserializer.deserialize_map(LooseVisitor)
+        }
     }
-    let value = serde_json::from_slice::<Value>(line).ok()?;
-    let member = value.as_object()?.values().next()?;
-    member.as_object()?;
-    let (Loose::Bind(body) | Loose::Find(body) | Loose::Read(body)) =
-        serde_json::from_slice(line).ok()?;
-    body.request_id
-        .filter(|request_id| bytes_within(request_id, REQUEST_ID_BYTES))
+    struct LooseVisitor;
+    impl<'de> Visitor<'de> for LooseVisitor {
+        type Value = LooseBody;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a request object")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<LooseBody, A::Error> {
+            let mut request_id = None;
+            while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+                if key != "request_id" {
+                    map.next_value::<IgnoredAny>()?;
+                } else if request_id.replace(map.next_value::<String>()?).is_some() {
+                    return Err(A::Error::duplicate_field("request_id"));
+                }
+            }
+            Ok(LooseBody(request_id))
+        }
+    }
+    let (Loose::Bind(LooseBody(request_id))
+    | Loose::Find(LooseBody(request_id))
+    | Loose::Read(LooseBody(request_id))) = serde_json::from_slice(line).ok()?;
+    request_id.filter(|request_id| bytes_within(request_id, REQUEST_ID_BYTES))
 }

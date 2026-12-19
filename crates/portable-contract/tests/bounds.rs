@@ -1,5 +1,5 @@
 //! The crate's constants hold the values the document states, and the crate depends on `serde` and
-//! `serde_json` alone (ID4).
+//! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
 #[test]
 fn each_bound_holds_the_documents_value() {
@@ -10,7 +10,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::REQUEST_ID_BYTES, (1, 128));
     assert_eq!(c::HANDLE_BYTES, (1, 128));
     assert_eq!(c::NAME_BYTES, (1, 256));
-    assert_eq!(c::SOURCE_BYTES, (1, 64));
+    assert_eq!(c::WORD_BYTES, (1, 64));
     assert_eq!(c::MAX_DIRECTORY_BYTES, 4096);
     assert_eq!(c::MAX_LIST_ENTRIES, 16);
     assert_eq!(c::MAX_QUERY_BYTES, 4096);
@@ -34,9 +34,17 @@ fn the_crate_depends_on_serde_and_serde_json_alone() {
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
     let tables: Vec<&str> = manifest
         .lines()
-        .filter(|line| line.starts_with('[') && line.contains("dependencies"))
+        .filter(|line| {
+            line.starts_with('[')
+                && line.contains("dependencies")
+                && !line.contains("dev-dependencies")
+        })
         .collect();
-    assert_eq!(tables, ["[dependencies]"], "one dependency table");
+    assert_eq!(
+        tables,
+        ["[dependencies]"],
+        "one table of normal dependencies"
+    );
     let dependencies: Vec<&str> = manifest
         .split("[dependencies]")
         .nth(1)

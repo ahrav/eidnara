@@ -404,6 +404,34 @@ fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_
     };
     assert!(bind.allows(Operation::Find));
     assert!(!bind.allows(Operation::Read));
+    let words = |count: usize| {
+        (0..count)
+            .map(|n| format!(r#""w{n}""#))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    for list in [
+        format!("[{}]", words(16)),
+        format!(r#"["{}"]"#, "w".repeat(64)),
+    ] {
+        decoded(&BIND.replace(r#"["find","read"]"#, &list));
+        decoded(&BIND.replace(r#"["memory"]"#, &list));
+    }
+    for list in [
+        format!("[{}]", words(17)),
+        format!(r#"["{}"]"#, "w".repeat(65)),
+    ] {
+        refused_echoing(&BIND.replace(r#"["find","read"]"#, &list), "b-1");
+        refused_echoing(&BIND.replace(r#"["memory"]"#, &list), "b-1");
+    }
+}
+
+#[test]
+fn the_request_id_is_read_from_a_refused_line_whatever_else_it_holds() {
+    let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+    refused_with_id(&READ.replace(r#""key":"k""#, &format!(r#""key":"k","x":{deep}"#)));
+    refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":7"#));
+    refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":null"#));
 }
 
 #[test]
