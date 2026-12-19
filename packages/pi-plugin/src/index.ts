@@ -35,6 +35,11 @@ import {
     type HostModuleClient,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
+import {
+    captureNotBefore,
+    capturePausedForWindow,
+    isCapturePaused,
+} from "@eidnara/opencode/shared/capture-pause";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -62,6 +67,7 @@ import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
+import { registerCapturePauseCommand } from "./commands/eidnara-capture";
 import { registerCtxFlushCommand } from "./commands/eidnara-flush";
 import { registerEidnaraMemoryMarkCommand } from "./commands/eidnara-memory-mark";
 import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
@@ -621,6 +627,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerEidnaraMemoryMarkCommand(pi, { kernelClient });
     info("registered /eidnara-memory-mark");
 
+    registerCapturePauseCommand(pi);
+    info("registered /eidnara-capture");
+
     // Memory capture and the transform read one branch index per session.
     const branchIndexes = new Map<string, PiBranchIndex>();
     function branchOf(sessionId: string): PiBranchIndex {
@@ -704,6 +713,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
+                        capturePaused: capturePausedForWindow(
+                            sessionId,
+                            messages.length,
+                            completedAtMs,
+                        ),
                     }),
             });
             if (!result.messages) return undefined;
@@ -737,6 +751,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const deps = resolveCurrentProjectDeps(ctx);
         // An empty identity is the home-directory opt-out; no memory surface writes without it.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        if (isCapturePaused(sessionId)) return undefined;
         return {
             sessionId,
             projectRoot: deps.projectDir,
@@ -872,7 +887,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             scope = captureScope(ctx);
             if (!scope) return undefined;
-            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const notBefore = captureNotBefore(scope.sessionId, Date.now() - CAPTURE_MAX_AGE_MS);
             const { entries, leaf } = entriesAfterCheckpoint(
                 scope.sessionId,
                 ctx.sessionManager,

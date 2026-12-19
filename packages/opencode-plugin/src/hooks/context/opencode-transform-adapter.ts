@@ -8,6 +8,7 @@
 
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { capturePausedForWindow } from "../../shared/capture-pause";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
 import { sessionLog } from "../../shared/logger";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
@@ -495,6 +496,18 @@ export function createRustModeTransform(
                 );
                 const midTurn = isMidTurn(deps, sessionId);
                 const requestObservedAtMs = Date.now();
+                const capturePaused = capturePausedForWindow(
+                    sessionId,
+                    messages.length,
+                    (index) => {
+                        const info = readOwnDataProperty(messages[index], "info");
+                        const created = readOwnDataProperty(
+                            readOwnDataProperty(info, "time"),
+                            "created",
+                        );
+                        return typeof created === "number" ? created : undefined;
+                    },
+                );
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
                     auto_search_enabled: deps.autoSearch?.enabled ?? true,
@@ -508,6 +521,7 @@ export function createRustModeTransform(
                         deps.terse_text_compressionTextCompression?.minChars ?? 500,
                     cache_ttl: resolveCacheTtl(deps.cacheTtl, modelKey ?? undefined),
                     is_subagent: isSubagent,
+                    capture_paused: capturePaused,
                     tool_present: toolPresent,
                     todo_tool_present: todoToolPresent,
                     ...promptSurfaceWireFields(

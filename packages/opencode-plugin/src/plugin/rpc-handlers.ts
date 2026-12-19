@@ -35,6 +35,7 @@ import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/toke
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
+import { CAPTURE_PAUSED_STATUS_LINE, isCapturePaused } from "../shared/capture-pause";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -681,6 +682,7 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
+    if (isCapturePaused(sessionId)) detail.capturePausedLine = CAPTURE_PAUSED_STATUS_LINE;
 
     try {
         if (activeModel) {

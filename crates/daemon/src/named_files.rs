@@ -821,6 +821,7 @@ impl HandlerCore {
         request: &crate::transform::TransformRequest,
     ) -> Option<Observed> {
         if request.is_subagent
+            || request.capture_paused
             || binding.harness != "pi"
             || !crate::memory_capture::capture_enabled(binding)
             || request.working_directory.as_deref() != Some("")

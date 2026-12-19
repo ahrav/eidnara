@@ -1504,7 +1504,7 @@ impl HandlerCore {
             pi,
             &binding.harness,
         );
-        if !consents || !capture_enabled(binding) {
+        if !consents || !capture_enabled(binding) || request.capture_paused {
             return None;
         }
         let kernel = self.kernel.kernel_store().ok()?;

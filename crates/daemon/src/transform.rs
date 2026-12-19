@@ -721,6 +721,8 @@ pub struct TransformRequest {
     /// Primary sessions compose the cache prefix; subagents retain only reduction plumbing.
     #[serde(default)]
     pub is_subagent: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub capture_paused: bool,
     /// `protected_tags` protects the newest active tag rows from emergency reduction.
     #[serde(default = "default_protected_tags")]
     pub protected_tags: usize,
@@ -911,6 +913,8 @@ struct TransformRequestWire {
     upgrade_state: String,
     #[serde(default)]
     is_subagent: bool,
+    #[serde(default)]
+    capture_paused: bool,
     #[serde(default = "default_protected_tags")]
     protected_tags: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1029,6 +1033,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             system_prompt_hash: wire.system_prompt_hash,
             upgrade_state: wire.upgrade_state,
             is_subagent: wire.is_subagent,
+            capture_paused: wire.capture_paused,
             protected_tags: wire.protected_tags,
             provider_id: wire.provider_id,
             model_key: wire.model_key,
@@ -13902,6 +13907,7 @@ pub(crate) mod tests {
             system_prompt_hash: String::new(),
             upgrade_state: String::new(),
             is_subagent: false,
+            capture_paused: false,
             protected_tags: 20,
             provider_id: None,
             model_key: None,

@@ -786,6 +786,12 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
+            {s().capturePausedLine && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().warning}>{s().capturePausedLine}</text>
+                </box>
+            )}
+
             <box marginTop={1} width="100%">
                 <text fg={t().text}>
                     <b>Model Execution</b>

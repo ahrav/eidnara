@@ -340,6 +340,24 @@ async fn capture_off_memory_off_or_a_subagent_session_runs_no_adapter() {
     }
 }
 
+#[tokio::test]
+async fn a_paused_pass_runs_no_adapter_and_the_same_window_unpaused_publishes() {
+    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    let mut paused = transform_with(&window, "base-1");
+    paused["capture_paused"] = json!(true);
+    let tip = kernel_store(&handler).tip().unwrap();
+    pass(&handler, paused).await;
+    settle(&handler).await;
+    assert_eq!(report(&handler)["admitted"], 0, "{}", report(&handler));
+    assert_eq!(kernel_store(&handler).tip().unwrap(), tip);
+
+    pass(&handler, transform_with(&window, "base-2")).await;
+    settle(&handler).await;
+    assert_eq!(report(&handler)["admitted"], 1, "{}", report(&handler));
+    assert!(kernel_store(&handler).tip().unwrap() > tip);
+}
+
 /// AC7 and AC8 (last clause): the response is the same bytes with capture on and off, each pair served in one kernel state: ready, starting, writer held, and slot full (F22). A second pass during an outstanding batch is refused `queue_full` and retains nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_response_is_identical_whatever_capture_and_the_kernel_are_doing() {

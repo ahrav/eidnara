@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { resetCapturePausesForTest } from "@eidnara/opencode/shared/capture-pause";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -311,6 +312,52 @@ describe("Pi context handler under createAgentSession", () => {
             expect(transforms.at(-1)?.prev_response_completed_at_ms).toBe(completedAt);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it("holds a paused session out of capture and offers only what follows a resume", async () => {
+        const transforms: Json[] = [];
+        const captured: string[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                if (input.method === "transform.boundary") return { anchors: [] };
+                if (input.method === "transform") {
+                    transforms.push(body);
+                    return keepWindow(body);
+                }
+                if (input.method === "memory.capture")
+                    for (const message of body.messages as Array<{ text: string }>)
+                        captured.push(message.text);
+                return { state: "accepted" };
+            },
+        );
+        // The delays keep the pre-pause and post-resume turns in distinct milliseconds from their
+        // respective capture boundaries.
+        const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("Staging uses port 4000.");
+            expect(transforms.at(-1)?.capture_paused).toBeUndefined();
+            await later();
+            await harness.session.prompt("/eidnara-capture pause");
+            await harness.session.prompt("The customer's card ends in 4242.");
+            expect(transforms.at(-1)?.capture_paused).toBe(true);
+            await later();
+            await harness.session.prompt("/eidnara-capture resume");
+            await later();
+            await harness.session.prompt("Production uses port 5000.");
+            expect(transforms.at(-1)?.capture_paused).toBe(true);
+            await __test.settleMemoryCapture();
+            expect(captured).toContain("Staging uses port 4000.");
+            expect(captured).toContain("Production uses port 5000.");
+            expect(captured.join("\n")).not.toContain("4242");
+        } finally {
+            call.mockRestore();
+            resetCapturePausesForTest();
         }
     });
 

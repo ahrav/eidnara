@@ -2035,7 +2035,11 @@ impl HandlerCore {
         trailing_messages: usize,
         reserve: &dyn ResidentReserve,
     ) -> Option<CaptureCheckpoint> {
-        if request.is_subagent || !capture_enabled(binding) || binding.harness != "pi" {
+        if request.is_subagent
+            || request.capture_paused
+            || !capture_enabled(binding)
+            || binding.harness != "pi"
+        {
             return None;
         }
         let start = request.messages.len().saturating_sub(trailing_messages);
