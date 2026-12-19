@@ -407,10 +407,35 @@ rules:
   radius: 256
   value_group: value
   credential_form: private_key_body
-# A Google OAuth access token: `ya29.` and a base64url body of at least 20
-# characters. The body admits `-`, so the rule carries no trailing word
-# boundary, as for `magic-anthropic-api-key`.
-- name: magic-google-oauth-token
-  regex: '\bya29\.[A-Za-z0-9_-]{20,}'
+# Bare provider tokens. JSON whitespace escapes (`\n`, `\r`, `\t`, `\u000a`, `\u000d`,
+# `\u0009`) end in word characters, so a token right after an escape has no leading word
+# boundary. The lead of each pattern admits a word boundary, those escapes, a
+# percent-encoded tab, line break, space, or `=` (`%09`, `%0A`, `%0D`, `%20`, `%3D`), and
+# the `[...m` that ends an ANSI color sequence; the finding covers the token alone.
+#
+# The dotted suffix of a routable GitLab token, with or without its two-character version
+# segment, belongs to the credential. The match runs to the last body character, a final
+# `-` included.
+- name: magic-value-gitlab-pat
+  regex: '(?:\b|\\(?:[nrt]|u000[aAdD9])|%(?:09|0[aAdD]|20|3[dD])|\[[0-9;:]*m)(?P<value>glpat-[A-Za-z0-9_-]{20,}(?:\.(?:[0-9a-z]{2}\.)?[0-9a-z]{9}\b)?)'
+  anchors: [glpat-]
+  radius: 256
+  value_group: value
+- name: magic-value-google-oauth-token
+  regex: '(?:\b|\\(?:[nrt]|u000[aAdD9])|%(?:09|0[aAdD]|20|3[dD])|\[[0-9;:]*m)(?P<value>ya29\.(?:[cd]\.)?[A-Za-z0-9_-]{20,})'
   anchors: [ya29.]
   radius: 256
+  value_group: value
+# The word boundary after an npm token admits one followed by `.`, `,`, `)`, or `:`.
+# Offline validation requires the last six characters to be the base-62 CRC32 of the 30
+# before them.
+- name: magic-value-npm-token
+  regex: '(?:\b|\\(?:[nrt]|u000[aAdD9])|%(?:09|0[aAdD]|20|3[dD])|\[[0-9;:]*m)(?P<value>npm_[A-Za-z0-9]{36})\b'
+  anchors: [npm_]
+  radius: 256
+  value_group: value
+  offline_validation:
+    type: crc32_base62
+    prefix_skip: 4
+    payload_len: 30
+    checksum_len: 6

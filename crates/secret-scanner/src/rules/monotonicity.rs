@@ -1,16 +1,18 @@
-//! Differential test of the embedded overlay against the overlay of `main`.
+//! Differential test of the embedded overlay against a frozen base document, the overlay at
+//! `ea12bff2a`.
 //!
 //! The durable-text redactor replaces or refuses what the scanner reports, so a span that
-//! `main`'s rules report and the embedded rules leave out is text that reaches storage.
-//! The embedded overlay is `main`'s document followed by added rules, and the evaluator
-//! evaluates each rule on its own, so the embedded rule set reports every finding `main`'s
-//! rule set reports. This module checks each link of that argument:
+//! the base rules report and the embedded rules leave out is text that reaches storage.
+//! The embedded overlay is the base document followed by added rules, and the evaluator
+//! evaluates each rule on its own, so in a scan that finishes within its limits the
+//! embedded rule set reports every finding the base rule set reports. The tests assert
+//! that:
 //!
-//! - the embedded document begins with `main`'s document byte for byte, and each rule of
-//!   `main`'s document compiles to the same rule in both sets;
-//! - on inputs recorded from a build of `main`, `main`'s document under this evaluator
-//!   reports exactly what that build reported;
-//! - on those inputs and on generated ones, every finding of `main`'s rule set is a finding
+//! - the embedded document begins with the base document byte for byte, and each rule of
+//!   the base document compiles to the same rule in both sets;
+//! - on inputs recorded from a build of the base document, the base document under this
+//!   evaluator reports exactly what that build reported;
+//! - on those inputs and on generated ones, every finding of the base rule set is a finding
 //!   of the embedded rule set, with the same rule, spans, and key.
 
 use std::sync::LazyLock;
@@ -22,21 +24,23 @@ use super::{
 use crate::evaluator::evaluate;
 use crate::{Finding, RuleSource, ScanLimits, ScanProfile, ScanReport};
 
-/// `conservative_overlay.yaml` of `main` at the merge base, byte for byte.
+/// `conservative_overlay.yaml` at `ea12bff2a`, byte for byte.
 const BASE_OVERLAY: &[u8] = include_bytes!("../../testdata/conservative_overlay_base.yaml");
-/// The digest `main` pins for that document in `CONSERVATIVE_OVERLAY_SHA256`.
+/// The digest `ea12bff2a` pins for that document in `CONSERVATIVE_OVERLAY_SHA256`.
 const BASE_OVERLAY_SHA256: &str =
     "973181a0af049fb4c0ae06160cd022b1beae3660b87ac9fa4d498864912b3487";
 
-/// The rules the embedded overlay adds to `main`'s document.
-const ADDED_RULES: [&str; 11] = [
-    "magic-google-oauth-token",
+/// Every rule the embedded overlay adds to the base document, sorted by name.
+const ADDED_RULES: [&str; 13] = [
     "magic-value-basic-authorization",
     "magic-value-client-attached",
     "magic-value-client-option",
     "magic-value-digits",
     "magic-value-digits-quoted",
     "magic-value-field",
+    "magic-value-gitlab-pat",
+    "magic-value-google-oauth-token",
+    "magic-value-npm-token",
     "magic-value-option",
     "magic-value-password-assignment",
     "magic-value-private-key-body",
@@ -50,7 +54,7 @@ static BASE: LazyLock<RuleSet> = LazyLock::new(|| {
         BASE_OVERLAY,
         BASE_OVERLAY_SHA256,
     )
-    .expect("main's rule documents are valid")
+    .expect("the base rule documents are valid")
 });
 
 static EMBEDDED: LazyLock<RuleSet> =
@@ -64,10 +68,8 @@ fn scan(rules: &RuleSet, profile: ScanProfile, input: &str) -> ScanReport {
     evaluate(rules, profile, limits, digest, input).unwrap()
 }
 
-/// Every finding of `main`'s rule set on `input` is a finding of the embedded rule set.
-///
 /// A scan that stops at a limit is refused by the redactor whatever it found, so a limit
-/// the embedded rules reach where `main`'s rules complete also keeps the text out of
+/// the embedded rules reach where the base rules complete also keeps the text out of
 /// storage; the generated inputs are far below every limit and assert that none is hit.
 fn assert_embedded_reports_every_base_finding(input: &str) {
     for profile in PROFILES {
@@ -81,22 +83,21 @@ fn assert_embedded_reports_every_base_finding(input: &str) {
                 "{profile:?}: the embedded rules leave out {finding:?} on {input:?}"
             );
         }
-        // An added rule is the only source of a finding outside `main`'s report.
         for finding in &embedded.findings {
             assert!(
                 base.findings.contains(finding) || ADDED_RULES.contains(&finding.rule_id.as_str()),
-                "{profile:?}: {finding:?} on {input:?} comes from a rule of main's document"
+                "{profile:?}: {finding:?} on {input:?} comes from a rule of the base document"
             );
         }
     }
 }
 
 #[test]
-fn the_embedded_overlay_begins_with_the_document_of_main() {
+fn the_embedded_overlay_begins_with_the_base_document() {
     assert_eq!(digest_hex(BASE_OVERLAY), BASE_OVERLAY_SHA256);
     assert!(
         OVERLAY_BYTES.starts_with(BASE_OVERLAY),
-        "the embedded overlay changes a byte of main's document"
+        "the embedded overlay changes a byte of the base document"
     );
     assert_ne!(CONSERVATIVE_OVERLAY_SHA256, BASE_OVERLAY_SHA256);
 }
@@ -118,7 +119,7 @@ fn compiled(rule: &Rule) -> impl PartialEq + std::fmt::Debug + '_ {
 }
 
 #[test]
-fn every_rule_of_main_is_embedded_as_main_compiles_it() {
+fn every_base_rule_is_embedded_as_the_base_compiles_it() {
     let embedded: Vec<&Rule> = EMBEDDED.active(ScanProfile::Comprehensive).collect();
     let mut matched = 0;
     for base in BASE.active(ScanProfile::Comprehensive) {
@@ -145,25 +146,19 @@ fn every_rule_of_main_is_embedded_as_main_compiles_it() {
     added.sort_unstable();
     assert_eq!(added, ADDED_RULES);
     assert_eq!(matched + added.len(), embedded.len());
-    // `active` yields rules in evaluation order, and the rules of `main`'s document keep
-    // the order `main` evaluates them in.
-    let kept: Vec<&str> = EMBEDDED
-        .active(ScanProfile::Comprehensive)
-        .map(|rule| rule.declaration.name.as_str())
-        .filter(|name| !ADDED_RULES.contains(name))
-        .collect();
-    let base: Vec<&str> = BASE
+    // `active` yields rules in evaluation order.
+    let order: Vec<&str> = EMBEDDED
         .active(ScanProfile::Comprehensive)
         .map(|rule| rule.declaration.name.as_str())
         .collect();
-    assert_eq!(kept, base);
+    assert_eq!(order[order.len() - ADDED_RULES.len()..], ADDED_RULES);
 }
 
 struct Row {
     input: String,
-    /// The rule and the value byte range of each finding `main`'s build reports for
+    /// The rule and the value byte range of each finding the base document reports for
     /// `input` under the conservative profile, in report order.
-    main: Vec<(&'static str, usize, usize)>,
+    base: Vec<(&'static str, usize, usize)>,
 }
 
 /// The fixtures assemble credential-shaped values at run time so each source literal contains only a fragment.
@@ -184,7 +179,13 @@ fn fill(template: &str) -> String {
         .replace("{x}", &["Q7r9$", "\\+v9"].concat())
         .replace("{y}", &["ab;", "cd9"].concat())
         .replace("{n}", &["12", "34"].concat())
-        .replace("{t}", &["90", "0s"].concat());
+        .replace("{t}", &["90", "0s"].concat())
+        .replace("{g}", &["ya29.", "Zq7Lm2Xv9Rt4", "Kp8Wn3Bc6Yd1"].concat())
+        .replace("{l}", &["glpat-", "Zq7Lm2Xv9Rt4", "Kp8Wn3Bc"].concat())
+        .replace(
+            "{u}",
+            &["npm_", "Zq7Lm2Xv9Rt4Kp8", "Wn3Bc6Yd1Hs5Jf0", "1KUaQa"].concat(),
+        );
     while let Some(start) = filled.find("{_") {
         let end = start + filled[start..].find('}').expect("a run closes with `}`");
         let count: usize = filled[start + 2..end]
@@ -195,17 +196,13 @@ fn fill(template: &str) -> String {
     filled
 }
 
-fn row(input: &str, main: &[(&'static str, usize, usize)]) -> Row {
+fn row(input: &str, base: &[(&'static str, usize, usize)]) -> Row {
     Row {
         input: fill(input),
-        main: main.to_vec(),
+        base: base.to_vec(),
     }
 }
 
-/// The findings are those of the filled input, recorded from a build of `main` at the merge
-/// base. The rows hold every form `main` reports, the words `main` reads as the value of an
-/// empty assignment, the comparisons it reports, serialized text, and each form an added
-/// rule reads.
 fn rows() -> Vec<Row> {
     vec![
         row("password={c}", &[("magic-keyed-assignment", 9, 19)]),
@@ -539,7 +536,40 @@ fn rows() -> Vec<Row> {
         ),
         row("api_key: {i}   # rotate", &[]),
         row("token: ghp_{i}{i}", &[]),
+        row("call with {g} now", &[]),
+        row("out\\n{g}", &[]),
+        row("token={g}", &[("magic-keyed-assignment", 6, 35)]),
+        row(
+            "Authorization: Bearer {g}",
+            &[("magic-bearer-token", 22, 51)],
+        ),
+        row("push with {l} now", &[]),
+        row("token={l}", &[("magic-keyed-assignment", 6, 32)]),
+        row("publish with {u} now", &[]),
+        row("token={u}", &[("magic-keyed-assignment", 6, 46)]),
     ]
+}
+
+#[test]
+fn a_token_rule_reports_its_token_beside_the_keyed_finding_of_the_base() {
+    for (template, rule) in [
+        ("{g}", "magic-value-google-oauth-token"),
+        ("{l}", "magic-value-gitlab-pat"),
+        ("{u}", "magic-value-npm-token"),
+    ] {
+        let input = format!("token={}", fill(template));
+        let report = scan(&EMBEDDED, ScanProfile::Conservative, &input);
+        let values = conservative_values(&report);
+        for finding in [
+            (rule, 6, input.len()),
+            ("magic-keyed-assignment", 6, input.len()),
+        ] {
+            assert!(
+                values.contains(&finding),
+                "{finding:?} on {input:?}: {values:?}"
+            );
+        }
+    }
 }
 
 fn conservative_values(report: &ScanReport) -> Vec<(&str, usize, usize)> {
@@ -557,28 +587,27 @@ fn conservative_values(report: &ScanReport) -> Vec<(&str, usize, usize)> {
 }
 
 #[test]
-fn the_document_of_main_reports_what_the_build_of_main_reported() {
+fn the_base_document_reports_the_recorded_findings() {
     for row in rows() {
         let report = scan(&BASE, ScanProfile::Conservative, &row.input);
-        assert_eq!(conservative_values(&report), row.main, "{:?}", row.input);
+        assert_eq!(conservative_values(&report), row.base, "{:?}", row.input);
     }
 }
 
 #[test]
-fn the_embedded_rules_report_every_finding_main_reports_on_recorded_inputs() {
+fn the_embedded_rules_report_every_base_finding_on_recorded_inputs() {
     let mut reported = 0;
     for row in rows() {
         assert_embedded_reports_every_base_finding(&row.input);
-        // The added rules leave the report of `main`'s rules in place, entry for entry.
         let embedded = scan(&EMBEDDED, ScanProfile::Conservative, &row.input);
         let kept: Vec<_> = conservative_values(&embedded)
             .into_iter()
             .filter(|(rule, ..)| !ADDED_RULES.contains(rule))
             .collect();
-        assert_eq!(kept, row.main, "{:?}", row.input);
-        reported += row.main.len();
+        assert_eq!(kept, row.base, "{:?}", row.input);
+        reported += row.base.len();
     }
-    assert!(reported >= 100, "the rows hold {reported} findings of main");
+    assert!(reported >= 100, "the rows hold {reported} base findings");
 }
 
 /// The parts of a line the keyed, detached, quoted, and added forms are built from. A
@@ -654,7 +683,7 @@ const SEPARATORS: [&str; 26] = [
     "=\\n",
 ];
 const QUOTES: [&str; 6] = ["", "", "\"", "'", "`", "\\\""];
-const VALUES: [&str; 20] = [
+const VALUES: [&str; 23] = [
     "{c}",
     "{i}",
     "{p}",
@@ -675,6 +704,9 @@ const VALUES: [&str; 20] = [
     "ab;cd9",
     "a b",
     "",
+    "{g}",
+    "{l}",
+    "{u}",
 ];
 const TAILS: [&str; 30] = [
     "",
@@ -759,7 +791,7 @@ proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig::with_cases(6_000))]
 
     #[test]
-    fn the_embedded_rules_report_every_finding_main_reports_on_generated_lines(
+    fn the_embedded_rules_report_every_base_finding_on_generated_lines(
         lines in proptest::collection::vec(line_parts(), 1..4),
         joiner in 0..JOINERS.len(),
         (from, to) in (0usize..4096, 0usize..4096),
@@ -789,7 +821,7 @@ proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig::with_cases(6_000))]
 
     #[test]
-    fn the_embedded_rules_report_every_finding_main_reports_on_generated_text(
+    fn the_embedded_rules_report_every_base_finding_on_generated_text(
         picks in proptest::collection::vec(0usize..4096, 0..24),
         (from, to) in (0usize..4096, 0usize..4096),
     ) {

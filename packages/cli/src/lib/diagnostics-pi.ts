@@ -236,7 +236,11 @@ function redactSecretString(value: string): string {
     // so on one line it would swallow a neighboring `key: value` pair's key and leave that
     // pair's value in place. Redacting one-token pairs first removes that value.
     // Keep the local `sk-{12,}` redaction because `redactSecretText` only redacts `sk-` tokens with at least 32 characters.
-    const redacted = redactSecretText(redactKeyedText(value))
+    // Bearer redaction consumes the entire matched credential before `redactSecretText` can
+    // redact a provider-token prefix.
+    const redacted = redactSecretText(
+        redactKeyedText(value).replace(/\bBearer\s+[A-Za-z0-9._~+\-/=]+/gi, "Bearer <REDACTED>"),
+    )
         // Userinfo runs through the last `@` before the path so a raw `@` in a password is covered,
         // and a scheme-relative `//user@host` counts too.
         .replace(/((?:\b[a-z][a-z0-9+.-]*:)?\/\/)[^\s/?#]*@/gi, "$1<REDACTED>@")
@@ -246,7 +250,6 @@ function redactSecretString(value: string): string {
             /(\b(?:Proxy-)?Authorization\s*[:=]\s*|\b(?:Set-)?Cookie\s*[:=]\s*|\bX-API-Key\s*[:=]\s*)[^\r\n]+/gi,
             "$1<REDACTED>",
         )
-        .replace(/\bBearer\s+[A-Za-z0-9._~+\-/=]+/gi, "Bearer <REDACTED>")
         .replace(/sk-[A-Za-z0-9_-]{12,}/g, "sk-<REDACTED>");
     return redactKeyedText(redacted);
 }

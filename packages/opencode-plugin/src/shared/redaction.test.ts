@@ -475,38 +475,210 @@ describe("redactSecretText — credential shapes", () => {
         expect(redactSecretText("sk_live_short")).toBe("sk_live_short");
     });
 
+    // Each complete test token exists only at runtime.
+    const gitlab = `glpat-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`;
+    const npm = `npm_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1"}${"Hs5Jf0GaTe3Y"}`;
+    const google = `ya29.${"a0AfB_byC1x9Lm2"}${"Qp7Rt4-Kz8Wn3"}`;
+    const runner = `glrt-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`;
+    const tokens = [
+        [gitlab, "<GITLAB_PAT_REDACTED>"],
+        [npm, "<NPM_TOKEN_REDACTED>"],
+        [google, "<GOOGLE_OAUTH_TOKEN_REDACTED>"],
+        [runner, "<GITLAB_TOKEN_REDACTED>"],
+    ] as const;
+
     test("redacts bare GitLab, npm, and Google OAuth tokens", () => {
-        const gitlab = `glpat-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`;
-        const npm = `npm_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1"}${"Hs5Jf0GaTe3Y"}`;
-        const google = `ya29.${"a0AfB_byC1x9Lm2"}${"Qp7Rt4-Kz8Wn3"}`;
         expect(redactSecretText(`push with ${gitlab} now`)).toBe(
             "push with <GITLAB_PAT_REDACTED> now",
-        );
-        expect(redactSecretText(`${gitlab}${"Ab3dE5fGh7"}.01abc23de`)).toBe(
-            "<GITLAB_PAT_REDACTED>",
         );
         expect(redactSecretText(`publish with ${npm} now`)).toBe(
             "publish with <NPM_TOKEN_REDACTED> now",
         );
-        expect(redactSecretText(`call with ${google} now`)).toBe(
-            "call with <GOOGLE_OAUTH_TOKEN_REDACTED> now",
-        );
-        for (const token of [gitlab, npm, google]) {
+        for (const prefix of ["ya29.", "ya29.c.", "ya29.d."]) {
+            expect(redactSecretText(`call with ${prefix}${google.slice(5)} now`), prefix).toBe(
+                "call with <GOOGLE_OAUTH_TOKEN_REDACTED> now",
+            );
+        }
+        for (const [token] of tokens) {
             expect(sanitizeDiagnosticText(`log: ${token}`), token).not.toContain(token);
             expect(hasShareabilitySensitiveText(token), token).toBe(true);
+        }
+    });
+
+    test("a routable GitLab token is replaced whole in the one-dot and versioned two-dot layouts", () => {
+        const payload = `${gitlab}${"Ab3dE5fGh7"}`;
+        for (const suffix of [".0z1y2x3w4", ".01.0z1y2x3w4"]) {
+            expect(redactSecretText(`see ${payload}${suffix}, then`), suffix).toBe(
+                "see <GITLAB_PAT_REDACTED>, then",
+            );
+            expect(redactSecretText(`Authorization: Bearer ${payload}${suffix}`), suffix).toBe(
+                "Authorization: Bearer <REDACTED:bearer>",
+            );
+        }
+        expect(redactSecretText(`${payload}.0z1y2x3w45`)).toBe("<GITLAB_PAT_REDACTED>.0z1y2x3w45");
+    });
+
+    test("every copy of a token in one text is replaced", () => {
+        for (const [token, marker] of tokens) {
+            expect(redactSecretText(`${token}\n${token}`), token).toBe(`${marker}\n${marker}`);
+        }
+    });
+
+    test("the length floors, alphabets, and boundaries of the GitLab, npm, and Google shapes", () => {
+        const twenty = `${"aB3cD4eF5_"}${"gH6iJ7kL8-"}`;
+        for (const [prefix, marker] of [
+            ["glpat-", "<GITLAB_PAT_REDACTED>"],
+            ["ya29.", "<GOOGLE_OAUTH_TOKEN_REDACTED>"],
+        ] as const) {
+            expect(redactSecretText(`${prefix}${twenty}`), prefix).toBe(marker);
+            expect(redactSecretText(`${prefix}${twenty} end`), prefix).toBe(`${marker} end`);
+            const nineteen = `${prefix}${twenty.slice(1)} end`;
+            expect(redactSecretText(nineteen), prefix).toBe(nineteen);
+        }
+        const npmBody = npm.slice(4);
+        for (const input of [
+            `npm_${npmBody}a`,
+            `npm_${npmBody.slice(1)}`,
+            `xnpm_${npmBody}`,
+            `x${gitlab}`,
+        ]) {
+            expect(redactSecretText(input), input).toBe(input);
         }
     });
 
     test("ordinary text near the GitLab, npm, and Google OAuth prefixes stays as written", () => {
         for (const input of [
             "Run npm install, then push the branch to GitLab and call the Google API.",
+            "Register the runner with GitLab and rotate its token.",
             "glpat-short",
             "npm_config_registry=https://registry.npmjs.org/",
-            `npm_${"a".repeat(35)}`,
             "ya29.short",
+            "ya29.c.short",
             `papaya29.${"a0AfBbyC1x9Lm2Qp7Rt4"}`,
         ]) {
             expect(redactSecretText(input), input).toBe(input);
+        }
+    });
+
+    test("redacts every GitLab token family in prose and leaves short bodies as written", () => {
+        const word = "Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1Hs5Jf0Ga";
+        const body = (length: number) => word.repeat(3).slice(0, length);
+        const families = [
+            `glrt-${body(20)}`,
+            `glrt-t1_${body(30)}.0z1y2x3w4`,
+            `glrt-t1_${body(30)}.01.0z1y2x3w4`,
+            `gldt-${body(20)}`,
+            `glffct-${body(20)}`,
+            `glft-${body(20)}`,
+            `glsoat-${body(20)}`,
+            `GR1348941${body(20)}`,
+            `glcbt-${"1a2b3"}_${body(20)}`,
+            `glptt-${"0a1b2c3d4e".repeat(4)}`,
+            `glimt-${body(25)}`,
+            `glagent-${body(50)}`,
+            `gloas-${body(64)}`,
+        ];
+        for (const token of families) {
+            expect(redactSecretText(`the runner used ${token} today`), token).toBe(
+                "the runner used <GITLAB_TOKEN_REDACTED> today",
+            );
+            expect(hasShareabilitySensitiveText(token), token).toBe(true);
+        }
+        const session = `_gitlab_session=${"0a1b2c3d4e5f".repeat(3).slice(0, 32)}`;
+        expect(redactSecretText(`cookie ${session} today`)).toBe(
+            "cookie _gitlab_session=<GITLAB_TOKEN_REDACTED> today",
+        );
+        for (const short of [
+            "glrt-short",
+            "gldt-short",
+            "glffct-short",
+            "glft-short",
+            "glsoat-short",
+            "GR1348941short",
+            "glcbt-1_short",
+            "glptt-0a1b2c",
+            "glimt-short",
+            "glagent-short",
+            "gloas-short",
+            "_gitlab_session=short",
+        ]) {
+            expect(redactSecretText(short), short).toBe(short);
+        }
+    });
+
+    test("a key name a GitLab token absorbs still marks its value as a secret", () => {
+        for (const [input, expected] of [
+            [
+                `${gitlab}_token=opaque-private-value next=1`,
+                "<GITLAB_PAT_REDACTED>=<REDACTED:token> next=1",
+            ],
+            [`${gitlab}_token: opaque-private-value`, "<GITLAB_PAT_REDACTED>: <REDACTED:token>"],
+            [
+                `{"${gitlab}-secret":"opaque-private-value","next":"kept"}`,
+                '{"<GITLAB_PAT_REDACTED>":"<REDACTED:secret>","next":"kept"}',
+            ],
+            [
+                `deploy --${gitlab}-token opaque-private-value --verbose`,
+                "deploy --<GITLAB_PAT_REDACTED> <REDACTED:token> --verbose",
+            ],
+        ] as const) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("an Authorization credential that begins with a token is replaced whole", () => {
+        for (const [token] of tokens) {
+            for (const separator of [": ", "="]) {
+                for (const tail of ["~tail", ".tail+more/x=="]) {
+                    expect(
+                        redactSecretText(`Authorization${separator}Bearer ${token}${tail}`),
+                        `${separator}${token}${tail}`,
+                    ).toBe(`Authorization${separator}Bearer <REDACTED:bearer>`);
+                }
+            }
+        }
+    });
+
+    test("a provider prefix inside a longer token leaves no part of that token", () => {
+        const aws = `AKIA${"QYLPMN5HGZ3ABCDE"}`;
+        const github = `${"ghp"}_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1Hs5Jf0"}`;
+        for (const [input, expected] of [
+            [`call ya29.ab-${npm} now`, "call <GOOGLE_OAUTH_TOKEN_REDACTED> now"],
+            [`push glpat-${aws}-${"REMAINDERabc"}.0z1y2x3w4 now`, "push <GITLAB_PAT_REDACTED> now"],
+            [`push glpat-ab-${github}-${"REMAINDERSECRET"} now`, "push <GITLAB_PAT_REDACTED> now"],
+            [
+                `jwt eyJhdr.eyJzdWIi-${gitlab}.${"SIGNATUREsecretPART123"} end`,
+                "jwt <JWT_REDACTED> end",
+            ],
+            [
+                `key ${"sk-ant"}-api03-${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1Hs5Jf0Ga"}-${gitlab} end`,
+                "key <ANTHROPIC_API_KEY_REDACTED> end",
+            ],
+        ] as const) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("a token after a serialized line break, tab, percent escape, or color code is redacted", () => {
+        const record = (stdout: string) => JSON.stringify({ level: "error", stdout });
+        expect(redactSecretText(record(`E401\n${npm}\n${gitlab}\t${google}\r\n${runner}`))).toBe(
+            record(
+                "E401\n<NPM_TOKEN_REDACTED>\n<GITLAB_PAT_REDACTED>\t" +
+                    "<GOOGLE_OAUTH_TOKEN_REDACTED>\r\n<GITLAB_TOKEN_REDACTED>",
+            ),
+        );
+        for (const [token, marker] of tokens) {
+            for (const lead of [
+                String.raw`x\u000a`,
+                String.raw`x\u0009`,
+                "q=%20",
+                "%3D",
+                "\x1b[31m",
+            ]) {
+                expect(redactSecretText(`${lead}${token} end`), `${lead}${token}`).toBe(
+                    `${lead}${marker} end`,
+                );
+            }
         }
     });
 

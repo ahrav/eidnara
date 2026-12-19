@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use storage::GuardedConn;
 
 use crate::{
-    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
+    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition, hex_digest,
     retire_active_scan_domain_owner,
 };
 
@@ -152,6 +152,43 @@ fn job_id(source: &CaptureSource<'_>, redacted_text: &str) -> String {
     format!("{:x}", hash.finalize())
 }
 
+/// Returns the job id from the newest retained row matching `source`'s message identity that a
+/// detector with a semantic digest other than `digest` wrote, if the row passes the identity
+/// check. A pending row passes when its text, redacted again by the current detector, gives
+/// the job id `job`. For a completed or abandoned row, its identity fields are the whole
+/// check.
+fn retained_under_another_detector(
+    tx: &GuardedConn<'_>,
+    source: &CaptureSource<'_>,
+    digest: Option<&str>,
+    job: &str,
+) -> rusqlite::Result<Option<String>> {
+    let retained: Option<(String, String, bool)> = tx
+        .prepare_cached(
+            "SELECT job_id,text,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3 AND harness=?4 AND role=?5 AND semantic_digest IS NOT ?6 ORDER BY created_at_ms DESC,rowid DESC LIMIT 1",
+        )?
+        .query_row(
+            params![
+                source.session_id,
+                source.project,
+                source.message_id,
+                source.harness,
+                source.role,
+                digest
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?;
+    Ok(retained.and_then(|(retained, text, pending)| {
+        let same = !pending
+            || job_id(
+                source,
+                &context_core::redaction::redact_durable_text(&text).text,
+            ) == job;
+        same.then_some(retained)
+    }))
+}
+
 /// Frozen output is audited under its own owner, so clearing it retires that
 /// audit alone and leaves the source-text audit in place.
 fn prepared_output_owner(job: &str) -> String {
@@ -243,6 +280,10 @@ impl MemoryStore {
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
+    ///
+    /// The redacted text contributes to the job id, so a change in redaction can
+    /// change the id for the same source. On a job id lookup miss, enqueue returns
+    /// the retained job id if `retained_under_another_detector` finds a match.
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
@@ -273,6 +314,7 @@ impl MemoryStore {
             ));
         }
         let job = job_id(&source, &text);
+        let semantic_digest = context_core::redaction::detector_semantic_digest().map(hex_digest);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         // The gate advances before the write so a failed transaction skips one
@@ -294,6 +336,9 @@ impl MemoryStore {
             if exists {
                 return Ok(WriteDisposition::Replay(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true }));
             }
+            if let Some(retained) = retained_under_another_detector(tx, &source, semantic_digest.as_deref(), &job)? {
+                return Ok(WriteDisposition::Replay(CaptureEnqueue::Accepted { job_id: retained, replayed: true }));
+            }
             let mismatched: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
                 params![source.session_id, source.project], |row| row.get(0),
@@ -303,8 +348,8 @@ impl MemoryStore {
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(CaptureEnqueue::Full));
             }
-            tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms])?;
+            tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,semantic_digest) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,semantic_digest])?;
             Ok(WriteDisposition::Applied(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))
         })
     }
@@ -978,6 +1023,95 @@ mod tests {
                 job_id: id,
                 replayed: true
             }
+        );
+    }
+
+    #[test]
+    fn a_source_redacted_by_another_detector_replays_its_retained_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        // Each complete test token exists only at runtime.
+        let token = ["ya29.", "a0AfB_byC1x9Lm2", "Qp7Rt4-Kz8Wn3"].concat();
+        let raw = format!("Call the service with {token} and rotate it after.");
+        assert_ne!(context_core::redaction::redact_durable_text(&raw).text, raw);
+        // The rows model a detector with a different semantic digest that preserved the token,
+        // so each job id hashes the raw text: one pending, one completed, one abandoned.
+        let other_digest = "0".repeat(64);
+        let mut seeded = Vec::new();
+        for (message_id, text, terminal) in [
+            ("native-1", raw.as_str(), "NULL,NULL,NULL"),
+            ("native-2", "", "7,NULL,NULL"),
+            ("native-3", "", "NULL,5,'extraction_failed'"),
+        ] {
+            let prior = job_id(
+                &CaptureSource {
+                    message_id,
+                    ..source(&raw)
+                },
+                &raw,
+            );
+            store
+                .with_fenced_conn_for_test(|conn| {
+                    conn.execute(
+                        &format!("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,semantic_digest,commit_seq,abandoned_at_ms,last_error) VALUES (?1,'/project','pi','session',?2,'user',?3,1,?4,{terminal})"),
+                        params![prior, message_id, text, other_digest],
+                    )
+                })
+                .unwrap();
+            seeded.push((message_id, prior));
+        }
+        let before = store.memory_capture_status("/project").unwrap();
+        for &(message_id, ref prior) in &seeded {
+            assert_eq!(
+                store
+                    .enqueue_memory_capture(
+                        CaptureSource {
+                            message_id,
+                            ..source(&raw)
+                        },
+                        2
+                    )
+                    .unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: prior.clone(),
+                    replayed: true
+                },
+                "{message_id}"
+            );
+        }
+        assert_eq!(store.memory_capture_status("/project").unwrap(), before);
+        let queued: Vec<String> = store
+            .pending_memory_captures("/project", "pi", 10)
+            .unwrap()
+            .into_iter()
+            .map(|job| job.job_id)
+            .collect();
+        assert_eq!(queued, [seeded[0].1.clone()]);
+
+        // The store records edited text for the pending row's message id as a new source under
+        // the current detector's digest.
+        let edited = accepted(
+            store
+                .enqueue_memory_capture(source("Rotate the staging key tomorrow."), 3)
+                .unwrap(),
+        );
+        assert!(seeded.iter().all(|(_, prior)| *prior != edited));
+        assert_eq!(
+            store.memory_capture_status("/project").unwrap().pending,
+            before.pending + 1
+        );
+        let digest: Option<String> = store
+            .with_conn_for_test(|conn| {
+                conn.query_row(
+                    "SELECT semantic_digest FROM memory_capture_jobs WHERE job_id=?1",
+                    [&edited],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(
+            digest,
+            context_core::redaction::detector_semantic_digest().map(hex_digest)
         );
     }
 

@@ -16,9 +16,11 @@ fn provider_label(rule_id: &str) -> Option<(&'static str, &'static str)> {
         "magic-aws-access-key-id" => ("aws_access_key_id", "<AWS_ACCESS_KEY_ID_REDACTED>"),
         "magic-slack-token" => ("slack_token", "<SLACK_TOKEN_REDACTED>"),
         "magic-google-api-key" => ("google_api_key", "<GOOGLE_API_KEY_REDACTED>"),
-        "magic-google-oauth-token" => ("google_oauth_token", "<GOOGLE_OAUTH_TOKEN_REDACTED>"),
         "magic-bearer-token" => ("bearer", "<REDACTED:bearer>"),
         "magic-jwt" => ("jwt", "<JWT_REDACTED>"),
+        "magic-value-gitlab-pat" => ("gitlab_pat", "<GITLAB_PAT_REDACTED>"),
+        "magic-value-google-oauth-token" => ("google_oauth_token", "<GOOGLE_OAUTH_TOKEN_REDACTED>"),
+        "magic-value-npm-token" => ("npm_token", "<NPM_TOKEN_REDACTED>"),
         _ => return None,
     })
 }
@@ -413,7 +415,7 @@ mod tests {
         }
         assert_eq!(
             names.len(),
-            28,
+            30,
             "overlay rule count changed; update the classifier table"
         );
     }
@@ -433,7 +435,7 @@ mod tests {
             assert_persistable_label(secret_type);
         }
         assert_eq!(
-            providers, 11,
+            providers, 13,
             "provider label count changed; re-check the shape"
         );
         // The key-derived fallback label takes the same column.

@@ -346,3 +346,20 @@ repository, on the evaluation host.
   and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
+
+### D24. A redaction rules change keeps the scanner term and capture replay identity honest (#1310)
+
+- State: in force from 2026-12-19, with #1310.
+- Choice: the MemoryReviewer scanner term is the detector revision followed by the semantic digest of
+  the durable-redaction rules, so a change to either embedded rule document closes the activation
+  gate until the owner names the new term. Each capture job records the semantic digest that
+  redacted its text, in a column that rotates the Memory Store baseline. A resent source whose job
+  id names no row replays the newest retained row of its native message that another digest
+  wrote: a pending row when its stored text, redacted again, gives the same job id, and a completed
+  or abandoned row on its identity fields alone.
+- Reason: the job id hashes redacted text and a completed row keeps no text, so after a rules
+  change nothing else can tell a resent completed source from an edit of it. The rule accepts that
+  an edit of a completed or abandoned source across a rules change is answered as a replay. The
+  failed-command recorder's lineage is the digest of the redacted command line and has no second
+  identity, so a rules change that adds a span in a command line starts a new lineage for it.
+- Evidence: the review round of 2026-12-19 on #1310, findings C7 and C8.

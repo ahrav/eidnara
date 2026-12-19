@@ -7,7 +7,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 
 use daemon::memory_reviewer::activation::{
-    ACTIVATION_DIR, BEDROCK_IDENTITY_SCHEMA, IDENTITY_RECORD, bedrock_credential_identity,
+    ACTIVATION_DIR, BEDROCK_IDENTITY_SCHEMA, IDENTITY_RECORD, LiveIdentity,
+    bedrock_credential_identity,
 };
 use daemon::memory_reviewer::coordinator::{InvestigationPermits, Rejection};
 use daemon::memory_reviewer::handoff::review_binding;
@@ -934,9 +935,8 @@ async fn a_record_written_for_the_prior_memory_store_baseline_closes_the_gate_na
     );
 }
 
-/// The scanner ruleset version of the build before the credential-form rules: the scanner's
-/// semantic digest version was 10.
-const PRIOR_SCANNER_RULESET_VERSION: &str = "0.1.0:10:3d2869011138cd7812a12f893dc93635a961b0d7";
+/// The detector revision forms the prefix of the live scanner ruleset version.
+const PRIOR_SCANNER_RULESET_VERSION: &str = "0.1.0:11:3d2869011138cd7812a12f893dc93635a961b0d7";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_the_term() {
@@ -946,11 +946,15 @@ async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_t
     let identity = rig.ready_history_summarizer_job(now_ms());
     let worker = rig.worker();
     let cancel = CancellationToken::new();
-    let live = context_core::redaction::detector_revision();
+    let live = LiveIdentity::scanner_ruleset_version();
     assert_ne!(live, PRIOR_SCANNER_RULESET_VERSION);
+    assert!(
+        live.starts_with(&format!("{PRIOR_SCANNER_RULESET_VERSION}:")),
+        "{live}"
+    );
     let mut record = rig.activation_record();
     record["scanner_ruleset_version"] = serde_json::json!(PRIOR_SCANNER_RULESET_VERSION);
-    rig.write_activation_record(record);
+    rig.write_activation_record(record.clone());
     assert_eq!(worker.pass(&cancel).await, 0);
     assert_eq!(
         rig.status.reported().activation_state.0,
@@ -978,7 +982,8 @@ async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_t
     );
     assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
 
-    rig.write_activation();
+    record["scanner_ruleset_version"] = serde_json::json!(live);
+    rig.write_activation_record(record);
     assert_eq!(worker.pass(&cancel).await, 1, "the waiting job runs");
     assert_eq!(
         rig.status.reported().activation_state.0,

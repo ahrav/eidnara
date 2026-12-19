@@ -704,11 +704,11 @@ fn shown_of(line: &str) -> String {
     shown
 }
 
-/// The command line as a record names it, or `None` when the redactor's
-/// scan of it does not finish. The command line passes the redactor first,
-/// so the words shown and the digest derive from redacted text: two command
-/// lines that differ inside the spans the redactor finds are one command
-/// when the redactor writes the same marks for them.
+/// The command line as a record names it, or `None` when the redactor's scan of it does not
+/// finish. The command line passes the redactor first, so the words shown and the digest derive
+/// from redacted text: two command lines that differ inside the spans the redactor finds are one
+/// command when the redactor writes the same marks for them. The digest therefore depends on the
+/// redaction rules.
 ///
 /// The digest names the command line as it is written: the SHA-256 of the
 /// project and the whole redacted line, each behind its length, and then,

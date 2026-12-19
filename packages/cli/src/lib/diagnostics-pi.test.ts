@@ -284,6 +284,16 @@ describe("sanitizeString home handling", () => {
         expect(sanitizeString("bearer opaque-live-token and BEARER x.y")).toBe(
             "Bearer <REDACTED> and Bearer <REDACTED>",
         );
+        // Each complete test token exists only at runtime.
+        for (const token of [
+            `glpat-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`,
+            `npm_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1"}${"Hs5Jf0GaTe3Y"}`,
+            `ya29.${"a0AfB_byC1x9Lm2"}${"Qp7Rt4-Kz8Wn3"}`,
+        ]) {
+            expect(sanitizeString(`Use Bearer ${token}~tail now`), token).toBe(
+                "Use Bearer <REDACTED> now",
+            );
+        }
         // Assembled at runtime so the fixture never appears as a key block in source.
         const pem = [
             "-----BEGIN",

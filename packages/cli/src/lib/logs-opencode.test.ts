@@ -211,6 +211,38 @@ describe("bundleIssueReport code fences", () => {
     });
 });
 
+describe("bundleIssueReport bare provider tokens", () => {
+    it("redacts tokens on the serialized lines of a JSON log record and keeps the record around them", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-tokens-"));
+        tempDirs.push(root);
+        const logPath = join(root, "eidnara.log");
+        // Each complete test token exists only at runtime.
+        const gitlab = `glpat-${"Zq7Lm2Xv9Rt4"}${"Kp8Wn3Bc"}`;
+        const npm = `npm_${"Zq7Lm2Xv9Rt4Kp8Wn3Bc6Yd1"}${"Hs5Jf0GaTe3Y"}`;
+        const google = `ya29.${"a0AfB_byC1x9Lm2"}${"Qp7Rt4-Kz8Wn3"}`;
+        const record = (stdout: string) =>
+            JSON.stringify({ stdout: `install failed\n${stdout}`, note: "neighbor-sentinel" });
+        writeFileSync(
+            logPath,
+            [
+                `[2026-05-11T12:00:00.000Z] tool result ${record(`${gitlab}\n${npm}\n${google}`)}`,
+                "",
+            ].join("\n"),
+        );
+        const body = await bundleInTempCwd(
+            root,
+            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
+        );
+        const logSection = body.slice(body.indexOf("## Log (last"));
+        expect(logSection).toContain(
+            record("<GITLAB_PAT_REDACTED>\n<NPM_TOKEN_REDACTED>\n<GOOGLE_OAUTH_TOKEN_REDACTED>"),
+        );
+        for (const token of [gitlab, npm, google]) {
+            expect(body, token).not.toContain(token);
+        }
+    });
+});
+
 describe("bundleIssueReport configuration section", () => {
     it("renders each config tier's flags once, under Diagnostics", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-config-once-"));

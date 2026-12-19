@@ -114,9 +114,9 @@ scenario). No post-publish hook exists outside `cfg(test)` (`before_publish`,
 | --- | --- | --- | --- |
 | `the_published_baseline_digest_is_the_one_every_open_checks` | `crates/memory-store/tests/baseline.rs:254-265` | `baseline_digest()` equals the stored `format_marker` | unaudited |
 | `a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch` | `:458` | refusal message | unaudited |
-| `a_store_created_under_the_prior_baseline_refuses_to_open_untouched` | `:492-514` | prior-baseline fixture refuses with `StoreError::Baseline`, bytes unchanged | unaudited |
+| `a_store_created_under_the_prior_baseline_refuses_to_open_untouched` | `:492-520` | prior-baseline fixture refuses with `StoreError::Baseline`, bytes unchanged | unaudited |
 | `fresh_open_creates_memory_sqlite_with_the_eidnara_identity_and_the_whole_baseline` | `:199` | inventory | unaudited |
-| activation identity-mismatch table | `crates/daemon/src/memory_reviewer/activation.rs:491-495` | a changed `memstore_baseline_digest` closes as `IdentityMismatch("memory store baseline")` | unaudited |
+| activation identity-mismatch table | `crates/daemon/src/memory_reviewer/activation.rs:504-508` | a changed `memstore_baseline_digest` closes as `IdentityMismatch("memory store baseline")` | unaudited |
 
 Existing catalog records that apply:
 `docs/properties/shared-primitives/catalog.md:676`

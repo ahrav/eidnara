@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "4f452a30bc170da2f29ce898e4afff3b4c043ab62b6415b66daa1cc04696f0ea";
+    "1d3f06f1a456fee72897bcea0cd04ab25ceac19302adf310d52d750d3a1d3906";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -1158,11 +1158,11 @@ mod tests {
         for (profile, expected) in [
             (
                 ScanProfile::Conservative,
-                "e20154cbae87bcf8623fa6fc893627c724dbadd15b46a1636132ac180f539ce7",
+                "751238afbc35eb68d1e818c4ccc6050a41a7417a1982e2eb145b2d96590191e8",
             ),
             (
                 ScanProfile::Comprehensive,
-                "8c7b6a4f52972e0859a35dbab9d3eed6effbf688230649bfde1f53721f220bd5",
+                "85d7b0cd4a1fe6fafab9d0067fcdfb6e1ab1e96521618567b93f28a7f317dabd",
             ),
         ] {
             let digest = rules

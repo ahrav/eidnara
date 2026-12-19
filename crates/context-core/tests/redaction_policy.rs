@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 
+use context_core::canonical_json::canonical_json_encode;
 use context_core::redaction::{
     DETECTOR_ID, EDGE_MARGIN_BYTES, MAX_REDACTION_LABEL_BYTES, RedactionErrorKind, Redactor,
     WINDOW_OVERLAP_BYTES, detect_windowed_durable_bytes, detect_windowed_durable_text,
@@ -156,30 +157,153 @@ fn a_value_shape_keeps_its_own_label_without_a_key_name() {
     }
 }
 
+fn assert_one_token(input: &str, token: &str, expected: &str, secret_type: &str) {
+    let redaction = redact_durable_text(input);
+    assert_eq!(redaction.text, expected, "{input}");
+    assert_eq!(redaction.detections.len(), 1, "{input}");
+    let detection = &redaction.detections[0];
+    assert_eq!(detection.secret_type, secret_type, "{input}");
+    assert_eq!(detection.offset, input.find(token).unwrap(), "{input}");
+    assert_eq!(detection.length, token.len(), "{input}");
+}
+
+fn assert_left_as_written(input: &str) {
+    let redaction = redact_durable_text(input);
+    assert_eq!(redaction.text, input);
+    assert!(redaction.detections.is_empty(), "{input}");
+}
+
 #[test]
 fn a_bare_google_oauth_access_token_is_redacted_and_nearby_text_is_kept() {
-    let token = ["ya29.", "a0AfB_byC1x9Lm2", "Qp7Rt4-Kz8Wn3"].concat();
-    let input = format!("Call the service with {token} and rotate it after.");
-    let redaction = redact_durable_text(&input);
-    assert_eq!(
-        redaction.text,
-        "Call the service with <GOOGLE_OAUTH_TOKEN_REDACTED> and rotate it after."
+    let body = ["a0AfB_byC1x9Lm2", "Qp7Rt4-Kz8Wn3"].concat();
+    for prefix in ["ya29.", "ya29.c.", "ya29.d."] {
+        let token = format!("{prefix}{body}");
+        assert_one_token(
+            &format!("Call the service with {token} and rotate it after."),
+            &token,
+            "Call the service with <GOOGLE_OAUTH_TOKEN_REDACTED> and rotate it after.",
+            "google_oauth_token",
+        );
+    }
+    let twenty = ["aB3cD4eF5_", "gH6iJ7kL8-"].concat();
+    let token = format!("ya29.{twenty}");
+    assert_one_token(
+        &token,
+        &token,
+        "<GOOGLE_OAUTH_TOKEN_REDACTED>",
+        "google_oauth_token",
     );
-    assert_eq!(redaction.detections.len(), 1);
-    assert_eq!(redaction.detections[0].secret_type, "google_oauth_token");
-    assert_eq!(redaction.detections[0].offset, input.find("ya29.").unwrap());
-    assert_eq!(redaction.detections[0].length, token.len());
-    // The rule matches `ya29.` at the start of a word followed by at least 20 base64url
-    // characters.
+    assert_one_token(
+        &format!("{token} end"),
+        &token,
+        "<GOOGLE_OAUTH_TOKEN_REDACTED> end",
+        "google_oauth_token",
+    );
     for input in [
         "The ya29 prefix marks a Google OAuth access token.".to_owned(),
         "ya29.short".to_owned(),
-        format!("papaya29.{}", &token[5..]),
+        "ya29.c.short".to_owned(),
+        format!("ya29.{} end", &twenty[1..]),
+        format!("papaya29.{body}"),
     ] {
-        let redaction = redact_durable_text(&input);
-        assert_eq!(redaction.text, input);
-        assert!(redaction.detections.is_empty(), "{input}");
+        assert_left_as_written(&input);
     }
+}
+
+#[test]
+fn a_token_after_a_serialized_line_break_is_redacted_and_the_escape_is_kept() {
+    let token = ["ya29.", "a0AfB_byC1x9Lm2", "Qp7Rt4-Kz8Wn3"].concat();
+    let encoded = canonical_json_encode(&serde_json::json!({
+        "stdout": format!("line one\n{token}\ttail"),
+    }))
+    .unwrap();
+    assert_eq!(
+        encoded,
+        format!(r#"{{"stdout":"line one\u000a{token}\u0009tail"}}"#)
+    );
+    assert_one_token(
+        &encoded,
+        &token,
+        r#"{"stdout":"line one\u000a<GOOGLE_OAUTH_TOKEN_REDACTED>\u0009tail"}"#,
+        "google_oauth_token",
+    );
+    for (lead, expected) in [
+        (r"out\n", r"out\n<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+        (r"out\r", r"out\r<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+        (r"out\t", r"out\t<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+        (r"out\u000d", r"out\u000d<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+        ("q=%20", "q=%20<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+        ("\u{1b}[0m", "\u{1b}[0m<GOOGLE_OAUTH_TOKEN_REDACTED> end"),
+    ] {
+        assert_one_token(
+            &format!("{lead}{token} end"),
+            &token,
+            expected,
+            "google_oauth_token",
+        );
+    }
+}
+
+/// The npm token's last six characters are the base-62 CRC32 of the 30 before them.
+fn gitlab_and_npm_tokens() -> [(String, &'static str, &'static str); 4] {
+    let payload = ["glpat-", "Zq7Lm2Xv9Rt4", "Kp8Wn3Bc", "Ab3dE5fGh7"].concat();
+    [
+        (payload.clone(), "<GITLAB_PAT_REDACTED>", "gitlab_pat"),
+        (
+            [payload.as_str(), ".", "0z1234567"].concat(),
+            "<GITLAB_PAT_REDACTED>",
+            "gitlab_pat",
+        ),
+        (
+            [payload.as_str(), ".01.", "0z1234567"].concat(),
+            "<GITLAB_PAT_REDACTED>",
+            "gitlab_pat",
+        ),
+        (
+            ["npm_", "Zq7Lm2Xv9Rt4Kp8", "Wn3Bc6Yd1Hs5Jf0", "1KUaQa"].concat(),
+            "<NPM_TOKEN_REDACTED>",
+            "npm_token",
+        ),
+    ]
+}
+
+#[test]
+fn a_bare_gitlab_or_npm_token_is_reported_whole_before_punctuation_and_safelisted_prose() {
+    for (token, marker, secret_type) in gitlab_and_npm_tokens() {
+        for (input, expected) in [
+            (
+                format!("publish with {token} now"),
+                format!("publish with {marker} now"),
+            ),
+            (
+                format!("publish with {token}."),
+                format!("publish with {marker}."),
+            ),
+            (
+                format!("found {token}, then"),
+                format!("found {marker}, then"),
+            ),
+            (format!("(see {token})"), format!("(see {marker})")),
+            (format!("{token}: rotated"), format!("{marker}: rotated")),
+            (format!(r"out\n{token} end"), format!(r"out\n{marker} end")),
+            (
+                format!("{token} failed the test token check"),
+                format!("{marker} failed the test token check"),
+            ),
+            (
+                format!("{token} from http://localhost:4873/"),
+                format!("{marker} from http://localhost:4873/"),
+            ),
+        ] {
+            assert_one_token(&input, &token, &expected, secret_type);
+        }
+    }
+    let unchecked = ["npm_", "Zq7Lm2Xv9Rt4Kp8", "Wn3Bc6Yd1Hs5Jf0", "1KUaQb"].concat();
+    assert_left_as_written(&format!("publish with {unchecked} now"));
+    assert_left_as_written(&format!(
+        "publish with x{} now",
+        &gitlab_and_npm_tokens()[3].0
+    ));
 }
 
 #[test]

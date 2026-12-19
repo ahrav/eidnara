@@ -24,7 +24,7 @@ The same source enqueued twice; a secret-bearing source; an out-of-grammar id; a
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined (current locations): `crates/memory-store/src/memory_capture.rs:957`; `crates/daemon/src/memory_capture.rs:12293`, `:12342`, `:14075`, `:14053`, `:14347`; `crates/daemon/src/lib.rs:25160`, `:27704`, first read on the branch based on `3a3b916b7`; `crates/daemon/src/memory_capture.rs:13385`, the test of an ended revision's id.
+- Sources examined (current locations): `crates/memory-store/src/memory_capture.rs:1002`; `crates/daemon/src/memory_capture.rs:12293`, `:12342`, `:14075`, `:14053`, `:14347`; `crates/daemon/src/lib.rs:25160`, `:27704`, first read on the branch based on `3a3b916b7`; `crates/daemon/src/memory_capture.rs:13385`, the test of an ended revision's id.
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

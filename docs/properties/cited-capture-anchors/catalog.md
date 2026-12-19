@@ -278,7 +278,7 @@ Check: `always` - for every capture job, `job_id == job_id(source, redacted_text
 Fault/timing angle: none
 Required faults and enabling state: the same source enqueued twice; a fragment id outside the store grammar
 Confidence: high - [evidence](evidence/p2-capture-job-and-decision-identity-derive-from-the-source-tuple.md). Read `job_id` at `crates/memory-store/src/memory_capture.rs:138`, the hashed fragment id in `native_capture_fragments` at `crates/daemon/src/memory_capture.rs:1623`, and the object id at `:5615`
-Existing check: `crates/memory-store/src/memory_capture.rs:957`; `crates/daemon/src/memory_capture.rs:12190`, `:12239`, `:13972`, `:13950`, `:14243`, `:13282`; `crates/daemon/src/lib.rs:25045`, `:27589` (unaudited)
+Existing check: `crates/memory-store/src/memory_capture.rs:1002`; `crates/daemon/src/memory_capture.rs:12190`, `:12239`, `:13972`, `:13950`, `:14243`, `:13282`; `crates/daemon/src/lib.rs:25045`, `:27589` (unaudited)
 Impact: unstable ids would duplicate memories on retry and break the deterministic anchor id U3 derives from the job id
 Open questions: None.
 

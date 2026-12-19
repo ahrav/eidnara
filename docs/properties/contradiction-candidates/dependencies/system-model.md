@@ -115,7 +115,7 @@ S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
 `storage::baseline_digest(BASELINE)` (`crates/storage/src/lib.rs:2631`:
 SHA-256 of the storage baseline, a newline, the consumer's). `MemoryStore::open`
 (`lib.rs:8157-8158`) goes through `open_sqlite` (`storage/src/lib.rs:2032`).
-Activation gate: `identity_terms` (`crates/daemon/src/memory_reviewer/activation.rs:174-200`)
+Activation gate: `identity_terms` (`crates/daemon/src/memory_reviewer/activation.rs:185-211`)
 includes `("memory store baseline", live.memstore_baseline_digest)`;
 `evaluate` (`:218-240`) returns `Closed::IdentityMismatch(field)` on the first
 differing term; the live value is `memory_store::baseline_digest()`
@@ -180,7 +180,7 @@ exclusion of the context_researcher is by registration
   registry; retirement sets `invalidated_commit_seq`, never deletes.
 - Memory store: one baseline file, `format_marker` holds the digest; a
   mismatch refuses open and leaves bytes untouched
-  (`crates/memory-store/tests/baseline.rs:492-514`).
+  (`crates/memory-store/tests/baseline.rs:492-520`).
 - Capture memo is process-local and bounded (`source_capture.rs:5`); Kernel
   receipts are the durable record.
 - Review receipts live in the memory store ledger; `review.list` lists from

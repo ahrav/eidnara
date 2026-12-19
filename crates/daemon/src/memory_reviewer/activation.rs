@@ -77,7 +77,13 @@ impl LiveIdentity {
     }
 
     pub fn scanner_ruleset_version() -> String {
-        context_core::redaction::detector_revision()
+        match context_core::redaction::detector_semantic_digest() {
+            Some(digest) => {
+                let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+                format!("{}:{digest}", context_core::redaction::detector_revision())
+            }
+            None => UNAVAILABLE_TERM.to_owned(),
+        }
     }
 }
 
@@ -111,6 +117,11 @@ pub enum Closed {
 }
 
 const BEDROCK_CREDENTIAL_DOMAIN: &[u8] = b"eidnara-bedrock-credential-identity-v1";
+
+/// `scanner_ruleset_version()` returns `UNAVAILABLE_TERM` when `detector_semantic_digest()`
+/// returns `None`. `evaluate` treats a live `UNAVAILABLE_TERM` as a mismatch even when the
+/// recorded term equals it.
+const UNAVAILABLE_TERM: &str = "unavailable";
 
 /// The identity a schema 2 record names for Bedrock credentials: a length-framed HMAC over exactly the region and the access key id, under a Bedrock-specific key derived from the start's connection key. The secret and the session token never enter it, so rotating them keeps the identity; a new key id, region, or start changes it.
 pub fn bedrock_credential_identity(
@@ -235,7 +246,9 @@ pub fn evaluate(record: &RuntimeIdentityRecord, live: &LiveIdentity) -> Result<A
     if let Some(((field, _), _)) = identity_terms(live)
         .iter()
         .zip(recorded_terms(record).iter())
-        .find(|((_, live_value), recorded)| live_value != *recorded)
+        .find(|((_, live_value), recorded)| {
+            live_value != *recorded || live_value == UNAVAILABLE_TERM
+        })
     {
         return Err(Closed::IdentityMismatch(field));
     }

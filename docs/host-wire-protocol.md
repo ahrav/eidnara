@@ -912,7 +912,7 @@ without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
 `accepted` with `jobs` acknowledges redacted, durably queued source text, not
-a saved memory. Exact replay is idempotent. `disabled` writes nothing.
+a saved memory. Exact replay is idempotent, also after a change of the redaction rules: a resent source whose redacted text now differs replays the newest retained row of its native message that other rules wrote, a pending row when its text redacts to the same job id and a completed or abandoned row on its project, harness, session, message id, and role, which makes an edit of a completed or abandoned source across that change a replay. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture

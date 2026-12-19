@@ -336,17 +336,31 @@ function quotedAwareAuthorizationReplacement(
         : authorizationReplacement(full, prefix, scheme, space);
 }
 
-const SECRET_TEXT_PATTERNS: Array<{
+type TextReplacement = string | ((match: string, ...groups: string[]) => string);
+
+interface TokenShape {
     pattern: RegExp;
-    replacement: string | ((match: string, ...groups: string[]) => string);
-}> = [
-    {
-        pattern: new RegExp(
-            `-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\\s\\S]{0,${PEM_BODY_MAX}}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
-            "gi",
-        ),
-        replacement: "<PRIVATE_KEY_REDACTED>",
-    },
+    replacement: string;
+}
+
+/**
+ * A bare token starts at a word boundary or right after a separator that serialized text spells
+ * with word characters: a JSON escape of a line break or a tab (`\n`, `\u000a`), a
+ * percent-encoded tab, line break, space, or `=`, or the `m` that ends an ANSI color sequence.
+ * The `token` group holds the token, so the separator stays in the output.
+ */
+const TOKEN_LEAD = String.raw`(?:\b|\\(?:[nrt]|u000[aAdD9])|%(?:09|0[aAdD]|20|3[dD])|\[[0-9;:]*m)`;
+
+function ledToken(body: string): RegExp {
+    return new RegExp(`${TOKEN_LEAD}(?<token>${body})`, "dg");
+}
+
+const PRIVATE_KEY_BLOCK = new RegExp(
+    `-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE${" "}KEY(?: BLOCK)?-----[\\s\\S]{0,${PEM_BODY_MAX}}?-----END[ A-Z0-9_-]{0,100}PRIVATE${" "}KEY(?: BLOCK)?-----`,
+    "gi",
+);
+
+const LEADING_TOKEN_SHAPES: readonly TokenShape[] = [
     {
         pattern: /\bsk-ant-(?:api03-)?[A-Za-z0-9_-]{32,}/g,
         replacement: "<ANTHROPIC_API_KEY_REDACTED>",
@@ -383,19 +397,117 @@ const SECRET_TEXT_PATTERNS: Array<{
         pattern: /\b(?:sk|rk)_(?:test|live|prod)_[A-Za-z0-9]{10,99}(?![A-Za-z0-9])/g,
         replacement: "<STRIPE_KEY_REDACTED>",
     },
+];
+
+const TRAILING_TOKEN_SHAPES: readonly TokenShape[] = [
     {
-        // One placeholder covers a routable GitLab token whole, its `.` and nine-character suffix included.
-        pattern: /\bglpat-[A-Za-z0-9_-]{20,}(?:\.[0-9a-z]{9}\b)?/g,
+        // A routable token's dotted suffix, with or without its two-character version, is part
+        // of the token.
+        pattern: ledToken(
+            String.raw`glpat-[A-Za-z0-9_-]{20,}(?:\.(?:[0-9a-z]{2}\.)?[0-9a-z]{9}\b)?`,
+        ),
         replacement: "<GITLAB_PAT_REDACTED>",
     },
     {
-        pattern: /\bnpm_[A-Za-z0-9]{36}\b/g,
+        // The routable runner alternative precedes the shorter `glrt-` alternative so the match
+        // includes the dotted suffix.
+        pattern: ledToken(
+            String.raw`glrt-t\d_[A-Za-z0-9_-]{27,300}\.(?:[0-9a-z]{2}\.)?[0-9a-z]{9}\b` +
+                "|(?:gl(?:rt|dt|ffct|ft|soat)-|GR1348941)[A-Za-z0-9_-]{20}" +
+                "|glcbt-[A-Za-z0-9]{1,5}_[A-Za-z0-9_-]{20}|glptt-[0-9a-f]{40}" +
+                "|glimt-[A-Za-z0-9_-]{25}|glagent-[A-Za-z0-9_-]{50}|gloas-[A-Za-z0-9_-]{64}",
+        ),
+        replacement: "<GITLAB_TOKEN_REDACTED>",
+    },
+    {
+        pattern: /\b_gitlab_session=[0-9a-z]{32}/g,
+        replacement: "_gitlab_session=<GITLAB_TOKEN_REDACTED>",
+    },
+    {
+        pattern: ledToken(String.raw`npm_[A-Za-z0-9]{36}\b`),
         replacement: "<NPM_TOKEN_REDACTED>",
     },
     {
-        pattern: /\bya29\.[A-Za-z0-9_-]{20,}/g,
+        pattern: ledToken(String.raw`ya29\.(?:[cd]\.)?[A-Za-z0-9_-]{20,}`),
         replacement: "<GOOGLE_OAUTH_TOKEN_REDACTED>",
     },
+    {
+        pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
+        replacement: "<JWT_REDACTED>",
+    },
+];
+
+const TOKEN_SHAPES: readonly TokenShape[] = [...LEADING_TOKEN_SHAPES, ...TRAILING_TOKEN_SHAPES];
+
+interface TokenMatch {
+    start: number;
+    end: number;
+    shape: number;
+}
+
+interface TokenGroup {
+    start: number;
+    end: number;
+    widest: TokenMatch;
+}
+
+function tokenGroups(text: string, shapes: readonly TokenShape[]): TokenGroup[] {
+    const matches: TokenMatch[] = [];
+    shapes.forEach(({ pattern }, shape) => {
+        for (const match of text.matchAll(pattern)) {
+            const start = match.index ?? 0;
+            const [tokenStart, tokenEnd] = match.indices?.groups?.token ?? [
+                start,
+                start + match[0].length,
+            ];
+            matches.push({ start: tokenStart, end: tokenEnd, shape });
+        }
+    });
+    matches.sort((a, b) => a.start - b.start || b.end - a.end || a.shape - b.shape);
+    const groups: TokenGroup[] = [];
+    for (const match of matches) {
+        const group = groups.at(-1);
+        if (group && match.start < group.end) {
+            group.end = Math.max(group.end, match.end);
+            if (match.end - match.start > group.widest.end - group.widest.start) {
+                group.widest = match;
+            }
+        } else {
+            groups.push({ start: match.start, end: match.end, widest: match });
+        }
+    }
+    return groups;
+}
+
+function renderTokenGroups(
+    text: string,
+    groups: readonly TokenGroup[],
+    shapes: readonly TokenShape[],
+): string {
+    let out = "";
+    let copied = 0;
+    for (const group of groups) {
+        out += `${text.slice(copied, group.start)}${shapes[group.widest.shape].replacement}`;
+        copied = group.end;
+    }
+    return out + text.slice(copied);
+}
+
+function redactLeadingTokens(text: string): string {
+    const groups = tokenGroups(text, TOKEN_SHAPES).filter(
+        ({ start, end, widest }) =>
+            widest.shape < LEADING_TOKEN_SHAPES.length ||
+            start !== widest.start ||
+            end !== widest.end,
+    );
+    return renderTokenGroups(text, groups, TOKEN_SHAPES);
+}
+
+function redactTrailingTokens(text: string): string {
+    return renderTokenGroups(text, tokenGroups(text, TRAILING_TOKEN_SHAPES), TRAILING_TOKEN_SHAPES);
+}
+
+const CONTEXT_PATTERNS: Array<{ pattern: RegExp; replacement: TextReplacement }> = [
     {
         // Header form. A known scheme is kept and the credential after it is replaced, whether it
         // is one opaque token (`Bearer`, `Basic`) or a `name=value` list (`Digest`). The credential
@@ -430,10 +542,6 @@ const SECRET_TEXT_PATTERNS: Array<{
                     ? cookies.replace(/=[^;]*/g, "=<REDACTED:cookie>")
                     : cookies.replace(/^([^=;]+=)[^;]*/, "$1<REDACTED:cookie>")
             }`,
-    },
-    {
-        pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
-        replacement: "<JWT_REDACTED>",
     },
     {
         // URL userinfo, in a full or protocol-relative (`//user:pw@host`) URL: the user name,
@@ -739,8 +847,8 @@ function redactKeyedAssignments(text: string): string {
 }
 
 export function redactSecretText(value: string): string {
-    let redacted = value;
-    for (const { pattern, replacement } of SECRET_TEXT_PATTERNS) {
+    let redacted = redactLeadingTokens(value.replace(PRIVATE_KEY_BLOCK, "<PRIVATE_KEY_REDACTED>"));
+    for (const { pattern, replacement } of CONTEXT_PATTERNS) {
         if (typeof replacement === "string") {
             redacted = redacted.replace(pattern, replacement);
         } else {
@@ -750,7 +858,7 @@ export function redactSecretText(value: string): string {
             );
         }
     }
-    return redactKeyedAssignments(redactQuotedKeys(redacted));
+    return redactTrailingTokens(redactKeyedAssignments(redactQuotedKeys(redacted)));
 }
 
 /** URL queries and fragments can contain tokens under arbitrary parameter names, so diagnostic output replaces them with `<REDACTED:query>`. */

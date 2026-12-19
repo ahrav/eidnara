@@ -31,7 +31,7 @@ The directory must be mode `0700` and the file mode `0600`, both owned by the da
 | `model` | The canonical model id every request names. The provider's reported model is checked against it at response time and a mismatch ends the attempt without releasing text. |
 | `prompt_template_version` | The revision of the `extracted_facts` question template compiled into the daemon. |
 | `step_schema_version` | The MemoryReviewer step schema version compiled into the daemon. |
-| `scanner_ruleset_version` | The redaction detector revision compiled into the daemon. |
+| `scanner_ruleset_version` | The redaction detector revision compiled into the daemon, a `:`, and the hex semantic digest of the durable-redaction rules. The digest covers both embedded rule documents and the scan limits, so a binary whose rules alone differ names another term. A daemon that cannot build its detector reports `unavailable`, which no record matches. |
 | `egress_policy_version` | The MemoryReviewer policy union version compiled into the daemon. |
 | `kernel_baseline_digest` | SHA-256 of the Kernel schema baseline compiled into the daemon. |
 | `memstore_baseline_digest` | SHA-256 of the Memory Store schema baseline compiled into the daemon. |
