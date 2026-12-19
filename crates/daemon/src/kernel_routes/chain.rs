@@ -1,11 +1,17 @@
 //! `kernel.chain`: which correction chain each named object belongs to, for
 //! the bound project alone. The route reads on a pooled reader inside the
 //! kernel store's read preview, so a lookup appends nothing to the commit log.
+//!
+//! The answer holds one entry for each position of `ids`, in request order,
+//! so a repeated id is answered at each of its positions. An entry applies
+//! the bound project's scope test alone: a surface's visibility is
+//! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
+//! returns its row.
 
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, ObjectState};
+use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -17,12 +23,22 @@ use crate::dispatch::PreparedOutcome;
 
 const OPERATION: &str = "kernel.chain";
 
-/// Ids per request, the bound `kernel.read` puts on its id filter.
+/// Ids per request; a list outside 1 to this many is refused as invalid
+/// parameters before any store work, the form `kernel.read` refuses an id
+/// filter over its bound with.
 pub const MAX_CHAIN_IDS: usize = 64;
 
 /// Hops one walk takes, for each id and each direction, before the id answers
 /// `unresolved`.
 pub const MAX_CHAIN_HOPS: usize = 1024;
+
+/// Registry rows the walks of one request read, past which each remaining id
+/// of the bound project answers `unresolved`. A backward step reads every row
+/// whose link names the object, and each later fold into it adds one, so the
+/// hop bound alone leaves a request's reads unbounded. This total covers 64
+/// ids whose chains each stay within [`MAX_CHAIN_HOPS`] links: at most 4,096
+/// rows each, one per forward step and two per backward step.
+pub const MAX_CHAIN_ROWS: usize = MAX_CHAIN_IDS * 4 * MAX_CHAIN_HOPS;
 
 /// How long the route waits for a pooled reader.
 const READER_WAIT: Duration = Duration::from_secs(5);
@@ -40,7 +56,10 @@ struct ChainRequest {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
     Absent,
-    /// A walk passed its bound; the entry carries no chain fact.
+    /// A walk passed its hop bound, or the request's walks passed their row
+    /// total; the entry carries no chain fact. The hop bound's cause stands
+    /// until the chain changes, while the row total's depends on the other
+    /// ids of the request.
     Unresolved,
     Resolved {
         first_id: String,
@@ -51,11 +70,33 @@ pub(crate) enum ChainEntry {
     },
 }
 
-/// How one walk ended.
-enum Walk {
-    Reached(ObjectState),
+/// Why a walk ended short of its end.
+enum Stop {
     Outside,
     PastBound,
+    Kernel(KernelError),
+}
+
+impl From<KernelError> for Stop {
+    fn from(error: KernelError) -> Self {
+        Self::Kernel(error)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Direction {
+    /// Along the supersession link, to the object that has none.
+    Forward,
+    /// While exactly one object was superseded into the current one by the
+    /// commit that created it. That count is fixed once the creating commit
+    /// closes, so a first id never changes.
+    Backward,
+}
+
+/// The walks' bounds: hops for each walk, and the rows left to the request.
+pub(crate) struct Bounds {
+    pub(crate) max_hops: usize,
+    pub(crate) rows: usize,
 }
 
 /// The object when it passes the bound project's scope test, else `None`. The
@@ -73,92 +114,64 @@ fn in_project(
     }
 }
 
-/// Follows the supersession link from `start` to the object that has none,
-/// or stops after `max_hops` hops.
-fn head_of(
+/// Walks from `start` in `direction` to the walk's end. Each object the walk
+/// steps onto is scope-tested, and its load is one row of the request's total.
+fn walk(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
+    bounds: &mut Bounds,
     start: ObjectState,
-    max_hops: usize,
-) -> Result<Walk, KernelError> {
-    let mut current = start;
-    for _ in 0..max_hops {
-        let Some(next) = current.object.superseded_by.as_deref() else {
-            return Ok(Walk::Reached(current));
-        };
-        match in_project(envelope, filter, next)? {
-            Some(state) => current = state,
-            None => return Ok(Walk::Outside),
-        }
-    }
-    Ok(match current.object.superseded_by {
-        None => Walk::Reached(current),
-        Some(_) => Walk::PastBound,
-    })
-}
-
-/// Steps back from `start` while exactly one object was superseded into the
-/// current one by the commit that created it, or stops after `max_hops` hops.
-/// That count is fixed once the creating commit closes, so a first id never
-/// changes.
-fn first_of(
-    envelope: &Envelope<'_>,
-    filter: &mut ScopeFilter,
-    start: ObjectState,
-    max_hops: usize,
-) -> Result<Walk, KernelError> {
+    direction: Direction,
+) -> Result<ObjectState, Stop> {
     let mut current = start;
     let mut hops = 0;
     loop {
-        let Some(previous) = envelope.sole_supersession_predecessor(
-            &current.object.object_id,
-            current.object.created_commit_seq,
-        )?
-        else {
-            return Ok(Walk::Reached(current));
+        let next = match direction {
+            Direction::Forward => current.object.superseded_by.clone(),
+            Direction::Backward => match envelope.sole_supersession_predecessor(
+                &current.object.object_id,
+                current.object.created_commit_seq,
+                &mut bounds.rows,
+            )? {
+                SupersessionPredecessor::Sole(previous) => Some(previous),
+                SupersessionPredecessor::NotSole => None,
+                SupersessionPredecessor::RowsSpent => return Err(Stop::PastBound),
+            },
         };
-        if hops == max_hops {
-            return Ok(Walk::PastBound);
+        let Some(next) = next else {
+            return Ok(current);
+        };
+        if hops == bounds.max_hops {
+            return Err(Stop::PastBound);
         }
+        let Some(left) = bounds.rows.checked_sub(1) else {
+            return Err(Stop::PastBound);
+        };
+        bounds.rows = left;
         hops += 1;
-        match in_project(envelope, filter, &previous)? {
-            Some(state) => current = state,
-            None => return Ok(Walk::Outside),
-        }
+        current = in_project(envelope, filter, &next)?.ok_or(Stop::Outside)?;
     }
 }
 
-/// The chain `object_id` belongs to, each walk bounded at `max_hops` hops.
-/// The scope test comes before any walk and covers every object a walk steps
-/// onto.
-pub(crate) fn chain_entry(
+/// The resolved entry of `named`: its head, then its own first id, then the
+/// head's.
+fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
-    object_id: &str,
-    max_hops: usize,
-) -> Result<ChainEntry, KernelError> {
-    let Some(named) = in_project(envelope, filter, object_id)? else {
-        return Ok(ChainEntry::Absent);
-    };
-    let head = match head_of(envelope, filter, named.clone(), max_hops)? {
-        Walk::Reached(head) => head,
-        Walk::Outside => return Ok(ChainEntry::Absent),
-        Walk::PastBound => return Ok(ChainEntry::Unresolved),
-    };
+    bounds: &mut Bounds,
+    named: ObjectState,
+) -> Result<ChainEntry, Stop> {
+    let head = walk(envelope, filter, bounds, named.clone(), Direction::Forward)?;
     let same = head.object.object_id == named.object.object_id;
-    let first_id = match first_of(envelope, filter, named, max_hops)? {
-        Walk::Reached(first) => first.object.object_id,
-        Walk::Outside => return Ok(ChainEntry::Absent),
-        Walk::PastBound => return Ok(ChainEntry::Unresolved),
-    };
+    let first_id = walk(envelope, filter, bounds, named, Direction::Backward)?
+        .object
+        .object_id;
     let head_first_id = if same {
         first_id.clone()
     } else {
-        match first_of(envelope, filter, head.clone(), max_hops)? {
-            Walk::Reached(first) => first.object.object_id,
-            Walk::Outside => return Ok(ChainEntry::Absent),
-            Walk::PastBound => return Ok(ChainEntry::Unresolved),
-        }
+        walk(envelope, filter, bounds, head.clone(), Direction::Backward)?
+            .object
+            .object_id
     };
     Ok(ChainEntry::Resolved {
         first_id,
@@ -167,6 +180,30 @@ pub(crate) fn chain_entry(
         head_revision: head.object.source_revision,
         head_live: head.object.invalidated_commit_seq.is_none(),
     })
+}
+
+/// The entries of `ids` in request order. Each id's scope test comes before
+/// any walk, also once the row total is spent, so a foreign id answers
+/// `absent` wherever it stands in the request.
+pub(crate) fn chain_entries(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    ids: &[String],
+    mut bounds: Bounds,
+) -> Result<Vec<ChainEntry>, KernelError> {
+    ids.iter()
+        .map(|object_id| {
+            let Some(named) = in_project(envelope, filter, object_id)? else {
+                return Ok(ChainEntry::Absent);
+            };
+            match resolve(envelope, filter, &mut bounds, named) {
+                Ok(entry) => Ok(entry),
+                Err(Stop::Outside) => Ok(ChainEntry::Absent),
+                Err(Stop::PastBound) => Ok(ChainEntry::Unresolved),
+                Err(Stop::Kernel(error)) => Err(error),
+            }
+        })
+        .collect()
 }
 
 impl HandlerCore {
@@ -189,12 +226,12 @@ impl HandlerCore {
         let project = scope.project;
         let result = blocking(move || {
             let mut filter = ScopeFilter::new(&project);
+            let bounds = Bounds {
+                max_hops: MAX_CHAIN_HOPS,
+                rows: MAX_CHAIN_ROWS,
+            };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                parsed
-                    .ids
-                    .iter()
-                    .map(|id| chain_entry(preview, &mut filter, id, MAX_CHAIN_HOPS))
-                    .collect::<Result<Vec<_>, _>>()
+                chain_entries(preview, &mut filter, &parsed.ids, bounds)
             })
         })
         .await;
@@ -207,3 +244,7 @@ impl HandlerCore {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "chain_tests.rs"]
+mod tests;

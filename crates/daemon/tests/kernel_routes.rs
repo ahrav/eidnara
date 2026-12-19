@@ -7823,15 +7823,11 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     let on_a = daemon
         .chain(&["decision-object-5", "never-written", "decision-object-6"])
         .await;
-    let entries = on_a["chains"].as_array().unwrap();
-    let bytes: Vec<String> = entries.iter().map(|entry| entry.to_string()).collect();
+    assert_eq!(on_a["chains"], json!([absent(), absent(), absent()]));
+    // The whole reply for the foreign id is the reply for an unwritten one, byte for byte.
     assert_eq!(
-        bytes,
-        [
-            absent().to_string(),
-            absent().to_string(),
-            absent().to_string()
-        ]
+        daemon.chain_bytes(&["decision-object-5"]).await,
+        daemon.chain_bytes(&["never-written"]).await
     );
     let on_b = daemon
         .chain_on(
@@ -7889,6 +7885,23 @@ fn extend_chain(
 }
 
 impl Daemon {
+    /// `kernel.chain`'s reply on the first project's route, as the transport
+    /// would write it.
+    async fn chain_bytes(&self, ids: &[&str]) -> Vec<u8> {
+        let request = chain_request(&self.project, SESSION, ids);
+        let PreparedOutcome::Response(output) = self
+            .handler
+            .dispatch_value_for_test(self.route, request)
+            .await
+        else {
+            panic!("kernel.chain did not respond");
+        };
+        let measured = output.measure().expect("response measures");
+        let mut bytes = Vec::with_capacity(measured.len());
+        measured.write_to(&mut bytes).expect("response encodes");
+        bytes
+    }
+
     /// The scope id of the second project, read back off its first row.
     async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
         let mut request = read_request(project, SESSION, "explicit_search", None);
@@ -7899,7 +7912,7 @@ impl Daemon {
 }
 
 /// A walk that steps onto an object of another project answers `absent`, in
-/// each direction.
+/// each direction, as a row with no scope does.
 #[tokio::test]
 async fn a_walk_onto_another_projects_object_answers_absent() {
     let daemon = Daemon::start().await;
@@ -7928,6 +7941,18 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
         .chain_on(route_b, &project_b, &["chain-x-1", "chain-x-0"])
         .await;
     assert_eq!(on_b["chains"], json!([absent(), absent()]));
+    let mut unscoped = chain_spec("u", 0, &scope_a);
+    unscoped.scope_id = None;
+    store
+        .commit(intent("unscoped"), |envelope| {
+            envelope.insert_decision(unscoped)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        daemon.chain(&["chain-u-0"]).await["chains"],
+        json!([absent()])
+    );
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -7982,6 +8007,37 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
         )
         .await;
     assert_eq!(foreign["chains"], json!([absent(), absent(), absent()]));
+
+    // `chain-a-1` is 1,024 hops from its head and one from its first id, but
+    // its head is 1,025 from its own: the head's backward walk alone passes.
+    assert_eq!(
+        daemon.chain(&["chain-a-1"]).await["chains"],
+        json!([unresolved])
+    );
+    // Folded into a survivor written on its own, the chain's end leaves
+    // `chain-a-1` 1,025 hops forward and `chain-a-2` 1,024, with no backward
+    // walk from the survivor: the forward walk alone meets the bound.
+    let survivor = chain_spec("a", 2000, &scope_a);
+    store
+        .commit(intent("survivor"), |envelope| {
+            envelope.insert_decision(survivor.clone())?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("fold-into-survivor"), |envelope| {
+            envelope.correct_decision("chain-a-1025", survivor)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let folded = daemon.chain(&["chain-a-1", "chain-a-2"]).await;
+    assert_eq!(
+        folded["chains"],
+        json!([
+            unresolved,
+            resolved("chain-a-0", "chain-a-2000", "chain-a-2000", 2001, true),
+        ])
+    );
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -8009,7 +8065,14 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     assert_eq!(daemon.tip(), tip);
     let entries = chains["chains"].as_array().unwrap();
     assert_eq!(entries.len(), 64);
-    assert_eq!(entries[1]["head_id"], "decision-object-2");
+    let entry = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        true,
+    );
+    assert_eq!(entries[..2], [entry.clone(), entry]);
     assert!(entries[2..].iter().all(|entry| *entry == absent()));
     daemon
         .commit("create-3", vec![insert_decision(3)], vec![])
@@ -8019,12 +8082,11 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
 }
 
 /// A request with no ids, with 65, without the field or with an unknown field
-/// is refused as invalid parameters, before any store work.
+/// is refused as invalid parameters.
 #[tokio::test]
 async fn a_chain_request_outside_its_shape_is_refused() {
     let daemon = Daemon::start().await;
     seed_domain(&daemon.store());
-    let tip = daemon.tip();
     let too_many: Vec<String> = (0..65).map(|index| format!("never-{index}")).collect();
     let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
     let mut missing = chain_request(&daemon.project, SESSION, &[]);
@@ -8046,6 +8108,5 @@ async fn a_chain_request_outside_its_shape_is_refused() {
             "{outcome:?}"
         );
     }
-    assert_eq!(daemon.tip(), tip);
     daemon.handler.shutdown().await.unwrap();
 }

@@ -196,6 +196,17 @@ pub struct DependentObservationQuery<'a> {
     pub scope_id: Option<&'a str>,
 }
 
+/// What [`Envelope::sole_supersession_predecessor`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SupersessionPredecessor {
+    /// Exactly one object was superseded into the object at the commit.
+    Sole(String),
+    /// None was, or two or more were.
+    NotSole,
+    /// The row allowance ran out before the read ended.
+    RowsSpent,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -540,31 +551,45 @@ impl Envelope<'_> {
     }
 
     /// The one object whose supersession link names `object_id` and that was
-    /// invalidated at `commit_seq`, or `None` when the registry holds no such
-    /// row or holds two or more. The seek reads, through the link column's
-    /// index, the rows whose link names `object_id` until a second match.
+    /// invalidated at `invalidated_commit_seq`, read through the link column's
+    /// index. The read stops at a second such object. Each row it reads whose
+    /// link names `object_id`, including rows invalidated at another commit, is
+    /// charged against `rows`; the read stops with
+    /// [`SupersessionPredecessor::RowsSpent`] when it would read a row with
+    /// `rows` at zero.
     pub fn sole_supersession_predecessor(
         &self,
         object_id: &str,
-        commit_seq: i64,
-    ) -> Result<Option<String>, KernelError> {
+        invalidated_commit_seq: i64,
+        rows: &mut usize,
+    ) -> Result<SupersessionPredecessor, KernelError> {
         let mut statement = self
             .tx
             .prepare_cached(
-                "SELECT object_id FROM object_registry INDEXED BY idx_objects_superseded_fk
-                  WHERE superseded_by=?1 AND invalidated_commit_seq=?2 LIMIT 2",
+                "SELECT object_id,invalidated_commit_seq
+                   FROM object_registry INDEXED BY idx_objects_superseded_fk
+                  WHERE superseded_by=?1",
             )
             .map_err(map_sqlite)?;
-        let mut rows = statement
-            .query_map(params![object_id, commit_seq], |row| {
-                row.get::<_, String>(0)
-            })
-            .map_err(map_sqlite)?;
-        let first = rows.next().transpose().map_err(map_sqlite)?;
-        if rows.next().transpose().map_err(map_sqlite)?.is_some() {
-            return Ok(None);
+        let mut linked = statement.query([object_id]).map_err(map_sqlite)?;
+        let mut sole = None;
+        while let Some(row) = linked.next().map_err(map_sqlite)? {
+            let Some(left) = rows.checked_sub(1) else {
+                return Ok(SupersessionPredecessor::RowsSpent);
+            };
+            *rows = left;
+            if row.get::<_, Option<i64>>(1).map_err(map_sqlite)? != Some(invalidated_commit_seq) {
+                continue;
+            }
+            if sole.is_some() {
+                return Ok(SupersessionPredecessor::NotSole);
+            }
+            sole = Some(row.get::<_, String>(0).map_err(map_sqlite)?);
         }
-        Ok(first)
+        Ok(sole.map_or(
+            SupersessionPredecessor::NotSole,
+            SupersessionPredecessor::Sole,
+        ))
     }
 
     /// Whether the evidence row `evidence_id` is live and cited by a live row
