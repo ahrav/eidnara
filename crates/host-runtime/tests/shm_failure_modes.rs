@@ -350,3 +350,30 @@ async fn daemon_restart_discards_old_rings_and_accepts_fresh_client() {
     drop(stale);
     drop(host);
 }
+
+#[test]
+fn threads_that_have_all_exited_leave_the_resource_envelope_unchanged() {
+    support::process_resources::serial_blocking_runtime().block_on(async {
+        let _serial = serial_failure_test().await;
+        let baseline = support::process_resources::stabilize(std::process::id(), BUDGET).await;
+        // A crash cycle can hold four short-lived threads at once: the readiness reader, the
+        // victim's and the probe's host endpoints, and the probe's client bridge.
+        let peak = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    std::hint::black_box(vec![0u8; 64]);
+                    peak.wait();
+                });
+            }
+        });
+        support::process_resources::await_envelope(
+            std::process::id(),
+            baseline,
+            RSS_TOLERANCE_BYTES,
+            BUDGET,
+            "four threads at once, all exited",
+        )
+        .await;
+    });
+}

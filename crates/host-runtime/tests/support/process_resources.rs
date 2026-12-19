@@ -74,7 +74,8 @@ pub fn observe(pid: u32) -> Result<ResourceCounts, ObserveError> {
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(25);
 
 /// Task completion can wake a serial caller before its blocking worker becomes idle.
-/// A single blocking worker queues the next operation instead of expanding the resource baseline.
+/// A single blocking worker queues the next operation instead of expanding the resource baseline,
+/// and it lives as long as the runtime: Tokio retires an idle one after 10 s, within a 10 s wait.
 pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -83,6 +84,7 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(1)
+        .thread_keep_alive(std::time::Duration::MAX)
         .thread_name_fn(move || {
             created.fetch_add(1, Ordering::SeqCst);
             "tokio-rt-worker".to_owned()
@@ -108,6 +110,19 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
         3,
         "resource tests require two async workers and one blocking worker"
     );
+    // glibc keeps the stack and the malloc arena of an exited thread for the next thread and
+    // unmaps neither, so mapped regions settle at the most threads ever alive at once. A crash
+    // cycle can hold four short-lived threads at once; holding four here puts that peak into
+    // every baseline.
+    let peak = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                std::hint::black_box(vec![0u8; 64]);
+                peak.wait();
+            });
+        }
+    });
     runtime
 }
 
