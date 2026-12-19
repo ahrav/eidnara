@@ -845,3 +845,81 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 });
+
+describe("Pi paid commands across session_shutdown", () => {
+    type Select = (
+        title: string,
+        options: string[],
+        opts?: { signal?: AbortSignal },
+    ) => Promise<string | undefined>;
+    type Handler = (event: unknown, ctx: unknown) => unknown;
+
+    function terminalContext(select: Select) {
+        return {
+            cwd: process.cwd(),
+            mode: "tui",
+            hasUI: true,
+            sessionManager: { getSessionId: () => "ses-paid-shutdown" },
+            ui: { select, setStatus: () => undefined, notify: () => undefined },
+            getContextUsage: () => undefined,
+        };
+    }
+
+    for (const [command, method, disposition] of [
+        ["eidnara-recomp", "session.recomp", "started"],
+        ["eidnara-wrapup", "session.wrapup", "completed"],
+    ] as const) {
+        it(`closes an open /${command} question in the first shutdown callback, and its Yes sends no ${method}`, async () => {
+            const methods: string[] = [];
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (input) => {
+                    methods.push(input.method);
+                    return { result: { disposition } };
+                },
+            );
+            try {
+                const { registrations } = await registeredHandlers({
+                    history_summarizer: { model: "fixture/deterministic" },
+                });
+                const handler = (
+                    registrations.commandDefinitions.get(command) as {
+                        handler: (args: string, ctx: unknown) => Promise<void>;
+                    }
+                ).handler;
+                await handler(
+                    "",
+                    terminalContext(async () => "Yes"),
+                );
+                expect(methods).toEqual([method]);
+                methods.length = 0;
+
+                let questionSignal: AbortSignal | undefined;
+                const pending = handler(
+                    "",
+                    terminalContext((_title, _options, opts) => {
+                        questionSignal = opts?.signal;
+                        return new Promise((resolve) => {
+                            opts?.signal?.addEventListener("abort", () => resolve("Yes"), {
+                                once: true,
+                            });
+                        });
+                    }),
+                );
+                const callbacks = (registrations.allHandlers.get("session_shutdown") ??
+                    []) as Handler[];
+                expect(callbacks.length).toBeGreaterThan(1);
+                const abortedBeforeEach: boolean[] = [];
+                const shutdownContext = terminalContext(async () => undefined);
+                for (const callback of callbacks) {
+                    abortedBeforeEach.push(questionSignal?.aborted === true);
+                    await callback({ reason: "quit" }, shutdownContext);
+                }
+                await pending;
+                expect(abortedBeforeEach).toEqual([false, ...callbacks.slice(1).map(() => true)]);
+                expect(methods.filter((recorded) => recorded === method)).toEqual([]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+    }
+});

@@ -51,6 +51,11 @@ export function setEidnaraRecompActive(
     paintStatusLine(ctx, sessionId, true);
 }
 
+/** Repainting the status line requires `ctx`. */
+export function clearEidnaraRecompActive(sessionId: string): void {
+    recompSessions.delete(sessionId);
+}
+
 export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void {
     void deps.projectIdentity;
 

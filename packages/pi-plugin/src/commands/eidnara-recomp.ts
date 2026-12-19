@@ -1,12 +1,15 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseRecompArgs } from "@eidnara/opencode/hooks/context/command-handler";
-import { setEidnaraRecompActive } from "../status-line";
+import { clearEidnaraRecompActive, setEidnaraRecompActive } from "../status-line";
 import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
     formatRustOperationMessage,
+    invocationDropped,
     operationMessageLevel,
+    RECOMP_PROMPT,
     RECOMP_RANGE_UNSUPPORTED,
     RECOMP_USAGE,
     rustCommandId,
@@ -44,6 +47,17 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
             } else if (parsedArgs.kind === "partial") {
                 result = `## Eidnara Recomp — Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
             } else {
+                if (
+                    ctx.mode === "tui" &&
+                    !(await approvePaidCommand(pi, ctx, deps, sessionId, RECOMP_PROMPT))
+                ) {
+                    return;
+                }
+                if (
+                    invocationDropped(ctx, deps, sessionId, "/eidnara-recomp: dropped the dispatch")
+                ) {
+                    return;
+                }
                 setEidnaraRecompActive(ctx, sessionId, true);
                 try {
                     const value = await callDaemonSession(deps, ctx, "session.recomp", {
@@ -55,8 +69,11 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
                 } catch (error) {
                     result = `## Eidnara Recomp — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                 } finally {
-                    setEidnaraRecompActive(ctx, sessionId, false);
+                    clearEidnaraRecompActive(sessionId);
                 }
+                const dropped = `/eidnara-recomp: dropped the result ${JSON.stringify(result)}`;
+                if (invocationDropped(ctx, deps, sessionId, dropped)) return;
+                setEidnaraRecompActive(ctx, sessionId, false);
             }
             sendCtxStatusMessage(pi, {
                 title: "/eidnara-recomp",

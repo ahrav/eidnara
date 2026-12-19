@@ -362,3 +362,13 @@ repository, on the evaluation host.
   record.
 - Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
   `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
+
+### D25. Pi asks before `/eidnara-recomp` and `/eidnara-wrapup` only in its own terminal UI
+
+- State: in force from 2026-12-20.
+- Choice: both commands ask a question with No first only when `ctx.mode` is `tui`. Every other context dispatches
+  at once, including one with no `ctx.mode`, which is what OMP supplies.
+- Reason: OMP's `ctx.ui.select` is mirrored to collaboration guests, so a guest could approve the host's command,
+  and OMP switches sessions in place, so a session-id check passes again after a switch away and back. RPC, JSON,
+  and print callers send each command once and wait for its result. A confirmation on OMP is its own queue row.
+- Evidence: the review round of 2026-12-20 on #1337, findings C12 and C14.

@@ -2,12 +2,15 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseWrapupArgs } from "@eidnara/opencode/hooks/context/command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
 import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
     formatRustOperationMessage,
+    invocationDropped,
     operationMessageLevel,
     rustCommandId,
+    wrapupPrompt,
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
 
@@ -40,6 +43,23 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
             if (!parsed.ok) {
                 result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
             } else {
+                if (
+                    ctx.mode === "tui" &&
+                    !(await approvePaidCommand(
+                        pi,
+                        ctx,
+                        deps,
+                        sessionId,
+                        wrapupPrompt(parsed.messagesToKeep),
+                    ))
+                ) {
+                    return;
+                }
+                if (
+                    invocationDropped(ctx, deps, sessionId, "/eidnara-wrapup: dropped the dispatch")
+                ) {
+                    return;
+                }
                 sendCtxStatusMessage(pi, {
                     title: "/eidnara-wrapup",
                     text: "## Eidnara Wrapup\n\nStarting wrapup…",
@@ -62,6 +82,8 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
                 } catch (error) {
                     result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                 }
+                const dropped = `/eidnara-wrapup: dropped the result ${JSON.stringify(result)}`;
+                if (invocationDropped(ctx, deps, sessionId, dropped)) return;
             }
             sendCtxStatusMessage(pi, {
                 title: "/eidnara-wrapup",

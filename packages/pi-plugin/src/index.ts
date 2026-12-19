@@ -504,10 +504,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(config.host?.connection_file);
     const rustToolBackends = createPiRustToolBackends(moduleClient);
+    const runtimeLifetime = new AbortController();
+    pi.on("session_shutdown", () => runtimeLifetime.abort());
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff,
+        runtimeClosing: runtimeLifetime.signal,
     };
 
     type ResolvedPiProjectDeps = {
