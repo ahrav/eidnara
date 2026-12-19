@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "3f835a9d374aa215a94677e276c9223274c7bda04583e85f4ac87313635ee977";
+    "2c673182a53e091f8f3109b3bb0be15828eb437567fc3652c5dca2bc24b96a2f";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3353,6 +3353,39 @@ impl KernelStore {
         )
     }
 
+    /// Rows of [`Self::visible_domain_decisions_as_of_in_scope`] with every row whose own scope can match
+    /// `scope` among them. A row that read keeps for another reason, one with no scope or with a scope that has
+    /// no term on the dimension, may be left out. Where the rows that name a matching scope are no more than
+    /// the store's other rows, the read seeks the commits that created them, so its cost follows the rows of
+    /// those commits whatever else the domain holds; otherwise it reads the domain as that read does.
+    pub fn visible_domain_decisions_as_of_naming_scope(
+        &self,
+        surface: Surface,
+        requested: i64,
+        domain_id: &str,
+        scope: ScopeTermFilter<'_>,
+    ) -> Result<VisibleAsOf, KernelError> {
+        let (tip, rows) = self.read_snapshot(requested, |tx, _| {
+            let selection = if scope_rows_are_few(tx, scope, usize::MAX)? {
+                ServedSelection::ScopedDomainDecisions(domain_id)
+            } else {
+                ServedSelection::DomainDecisions(domain_id)
+            };
+            let mut rows: Vec<VisibleRow> =
+                served_rows(tx, surface, requested, selection, Some(scope))?
+                    .into_iter()
+                    .filter_map(visible_row)
+                    .collect();
+            rows.sort_unstable_by(|left, right| left.object.object_id.cmp(&right.object.object_id));
+            Ok(rows)
+        })?;
+        Ok(VisibleAsOf {
+            known_as_of: requested,
+            tip,
+            rows,
+        })
+    }
+
     fn visible_selected_as_of(
         &self,
         surface: Surface,
@@ -3844,6 +3877,10 @@ pub(crate) enum ServedSelection<'a> {
     Named(&'a str),
     /// The decision objects of one domain, bound as `:domain_id`.
     DomainDecisions(&'a str),
+    /// [`Self::DomainDecisions`] over the commits that created a decision or an observation whose scope can
+    /// match the bound scope term. The statement seeks those commits in the registry's commit index, so its
+    /// cost follows the rows of those commits and not the decisions of the domain.
+    ScopedDomainDecisions(&'a str),
 }
 
 /// The class of the observation `trigger_column` names, as a scalar the enclosing query evaluates only when the
@@ -3910,17 +3947,25 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     // A row the scope predicate keeps for a matching scope is a decision or an observation that names it, so
     // the commits that created those rows hold every such row. Rows the predicate keeps for another reason, a
     // row with no scope or a scope with no term on the dimension, are read only where they share such a commit.
-    let scoped_commits = format!(
-        "o.created_commit_seq IN (
+    let scoped_commits = |newest: &str| {
+        format!(
+            "o.created_commit_seq IN (
                     SELECT n.created_commit_seq FROM decisions nd
                     JOIN object_registry n ON n.object_id=nd.object_id
                     WHERE nd.scope_id IN ({matching_scopes})
-                      AND n.created_commit_seq<=:created_at_or_before
+                      AND n.created_commit_seq<={newest}
                     UNION
                     SELECT n.created_commit_seq FROM observations nb
                     JOIN object_registry n ON n.object_id=nb.object_id
                     WHERE nb.scope_id IN ({matching_scopes})
-                      AND n.created_commit_seq<=:created_at_or_before) AND"
+                      AND n.created_commit_seq<={newest}) AND"
+        )
+    };
+    let scoped_page = scoped_commits(":created_at_or_before");
+    // The domain test is kept off the domain index, so the planner seeks the listed commits.
+    let scoped_domain = format!(
+        "{} +o.domain_id=:domain_id AND o.object_kind='decision' AND",
+        scoped_commits(":governing_as_of")
     );
     let (ids_predicate, decision_columns, order) = match selection {
         ServedSelection::Named(_) => (
@@ -3934,9 +3979,10 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             String::new(),
             "",
         ),
+        ServedSelection::ScopedDomainDecisions(_) => (scoped_domain.as_str(), String::new(), ""),
         ServedSelection::Page(_) | ServedSelection::ScopedPage(_) => (
             if matches!(selection, ServedSelection::ScopedPage(_)) {
-                scoped_commits.as_str()
+                scoped_page.as_str()
             } else {
                 "o.created_commit_seq<=:created_at_or_before AND"
             },
@@ -3952,7 +3998,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
         ),
     };
     let (object_joins, scope_expr, cited_expr) = match selection {
-        ServedSelection::DomainDecisions(_) => (
+        ServedSelection::DomainDecisions(_) | ServedSelection::ScopedDomainDecisions(_) => (
             "LEFT JOIN evidence_meta ev ON ev.object_id=o.object_id",
             "dec.scope_id",
             "dec.evidence_id",
@@ -4060,7 +4106,7 @@ fn matching_scopes_sql() -> String {
 /// a matching scope cannot fill the chunk. The read by commits lists each of those rows once a chunk. So the
 /// commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
 /// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
-/// past `min_rows`.
+/// past `min_rows`. A read of every row passes `usize::MAX`, and the second test alone decides.
 fn scope_rows_are_few(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
@@ -4160,19 +4206,23 @@ fn served_query<T>(
         LazyLock::new(|| served_classes_sql(ServedSelection::ScopedPage(0)));
     static DOMAIN_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::DomainDecisions("")));
+    static SCOPED_DOMAIN_SQL: LazyLock<String> =
+        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedDomainDecisions("")));
     let sql = match selection {
         ServedSelection::Named(_) => NAMED_SQL.as_str(),
         ServedSelection::All => ALL_SQL.as_str(),
         ServedSelection::Page(_) => PAGE_SQL.as_str(),
         ServedSelection::ScopedPage(_) => SCOPED_PAGE_SQL.as_str(),
         ServedSelection::DomainDecisions(_) => DOMAIN_SQL.as_str(),
+        ServedSelection::ScopedDomainDecisions(_) => SCOPED_DOMAIN_SQL.as_str(),
     };
     let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
     let decision_aliases: &[&str] = match selection {
         ServedSelection::Page(_) | ServedSelection::ScopedPage(_) => &PAGE_DECISION_ALIASES,
-        ServedSelection::Named(_) | ServedSelection::All | ServedSelection::DomainDecisions(_) => {
-            &[]
-        }
+        ServedSelection::Named(_)
+        | ServedSelection::All
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::ScopedDomainDecisions(_) => &[],
     };
     assert_served_columns(&statement, decision_aliases);
     let scope_dimension = scope.map(|scope| scope.dimension.as_str());
@@ -4185,7 +4235,8 @@ fn served_query<T>(
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
-        ServedSelection::DomainDecisions(domain_id) => &[
+        ServedSelection::DomainDecisions(domain_id)
+        | ServedSelection::ScopedDomainDecisions(domain_id) => &[
             (":governing_as_of", &requested),
             (":domain_id", domain_id),
             (":scope_dimension", &scope_dimension),
@@ -6553,8 +6604,9 @@ mod tests {
     }
 
     /// A page read by the commits of a scope seeks each such commit in the registry's commit index and reads
-    /// them in index order, so its cost follows the rows of the scope rather than the store's, and it stops
-    /// once the page is gathered as the unscoped page statement does.
+    /// them in index order, so its cost follows the rows of those commits rather than the store's, and it stops
+    /// once the page is gathered as the unscoped page statement does. The read of one domain's decisions by a
+    /// scope's commits seeks the same index.
     #[test]
     fn a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order() {
         let directory = tempfile::tempdir().unwrap();
@@ -6615,6 +6667,43 @@ mod tests {
         ] {
             assert!(scoped.iter().any(|found| found == step), "{scoped:?}");
         }
+        // The read of one domain's decisions by a scope's commits seeks the same index, where the read of
+        // the domain seeks the domain's.
+        let domain_plan = |selection: ServedSelection<'_>| -> Vec<String> {
+            connection
+                .prepare(&format!(
+                    "EXPLAIN QUERY PLAN {}",
+                    served_classes_sql(selection)
+                ))
+                .unwrap()
+                .query_map(
+                    rusqlite::named_params! {
+                        ":governing_as_of": 1_i64,
+                        ":domain_id": "memory",
+                        ":scope_dimension": "project",
+                        ":scope_value": "value",
+                    },
+                    |row| row.get::<_, String>(3),
+                )
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert_eq!(
+            registry(&domain_plan(ServedSelection::DomainDecisions(""))),
+            "SEARCH o USING INDEX idx_objects_domain_fk (domain_id=?)"
+        );
+        let scoped_domain = domain_plan(ServedSelection::ScopedDomainDecisions(""));
+        assert_eq!(
+            registry(&scoped_domain),
+            "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)"
+        );
+        assert!(
+            scoped_domain
+                .iter()
+                .any(|found| found == "SEARCH nd USING INDEX idx_decisions_scope_fk (scope_id=?)"),
+            "{scoped_domain:?}"
+        );
     }
 
     /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a

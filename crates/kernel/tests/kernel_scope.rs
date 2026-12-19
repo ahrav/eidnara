@@ -391,8 +391,8 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 /// that another scope shares, after a position inside a commit, and at a snapshot before the row's retirement.
 /// It leaves out a commit that holds no such row, so a row with no scope and a row whose scope has no term on
 /// the dimension are served only where they share a commit. A scope whose rows outnumber the rest of the store
-/// is read by the walk, which serves the full read's rows. The expected rows are listed by hand from the
-/// commits below.
+/// is read by the walk, which serves the full read's rows. The read of one domain's decisions follows the same
+/// rule. The expected rows are listed by hand from the commits below.
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
@@ -772,6 +772,82 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     let walked = ids(&read(true, tip, "filler", 100));
     assert_eq!(walked, ids(&read(false, tip, "filler", 100)));
     assert_eq!(walked.len(), 45);
+    assert!(walked.contains(&"d-none-1".to_string()));
+
+    // The read of the domain's decisions, in object-id order, follows the same rule. By the scope's commits
+    // it serves the decisions of those commits: no observation, and no decision of a commit no matching row
+    // shares.
+    let domain = |by_commits: bool, requested: i64, value: &str| {
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value,
+        };
+        let visible = if by_commits {
+            store.visible_domain_decisions_as_of_naming_scope(
+                Surface::ExplicitSearch,
+                requested,
+                "domain",
+                term,
+            )
+        } else {
+            store.visible_domain_decisions_as_of_in_scope(
+                Surface::ExplicitSearch,
+                requested,
+                "domain",
+                Some(term),
+            )
+        }
+        .unwrap();
+        ids(&visible.rows)
+    };
+    assert_eq!(
+        domain(false, tip, "one"),
+        [
+            "d-branch-1",
+            "d-either-1",
+            "d-none-1",
+            "d-none-2",
+            "d-one-2",
+            "d-one-3",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    assert_eq!(
+        domain(true, tip, "one"),
+        [
+            "d-either-1",
+            "d-none-2",
+            "d-one-2",
+            "d-one-3",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    assert_eq!(
+        domain(true, before_retirement, "one"),
+        [
+            "d-either-1",
+            "d-none-2",
+            "d-one-1",
+            "d-one-2",
+            "d-one-3",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    assert_eq!(
+        domain(true, tip, "two"),
+        [
+            "d-ranged-1",
+            "d-redacted-1",
+            "d-two-1",
+            "d-two-2",
+            "d-two-3"
+        ]
+    );
+    let walked = domain(true, tip, "filler");
+    assert_eq!(walked, domain(false, tip, "filler"));
     assert!(walked.contains(&"d-none-1".to_string()));
 }
 

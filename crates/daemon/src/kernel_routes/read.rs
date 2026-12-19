@@ -408,11 +408,11 @@ pub(crate) fn domain_decisions_in_serving_order(
     as_of: i64,
     domain_id: &str,
 ) -> Result<(i64, i64, Vec<VisibleRow>), KernelError> {
-    let visible = store.visible_domain_decisions_as_of_in_scope(
+    let visible = store.visible_domain_decisions_as_of_naming_scope(
         surface,
         as_of,
         domain_id,
-        Some(project.scope_term()),
+        project.scope_term(),
     )?;
     let selection = RowSelection::DomainDecisions(domain_id);
     let mut filter = ScopeFilter::new(project);
@@ -459,9 +459,11 @@ pub(crate) fn read_visible_page(
         None => store.tip()?,
     };
     // The kernel keeps rows whose scope names another project out of the
-    // snapshot, so the read costs the project's rows and not the store's. A
-    // domain selection is matched in the kernel query too, so rows of other
-    // domains are never decoded or judged.
+    // snapshot. A domain selection is matched in the kernel query too, so rows
+    // of other domains are never decoded or judged, and where the project's
+    // rows are no more than the store's other rows the kernel reads the
+    // commits that hold them, so the read costs those commits and not the
+    // domain's other rows.
     let scope = project.scope_term();
     let mut filter = ScopeFilter::new(project);
     let mut terms = stored_terms(store);
@@ -469,12 +471,8 @@ pub(crate) fn read_visible_page(
         RowSelection::Objects(ids) => {
             store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
         }
-        RowSelection::DomainDecisions(domain_id) => store.visible_domain_decisions_as_of_in_scope(
-            surface,
-            requested,
-            domain_id,
-            Some(scope),
-        )?,
+        RowSelection::DomainDecisions(domain_id) => store
+            .visible_domain_decisions_as_of_naming_scope(surface, requested, domain_id, scope)?,
     };
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut newest = NewestRows::new(max_rows);
