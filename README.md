@@ -10,8 +10,18 @@ sessions, and a long session keeps working inside its context window.
 - **Project memory.** After each turn the plugin has the session's model extract what the user stated: standing
   rules, open work, and the documents the user named. A later session of the same project starts with those
   statements, word for word, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is
-  over its budget it admits standing rules ahead of remarks about one piece of work, and it says which kinds of
-  entries it left out.
+  over its budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing
+  rule or open work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries
+  left out. Dropped file and document lines raise no notice, and a budget too small for the notice beside one
+  entry gives none, so a block without the notice can still leave entries out.
+- **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
+  working directory, or that directory outside a repository, and an OpenCode session's project is the directory
+  OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
+  block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
+  the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
+  eligible for the block after the limit passes. When a rule no longer applies, run
+  `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
+  the block and appears in `eidnara_search` results. A stale rule leaves the block.
 - **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
   `eidnara_memory`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
