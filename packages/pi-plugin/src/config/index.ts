@@ -1,5 +1,4 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { existsSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -31,7 +30,11 @@ import {
 } from "@eidnara/opencode/config/schema/eidnara";
 import { redactConfigIssuePath } from "@eidnara/opencode/config/schema/issue-path";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
+import {
+    detectConfigFile,
+    isPrototypePollutionKey,
+    parseConfigJsonc,
+} from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -72,22 +75,6 @@ interface LoadedConfigFile extends ConfigKeySource {
     warnings: string[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
-}
-
-function getProjectConfigPaths(cwd: string): string[] {
-    const basePath = eidnaraProjectConfigBasePath(cwd);
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-/** Empty when the environment provides no absolute home: there is no user tier to read. */
-function getUserConfigPaths(): string[] {
-    const basePath = eidnaraUserConfigBasePath();
-    if (basePath === undefined) return [];
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-function resolveFirstExisting(paths: string[]): string | undefined {
-    return paths.find((path) => existsSync(path));
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -472,15 +459,17 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const loadedFiles: LoadedConfigFile[] = [];
     const warnings: string[] = [];
 
-    const projectPath = resolveFirstExisting(getProjectConfigPaths(cwd));
-    if (projectPath) {
-        const loaded = loadConfigFile(projectPath, "project");
+    const project = detectConfigFile(eidnaraProjectConfigBasePath(cwd));
+    if (project.format !== "none") {
+        const loaded = loadConfigFile(project.path, "project");
         if (loaded) loadedFiles.push(loaded);
     }
 
-    const userPath = resolveFirstExisting(getUserConfigPaths());
-    if (userPath) {
-        const loaded = loadConfigFile(userPath, "user");
+    // User config lookup requires an absolute home directory from the environment.
+    const userBase = eidnaraUserConfigBasePath();
+    const user = userBase === undefined ? undefined : detectConfigFile(userBase);
+    if (user !== undefined && user.format !== "none") {
+        const loaded = loadConfigFile(user.path, "user");
         if (loaded) loadedFiles.push(loaded);
     }
 

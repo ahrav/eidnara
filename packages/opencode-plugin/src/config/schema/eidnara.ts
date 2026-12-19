@@ -190,7 +190,7 @@ export interface ShadowEmbeddingConfig {
 
 export interface EidnaraConfig {
     enabled: boolean;
-    /** User-level setting that lets a session started exactly in the canonical home directory use a deterministic directory identity. */
+    /** User-level setting that lets a session started in the canonical home directory, or in a directory whose nearest Git repository is the home directory, use the home directory's deterministic directory identity. */
     allow_home_project: boolean;
     /** Only user config can set the output language for generated Eidnara prose. */
     language?: string;
@@ -407,7 +407,7 @@ export const EidnaraConfigSchema = z
             .boolean()
             .default(false)
             .describe(
-                "Allow Eidnara sessions launched from the exact canonical home directory. The home session uses its deterministic dir: identity so pre-gate memories reconnect. USER-LEVEL ONLY: project config is ignored. The home identity is excluded from registry seed exports, never resolves descendants by containment, and cannot join a workspace.",
+                "Allow Eidnara sessions launched from the canonical home directory, or from a directory whose nearest Git repository is the home directory. Both share the home directory's deterministic dir: identity so pre-gate memories reconnect. USER-LEVEL ONLY: project config is ignored. The home identity is excluded from registry seed exports, never resolves descendants by containment, and cannot join a workspace.",
             ),
         language: LanguageCodeSchema.optional().describe(
             "Output language for Eidnara's generated content and guidance, as a " +

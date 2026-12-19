@@ -214,7 +214,9 @@ describe("TUI entry with a config file that holds an unknown key", () => {
             expect(liveEndpoint).not.toHaveBeenCalled();
             expect(sessionRpc.getRpcGeneration()).toBe(generation + 1);
             expect(socketStart).toHaveBeenCalledTimes(1);
-            expect(fake.slotRegister).toHaveBeenCalledTimes(1);
+            expect(
+                fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
+            ).toEqual([["app"], ["sidebar_content"]]);
             expect(fake.registerLayer).toHaveBeenCalledTimes(1);
         } finally {
             fake.dispose();
@@ -339,7 +341,7 @@ describe("TUI entry config warnings", () => {
         }
     });
 
-    test("a clean config registers only the sidebar slot and shows no toast", async () => {
+    test("a clean config registers the home-directory notice watch and the sidebar slot and shows no toast", async () => {
         writeProjectConfig(directory, { toast_duration_ms: 4000 });
         const fake = await startEntry();
         try {
@@ -348,7 +350,7 @@ describe("TUI entry config warnings", () => {
             expect(fake.toast).not.toHaveBeenCalled();
             expect(
                 fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
-            ).toEqual([["sidebar_content"]]);
+            ).toEqual([["app"], ["sidebar_content"]]);
             expect(fake.sessionCalls).toEqual([]);
             expect(socketStart).toHaveBeenCalledTimes(1);
         } finally {

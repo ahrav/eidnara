@@ -6,7 +6,7 @@ import {
     truncateToWidth,
     visibleWidth,
 } from "@earendil-works/pi-tui";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { resolveSessionProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     MAX_EXECUTE_THRESHOLD,
     resolveExecuteThresholdDetail,
@@ -188,7 +188,7 @@ export async function readStatusMemory(
 ): Promise<KernelMemorySnapshot> {
     const client = deps.kernelClient({
         sessionId,
-        projectRoot: resolveProjectRootDirectory(directory),
+        projectRoot: resolveSessionProjectRootDirectory(directory),
     });
     return readSearchMemorySnapshot(client, signal);
 }

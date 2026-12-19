@@ -9,7 +9,16 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, existsSync, constants as fsConstants, realpathSync, statSync } from "node:fs";
+import {
+    accessSync,
+    closeSync,
+    existsSync,
+    constants as fsConstants,
+    openSync,
+    readSync,
+    realpathSync,
+    statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { log } from "../../shared/logger";
@@ -397,7 +406,9 @@ function nearestLastKnownGitIdentity(
             const physical = walk(realCanonical);
             if (physical) return physical;
         }
-    } catch {}
+    } catch {
+        // If physical lookup throws, `walk(canonical)` searches the lexical ancestor chain for a cached identity.
+    }
     return walk(canonical);
 }
 
@@ -575,27 +586,95 @@ export function resolveProjectRootDirectory(directory: string): string {
     return nearestGitAncestor(canonical) ?? canonical;
 }
 
-export function sessionDirectoryResolvesToHome(directory: string): boolean {
+/**
+ * The home directory's own `.git` entry counts as a root whenever it exists. A nested entry counts
+ * only when `gitMarkerEstablishesRepository` accepts it; otherwise the walk continues at the parent.
+ */
+function sessionGitRoot(
+    start: string,
+    canonicalHome: string,
+    physicalStart: boolean,
+): string | null {
+    let current = start;
+    while (true) {
+        const marker = path.join(current, ".git");
+        if (existsSync(marker)) {
+            const root = physicalStart ? current : (physicalIdentityPath(current) ?? current);
+            if (root === canonicalHome || gitMarkerEstablishesRepository(marker)) return root;
+        }
+        const parent = path.dirname(current);
+        if (parent === current) return null;
+        current = parent;
+    }
+}
+
+const GITDIR_PREFIX = "gitdir:";
+
+/**
+ * The check treats a `.git` directory containing `HEAD`, or a `.git` file beginning with
+ * `gitdir:`, as a repository marker. It returns `false` for other entry types and on filesystem
+ * errors.
+ */
+function gitMarkerEstablishesRepository(marker: string): boolean {
+    try {
+        const stat = statSync(marker);
+        if (stat.isDirectory()) return existsSync(path.join(marker, "HEAD"));
+        if (!stat.isFile()) return false;
+        const fd = openSync(marker, "r");
+        try {
+            const prefix = Buffer.alloc(GITDIR_PREFIX.length);
+            const read = readSync(fd, prefix, 0, prefix.length, 0);
+            return prefix.toString("utf8", 0, read) === GITDIR_PREFIX;
+        } finally {
+            closeSync(fd);
+        }
+    } catch {
+        return false;
+    }
+}
+
+/** One home lookup per call, so the match and an identity built from the result name one path. */
+function matchedHomeDirectory(directory: string): string | undefined {
     const canonicalHome = canonicalUserHomeDirectory();
     const physicalDirectory = physicalIdentityPath(directory);
     const canonicalDirectory = physicalDirectory ?? path.resolve(directory);
-    const gitRoot =
-        physicalDirectory === undefined
-            ? gitRootDirectory(canonicalDirectory)
-            : nearestGitAncestor(physicalDirectory);
-    return canonicalDirectory === canonicalHome || gitRoot === canonicalHome;
+    if (canonicalDirectory === canonicalHome) return canonicalHome;
+    const gitRoot = sessionGitRoot(
+        canonicalDirectory,
+        canonicalHome,
+        physicalDirectory !== undefined,
+    );
+    return gitRoot === canonicalHome ? canonicalHome : undefined;
 }
 
+/**
+ * True when `directory` is the user's home directory, or when its nearest Git root is the home
+ * directory. A child that inherits the home repository counts as home, so saving its project
+ * memory requires the home-project opt-in. A child whose own `.git` entry is a repository marker
+ * is its own project. The check identifies repository roots from `.git` entries.
+ */
+export function sessionDirectoryResolvesToHome(directory: string): boolean {
+    return matchedHomeDirectory(directory) !== undefined;
+}
+
+/**
+ * A home directory inside an enclosing checkout resolves to home. For directories outside the home
+ * match, `resolveProjectRootDirectory` determines the root.
+ */
+export function resolveSessionProjectRootDirectory(directory: string): string {
+    return matchedHomeDirectory(directory) ?? resolveProjectRootDirectory(directory);
+}
+
+/**
+ * `undefined` marks the home-directory opt-out: the directory resolves to the home directory and
+ * `allowHomeProject` is off. With the opt-in, such a directory shares the home `dir:` identity.
+ */
 export function resolveProjectIdentityForSession(
     directory: string,
     allowHomeProject = false,
 ): string | undefined {
-    if (sessionDirectoryResolvesToHome(directory)) {
-        if (!allowHomeProject) return undefined;
-        // Sessions whose effective Git root is `$HOME` use the home identity.
-        // Treating a session whose effective Git root is `$HOME` as the home identity prevents child directories from bypassing the home opt-in through `$HOME/.git`.
-        return directoryFallback(canonicalUserHomeDirectory());
-    }
+    const home = matchedHomeDirectory(directory);
+    if (home !== undefined) return allowHomeProject ? directoryFallback(home) : undefined;
     return resolveProjectIdentityOrFallback(directory);
 }
 

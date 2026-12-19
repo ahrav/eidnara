@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { resolveSessionProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     awsCredentialsHealth,
@@ -58,7 +58,7 @@ export async function callDaemonSession(
     return moduleResponseValue(
         await deps.moduleClient.call({
             sessionId: body.session_id as string,
-            projectRoot: resolveProjectRootDirectory(ctx.cwd),
+            projectRoot: resolveSessionProjectRootDirectory(ctx.cwd),
             method,
             body,
             ...(ctx.signal ? { signal: ctx.signal } : {}),

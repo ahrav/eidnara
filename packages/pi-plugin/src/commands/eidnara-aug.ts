@@ -41,7 +41,7 @@ export interface PiContextResearcherConfig {
     /** `fallbackModels` are tried after the primary context_researcher model. */
     fallbackModels?: readonly string[];
     language?: string;
-    /** User-level configuration can allow sessions started exactly in the canonical home directory. */
+    /** User-level setting that lets a session started in the canonical home directory, or in a directory whose nearest Git repository is the home directory, use the home directory's deterministic directory identity. */
     allowHomeProject?: boolean;
 }
 
@@ -108,7 +108,7 @@ export function registerCtxAugCommand(
                 );
                 if (ctx.hasUI) {
                     ctx.ui.notify(
-                        "/eidnara-aug: this directory has no project identity (sessions started in the home directory are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
+                        "/eidnara-aug: this directory has no project identity (sessions started in the home directory, or in a directory whose nearest Git repository is the home directory, are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
                         "warning",
                     );
                     return;

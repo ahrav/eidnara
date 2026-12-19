@@ -66,7 +66,7 @@ export interface EidnaraDeps {
     liveSessionState?: LiveSessionState;
     config: {
         protected_tags: number;
-        /** User-level setting that lets a session started exactly in the canonical home directory use it as the project. */
+        /** User-level setting that lets a session started in the canonical home directory, or in a directory whose nearest Git repository is the home directory, use the home directory's deterministic directory identity. */
         allow_home_project?: boolean;
         language?: string;
         toast_duration_ms?: number;

@@ -51,7 +51,7 @@
     },
     "allow_home_project": {
       "default": false,
-      "description": "Allow Eidnara sessions launched from the exact canonical home directory. The home session uses its deterministic dir: identity so pre-gate memories reconnect. USER-LEVEL ONLY: project config is ignored. The home identity is excluded from registry seed exports, never resolves descendants by containment, and cannot join a workspace.",
+      "description": "Allow Eidnara sessions launched from the canonical home directory, or from a directory whose nearest Git repository is the home directory. Both share the home directory's deterministic dir: identity so pre-gate memories reconnect. USER-LEVEL ONLY: project config is ignored. The home identity is excluded from registry seed exports, never resolves descendants by containment, and cannot join a workspace.",
       "type": "boolean"
     },
     "language": {

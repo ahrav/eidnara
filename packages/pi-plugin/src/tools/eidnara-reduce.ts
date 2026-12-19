@@ -1,5 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { resolveSessionProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { EIDNARA_REDUCE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-reduce/constants";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
@@ -82,7 +82,7 @@ export function createEidnaraReduceTool(
             try {
                 const response = await rustReduce({
                     sessionId,
-                    projectRoot: resolveProjectRootDirectory(ctx.cwd),
+                    projectRoot: resolveSessionProjectRootDirectory(ctx.cwd),
                     drop: params.drop,
                     commandId: commandIdForInvocation(sessionId, toolCallId),
                     ...(signal ? { signal } : {}),

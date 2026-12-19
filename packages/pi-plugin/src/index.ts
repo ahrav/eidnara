@@ -24,7 +24,7 @@ import {
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
-    resolveProjectRootDirectory,
+    resolveSessionProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { setEidnaraReduceRegisteredGlobally } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
 import { closeKernelSession } from "@eidnara/opencode/hooks/context/kernel-transport";
@@ -39,7 +39,8 @@ import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import {
     claimHomeDirectoryNotice,
-    homeDirectoryMemoryNotice,
+    type HomeDirectoryNoticeWording,
+    homeDirectoryNotice,
 } from "@eidnara/opencode/shared/home-directory-notice";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { log } from "@eidnara/opencode/shared/logger";
@@ -57,6 +58,10 @@ import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
+import {
+    claimOncePerProcess,
+    releaseProcessClaimForTests,
+} from "@eidnara/opencode/shared/process-claim";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
@@ -158,15 +163,58 @@ function announceConfigRefusal(
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
+/** Pi TUI users can run `/reload` to reread the user config. */
+function piHomeNoticeWording(
+    mode: ExtensionContext["mode"] | undefined,
+): Pick<HomeDirectoryNoticeWording, "harness" | "reread"> {
+    if (mode === "tui") return { harness: "Pi", reread: "run /reload" };
+    return { harness: mode === "rpc" ? "Pi" : "your coding agent" };
+}
+
+/**
+ * An empty identity is the home-directory opt-out, which turns off capture and the memory tools.
+ * With compaction enabled, the daemon applies its own memory settings to compaction passes even
+ * when `projectIdentity` is empty.
+ */
+function registerHomeDirectoryNotice(
+    pi: ExtensionAPI,
+    resolveDeps: (ctx: { cwd: string }) => { projectIdentity: string; config: EidnaraConfig },
+): void {
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const { projectIdentity, config } = resolveDeps(ctx);
+            if (projectIdentity || !config.memory.enabled) return;
+            if (!claimHomeDirectoryNotice()) return;
+            const folds = isCompactionEnabled(config);
+            ctx.ui.notify(
+                homeDirectoryNotice({
+                    ...piHomeNoticeWording(ctx.mode),
+                    ...(folds
+                        ? {
+                              effect: "Eidnara's memory capture and memory tools are off here",
+                              detail:
+                                  "Eidnara still manages this session's compaction, and the daemon applies its " +
+                                  "own memory settings to those compaction passes, so they can still store and " +
+                                  "deliver project memory.",
+                          }
+                        : { effect: "Eidnara saves no project memory here" }),
+                    goal: "To save project memory here",
+                }),
+                "warning",
+            );
+        } catch (error) {
+            warn("home directory notice not shown:", error);
+        }
+    });
+}
+
 /**
  * `claimFirstFactoryRun` returns `true` once per process. Factory calls across sessions share the
  * same process-wide flag.
  */
 function claimFirstFactoryRun(): boolean {
-    const globals = globalThis as Record<symbol, unknown>;
-    if (globals[PI_FACTORY_SEEN] === true) return false;
-    globals[PI_FACTORY_SEEN] = true;
-    return true;
+    return claimOncePerProcess(PI_FACTORY_SEEN);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +408,7 @@ export const __test = {
     markPiEidnaraActive,
     clearPiEidnaraActive,
     resetFirstFactoryRun(): void {
-        delete (globalThis as Record<symbol, unknown>)[PI_FACTORY_SEEN];
+        releaseProcessClaimForTests(PI_FACTORY_SEEN);
     },
     raiseStartRefusal(reason: string, remediation: string | null): void {
         startRefusals.refused(reason, remediation);
@@ -434,7 +482,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // The boot project affects only initial config loading and logging.
     // Identity and path resolution use `ctx.cwd` for each hook and command, so cwd switches follow the active project without reloading config.
     // Project config lives at `<root>/.eidnara/`, so a nested start directory resolves to the checkout root the daemon routes also bind.
-    const projectDir = resolveProjectRootDirectory(process.cwd());
+    const projectDir = resolveSessionProjectRootDirectory(process.cwd());
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
@@ -512,9 +560,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
     }
 
-    // Keyed by the checkout root, so every nested cwd in one project shares one config load and one cache entry.
     function resolveProjectDepsForDir(rawDir: string): ResolvedPiProjectDeps {
-        const dir = resolveProjectRootDirectory(rawDir);
+        const dir = resolveSessionProjectRootDirectory(rawDir);
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
         const switchedLoad = loadPiConfig({ cwd: dir });
@@ -610,26 +657,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     info("registered /eidnara-status");
     registerStatusLine(pi, { projectIdentity });
-    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
-    pi.on("session_start", (_event, ctx) => {
-        if (!ctx.hasUI) return;
-        try {
-            const deps = resolveCurrentProjectDeps(ctx);
-            // An empty identity is the home-directory opt-out.
-            if (deps.projectIdentity || !deps.config.memory.enabled) return;
-            if (!claimHomeDirectoryNotice()) return;
-            const mode: ExtensionContext["mode"] | undefined = ctx.mode;
-            ctx.ui.notify(
-                homeDirectoryMemoryNotice(
-                    mode === "rpc" ? "restart Pi" : "run /reload (/reload-plugins in OMP)",
-                ),
-                "warning",
-            );
-        } catch (error) {
-            warn("home directory notice not shown:", error);
-        }
-    });
     info("registered eidnara status line");
+    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    registerHomeDirectoryNotice(pi, resolveCurrentProjectDeps);
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");

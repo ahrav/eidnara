@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,8 @@ import {
     resolveProjectIdentity,
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
+    resolveSessionProjectRootDirectory,
+    sessionDirectoryResolvesToHome,
 } from "./project-identity";
 
 function tempDir(): string {
@@ -251,6 +253,145 @@ describe("resolveProjectIdentity directory fallback", () => {
             expect(resolveProjectIdentity(subdir)).toBe(parentIdentity);
         } finally {
             rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+function homeIdentity(home: string): string {
+    const hash = createHash("md5").update(realpathSync.native(home), "utf8").digest("hex");
+    return `dir:${hash.slice(0, 12)}`;
+}
+
+/** The fixture uses `.git/HEAD` to model a home repository created by `git init`. */
+function homeCheckout(): string {
+    const home = realpathSync.native(tempDir());
+    mkdirSync(join(home, ".git"));
+    writeFileSync(join(home, ".git", "HEAD"), "ref: refs/heads/main\n");
+    __setProjectIdentityTestHooks({
+        execFileSync: returningRootCommit("abc1234"),
+        homeDirectory: () => home,
+    });
+    return home;
+}
+
+describe("home-directory sessions and nested .git markers", () => {
+    test("an empty .git directory in a child of a home checkout keeps the child in the home directory", () => {
+        const home = homeCheckout();
+        const child = join(home, "scratch");
+        try {
+            mkdirSync(join(child, ".git"), { recursive: true });
+
+            expect(sessionDirectoryResolvesToHome(child)).toBe(true);
+            expect(resolveProjectIdentityForSession(child)).toBeUndefined();
+            expect(resolveProjectIdentityForSession(child, true)).toBe(homeIdentity(home));
+            expect(resolveSessionProjectRootDirectory(child)).toBe(home);
+        } finally {
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    test.each([
+        ["a .git file that does not name a gitdir", (marker: string) => writeFileSync(marker, "x")],
+        ["an empty .git file", (marker: string) => writeFileSync(marker, "")],
+    ])("%s in a child of a home checkout keeps the child in the home directory", (_, writeMarker) => {
+        const home = homeCheckout();
+        const child = join(home, "scratch");
+        try {
+            mkdirSync(child);
+            writeMarker(join(child, ".git"));
+
+            expect(resolveProjectIdentityForSession(child)).toBeUndefined();
+        } finally {
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    test.each([
+        [
+            "a .git directory with HEAD",
+            (marker: string) => {
+                mkdirSync(marker);
+                writeFileSync(join(marker, "HEAD"), "ref: refs/heads/main\n");
+            },
+        ],
+        [
+            "a .git file that names its gitdir",
+            (marker: string) => writeFileSync(marker, "gitdir: ../.git/worktrees/nested\n"),
+        ],
+    ])("a child of a home checkout with %s keeps its own identity", (_, writeMarker) => {
+        const home = homeCheckout();
+        const nested = join(home, "nested");
+        try {
+            mkdirSync(nested);
+            writeMarker(join(nested, ".git"));
+
+            expect(sessionDirectoryResolvesToHome(nested)).toBe(false);
+            expect(resolveProjectIdentityForSession(nested)).toBe("git:abc1234");
+            expect(resolveSessionProjectRootDirectory(nested)).toBe(nested);
+        } finally {
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    test("an empty .git directory below a home directory that is no repository keeps its own identity", () => {
+        const home = realpathSync.native(tempDir());
+        const project = join(home, "project");
+        try {
+            mkdirSync(join(project, ".git"), { recursive: true });
+            __setProjectIdentityTestHooks({
+                execFileSync: returningRootCommit("abc1234"),
+                homeDirectory: () => home,
+            });
+
+            expect(sessionDirectoryResolvesToHome(project)).toBe(false);
+            expect(resolveProjectIdentityForSession(project)).toBe("git:abc1234");
+        } finally {
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    test("one opted-in resolution reads the home directory once and hashes that path", () => {
+        const first = realpathSync.native(tempDir());
+        const second = realpathSync.native(tempDir());
+        const reads: string[] = [];
+        try {
+            __setProjectIdentityTestHooks({
+                homeDirectory: () => {
+                    const home = reads.length === 0 ? first : second;
+                    reads.push(home);
+                    return home;
+                },
+            });
+
+            expect(resolveProjectIdentityForSession(first, true)).toBe(homeIdentity(first));
+            expect(reads).toEqual([first]);
+        } finally {
+            rmSync(first, { recursive: true, force: true });
+            rmSync(second, { recursive: true, force: true });
+        }
+    });
+
+    test("a home directory inside an enclosing checkout routes to itself, and a sibling to the checkout", () => {
+        const outer = realpathSync.native(tempDir());
+        const home = join(outer, "home");
+        const sibling = join(outer, "sibling");
+        try {
+            mkdirSync(join(outer, ".git"));
+            writeFileSync(join(outer, ".git", "HEAD"), "ref: refs/heads/main\n");
+            mkdirSync(home);
+            mkdirSync(sibling);
+            __setProjectIdentityTestHooks({
+                execFileSync: returningRootCommit("fed4321"),
+                homeDirectory: () => home,
+            });
+
+            expect(resolveSessionProjectRootDirectory(home)).toBe(home);
+            expect(resolveProjectIdentityForSession(home)).toBeUndefined();
+            expect(resolveProjectIdentityForSession(home, true)).toBe(homeIdentity(home));
+            expect(resolveSessionProjectRootDirectory(sibling)).toBe(outer);
+            expect(resolveProjectIdentityForSession(sibling)).toBe("git:fed4321");
+        } finally {
+            rmSync(outer, { recursive: true, force: true });
         }
     });
 });

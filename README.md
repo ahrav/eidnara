@@ -125,8 +125,12 @@ What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.
 - A session started in the home directory, or in a directory whose nearest Git repository is the home directory,
-  saves no project memory. Setting `allow_home_project` to `true` in the user configuration gives those sessions one
-  shared home project; project configuration cannot set it. Pi with a UI and the OpenCode TUI say so once per process.
+  gets no project identity until the user configuration sets `allow_home_project` to `true`; project configuration
+  cannot set it. Without the setting, OpenCode turns Eidnara off for that session, so it has no context management and
+  no project memory. Pi turns off memory capture and the memory tools for it. When Eidnara manages Pi's compaction,
+  those compaction passes still reach the daemon, which applies its own memory settings to them, so they can store
+  and deliver project memory. The setting makes these sessions eligible for project memory. Pi with a UI and the
+  OpenCode TUI show one notice per process.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile

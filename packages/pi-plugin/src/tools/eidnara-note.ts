@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { wakePlaneStatus } from "@eidnara/opencode/features/context/conditional-notes/wake-plane";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { resolveSessionProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
 import { isRustAuthorityDrainingError } from "@eidnara/opencode/plugin/rust-tool-backends";
 import { EIDNARA_NOTE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-note/constants";
@@ -161,7 +161,7 @@ export function createEidnaraNoteTool(
             );
             const sessionId = ctx.sessionManager.getSessionId();
             // The daemon keys routes and lineage by `(session, root)`; the commands that act on queued drops route on this same git-root spelling.
-            const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+            const projectRoot = resolveSessionProjectRootDirectory(ctx.cwd);
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
             const callId = toolCallId?.trim();
@@ -184,7 +184,7 @@ export function createEidnaraNoteTool(
             }
             const surfaceCondition = wakePlaneActive ? undefined : args.surface_condition?.trim();
 
-            const projectIdentity = deps.resolveProjectPath?.(projectRoot);
+            const projectIdentity = deps.resolveProjectPath?.(ctx.cwd);
             if (!projectIdentity) {
                 return err("Error: Could not resolve project identity for eidnara_note.");
             }

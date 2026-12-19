@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { resolveSessionProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type {
     DispositionPreview,
     KernelClientResolver,
@@ -47,7 +47,7 @@ export function registerEidnaraMemoryMarkCommand(
                 });
                 return;
             }
-            const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+            const projectRoot = resolveSessionProjectRootDirectory(ctx.cwd);
             // Pi invalidates a command's `ctx` when its session is replaced or reloaded, so reading it throws once the invoking session is gone; a commit after that would reopen the closed session's daemon route.
             const isCancelled = (): boolean => {
                 try {

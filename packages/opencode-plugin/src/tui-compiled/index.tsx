@@ -11,7 +11,7 @@ import { createComponent as _$createComponent } from "opentui:runtime-module:%40
 import { isAbsolute } from "node:path";
 import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
-import { loadPluginConfig } from "../config";
+import { inspectPluginConfig, loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { sessionDirectoryResolvesToHome } from "../features/context/project-identity";
@@ -19,7 +19,7 @@ import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
-import { claimHomeDirectoryNotice, homeDirectoryMemoryNotice } from "../shared/home-directory-notice";
+import { claimHomeDirectoryNotice, homeDirectoryNotice } from "../shared/home-directory-notice";
 import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
@@ -1320,14 +1320,14 @@ async function runTuiProbe(api) {
  * with neither get no palette entries; the server-registered `/ctx-*` slash
  * commands still reach the same dialogs through notifications.
  */
-function registerCommandPaletteEntries(api) {
+function registerCommandPaletteEntries(api, options) {
   // SAFETY: every entry passed through `ApiAny` sets the required fields of its host entry type:
   // `TuiCommand` for `command.register` and the keymap layer command for `registerLayer`.
   const apiAny = api;
   if (typeof apiAny.keymap?.registerLayer === "function") {
     try {
       apiAny.keymap.registerLayer({
-        commands: [{
+        commands: [...(options.status ? [{
           namespace: "palette",
           name: "eidnara.status",
           title: "Eidnara: Status",
@@ -1335,7 +1335,7 @@ function registerCommandPaletteEntries(api) {
           run() {
             showStatusDialog(api);
           }
-        }, {
+        }] : []), {
           namespace: "palette",
           name: "ctx-tui-probe",
           title: "Eidnara: TUI Probe",
@@ -1352,14 +1352,14 @@ function registerCommandPaletteEntries(api) {
     }
   }
   if (typeof apiAny.command?.register === "function") {
-    apiAny.command.register(() => [{
+    apiAny.command.register(() => [...(options.status ? [{
       title: "Eidnara: Status",
       value: "eidnara.status",
       category: "Eidnara",
       onSelect() {
         showStatusDialog(api);
       }
-    }, {
+    }] : []), {
       title: "Eidnara: TUI Probe",
       value: "ctx-tui-probe",
       category: "Eidnara",
@@ -1393,13 +1393,88 @@ function showConfigFileDialog(api, message) {
   }));
 }
 const HOME_DIRECTORY_NOTICE_TOAST_MS = 15_000;
-function showHomeDirectoryNotice(api, directory, config) {
-  if (config.allow_home_project || !config.memory.enabled) return;
-  if (!sessionDirectoryResolvesToHome(directory) || !claimHomeDirectoryNotice()) return;
-  showToast(api, {
-    message: homeDirectoryMemoryNotice("restart OpenCode"),
-    variant: "warning",
-    durationOverrideMs: HOME_DIRECTORY_NOTICE_TOAST_MS
+const HOME_DIRECTORY_NOTICE_WATCH_MS = 1_000;
+function homeNoticeTarget(api, launchDirectory) {
+  try {
+    if (api.route.current?.name === "home") return launchDirectory;
+    const sessionId = getSessionId(api);
+    if (sessionId === null) return undefined;
+    const sessions = api.state.session;
+    const saved = sessions.get?.(sessionId)?.directory;
+    return typeof saved === "string" && isAbsolute(saved) ? saved : undefined;
+  } catch {
+    // If a host state lookup throws, a later poll can retry it.
+    return undefined;
+  }
+}
+
+/**
+ * When a directory resolves to the home directory and `allow_home_project` is off, the server
+ * disables Eidnara for that directory. The TUI evaluates `enabled` and `allow_home_project` using
+ * the target directory's config. `servedDirectory` is a launch directory whose live endpoint
+ * shows a bound project.
+ */
+function homeNoticeApplies(target, servedDirectory) {
+  if (target === servedDirectory || !sessionDirectoryResolvesToHome(target)) return false;
+  try {
+    const {
+      config
+    } = inspectPluginConfig(target);
+    return config.enabled !== false && !config.allow_home_project;
+  } catch {
+    return false;
+  }
+}
+function homeDirectoryToastMessage() {
+  return homeDirectoryNotice({
+    effect: "While allow_home_project is off in the user config this TUI reads, an OpenCode server reading " + "the same config turns Eidnara off here, with no context management and no project memory",
+    goal: "To turn Eidnara on here",
+    harness: "OpenCode",
+    reread: "restart OpenCode so its server reads that file"
+  });
+}
+
+/**
+ * On `app` mount, the watch begins polling the visible target. It stops at the first applicable
+ * target even if `claimHomeDirectoryNotice()` returns false.
+ */
+function registerHomeDirectoryNotice(api, launchDirectory, servedDirectory) {
+  let started = false;
+  let checkedTarget;
+  let timer;
+  const stop = () => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+  };
+  const check = () => {
+    if (api.lifecycle.signal.aborted) return stop();
+    const target = homeNoticeTarget(api, launchDirectory);
+    if (target === undefined || target === checkedTarget) return;
+    checkedTarget = target;
+    if (!homeNoticeApplies(target, servedDirectory)) return;
+    stop();
+    if (!claimHomeDirectoryNotice()) return;
+    showToast(api, {
+      message: homeDirectoryToastMessage(),
+      variant: "warning",
+      durationOverrideMs: HOME_DIRECTORY_NOTICE_TOAST_MS
+    });
+  };
+  api.lifecycle.onDispose(stop);
+  api.slots.register({
+    slots: {
+      app() {
+        if (!started) {
+          started = true;
+          queueMicrotask(() => {
+            if (api.lifecycle.signal.aborted) return;
+            timer = setInterval(check, HOME_DIRECTORY_NOTICE_WATCH_MS);
+            check();
+          });
+        }
+        return null;
+      }
+    }
   });
 }
 const tui = async (api, _options, _meta) => {
@@ -1435,7 +1510,18 @@ const tui = async (api, _options, _meta) => {
     }));
   }
   if (conflictResult.disposition === "disable") return;
-  if (pluginConfig !== undefined) showHomeDirectoryNotice(api, directory, pluginConfig);
+  const refusedHome = pluginConfig !== undefined && !pluginConfig.allow_home_project && sessionDirectoryResolvesToHome(directory);
+  // A live endpoint confirms that the server bound a project in the launch directory.
+  const serverBound = refusedHome && (await hasLiveEndpoint(directory));
+  if (pluginConfig !== undefined && !pluginConfig.allow_home_project) {
+    registerHomeDirectoryNotice(api, directory, serverBound ? directory : undefined);
+  }
+  if (refusedHome && !serverBound) {
+    registerCommandPaletteEntries(api, {
+      status: false
+    });
+    return;
+  }
   initRpcClient(directory);
   const sidebarSlot = createSidebarContentSlot(api);
   api.slots.register(sidebarSlot);
@@ -1443,7 +1529,9 @@ const tui = async (api, _options, _meta) => {
   // The server registers the `/ctx-*` slash commands and pushes dialog
   // requests over the notification socket; the palette entries below are the
   // TUI-side shortcuts to the same dialogs.
-  registerCommandPaletteEntries(api);
+  registerCommandPaletteEntries(api, {
+    status: true
+  });
 
   // The server pushes queued notifications over one persistent WebSocket.
   // A persistent WebSocket avoids the idle CPU cost of a 500 ms HTTP poll.
