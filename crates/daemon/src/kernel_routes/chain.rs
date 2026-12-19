@@ -38,8 +38,9 @@ pub const MAX_CHAIN_HOPS: usize = 1024;
 /// fold into it adds one, so the hop bound alone leaves a request's reads
 /// unbounded. A load of an object a walk steps onto is one row, and so is each
 /// row a backward step reads. An id of a chain of `L` links with no fold or
-/// merge rows, named `k` links from its first id, reads `3L + k` rows, at most
-/// 4,095 within [`MAX_CHAIN_HOPS`], so 64 such ids fit the total.
+/// merge rows, named `k < L` links from its first id, reads `3L + k` rows, and
+/// its head `2L`: at most 4,095 within [`MAX_CHAIN_HOPS`], so 64 such ids fit
+/// the total.
 pub const MAX_CHAIN_ROWS: usize = MAX_CHAIN_IDS * 4 * MAX_CHAIN_HOPS;
 
 /// How long the route waits for a pooled reader.
@@ -60,9 +61,9 @@ pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total; the entry carries no chain fact. The hop bound's cause stands
-    /// until the chain changes. The row total's depends on the other ids of
-    /// the request, and stands for an id asked alone once the rows that link
-    /// to one member of its chain pass the total.
+    /// until the chain changes. The row total's depends on the ids before it
+    /// in the request, and stands for an id asked alone once the rows its own
+    /// walks read pass the total.
     Unresolved,
     Resolved {
         first_id: String,
@@ -101,14 +102,6 @@ enum Direction {
 pub(crate) struct Bounds {
     pub(crate) max_hops: usize,
     pub(crate) rows: usize,
-}
-
-impl Bounds {
-    /// Charges one row, or stops the walk when none is left.
-    fn charge(&mut self) -> Result<(), Stop> {
-        self.rows = self.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
-        Ok(())
-    }
 }
 
 /// The object when it passes the bound project's scope test, else `None`. The
@@ -156,7 +149,7 @@ fn walk(
         if hops == bounds.max_hops {
             return Err(Stop::HopBound);
         }
-        bounds.charge()?;
+        bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
         hops += 1;
         current = in_project(envelope, filter, &next)?.ok_or(Stop::Outside)?;
     }

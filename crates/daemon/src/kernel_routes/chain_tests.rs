@@ -187,6 +187,17 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
     );
     assert_eq!(fixture.lookup(&["t"], 4, 1), [resolved("t", "t", "t", 2)]);
     assert_eq!(fixture.lookup(&["t"], 4, 0), [ChainEntry::Unresolved]);
+    // A total spent inside the backward read holds for the rest of the
+    // request, also for `s`, whose walks read no row.
+    fixture.insert("s", 1, scope);
+    assert_eq!(
+        fixture.lookup(&["t", "s"], 4, 1),
+        [resolved("t", "t", "t", 2), resolved("s", "s", "s", 1)]
+    );
+    assert_eq!(
+        fixture.lookup(&["t", "s"], 4, 0),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
 }
 
 /// `c0` of `c0 -> c1 -> c2` reads six rows: two forward loads, none back
