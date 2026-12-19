@@ -37,8 +37,13 @@ writes:
   so setup replaces one it finds. When Eidnara compaction is on (the default),
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
-  `compaction.enabled` is `false` in `eidnara.jsonc`, setup leaves those
-  native fields as they are.
+  Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
+  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true`, unless
+  you decline the conflict fix it offers on an existing setup, and leaves
+  `compaction.prune` as it is. With `enabled: false`, setup leaves both
+  fields as they are;
+  [Turning Eidnara off or removing it](../../README.md#turning-eidnara-off-or-removing-it)
+  lists the native settings to turn back on by hand.
 - Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
 - OMP: the plugin enabled through `omp`, with `compaction.enabled` and
   `memory.backend` turned off so two context managers do not run at once.

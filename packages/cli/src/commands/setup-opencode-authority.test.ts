@@ -429,6 +429,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
     });
 
+    it("a disabled setup leaves both compaction settings as found and says so", async () => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false, prune: true } }));
+        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+        const prompts = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
+        expect(prompts.messages).toContain(
+            `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
+        );
+    });
+
     it("OMO repair follows the proposal's enablement", async () => {
         writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");

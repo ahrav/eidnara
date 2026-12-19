@@ -66,7 +66,7 @@ export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
 }
 
-/** With `enabled: false` the plugin skips every hook at startup, so native compaction must stay on. */
+/** With `enabled: false` the plugin skips every hook at startup, and setup leaves OpenCode's compaction settings as found. */
 function resolveWriterModes(
     sharedConfigPath: string,
     directory: string,
@@ -75,7 +75,7 @@ function resolveWriterModes(
     const modes = readEidnaraModes(sharedConfigPath);
     if (!modes.enabled) {
         log.warn(
-            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's native compaction on.`,
+            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
