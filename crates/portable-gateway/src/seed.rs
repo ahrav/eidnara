@@ -129,7 +129,8 @@ struct Commit {
 }
 
 /// The commit of `statement` on `route`. Ids and keys derive from the route's root and session, so they differ
-/// between workspaces, principals, host sessions and roots: an object id is unique across the whole store.
+/// between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
+/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
 fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
     let root = route.project_root().to_string_lossy();
     let digest = |parts: &[&str]| {

@@ -733,8 +733,8 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     assert_eq!(first.revision, 1);
     assert_eq!(seed(&config, &request, &put).await.expect("replay"), first);
     assert!(
-        !format!("{put:?}").contains("tabs"),
-        "the debug form holds no memory text"
+        !format!("{put:?}").contains("tabs") && !format!("{put:?}").contains("style"),
+        "the debug form holds neither the memory's name nor its text"
     );
     let other_text = SeedStatement::Put {
         name: "style",
@@ -828,6 +828,29 @@ async fn bind_is_refused_where_no_daemon_runs() {
         (with_nul, &config, "malformed_request"),
         (too_long, &config, "malformed_request"),
         (empty_workspace, &config, "malformed_request"),
+        (
+            bind_request("b-1", &[1], "ws-alpha", ""),
+            &config,
+            "malformed_request",
+        ),
+        (
+            BindRequest {
+                host_session: String::new(),
+                ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+            },
+            &config,
+            "malformed_request",
+        ),
+        (
+            bind_request("b-1", &[1], &"w".repeat(257), "p-1"),
+            &config,
+            "malformed_request",
+        ),
+        (
+            bind_request("b-1", &[1], &"w".repeat(256), "p-1"),
+            &config,
+            "daemon_unreachable",
+        ),
         (unknown_version, &config, "unsupported_version"),
         (longest, &config, "directory_unresolved"),
         (
@@ -868,6 +891,26 @@ async fn bind_is_refused_where_no_daemon_runs() {
         .await,
         Err(SeedError::Rejected("revision_out_of_range".to_owned()))
     );
+    let below_the_bound = Written {
+        revision: MAX_REVISION - 1,
+        ..at_the_bound.clone()
+    };
+    let correct = SeedStatement::Correct {
+        predecessor: &below_the_bound,
+        category: "DECISION",
+        text: "the last revision in range",
+        writer: "agent:test",
+    };
+    assert_eq!(
+        seed(
+            &config,
+            &bind_request("s", &[1], "ws-alpha", "p-1"),
+            &correct
+        )
+        .await,
+        Err(SeedError::Refused(Refusal::DaemonUnreachable)),
+        "a correct below the bound goes on to the daemon"
+    );
 }
 
 /// The production constructor probes `/eidnara-workspace` itself and takes the home directory from `HOME`.
@@ -881,19 +924,19 @@ fn the_production_configuration_probes_the_reserved_path() {
     }
 }
 
-/// ID4: the internal client crate is in the normal dependency tree of the gateway crate and the daemon alone.
-#[test]
-fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
+/// The package names `cargo tree` prints for `args`, one per line.
+fn tree_packages(args: &[&str]) -> BTreeSet<String> {
     let output = Command::new("cargo")
         .args([
             "tree",
             "--locked",
-            "--workspace",
             "--all-features",
             "--edges",
             "normal",
+            "--prefix",
+            "none",
         ])
-        .args(["--invert", "host-runtime", "--prefix", "none"])
+        .args(args)
         .current_dir(workspace_root())
         .output()
         .expect("cargo tree runs");
@@ -902,14 +945,43 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
         "cargo tree failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let dependents: BTreeSet<String> = String::from_utf8(output.stdout)
+    String::from_utf8(output.stdout)
         .unwrap()
         .lines()
         .filter_map(|line| line.split_whitespace().next())
         .map(str::to_owned)
-        .collect();
+        .collect()
+}
+
+/// ID4: the internal client crate is in the normal dependency tree of the gateway crate and the daemon alone.
+#[test]
+fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
     let expected: BTreeSet<String> = ["daemon", "host-runtime", "portable-gateway"]
         .map(str::to_owned)
         .into();
-    assert_eq!(dependents, expected);
+    assert_eq!(
+        tree_packages(&["--workspace", "--invert", "host-runtime"]),
+        expected
+    );
+}
+
+/// I5: the library writes no log line. Its root denies the print and debug macros, and it depends on no logging
+/// crate of its own: its direct normal dependencies are these six, so no logging call compiles in it.
+#[test]
+fn the_gateway_depends_on_no_logging_crate() {
+    let expected: BTreeSet<String> = [
+        "getrandom",
+        "host-runtime",
+        "portable-contract",
+        "portable-gateway",
+        "serde_json",
+        "sha2",
+        "subtle",
+    ]
+    .map(str::to_owned)
+    .into();
+    assert_eq!(
+        tree_packages(&["--package", "portable-gateway", "--depth", "1"]),
+        expected
+    );
 }

@@ -37,6 +37,8 @@
 //! route's admission facts at bind, a change of the daemon and its wire.
 
 #![forbid(unsafe_code)]
+// The library writes no log line: no print or debug macro passes the repository's clippy run.
+#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 mod identity;
 mod route;
