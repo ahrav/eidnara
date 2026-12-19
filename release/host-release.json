@@ -153,6 +153,10 @@
           "remediation": "inspect_daemon_process"
         },
         {
+          "id": "connection_limit",
+          "remediation": "close_another_harness_process"
+        },
+        {
           "id": "unsupported_proof_version",
           "remediation": "align_versions"
         },
@@ -244,6 +248,7 @@
     },
     "remediations": [
       "align_versions",
+      "close_another_harness_process",
       "free_storage",
       "inspect_daemon_process",
       "inspect_kernel_projector",

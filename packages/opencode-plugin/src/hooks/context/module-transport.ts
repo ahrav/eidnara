@@ -41,7 +41,9 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
+import { remediationForReason } from "../../shared/host-lifecycle/contract";
 import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
+import type { DemandStartOutcome } from "../../shared/host-lifecycle/policy";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -269,6 +271,21 @@ export function buildManagedStartupEnvelope(
     };
 }
 
+export function announceDemandOutcome(
+    outcome: Pick<DemandStartOutcome, "result" | "storage" | "attempt">,
+    onRefusal: LazyManagedDemandStartOptions["onRefusal"],
+): void {
+    if (!outcome.result.ok) {
+        onRefusal?.(outcome.result.reason, outcome.result.remediation ?? null, outcome.attempt);
+    } else if (outcome.storage === "unavailable") {
+        onRefusal?.(
+            "storage_unavailable",
+            remediationForReason("storage_unavailable"),
+            outcome.attempt,
+        );
+    }
+}
+
 export function createLazyManagedDemandStart(
     options: LazyManagedDemandStartOptions,
 ): ManagedDemandStart {
@@ -299,13 +316,7 @@ export function createLazyManagedDemandStart(
             ...(deadlineMs === undefined ? {} : { deadlineMs }),
             startupEnvelope,
         });
-        if (!outcome.result.ok) {
-            options.onRefusal?.(
-                outcome.result.reason,
-                outcome.result.remediation ?? null,
-                outcome.attempt,
-            );
-        }
+        announceDemandOutcome(outcome, options.onRefusal);
         return {
             ok: outcome.result.ok,
             reason: outcome.result.reason,

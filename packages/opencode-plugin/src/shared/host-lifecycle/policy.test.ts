@@ -843,6 +843,41 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("a readiness probe refused at the connection limit names it on the transport", async () => {
+        const root = tempDir("eidnara-policy-readiness-connection-limit-");
+        const { binary } = fakeBinary(root);
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => {
+                    throw Object.assign(new Error("daemon connection limit reached"), {
+                        name: "HostClientError",
+                        code: "connection_limit",
+                    });
+                },
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(false);
+                expect(result.state).toBe("running");
+                expect(result.reason).toBe("connection_limit");
+                expect(result.remediation).toBe("close_another_harness_process");
+                expect(result.readiness).toEqual({
+                    transport: { state: "unavailable", reason: "connection_limit" },
+                });
+                expect(result.checks).toContainEqual({
+                    id: "readiness.transport",
+                    status: "fail",
+                    reason: "connection_limit",
+                    remediation: "close_another_harness_process",
+                });
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("the readiness probe is bounded by what the probe child left of the aggregate", async () => {
         // The aggregate is a request-to-transport bound shared with the child, so
         // the probe gets the residual rather than a fresh full budget. The floor

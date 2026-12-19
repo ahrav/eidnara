@@ -303,6 +303,29 @@ function unprovenCompatibility(result: DaemonResultV1): DaemonResultV1 {
     };
 }
 
+function refusedAtConnectionLimit(error: unknown): boolean {
+    return error instanceof Error && (error as { code?: unknown }).code === "connection_limit";
+}
+
+function connectionLimitResult(observed: DaemonResultV1): DaemonResultV1 {
+    const check: DaemonCheck = {
+        id: "readiness.transport",
+        status: "fail",
+        reason: "connection_limit",
+        remediation: remediationForReason("connection_limit"),
+    };
+    return {
+        ...observed,
+        ok: false,
+        reason: check.reason,
+        remediation: check.remediation,
+        readiness: { transport: { state: "unavailable", reason: check.reason } },
+        checks: [...observed.checks.filter((existing) => existing.id !== check.id), check].sort(
+            (left, right) => left.id.localeCompare(right.id),
+        ),
+    };
+}
+
 /**
  * JSON round-trip evaluates `toJSON` and getters once before deriving both the coalescing key and launch payload.
  * An envelope with no JSON form is passed through unchanged so the launcher reports its typed usage error, and is marked so it never shares a start.
@@ -975,8 +998,10 @@ export class HostLifecyclePolicy {
                     undefined,
                     deadlineAt,
                 );
-            } catch {
-                return relabeled;
+            } catch (error) {
+                return refusedAtConnectionLimit(error)
+                    ? connectionLimitResult(relabeled)
+                    : relabeled;
             }
             const { result: compatible } = this.applyCompatibility(relabeled, observed);
             const checksById = new Map(

@@ -259,6 +259,12 @@ export function isRingFullError(error: unknown): boolean {
     return error instanceof Error && error.message === RING_FULL_MESSAGE;
 }
 
+export const CONNECTION_LIMIT_MESSAGE = "shared-memory connection limit reached";
+
+export function isConnectionLimitError(error: unknown): boolean {
+    return error instanceof Error && error.message === CONNECTION_LIMIT_MESSAGE;
+}
+
 /** True only when the query ran and reported absence; a throwing (busy) query is not evidence. */
 function confirmedAbsent(query: () => boolean): boolean {
     try {

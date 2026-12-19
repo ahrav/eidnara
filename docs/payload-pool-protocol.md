@@ -277,7 +277,8 @@ two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
 1 GiB ceiling (`MAX_RING_RESIDENT_BYTES` in
 `crates/host-runtime/src/ring_transport.rs`). The default and maximum
 `max_connections` is therefore 5. The replaced FIFO ring charged 64 MiB per
-direction and fitted 8.
+direction and fitted 8. A sixth authenticated peer receives the `connection_limit`
+setup refusal (`docs/host-wire-protocol.md` section 7.7).
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime.

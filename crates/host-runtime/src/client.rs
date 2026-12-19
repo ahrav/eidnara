@@ -420,6 +420,9 @@ impl Client {
             crate::setup_socket::SetupError::Timeout => {
                 ClientError::new("handshake_timeout", "client handshake timed out")
             }
+            crate::setup_socket::SetupError::ConnectionLimit => {
+                ClientError::new("connection_limit", "daemon connection limit reached")
+            }
             _ => setup_failed(),
         };
         let (descriptor, descriptors) = crate::setup_socket::activate_client(&mut stream, deadline)
