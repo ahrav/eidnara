@@ -535,8 +535,6 @@ export async function runDoctor(
     log.info(
         `A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, ${RESTART_OTHER_INSTANCES_STEP}. If an OpenCode instance started the daemon from a different configuration root, ${DAEMON_RESTART_STEP}.`,
     );
-    // With `enabled: false` the plugin skips every hook, so nothing here would
-    // replace native compaction, DCP, or the OMO hooks; they are left in place.
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
     let conflictDetectionError: string | null = null;
     if (enabled && authority.kind !== "unresolved") {

@@ -38,15 +38,17 @@ writes:
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
-  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true`, unless
-  you decline the conflict fix it offers on an existing setup, and leaves
-  `compaction.prune` as it is. With `enabled: false`, setup leaves both
-  fields as they are;
+  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true` and
+  leaves `compaction.prune` as it is. On an existing setup, declining a
+  conflict fix that includes a compaction conflict leaves both fields as they
+  are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off or removing it](../../README.md#turning-eidnara-off-or-removing-it)
   lists the native settings to turn back on by hand.
 - Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
-- OMP: the plugin enabled through `omp`, with `compaction.enabled` and
-  `memory.backend` turned off so two context managers do not run at once.
+- OMP: the plugin enabled through `omp`. So that two context managers do not
+  run at once, setup turns off `compaction.enabled` while Eidnara compaction
+  is on and sets `memory.backend` to `off` while Eidnara memory is on, and
+  leaves each as found otherwise.
 - All three: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
@@ -78,8 +80,9 @@ it repairs depends on the harness:
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
-  missing default `eidnara.jsonc`, and turns off `compaction.enabled` and
-  `memory.backend`. A plugin that is not installed is reported; install it
+  missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
+  Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
+  A plugin that is not installed is reported; install it
   with `omp plugin install @eidnara/pi`.
 
 `doctor --issue` writes `eidnara-issue-*.md`,

@@ -439,6 +439,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.messages).toContain(
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
+        expect(prompts.messages).toContain(
+            "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`)); OpenCode's compaction settings apply as found",
+        );
+        expect(prompts.transcript()).not.toContain("OpenCode's native compaction folds");
     });
 
     it("OMO repair follows the proposal's enablement", async () => {

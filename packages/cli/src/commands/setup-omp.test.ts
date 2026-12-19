@@ -59,6 +59,7 @@ const originalFetch = globalThis.fetch;
 const fetchCalls: unknown[] = [];
 
 beforeEach(() => {
+    delete process.env.PI_CONFIG_FILES;
     fetchCalls.length = 0;
     globalThis.fetch = ((...args: unknown[]) => {
         fetchCalls.push(args);

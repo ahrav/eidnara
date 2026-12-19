@@ -66,7 +66,7 @@ export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
 }
 
-/** With `enabled: false` the plugin skips every hook at startup, and setup leaves OpenCode's compaction settings as found. */
+/** With `enabled: false` setup leaves OpenCode's compaction settings as found. */
 function resolveWriterModes(
     sharedConfigPath: string,
     directory: string,
