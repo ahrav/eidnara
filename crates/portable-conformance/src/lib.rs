@@ -1,13 +1,19 @@
-//! The conformance suite of the portable contract: its provider interface and its case format.
+//! The conformance suite of the portable contract.
 //!
 //! A case file states setup statements, Bind, Find and Read calls and the answers it expects, by case-local
 //! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
-//! with an unknown statement, an unknown field or word, or an expectation that no answer can meet. A
-//! [`Provider`] stands for a store and the gateways a case starts over it: a scripted peer, a real build or a
-//! test stub.
+//! with an unknown statement, an unknown field or word, or an expectation that no answer can meet. The suite
+//! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
+//! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
+//! supplied and the host revision its caller passed in.
+//!
+//! A case that names a capability is classed by the first accepted Bind answer of that case: it is not served
+//! exactly when that answer's capabilities do not list the capability. A run in which another Bind answer lists
+//! the capability of a case that was not served fails.
 
 mod case;
 mod provider;
+mod suite;
 
 use std::path::{Path, PathBuf};
 
@@ -17,9 +23,12 @@ pub use case::{
     WorkspaceStatement, load_cases,
 };
 pub use provider::{Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+pub use suite::{
+    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
+};
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
-/// this crate as a dependency reads its cases from this path.
+/// this crate as a dependency passes this path to [`run_dir`].
 #[must_use]
 pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
