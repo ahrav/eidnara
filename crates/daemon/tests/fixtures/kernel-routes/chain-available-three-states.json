@@ -1,0 +1,24 @@
+{
+  "chains": [
+    {
+      "state": "unresolved"
+    },
+    {
+      "state": "unresolved"
+    },
+    {
+      "state": "absent"
+    },
+    {
+      "first_id": "decision-object-1",
+      "head_first_id": "decision-object-1",
+      "head_id": "decision-object-1",
+      "head_live": true,
+      "head_revision": 1,
+      "state": "resolved"
+    }
+  ],
+  "state": {
+    "kind": "available"
+  }
+}

@@ -539,6 +539,34 @@ impl Envelope<'_> {
         load_object_state(self.tx, object_id)
     }
 
+    /// The one object whose supersession link names `object_id` and that was
+    /// invalidated at `commit_seq`, or `None` when the registry holds no such
+    /// row or holds two or more. The seek reads, through the link column's
+    /// index, the rows whose link names `object_id` until a second match.
+    pub fn sole_supersession_predecessor(
+        &self,
+        object_id: &str,
+        commit_seq: i64,
+    ) -> Result<Option<String>, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT object_id FROM object_registry INDEXED BY idx_objects_superseded_fk
+                  WHERE superseded_by=?1 AND invalidated_commit_seq=?2 LIMIT 2",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement
+            .query_map(params![object_id, commit_seq], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(map_sqlite)?;
+        let first = rows.next().transpose().map_err(map_sqlite)?;
+        if rows.next().transpose().map_err(map_sqlite)?.is_some() {
+            return Ok(None);
+        }
+        Ok(first)
+    }
+
     /// Whether the evidence row `evidence_id` is live and cited by a live row
     /// whose scope `accepts` takes. The citers are the live decisions,
     /// observations, and asserted edges whose `evidence_id` is this row, and the
