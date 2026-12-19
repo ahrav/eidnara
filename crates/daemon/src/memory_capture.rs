@@ -1594,13 +1594,11 @@ pub(crate) fn unattributed(content: &str) -> &str {
         .unwrap_or(content)
 }
 
-/// The words two memories are compared by: runs of letters and digits of
-/// three or more characters, and runs of two that hold a digit, so the `22`
-/// of `1.22` and a port such as `80` count. A single character, such as the
-/// `1` many versions share, and a short word such as `is` or `Go` do not.
+/// Memory comparisons keep version components such as the `22` of `1.22`
+/// and port numbers such as `80`. They discard one-character tokens such
+/// as the `1` many versions share, and short words such as `is` or `Go`.
 fn content_words(content: &str) -> BTreeSet<String> {
-    unattributed(content)
-        .split(|ch: char| !ch.is_alphanumeric())
+    word_runs(unattributed(content))
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -1608,6 +1606,53 @@ fn content_words(content: &str) -> BTreeSet<String> {
         .map(str::to_lowercase)
         .filter(|word| !FUNCTION_WORDS.contains(&word.as_str()))
         .collect()
+}
+
+/// A word also ends where the script changes ([`WordScript`]), so a tool
+/// name in Latin letters written directly beside Chinese or Japanese
+/// characters is a word of its own.
+fn word_runs(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        let word = &rest[rest.find(char::is_alphanumeric)?..];
+        let script = WordScript::of(word.chars().next()?);
+        let length = word
+            .find(|ch: char| !ch.is_alphanumeric() || WordScript::of(ch) != script)
+            .unwrap_or(word.len());
+        rest = &word[length..];
+        Some(&word[..length])
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordScript {
+    Han,
+    Hiragana,
+    Katakana,
+    Hangul,
+    Other,
+}
+
+impl WordScript {
+    fn of(ch: char) -> Self {
+        match ch {
+            '\u{3005}'..='\u{3007}'
+            | '\u{3021}'..='\u{3029}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{3ffff}' => Self::Han,
+            '\u{3041}'..='\u{309f}' => Self::Hiragana,
+            '\u{30a1}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}' => {
+                Self::Katakana
+            }
+            '\u{1100}'..='\u{11ff}'
+            | '\u{3131}'..='\u{318e}'
+            | '\u{a960}'..='\u{a97f}'
+            | '\u{ac00}'..='\u{d7ff}' => Self::Hangul,
+            _ => Self::Other,
+        }
+    }
 }
 
 fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) -> bool {
@@ -3177,15 +3222,36 @@ const QUESTION_MARKS: [char; 8] = [
     '?', '\u{ff1f}', '\u{61f}', '\u{203d}', '\u{2047}', '\u{2048}', '\u{2049}', '\u{fe56}',
 ];
 
-/// Whether trimmed text can be a statement: it holds a letter or digit, no
-/// question mark of [`QUESTION_MARKS`], and no leading backtick. A
+/// A leading inline code span can serve as the sentence subject, so text
+/// that opens with one needs an alphanumeric character after the span. A
 /// quotation mark is a character of the sentence like any other: a user
 /// writes one around a literal (`'it_'`), in a possessive, and as a mark of
 /// measure, and whose words the text holds is the extractor's reading
 /// ([`speaks_for_user`]).
 fn reads_as_statement(trimmed: &str) -> bool {
     trimmed.contains(char::is_alphanumeric)
-        && !(trimmed.contains(QUESTION_MARKS) || trimmed.starts_with('`'))
+        && !trimmed.contains(QUESTION_MARKS)
+        && after_leading_code_span(trimmed).is_none_or(|rest| rest.contains(char::is_alphanumeric))
+}
+
+/// A leading run of backticks opens a span, and every other text yields
+/// `None`. The first later backtick run of exactly the opener's length
+/// closes the span. Reaching the end of `text` while seeking a closer
+/// yields `Some("")`.
+fn after_leading_code_span(text: &str) -> Option<&str> {
+    let opener = text.len() - text.trim_start_matches('`').len();
+    if opener == 0 {
+        return None;
+    }
+    let mut rest = &text[opener..];
+    while let Some(at) = rest.find('`') {
+        let run = rest[at..].len() - rest[at..].trim_start_matches('`').len();
+        if run == opener {
+            return Some(&rest[at + run..]);
+        }
+        rest = &rest[at + run..];
+    }
+    Some("")
 }
 
 /// Whether `paragraph[start..end]` starts and ends on sentence boundaries with
@@ -3320,6 +3386,22 @@ fn opens_qualifier(text: &str) -> bool {
         text.strip_prefix(opener)
             .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
     })
+}
+
+/// The ideographic full stop, its halfwidth form, and the fullwidth
+/// exclamation and question marks. Each can end a sentence even when the
+/// next sentence starts immediately ([`opens_after_ideographic_end`]).
+const IDEOGRAPHIC_ENDS: [char; 4] = ['\u{3002}', '\u{ff61}', '\u{ff01}', '\u{ff1f}'];
+
+/// `spaced` tells that whitespace follows the mark, and `next` is the text
+/// after the mark and that whitespace. An unspaced sentence break requires
+/// `next` to start with an alphanumeric character or a backtick, so a
+/// closing bracket or quotation mark directly after the mark keeps the text
+/// one sentence. A qualifier opener ([`QUALIFIER_OPENERS`]) continues the
+/// sentence, so a rule stays with the clause that qualifies it.
+fn opens_after_ideographic_end(spaced: bool, next: &str) -> bool {
+    (spaced || next.starts_with(|ch: char| ch.is_alphanumeric() || ch == '`'))
+        && !opens_qualifier(next)
 }
 
 /// The text of a paragraph before a quotation, or `""` when only the
@@ -4003,12 +4085,16 @@ fn tag_name(line: &str) -> Option<(&str, bool)> {
 /// `before` it. In a paragraph written without sentence capitals
 /// (`lowercase_sentences`) a lowercase letter after a closing mark starts a
 /// sentence, except at a qualifier opener ([`QUALIFIER_OPENERS`]); in any
-/// other paragraph it continues the sentence.
+/// other paragraph it continues the sentence. After a mark in
+/// [`IDEOGRAPHIC_ENDS`], both kinds of paragraph use the same rule.
 fn sentence_starts_at(before: &str, quote: &str, lowercase_sentences: bool) -> bool {
     if before.is_empty() {
         return true;
     }
     let ended = before.trim_end();
+    if ended.ends_with(IDEOGRAPHIC_ENDS) {
+        return opens_after_ideographic_end(ended.len() < before.len(), quote);
+    }
     if !(before.ends_with(char::is_whitespace)
         && ended.ends_with(closes_sentence)
         && ((lowercase_sentences && !opens_qualifier(quote))
@@ -4074,7 +4160,10 @@ fn is_abbreviation(word: &str, following: &str) -> bool {
 /// digit directly after the closing mark's whitespace starts the next
 /// sentence, so `continues_lowercase` is called only at another mark or at
 /// an opener from [`QUALIFIER_OPENERS`]. A mark such as a bracket or dash,
-/// or such an opener, can introduce text that qualifies the sentence.
+/// or such an opener, can introduce text that qualifies the sentence. The
+/// fullwidth question mark of [`IDEOGRAPHIC_ENDS`] ends the sentence
+/// exactly when `after` is empty or starts with whitespace, as every
+/// question mark does.
 fn sentence_ends_at(
     quote: &str,
     after: &str,
@@ -4091,6 +4180,10 @@ fn sentence_ends_at(
     // A question ends where whitespace or the paragraph's end follows it.
     if quote.ends_with(QUESTION_MARKS) {
         return after.is_empty() || after.starts_with(char::is_whitespace);
+    }
+    if quote.ends_with(IDEOGRAPHIC_ENDS) {
+        let next = after.trim_start();
+        return after.is_empty() || opens_after_ideographic_end(next.len() < after.len(), next);
     }
     // An abbreviation keeps a period inside its sentence while the paragraph
     // goes on after the quotation: the quotation's own closing period, or
@@ -4178,7 +4271,7 @@ fn select_existing_memories(
     let mut batch: HashMap<String, BatchWord> = HashMap::new();
     for word in messages
         .iter()
-        .flat_map(|message| message.text.split(|ch: char| !ch.is_alphanumeric()))
+        .flat_map(|message| word_runs(&message.text))
         .filter(|word| word.chars().count() >= 3)
     {
         batch.entry(word.to_lowercase()).or_default().shared = true;
@@ -4238,9 +4331,7 @@ fn select_existing_memories(
     // The words of a stored summary after its attribution label, lowercased
     // into `lowered` one at a time.
     fn summary_words(summary: &str) -> impl Iterator<Item = &str> {
-        unattributed(summary)
-            .split(|ch: char| !ch.is_alphanumeric())
-            .filter(|word| !word.is_empty())
+        word_runs(unattributed(summary))
     }
     fn lower<'l>(word: &str, lowered: &'l mut String) -> &'l str {
         lowered.clear();
@@ -6614,8 +6705,8 @@ mod tests {
 
     /// Widening adds words of the quotation's own line and sentence. A
     /// quotation whose enclosing span takes in another line, a sentence the
-    /// sentence rule joined because the next one starts in lowercase, or a
-    /// sentence of a script the rule does not segment is kept as quoted.
+    /// sentence rule joined because the next one starts in lowercase, or
+    /// words across an ideographic full stop stays as quoted.
     #[test]
     fn widening_stays_inside_the_quotations_own_line_and_sentence() {
         let mut wrong = Vec::new();
@@ -6637,11 +6728,18 @@ mod tests {
                 "deploy on Fridays.",
                 None,
             ),
-            // An ideographic full stop ends a sentence the rule passes over.
+            // Widened words stay on one side of an ideographic full stop. A
+            // quotation that starts right after one keeps that sentence edge
+            // and widens to the end of its own sentence.
             (
                 "\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}\u{3002}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
                 "4321",
                 None,
+            ),
+            (
+                "\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}\u{3002}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
+                "\u{30dd}\u{30fc}\u{30c8}\u{306f}4321",
+                Some("\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}"),
             ),
             // A recurring quotation that crosses a sentence boundary is
             // judged with the sentences on both sides of each occurrence.
@@ -6993,6 +7091,7 @@ mod tests {
             "A. B. c. D e.g. F. G",
             "Ask Dr. No about gate No. 2 today. It waits 500 ms. Fine",
             "Run `cargo test! Never skip it` first! Keep the logs for a week",
+            "Thanks. `main` is protected, never push to it.\n\n\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}\u{3002}bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}",
         ] {
             let mut widened = 0;
             let bounds: Vec<usize> = text
@@ -9294,27 +9393,34 @@ mod tests {
             ]),
             [paragraph.as_str(); 3]
         );
-        // Only a sentence the colon keeps from standing alone joins. One
-        // the statement rule refuses for its first character stays as
-        // proposed, after a colon and with no colon in the paragraph.
-        for flag in [
-            "Note for the migration: use the flag.",
-            "We deploy from the release branch.",
+        // A statement that opens with a code span joins the preceding
+        // sentence when that sentence contains a colon. A standalone code
+        // span forms a separate quotation regardless of whether the
+        // preceding sentence contains a colon.
+        let statement = "`DRY_RUN=1` is the default.";
+        let code = "`DRY_RUN=1`.";
+        for (flag, default, joins) in [
+            ("Note for the migration: use the flag.", statement, true),
+            ("Note for the migration: use the flag.", code, false),
+            ("We deploy from the release branch.", statement, false),
+            ("We deploy from the release branch.", code, false),
         ] {
-            let default = "`DRY_RUN=1` is the default.";
             let with_code = format!("{flag} {default}");
-            assert_eq!(
-                parsed_quotes(
-                    &with_code,
-                    CaptureRole::User,
-                    true,
-                    &[(flag, "CONSTRAINTS", None), (default, "CONSTRAINTS", None)]
-                )
-                .into_iter()
-                .map(|(quote, _, _)| quote)
-                .collect::<Vec<_>>(),
+            let quotes = parsed_quotes(
+                &with_code,
+                CaptureRole::User,
+                true,
+                &[(flag, "CONSTRAINTS", None), (default, "CONSTRAINTS", None)],
+            )
+            .into_iter()
+            .map(|(quote, _, _)| quote)
+            .collect::<Vec<_>>();
+            let expected = if joins {
+                [with_code.as_str(); 2]
+            } else {
                 [flag, default]
-            );
+            };
+            assert_eq!(quotes, expected, "{with_code:?}");
         }
         // Two facts that quote one sentence share its place in the run,
         // whichever sentence it is.
@@ -10606,6 +10712,11 @@ mod tests {
                 true,
             ),
             (
+                "`it_` is the prefix of every test name.",
+                "`it_` is the prefix of every test name.",
+                true,
+            ),
+            (
                 "Map the legacy field 'item(s)' to 'items' in every client.",
                 "Map the legacy field 'item(s)' to 'items' in every client.",
                 true,
@@ -10668,7 +10779,7 @@ mod tests {
             // The structure around the sentence decides as it does for a
             // sentence with no mark: a cut clause, a question, a list item,
             // a blockquote, a heading, a fenced block, a paragraph after a
-            // colon line, a sentence after a colon, a leading code span.
+            // colon line, a sentence after a colon.
             (
                 "Prefix every test name with 'it_'.",
                 "test name with 'it_'",
@@ -10707,11 +10818,6 @@ mod tests {
             (
                 "The guide says: name tests plainly. Prefix every test name with 'it_'.",
                 "Prefix every test name with 'it_'.",
-                false,
-            ),
-            (
-                "`it_` is the prefix of every test name.",
-                "`it_` is the prefix of every test name.",
                 false,
             ),
             // A line break inside a line, beside the line feed that ends it
@@ -10885,6 +10991,92 @@ mod tests {
         ] {
             if !quotes_whole_statements(&Prose::of(text), quote) {
                 wrong.push(format!("{quote:?} in {text:?}: expected true"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// The Japanese examples use `。`, `｡`, `！`, and `？` between a
+    /// thank-you and the rule. Only `。` appears both with and without a
+    /// following space. The Chinese example places the rule between two
+    /// sentences. An English rule may open with a backticked command or
+    /// branch name.
+    #[test]
+    fn an_ideographic_full_stop_and_a_leading_code_span_bound_a_statement() {
+        let thanks = "\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}";
+        let use_bun = "bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
+        let no_pnpm = "\u{4e0d}\u{8981}\u{4f7f}\u{7528}pnpm\u{3002}";
+        let closed = format!("\u{300d}{use_bun}");
+        let qualified = "never deploy on fridays\u{3002}unless the lead agrees\u{3002}";
+        let run_tests = "`bun test`\u{3092}\u{5b9f}\u{884c}\u{3057}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
+        let asks = "bun\u{3092}\u{4f7f}\u{3044}\u{307e}\u{3059}\u{304b}\u{ff1f}";
+        let mut wrong = Vec::new();
+        for (text, quote, whole) in [
+            (format!("{thanks}\u{3002}{use_bun}"), use_bun, true),
+            (format!("{thanks}\u{ff61}{use_bun}"), use_bun, true),
+            (format!("{thanks}\u{ff01}{use_bun}"), use_bun, true),
+            (format!("{thanks}\u{ff1f}{use_bun}"), use_bun, true),
+            (format!("{thanks}\u{3002} {use_bun}"), use_bun, true),
+            (format!("{use_bun}{thanks}\u{3002}"), use_bun, true),
+            (
+                format!(
+                    "\u{8bf7}\u{5148}\u{8fd0}\u{884c}\u{6d4b}\u{8bd5}\u{3002}{no_pnpm}\u{8c22}\u{8c22}\u{3002}"
+                ),
+                no_pnpm,
+                true,
+            ),
+            (format!("{thanks}\u{3002}{run_tests}"), run_tests, true),
+            // `quotes_whole_statements` rejects both a truncated instruction
+            // and a complete question.
+            (
+                format!("{thanks}\u{3002}{use_bun}"),
+                "bun\u{3092}\u{4f7f}\u{3063}\u{3066}",
+                false,
+            ),
+            (format!("{thanks}\u{3002}{asks}"), asks, false),
+            // A closing bracket directly after a full stop belongs to the
+            // sentence before it.
+            (
+                format!(
+                    "\u{300c}{thanks}\u{3002}{use_bun}\u{300d}\u{3068}\u{8a00}\u{3063}\u{305f}\u{3002}"
+                ),
+                use_bun,
+                false,
+            ),
+            (format!("{thanks}\u{3002}{closed}"), closed.as_str(), false),
+            // A qualifier after a full stop stays with its rule.
+            (
+                qualified.to_string(),
+                "never deploy on fridays\u{3002}",
+                false,
+            ),
+            (
+                qualified.to_string(),
+                "unless the lead agrees\u{3002}",
+                false,
+            ),
+            (qualified.to_string(), qualified, true),
+            (
+                "`bun test` must pass before every commit.".to_string(),
+                "`bun test` must pass before every commit.",
+                true,
+            ),
+            (
+                "Thanks for the review. `main` is protected, never push to it.".to_string(),
+                "`main` is protected, never push to it.",
+                true,
+            ),
+            // `quotes_whole_statements` rejects standalone code spans and
+            // spans left open at paragraph end.
+            ("`bun test`".to_string(), "`bun test`", false),
+            (
+                "`bun test must pass before every commit.".to_string(),
+                "`bun test must pass before every commit.",
+                false,
+            ),
+        ] {
+            if quotes_whole_statements(&Prose::of(&text), quote) != whole {
+                wrong.push(format!("{quote:?} in {text:?}: expected {whole}"));
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -12206,6 +12398,35 @@ mod tests {
         );
         assert_eq!(words("It is up to us."), Vec::<String>::new());
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
+    }
+
+    /// A correction in Japanese shares the tool name of the rule it
+    /// corrects: "use pnpm" and "use bun, not pnpm". `content_words` keeps
+    /// `bun` as a separate token before a Korean particle and `4321` as a
+    /// separate token between Japanese characters.
+    #[test]
+    fn content_words_end_where_the_script_changes() {
+        let words = |text: &str| -> Vec<String> { content_words(text).into_iter().collect() };
+        let please_use = "\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
+        let please = "\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}";
+        assert_eq!(
+            words(&format!("User stated: pnpm{please_use}")),
+            ["pnpm", please]
+        );
+        assert_eq!(
+            words(&format!(
+                "pnpm\u{3067}\u{306f}\u{306a}\u{304f}bun{please_use}"
+            )),
+            ["bun", "pnpm", please, "\u{3067}\u{306f}\u{306a}\u{304f}"]
+        );
+        assert_eq!(
+            words("bun\u{c744} \u{c0ac}\u{c6a9}\u{d558}\u{c138}\u{c694}"),
+            ["bun", "\u{c0ac}\u{c6a9}\u{d558}\u{c138}\u{c694}"]
+        );
+        assert_eq!(
+            words("\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}"),
+            ["4321", "\u{30dd}\u{30fc}\u{30c8}"]
+        );
     }
 
     #[test]

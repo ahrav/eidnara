@@ -1814,10 +1814,11 @@ tab, a form feed, or a Unicode next-line, line, or paragraph separator cuts the 
 left out, whether the line stands in a paragraph, between paragraphs, or inside a fenced or tag block, since its lines cannot be told apart
 and a fence, a tag, or a colon line may hide in it. The paragraphs that end before that line are judged as usual. The quotation starts the
 paragraph, or follows a `.`, `!`, or question mark and whitespace with a first character
-that is not lowercase, and no colon comes earlier in the paragraph; it ends with `.`
-or `!`, directly before one, or at the paragraph's end, whitespace or the
+that is not lowercase, or follows an ideographic end (below), and no colon comes earlier in the paragraph;
+it ends with `.` or `!`, directly before one, or at the paragraph's end, whitespace or the
 paragraph's end follows that mark, and no lowercase word
-follows it past any punctuation; a paragraph whose first letter is lowercase
+follows it past any punctuation, or it ends with an ideographic end other than `？` (below);
+a paragraph whose first letter is lowercase
 with no `<` before it, and in which no sentence start is capitalized, is
 written without sentence capitals. A sentence start is capitalized when
 a `<` stands after a `.`, `!`, or question mark with no letter or digit
@@ -1862,8 +1863,16 @@ for an edge the extractor chose, and the words widening adds hold no period
 except between two ASCII letters or digits; neither boundary falls inside
 an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and contains
 no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is
-finite) and does not start with a backtick. The rule reads sentence ends in `.` and `!` only, so text
-in a script that ends sentences otherwise is judged a paragraph at a time. A proposal of a user source carries `speaker`, the extractor's reading of
+finite), and when it opens with an inline code span, a letter or digit stands after that span, so a sentence
+may open with a command or a branch name between backticks and a quotation of a code span alone is no
+statement. The ideographic ends are the ideographic full stop `。`, its halfwidth form `｡`, and the
+fullwidth `！` and `？`. In a paragraph of either casing, a quotation that follows one starts a sentence,
+and a quotation that ends in one of the first three ends its sentence, when whitespace, the paragraph's
+end, a letter or digit, or a backtick follows the mark and the text after the mark and that whitespace
+does not open with a qualifying word of the list above; a closing bracket or quotation mark directly
+after the mark keeps the sentence going. The rule reads sentence ends in `.`, `!`, and these marks
+only, so text in a script that ends sentences otherwise is judged a paragraph at a time.
+A proposal of a user source carries `speaker`, the extractor's reading of
 whose words its quotation holds, read for the whole sentence the quotation
 may be stored as: `user`, the user speaks for themselves in every word of it,
 which includes a sentence that mentions a name, a value, an identifier, a
@@ -2484,7 +2493,8 @@ supersedes the captured fact it `replaces` (which must share its category
 and at least one content word), retires each further fact it names
 in `also_replaces` (each must share the replaced fact's category and at
 least half of its distinct content words, of which it must have at least
-one; a content word is a run of letters and digits of three or more
+one; a content word is a run of letters and digits, cut where the script changes among Han, Hiragana,
+Katakana, Hangul, and the other scripts, of three or more
 characters, or of two that hold a digit, other than common English function
 words) and a replaced
 memory the host memory tool wrote, and

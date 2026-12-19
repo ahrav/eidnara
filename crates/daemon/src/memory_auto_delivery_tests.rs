@@ -3525,6 +3525,97 @@ async fn a_sentence_that_holds_quotation_marks_is_delivered_when_its_speaker_is_
     }
 }
 
+/// Japanese "Thank you. Please use bun." and Chinese "Run the tests first.
+/// Do not use pnpm." put the rule right after a full stop, and two English
+/// rules open with a backticked command or branch name. Each rule gets a
+/// statement record and reaches a later session's block word for word.
+#[tokio::test]
+async fn a_rule_after_an_ideographic_full_stop_or_one_that_opens_with_code_is_delivered() {
+    let use_bun = "bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
+    let no_pnpm = "\u{4e0d}\u{8981}\u{4f7f}\u{7528}pnpm\u{3002}";
+    let main_rule = "`main` is protected, never push to it.";
+    let bun_test = "`bun test` must pass before every commit.";
+    for (message, statement) in [
+        (
+            format!("\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}\u{3002}{use_bun}"),
+            use_bun,
+        ),
+        (
+            format!("\u{8bf7}\u{5148}\u{8fd0}\u{884c}\u{6d4b}\u{8bd5}\u{3002}{no_pnpm}"),
+            no_pnpm,
+        ),
+        (bun_test.to_string(), bun_test),
+        (format!("Thanks for the review. {main_rule}"), main_rule),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &message)],
+            |_, _| vec![fact(statement)],
+        )
+        .await;
+        assert_eq!(
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(stated(statement), "visible".to_string())],
+            "{message:?}"
+        );
+        assert_eq!(
+            live_statement_records(&handler, &project),
+            [stated(statement)],
+            "{message:?}"
+        );
+        let block = project_memory_block(&serve(&handler, SECOND, "s2").await)
+            .expect("the statement is delivered to a later session");
+        assert!(block.contains(&stated(statement)), "{message:?}: {block}");
+    }
+}
+
+/// Japanese "Please use pnpm." and its correction "Please use bun, not
+/// pnpm." share the word `pnpm`, so the correction replaces the rule, and
+/// the next session's block holds the correction alone.
+#[tokio::test]
+async fn a_japanese_correction_replaces_the_rule_whose_tool_it_names() {
+    let please_use = "\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
+    let rule = format!("pnpm{please_use}");
+    let correction = format!("pnpm\u{3067}\u{306f}\u{306a}\u{304f}bun{please_use}");
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", &rule)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", &correction)],
+        |text, existing| {
+            let targets = ids_containing(existing, "pnpm");
+            assert_eq!(targets.len(), 1, "{existing:?}");
+            vec![replacing(text, &targets[0])]
+        },
+    )
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(&correction), "visible".to_string())],
+        "the correction replaced the rule"
+    );
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(&correction)]
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("the correction is delivered");
+    assert!(block.contains(&stated(&correction)), "{block}");
+    assert!(!block.contains(&stated(&rule)), "{block}");
+}
+
 /// A sentence the extractor attributes to another source, or to nobody, is
 /// kept for search and changes nothing the user stated. An earlier session
 /// holds the user's approved statement. A later message relays a sentence
