@@ -51,6 +51,15 @@ export function resolveSessionId(ctx: ExtensionCommandContext): string | undefin
     }
 }
 
+/** A `ctx` whose read throws counts as a departed session. */
+export function isInvokingSessionCurrent(ctx: ExtensionCommandContext, sessionId: string): boolean {
+    try {
+        return resolveSessionId(ctx) === sessionId;
+    } catch {
+        return false;
+    }
+}
+
 function statusTitleColor(level: CtxStatusLevel | undefined) {
     switch (level) {
         case "success":

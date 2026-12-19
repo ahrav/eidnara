@@ -13,7 +13,11 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
-import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
+import {
+    isInvokingSessionCurrent,
+    resolveSessionId,
+    sendCtxStatusMessage,
+} from "./pi-command-utils";
 
 export const PI_MEMORY_MARK_ACTOR = "user:pi";
 
@@ -49,13 +53,7 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
             // Pi invalidates a command's `ctx` when its session is replaced or reloaded, so reading it throws once the invoking session is gone; a commit after that would reopen the closed session's daemon route.
-            const isCancelled = (): boolean => {
-                try {
-                    return resolveSessionId(ctx) !== sessionId;
-                } catch {
-                    return true;
-                }
-            };
+            const isCancelled = (): boolean => !isInvokingSessionCurrent(ctx, sessionId);
             const outcome = await runMemoryMarkCommand({
                 client: deps.kernelClient({ sessionId, projectRoot }),
                 operationId: memoryMarkOperationId(sessionId, parsed.args),

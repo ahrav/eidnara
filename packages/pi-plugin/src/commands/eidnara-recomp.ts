@@ -1,12 +1,16 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseRecompArgs } from "@eidnara/opencode/hooks/context/command-handler";
-import { setEidnaraRecompActive } from "../status-line";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
+import { clearEidnaraRecompActive, setEidnaraRecompActive } from "../status-line";
 import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
     formatRustOperationMessage,
+    invocationDropReason,
     operationMessageLevel,
+    RECOMP_PROMPT,
     RECOMP_RANGE_UNSUPPORTED,
     RECOMP_USAGE,
     rustCommandId,
@@ -39,6 +43,12 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
 
             let result: string;
             const parsedArgs = parseRecompArgs(args);
+            if (
+                parsedArgs.kind === "full" &&
+                !(await approvePaidCommand(pi, ctx, deps, sessionId, RECOMP_PROMPT))
+            ) {
+                return;
+            }
             if (parsedArgs.kind === "error") {
                 result = `## Eidnara Recomp — Invalid Arguments\n\n${parsedArgs.message}`;
             } else if (parsedArgs.kind === "partial") {
@@ -54,9 +64,17 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
                     result = formatRustOperationMessage("recomp", value);
                 } catch (error) {
                     result = `## Eidnara Recomp — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
-                } finally {
-                    setEidnaraRecompActive(ctx, sessionId, false);
                 }
+                const dropReason = invocationDropReason(ctx, deps, sessionId);
+                if (dropReason !== undefined) {
+                    clearEidnaraRecompActive(sessionId);
+                    sessionLog(
+                        sessionId,
+                        `/eidnara-recomp: dropped the result because ${dropReason}: ${result}`,
+                    );
+                    return;
+                }
+                setEidnaraRecompActive(ctx, sessionId, false);
             }
             sendCtxStatusMessage(pi, {
                 title: "/eidnara-recomp",

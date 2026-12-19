@@ -2,12 +2,14 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseWrapupArgs } from "@eidnara/opencode/hooks/context/command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
 import {
+    approvePaidCommand,
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
     formatRustOperationMessage,
     operationMessageLevel,
     rustCommandId,
+    wrapupPrompt,
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
 
@@ -37,6 +39,18 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
 
             let result: string;
             const parsed = parseWrapupArgs(args);
+            if (
+                parsed.ok &&
+                !(await approvePaidCommand(
+                    pi,
+                    ctx,
+                    deps,
+                    sessionId,
+                    wrapupPrompt(parsed.messagesToKeep),
+                ))
+            ) {
+                return;
+            }
             if (!parsed.ok) {
                 result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
             } else {

@@ -813,3 +813,67 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 });
+
+describe("Pi /eidnara-recomp across session_shutdown", () => {
+    type Select = (
+        title: string,
+        options: string[],
+        opts?: { signal?: AbortSignal },
+    ) => Promise<string | undefined>;
+
+    function terminalContext(select: Select) {
+        return {
+            cwd: process.cwd(),
+            mode: "tui",
+            hasUI: true,
+            sessionManager: { getSessionId: () => "ses-recomp-shutdown" },
+            ui: { select, setStatus: () => undefined, notify: () => undefined },
+            getContextUsage: () => undefined,
+        };
+    }
+
+    it("closes an open question when session_shutdown begins, and its settled Yes sends no session.recomp", async () => {
+        const methods: string[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                methods.push(input.method);
+                return { result: { disposition: "started" } };
+            },
+        );
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                history_summarizer: { model: "fixture/deterministic" },
+            });
+            const recomp = registrations.commandDefinitions.get("eidnara-recomp") as {
+                handler: (args: string, ctx: unknown) => Promise<void>;
+            };
+            await recomp.handler(
+                "",
+                terminalContext(async () => "Yes"),
+            );
+            expect(methods).toEqual(["session.recomp"]);
+            methods.length = 0;
+
+            let questionSignal: AbortSignal | undefined;
+            const pending = recomp.handler(
+                "",
+                terminalContext((_title, _options, opts) => {
+                    questionSignal = opts?.signal;
+                    return new Promise((resolve) => {
+                        opts?.signal?.addEventListener("abort", () => resolve("Yes"), {
+                            once: true,
+                        });
+                    });
+                }),
+            );
+            expect(questionSignal?.aborted).toBe(false);
+            const closing = shutdown({ reason: "quit" }, contextFor("ses-recomp-shutdown"));
+            expect(questionSignal?.aborted).toBe(true);
+            await closing;
+            await pending;
+            expect(methods.filter((method) => method === "session.recomp")).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+});

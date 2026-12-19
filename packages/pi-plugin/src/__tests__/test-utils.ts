@@ -92,6 +92,24 @@ export function textOf(message: PiMessage | undefined): string {
         .join("");
 }
 
+/** `recordingSelect` creates a test double for `ctx.ui.select`. */
+export function recordingSelect(answer: (options: string[]) => string | undefined) {
+    const questions: Array<{
+        title: string;
+        options: string[];
+        opts?: { signal?: AbortSignal; blockedKind?: string };
+    }> = [];
+    const select = async (
+        title: string,
+        options: string[],
+        opts?: { signal?: AbortSignal; blockedKind?: string },
+    ) => {
+        questions.push({ title, options, opts });
+        return answer(options);
+    };
+    return { select, questions };
+}
+
 export function createFakePi() {
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const commands = new Map<string, unknown>();
@@ -153,6 +171,7 @@ export function createCountingPi() {
     const tools: string[] = [];
     const flags: string[] = [];
     const commands: string[] = [];
+    const commandDefinitions = new Map<string, unknown>();
     const entryRenderers: string[] = [];
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const allHandlers = new Map<string, Array<(...args: never[]) => unknown>>();
@@ -168,8 +187,9 @@ export function createCountingPi() {
         registerFlag: (name: string) => {
             flags.push(name);
         },
-        registerCommand: (name: string) => {
+        registerCommand: (name: string, definition: unknown) => {
             commands.push(name);
+            commandDefinitions.set(name, definition);
         },
         registerEntryRenderer: (customType: string) => {
             entryRenderers.push(customType);
@@ -178,7 +198,17 @@ export function createCountingPi() {
         sendMessage: () => undefined,
         sendUserMessage: () => undefined,
     } as unknown as ExtensionAPI;
-    return { pi, events, tools, flags, commands, entryRenderers, handlers, allHandlers };
+    return {
+        pi,
+        events,
+        tools,
+        flags,
+        commands,
+        commandDefinitions,
+        entryRenderers,
+        handlers,
+        allHandlers,
+    };
 }
 
 /** A kernel client resolver over an in-memory fake; `transport.calls` records every round trip. */

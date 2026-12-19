@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
+import type { ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
-import type { CtxStatusLevel } from "./pi-command-utils";
+import {
+    type CtxStatusLevel,
+    isInvokingSessionCurrent,
+    type PiMessageSender,
+    sendCtxStatusMessage,
+} from "./pi-command-utils";
 
 export const COMPACTION_OFF_COMMAND_UNAVAILABLE = `Unavailable: eidnara is in compaction-off mode (${COMPACTION_ENABLED_PATH}=false).`;
 
@@ -22,6 +30,91 @@ export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Command paths use boot-resolved mode and must not reread configuration. */
     compactionOff?: boolean;
+    /** Aborts when this runtime's `session_shutdown` begins. */
+    runtimeClosing?: AbortSignal;
+}
+
+/** `asksBeforePaidCommand` implements the paid-command prompt policy in `docs/DECISIONS.md` D25. */
+export function asksBeforePaidCommand(ctx: {
+    mode?: ExtensionContext["mode"] | undefined;
+    hasUI: boolean;
+    ui: ExtensionContext["ui"] & { timeoutStartsOnPresentation?: boolean };
+}): boolean {
+    if (ctx.mode !== undefined) return ctx.mode === "tui";
+    return ctx.hasUI && ctx.ui.timeoutStartsOnPresentation === true;
+}
+
+export interface PaidCommandPrompt {
+    command: "/eidnara-recomp" | "/eidnara-wrapup";
+    question: string;
+    notRun: string;
+}
+
+/**
+ * `undefined` permits the caller to use the command's answer or result: the runtime is open and `sessionId` is
+ * current.
+ */
+export function invocationDropReason(
+    ctx: ExtensionCommandContext,
+    deps: DaemonSessionDeps,
+    sessionId: string,
+): string | undefined {
+    if (deps.runtimeClosing?.aborted) return "the runtime is shutting down";
+    return isInvokingSessionCurrent(ctx, sessionId)
+        ? undefined
+        : "the invoking session is no longer current";
+}
+
+/**
+ * A `true` result authorizes the caller to dispatch the command. If the runtime is open and the invoking session
+ * is current, any answer other than `Yes` posts `prompt.notRun`; otherwise the answer is logged and dropped.
+ */
+export async function approvePaidCommand(
+    pi: PiMessageSender,
+    ctx: ExtensionCommandContext,
+    deps: DaemonSessionDeps,
+    sessionId: string,
+    prompt: PaidCommandPrompt,
+): Promise<boolean> {
+    if (!asksBeforePaidCommand(ctx)) return true;
+    const answer = await ctx.ui.select(prompt.question, ["No", "Yes"], {
+        blockedKind: "permission",
+        ...(deps.runtimeClosing ? { signal: deps.runtimeClosing } : {}),
+    });
+    const dropReason = invocationDropReason(ctx, deps, sessionId);
+    if (dropReason !== undefined) {
+        sessionLog(
+            sessionId,
+            `${prompt.command}: dropped the answer ${answer ?? "(none)"} because ${dropReason}`,
+        );
+        return false;
+    }
+    if (answer === "Yes") return true;
+    sendCtxStatusMessage(pi, { title: prompt.command, text: prompt.notRun, level: "info" });
+    return false;
+}
+
+export const RECOMP_PROMPT: PaidCommandPrompt = {
+    command: "/eidnara-recomp",
+    question: [
+        "Discard this session's Eidnara folds and fold its history again with /eidnara-recomp?",
+        "Recomp deletes the saved folds now, and later turns run each fold on the summarizer models again.",
+        "Each summarizer call is billed at its model's rate. The deleted folds cannot be restored.",
+    ].join("\n"),
+    notRun: "## Eidnara Recomp Not Run\n\nThe session's folds are unchanged.",
+};
+
+export function wrapupPrompt(messagesToKeep: number): PaidCommandPrompt {
+    const minutes = Math.round(MAX_WRAPUP_REQUEST_BUDGET_MS / 60_000);
+    return {
+        command: "/eidnara-wrapup",
+        question: [
+            "Compact older history with /eidnara-wrapup?",
+            `Wrapup folds older history in rounds on the summarizer models and keeps the newest ${messagesToKeep} messages raw.`,
+            `Each summarizer call is billed at its model's rate, and the rounds can run for up to ${minutes} minutes.`,
+        ].join("\n"),
+        notRun: "## Eidnara Wrapup Not Run\n\nThe session's history is unchanged.",
+    };
 }
 
 export type DaemonSessionMethod = Parameters<RustModeModuleClient["call"]>[0]["method"];

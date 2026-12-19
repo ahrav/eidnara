@@ -362,3 +362,13 @@ repository, on the evaluation host.
   record.
 - Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
   `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
+
+### D25. Pi asks before `/eidnara-recomp` and `/eidnara-wrapup` only in a terminal UI
+
+- State: in force from 2026-12-19.
+- Choice: both commands ask a question with No first when `ctx.mode` is `tui`, or when `ctx.mode` is absent,
+  `ctx.hasUI` is true, and `ctx.ui.timeoutStartsOnPresentation` is `true`. Every other context dispatches at once.
+- Reason: OMP 17.1.7 leaves `ctx.mode` undefined and reports `hasUI` true in RPC, where a question waits on the RPC
+  client with no timeout. Its terminal UI context alone sets `timeoutStartsOnPresentation`. Scripted RPC, JSON, and
+  print callers send each command once and wait for its result.
+- Evidence: the review round of 2026-12-19 on #1313, finding C16.
