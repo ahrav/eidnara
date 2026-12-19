@@ -34,6 +34,8 @@ import {
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    UnknownConfigKeyError,
+    unknownConfigKeyGroups,
 } from "./schema/eidnara";
 import { redactConfigIssuePath } from "./schema/issue-path";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
@@ -307,9 +309,10 @@ function parsePluginConfig(
     rawConfig: Record<string, unknown>,
     recoveries: ConfigRecovery[] = [],
     retryFailure: RecoveryFallback = { tier: "user" },
+    source?: ConfigKeySource,
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
-    assertKnownConfigKeys(rawConfig);
+    assertKnownConfigKeys(rawConfig, source);
     const migrated = rawConfig;
     const parsed = EidnaraConfigSchema.safeParse(migrated);
     const disabledHooks = Array.isArray(rawConfig.disabled_hooks)
@@ -537,9 +540,13 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
         );
-        assertKnownConfigKeys(userLoaded.config, userLoaded);
     }
-    const trustedBaseConfig = parsePluginConfig(userLoaded?.config ?? {}, userRecoveries);
+    const trustedBaseConfig = parsePluginConfig(
+        userLoaded?.config ?? {},
+        userRecoveries,
+        undefined,
+        userLoaded ?? undefined,
+    );
 
     if (userLoaded) {
         allWarnings.push(...userLoaded.warnings.map((w) => `[user config] ${w}`));
@@ -656,14 +663,11 @@ function parseRefusedTier(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     let retained = withoutAuthorityBlocks(written);
     for (let round = 0; round < 8; round++) {
-        const parsed = EidnaraConfigSchema.safeParse(retained);
-        const unknown = parsed.success
-            ? []
-            : parsed.error.issues.filter((issue) => issue.code === "unrecognized_keys");
+        const unknown = unknownConfigKeyGroups(retained);
         if (unknown.length === 0) break;
-        for (const issue of unknown) {
-            for (const key of issue.keys) {
-                retained = pruneNestedConfigLeaf(retained, [...issue.path, key])?.block ?? retained;
+        for (const { parentPath, keys } of unknown) {
+            for (const key of keys) {
+                retained = pruneNestedConfigLeaf(retained, [...parentPath, key])?.block ?? retained;
             }
         }
     }
@@ -693,7 +697,7 @@ export function loadUserTierConfigText(configPath: string, text: string): UserTi
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));
 }
 
-/** The project tier's verdict alone, including the unknown-key refusal that stops plugin startup. */
+/** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
     const detected = detectConfigFile(eidnaraProjectConfigBasePath(directory));
     if (detected.format === "none") return { status: "admitted" };
@@ -701,12 +705,15 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
     try {
         if (loaded) {
             dropRemovedConfigKeys(loaded.config);
-            assertKnownConfigKeys(loaded.config);
+            assertKnownConfigKeys(loaded.config, loaded);
         }
     } catch (error) {
         return {
             status: "unresolved",
-            reason: `${detected.path}: ${error instanceof Error ? error.message : String(error)}`,
+            reason:
+                error instanceof UnknownConfigKeyError
+                    ? error.message
+                    : `${detected.path}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);
@@ -716,7 +723,7 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     try {
-        config = parsePluginConfig(loaded?.config ?? {});
+        config = parsePluginConfig(loaded?.config ?? {}, [], undefined, loaded ?? undefined);
         admission = admissionOf(loaded);
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});

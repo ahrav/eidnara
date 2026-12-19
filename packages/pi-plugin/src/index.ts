@@ -109,18 +109,29 @@ const managedDemandStart = createLazyManagedDemandStart({
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
 });
 
-/** Shows the daemon start refusals and config refusals queued since the last hook that had a UI. */
+/** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     if (!ctx.hasUI || pendingStartNotices.length === 0) return;
     for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
 }
 
-/** A refused config file leaves Eidnara off for the session. */
+const PI_CONFIG_REFUSAL_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+
 function announceConfigRefusal(pi: ExtensionAPI, error: UnknownConfigKeyError): void {
-    const notice = `Eidnara is off: ${error.message}`;
+    const notice = `Eidnara is off: ${error.message} ${PI_CONFIG_REFUSAL_RETRY}`;
     warn(notice);
-    if (!pendingStartNotices.includes(notice)) pendingStartNotices.push(notice);
-    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    let reported = false;
+    pi.on("session_start", (_event, ctx) => {
+        if (reported) return;
+        if (ctx.hasUI) {
+            reported = true;
+            ctx.ui.notify(notice, "warning");
+        } else if (ctx.mode === "print" || ctx.mode === "json") {
+            // stdout carries the print output and the JSON event stream.
+            reported = true;
+            process.stderr.write(`[eidnara] ${notice}\n`);
+        }
+    });
 }
 
 // ---------------------------------------------------------------------------

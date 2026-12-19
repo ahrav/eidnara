@@ -7,8 +7,13 @@ import { join } from "node:path";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { isCompactionEnabled } from "./agent-disable";
 import { type ConfigAdmission, normalizeSummarizerChain } from "./fold-authority";
-import { loadPluginConfig, loadPluginConfigDetailed } from "./index";
-import { REMOVED_CONFIG_KEYS } from "./schema/eidnara";
+import {
+    loadPluginConfig,
+    loadPluginConfigDetailed,
+    loadProjectTierAdmission,
+    loadUserTierConfigText,
+} from "./index";
+import { REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
 
 /**
  *
@@ -619,6 +624,49 @@ describe("loadPluginConfigDetailed — substituted text never reaches diagnostic
         expect(String(error)).not.toContain("keypath-secret-that-must-not-leak");
     });
 
+    it("withholds a substituted command name and the literal field below it", () => {
+        let error: unknown;
+        try {
+            loadDetailedWithUserAndProjectConfig(
+                '{"command": {"{env:EIDNARA_TEST_COMMAND_NAME}": {"template": "run marker-command-name now", "bogus": 1}}}',
+                "{}",
+                { EIDNARA_TEST_COMMAND_NAME: "marker-command-name" },
+            );
+        } catch (caught) {
+            error = caught;
+        }
+        expect(error).toBeInstanceOf(UnknownConfigKeyError);
+        expect((error as UnknownConfigKeyError).keys).toEqual(["command.<key>.<key>"]);
+        expect((error as UnknownConfigKeyError).message).not.toContain("marker-command-name");
+    });
+
+    it("withholds a substituted key whose value also appears as a value and in a comment", () => {
+        let error: unknown;
+        try {
+            loadDetailedWithUserAndProjectConfig(
+                '{\n  // "marker-key-name"\n  "{env:EIDNARA_TEST_KEY_NAME}": 1,\n  "disabled_hooks": ["marker-key-name"]\n}',
+                "{}",
+                { EIDNARA_TEST_KEY_NAME: "marker-key-name" },
+            );
+        } catch (caught) {
+            error = caught;
+        }
+        expect(error).toBeInstanceOf(UnknownConfigKeyError);
+        expect((error as UnknownConfigKeyError).keys).toEqual(["<key>"]);
+        expect((error as UnknownConfigKeyError).message).not.toContain("marker-key-name");
+    });
+
+    it("names a literal user-tier key written with a JSON escape", () => {
+        let error: unknown;
+        try {
+            loadDetailedWithUserAndProjectConfig('{"memory": {"futur\\u0065_option": 1}}', "{}");
+        } catch (caught) {
+            error = caught;
+        }
+        expect(error).toBeInstanceOf(UnknownConfigKeyError);
+        expect((error as UnknownConfigKeyError).keys).toEqual(["memory.future_option"]);
+    });
+
     it("does not quote a substituted value in a parse failure", () => {
         const result = loadDetailedWithUserAndProjectConfig(
             '{ "language": {env:EIDNARA_TEST_PARSE_SECRET} }',
@@ -630,6 +678,44 @@ describe("loadPluginConfigDetailed — substituted text never reaches diagnostic
         const warnings = result.config.configWarnings?.join("\n") ?? "";
         expect(warnings).toContain("failed to load config: Invalid JSONC");
         expect(warnings).not.toContain("supersecret-value");
+    });
+});
+
+describe("tier readers name the refused file and key path", () => {
+    it("loadProjectTierAdmission reports the nested key and the project file once", () => {
+        const projectDir = mkdtempSync(join(tmpdir(), "eidnara-config-proj-"));
+        try {
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(projectDir, ".eidnara"), { recursive: true });
+            const configPath = join(projectDir, ".eidnara", "eidnara.jsonc");
+            writeFileSync(configPath, JSON.stringify({ memory: { future_memory_option: 1 } }));
+
+            const admission = loadProjectTierAdmission(projectDir);
+
+            expect(admission).toEqual({
+                status: "unresolved",
+                reason:
+                    `Unknown Eidnara configuration key "memory.future_memory_option" in ${configPath}. ` +
+                    "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+            });
+        } finally {
+            rmSync(projectDir, { recursive: true, force: true });
+        }
+    });
+
+    it("loadUserTierConfigText reports the nested key and the proposed file", () => {
+        const configPath = "/home/u/.config/eidnara/eidnara.jsonc";
+        const load = loadUserTierConfigText(
+            configPath,
+            JSON.stringify({ enabled: true, memory: { future_memory_option: 1 } }),
+        );
+
+        expect(load.admission).toEqual({
+            status: "unresolved",
+            reason:
+                `Unknown Eidnara configuration key "memory.future_memory_option" in ${configPath}. ` +
+                "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+        });
     });
 });
 

@@ -234,6 +234,8 @@ interface ParsePiConfigOptions {
         /** The validated user tier, whose clone replaces the all-defaults result. */
         userTier: EidnaraConfig;
     };
+    /** The file `rawConfig` came from; an unknown-key refusal names it and its key paths. */
+    source?: ConfigKeySource;
 }
 
 function hasOwnPath(value: unknown, path: readonly PropertyKey[]): boolean {
@@ -268,13 +270,13 @@ function overlaySuppliesIssue(
 
 function parsePiConfig(
     rawConfig: Record<string, unknown>,
-    { recoveredTopLevelKeys = [], tier = "user", merged }: ParsePiConfigOptions = {},
+    { recoveredTopLevelKeys = [], tier = "user", merged, source }: ParsePiConfigOptions = {},
 ): {
     config: EidnaraConfig;
     warnings: string[];
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
-    assertKnownConfigKeys(rawConfig);
+    assertKnownConfigKeys(rawConfig, source);
     const migrated = rawConfig;
     const parsed = EidnaraConfigSchema.safeParse(migrated);
     if (parsed.success) {
@@ -494,10 +496,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
                 (warning) => `[user config] ${warning}`,
             ),
         );
-        assertKnownConfigKeys(userLoaded.config, userLoaded);
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
-    const trustedBaseConfig = parsePiConfig(userRaw ?? {}).config;
+    const trustedBaseConfig = parsePiConfig(userRaw ?? {}, { source: userLoaded }).config;
     let merged: ParsePiConfigOptions["merged"];
     let projectRaw: Record<string, unknown> = {};
 

@@ -382,6 +382,110 @@ describe("EidnaraConfigSchema", () => {
             expect(() => assertKnownConfigKeys({ enabled: "yes" })).not.toThrow();
         });
 
+        function refusal(raw: Record<string, unknown>, writtenText: string, path = "/c/e.jsonc") {
+            try {
+                assertKnownConfigKeys(raw, { path, writtenText });
+            } catch (error) {
+                expect(error).toBeInstanceOf(UnknownConfigKeyError);
+                return error as UnknownConfigKeyError;
+            }
+            throw new Error("assertKnownConfigKeys accepted the config");
+        }
+
+        it("withholds a substituted ancestor and every name below it", () => {
+            const error = refusal(
+                { command: { "resolved-secret-value": { template: "t", bogus: 1 } } },
+                '{"command": {"{env:S}": {"template": "t", "bogus": 1}}}',
+            );
+            expect(error.keys).toEqual(["command.<key>.<key>"]);
+            expect(error.message).not.toContain("resolved-secret-value");
+        });
+
+        it("withholds a substituted key whose resolved text sits elsewhere in the written file", () => {
+            const error = refusal(
+                {
+                    "resolved-secret-value": 1,
+                    disabled_hooks: ["resolved-secret-value"],
+                    command: {
+                        "resolved-secret-value": { template: "say resolved-secret-value now" },
+                    },
+                },
+                `{
+                    // "resolved-secret-value"
+                    "{env:S}": 1,
+                    "disabled_hooks": ["resolved-secret-value"],
+                    "command": {
+                        "resolved-secret-value": { "template": "say resolved-secret-value now" }
+                    }
+                }`,
+            );
+            expect(error.keys).toEqual(["<key>"]);
+            expect(error.message).not.toContain("resolved-secret-value");
+        });
+
+        it("shows a literal key written with a JSON escape by its decoded name", () => {
+            const error = refusal(
+                { memory: { future_flag: 1 } },
+                '{"memory": {"futur\\u0065_flag": 1}}',
+            );
+            expect(error.keys).toEqual(["memory.future_flag"]);
+        });
+
+        it("withholds every name when the written text does not parse", () => {
+            const error = refusal({ memory: { future_flag: 1 } }, '{"memory": {"future_flag": 1}');
+            expect(error.keys).toEqual(["<key>.<key>"]);
+            expect(error.message).toContain(" in /c/e.jsonc.");
+        });
+
+        it("escapes control, separator, and bidi characters in a key and in the file path", () => {
+            const key = 'k\u001b[31m\n\u0085\u007f\u2028\u202e\u2066"\\';
+            const error = refusal(
+                { [key]: 1 },
+                JSON.stringify({ [key]: 1 }),
+                "/tmp/\u001b]52;c;x\u0007/eidnara.jsonc",
+            );
+            expect(error.keys).toEqual([
+                'k\\u001b[31m\\n\\u0085\\u007f\\u2028\\u202e\\u2066\\"\\\\',
+            ]);
+            expect(error.message).toContain("/tmp/\\u001b]52;c;x\\u0007/eidnara.jsonc");
+            expect(error.message).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+        });
+
+        it("names five key paths and counts the rest when thousands of keys are unknown", () => {
+            const raw = Object.fromEntries(
+                Array.from({ length: 5000 }, (_, index) => [`k${index}`, 1]),
+            );
+            const error = refusal(raw, JSON.stringify(raw));
+            expect(error.keys).toEqual(["k0", "k1", "k2", "k3", "k4"]);
+            expect(error.message).toContain('"k4" and 4995 more in /c/e.jsonc.');
+            expect(error.message.length).toBeLessThan(2048);
+        });
+
+        it("truncates a very long key name and a long ancestor shared by many unknown fields", () => {
+            const long = "x".repeat(200_000);
+            const single = refusal({ [long]: 1 }, JSON.stringify({ [long]: 1 }));
+            expect(single.keys).toEqual([`${"x".repeat(48)}…`]);
+            expect(single.message.length).toBeLessThan(2048);
+
+            const fields = Object.fromEntries(
+                Array.from({ length: 2000 }, (_, index) => [`f${index}`, 1]),
+            );
+            const raw = { command: { [long]: { template: "t", ...fields } } };
+            const nested = refusal(raw, JSON.stringify(raw));
+            expect(nested.keys).toHaveLength(5);
+            expect(nested.keys[0]).toBe(`command.${"x".repeat(48)}….f0`);
+            expect(nested.message).toContain("and 1995 more");
+            expect(nested.message.length).toBeLessThan(2048);
+        });
+
+        it("keeps the tail of a long file path", () => {
+            const path = `/${"d".repeat(1000)}/.eidnara/eidnara.jsonc`;
+            const error = refusal({ future_flag: 1 }, '{"future_flag": 1}', path);
+            expect(error.configPath).toBe(path);
+            expect(error.message).toContain(`in …${"d".repeat(233)}/.eidnara/eidnara.jsonc.`);
+            expect(error.message.length).toBeLessThan(2048);
+        });
+
         it("rejects removed configuration keys", () => {
             for (const key of [
                 "memory_classifier",

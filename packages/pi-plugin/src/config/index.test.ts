@@ -5,7 +5,10 @@ import { join } from "node:path";
 
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    UnknownConfigKeyError,
+} from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { piPassFields } from "../transform/pi-pass-inputs";
@@ -73,6 +76,40 @@ afterEach(() => {
 });
 
 describe("loadPiConfig", () => {
+    function userTierRefusal(text: string, env: Record<string, string> = {}) {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const path = writeUserConfig(home, text);
+        const saved = Object.keys(env).map((key) => [key, process.env[key]] as const);
+        Object.assign(process.env, env);
+        try {
+            loadPiConfigDetailed({ cwd });
+        } catch (error) {
+            expect(error).toBeInstanceOf(UnknownConfigKeyError);
+            return { error: error as UnknownConfigKeyError, path };
+        } finally {
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+        throw new Error("loadPiConfigDetailed accepted the user config");
+    }
+
+    it("withholds a user-tier key that {env:} substitution produced", () => {
+        const { error, path } = userTierRefusal('{"{env:EIDNARA_TEST_PI_KEY_NAME}": 1}', {
+            EIDNARA_TEST_PI_KEY_NAME: "pi-substituted-key-name",
+        });
+        expect(error.keys).toEqual(["<key>"]);
+        expect(error.message).toStartWith(`Unknown Eidnara configuration key "<key>" in ${path}.`);
+        expect(error.message).not.toContain("pi-substituted-key-name");
+    });
+
+    it("names a literal user-tier key written with a JSON escape", () => {
+        const { error } = userTierRefusal('{"memory": {"futur\\u0065_option": 1}}');
+        expect(error.keys).toEqual(["memory.future_option"]);
+    });
     it("rejects removed keys before startup", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

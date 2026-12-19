@@ -25,7 +25,6 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
 } from "./hooks/context/module-transport";
-import { createConfigRefusalHooks } from "./plugin/config-refusal";
 import {
     type ConfigWarningDelivery,
     createConfigWarningDelivery,
@@ -42,6 +41,7 @@ import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createStartNoticeDelivery } from "./plugin/start-notice-delivery";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import {
     type ConflictResult,
     detectConflicts,
@@ -79,19 +79,21 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    let loadedPluginConfig: LoadResultDetailed;
+    try {
+        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+    } catch (error) {
+        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        log(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
+        return {};
+    }
+    // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     const startNotices = createStartNoticeDelivery(ctx.client);
     startRefusals.listen((notice) => {
         log(`[eidnara] ${notice}`);
         void startNotices.announce(notice);
     });
-    let loadedPluginConfig: LoadResultDetailed;
-    try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
-    } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
-        return createConfigRefusalHooks(ctx.client, error);
-    }
     const pluginConfig = loadedPluginConfig.config;
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

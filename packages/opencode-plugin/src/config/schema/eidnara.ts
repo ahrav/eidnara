@@ -2,7 +2,9 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { isValidLanguageCode } from "../../agents/language-directive";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
+import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
+import { isRecord } from "../../shared/record-type-guard";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -983,60 +985,180 @@ export interface ConfigKeySource {
     writtenText: string;
 }
 
+/** The message names at most this many unknown key paths and counts the rest. */
+const MAX_SHOWN_KEY_PATHS = 5;
+/** A shown key path renders at most this many segments, then `…`. */
+const MAX_SHOWN_PATH_SEGMENTS = 8;
+/** A shown key segment renders at most this many characters after display escaping, then `…`. */
+const MAX_SHOWN_SEGMENT_CHARS = 48;
+/** The shown file path keeps at most this many trailing characters after display escaping. */
+const MAX_SHOWN_FILE_PATH_CHARS = 256;
+
+/** The message fits on one line, and its length stays bounded for any file. */
 export class UnknownConfigKeyError extends Error {
+    /** The refused file's path, or `undefined` when the caller passed no `ConfigKeySource`. */
     readonly configPath: string | undefined;
+    /**
+     * Display paths for the first unknown keys, at most `MAX_SHOWN_KEY_PATHS`; the message counts
+     * the rest. Segments are dot-joined, an array index renders as `[n]`, and a name renders
+     * display-escaped and truncated. A segment the written file does not hold at that position
+     * renders as `<key>`, and so does every name below it. Empty when the caller passed no
+     * `ConfigKeySource`: key names come only from the written file.
+     */
     readonly keys: readonly string[];
 
-    constructor(configPath: string | undefined, keys: readonly string[]) {
-        super(unknownConfigKeyMessage(configPath, keys));
+    constructor(configPath: string | undefined, keys: readonly string[], unnamedCount = 0) {
+        super(unknownConfigKeyMessage(configPath, keys, unnamedCount));
         this.name = "UnknownConfigKeyError";
         this.configPath = configPath;
         this.keys = keys;
     }
 }
 
-function unknownConfigKeyMessage(configPath: string | undefined, keys: readonly string[]): string {
-    const plural = keys.length > 1;
+function unknownConfigKeyMessage(
+    configPath: string | undefined,
+    keys: readonly string[],
+    unnamedCount: number,
+): string {
+    const plural = keys.length + unnamedCount > 1;
     const noun = plural ? "keys" : "key";
-    const named = keys.length > 0 ? ` ${keys.map((key) => `"${key}"`).join(", ")}` : "";
-    const where = configPath === undefined ? "" : ` in ${configPath}`;
+    const more = keys.length > 0 && unnamedCount > 0 ? ` and ${unnamedCount} more` : "";
+    const named = keys.length > 0 ? ` ${keys.map((key) => `"${key}"`).join(", ")}${more}` : "";
+    const where = configPath === undefined ? "" : ` in ${shownFilePath(configPath)}`;
     return (
         `Unknown Eidnara configuration ${noun}${named}${where}. ` +
         `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
     );
 }
 
+/** Control, format, surrogate, and line or paragraph separator code points, which include C1 and bidi controls. */
+const DISPLAY_UNSAFE = /^[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]$/u;
+const SHORT_ESCAPES: Readonly<Record<string, string>> = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\f": "\\f",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+};
+
+function displayCodePoint(char: string): string {
+    const short = SHORT_ESCAPES[char];
+    if (short !== undefined) return short;
+    if (!DISPLAY_UNSAFE.test(char)) return char;
+    const hex = (char.codePointAt(0) ?? 0).toString(16);
+    return hex.length <= 4 ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
+}
+
+/** Escaping stops once the shown text reaches `MAX_SHOWN_SEGMENT_CHARS`, so a long key costs bounded work. */
+function shownSegment(segment: string): string {
+    let shown = "";
+    for (const char of segment) {
+        const piece = displayCodePoint(char);
+        if (shown.length + piece.length > MAX_SHOWN_SEGMENT_CHARS) return `${shown}…`;
+        shown += piece;
+    }
+    return shown;
+}
+
+/** A long path keeps its tail, which holds the file name. */
+function shownFilePath(path: string): string {
+    const pieces = Array.from(path, displayCodePoint);
+    let length = 0;
+    let start = pieces.length;
+    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= MAX_SHOWN_FILE_PATH_CHARS) {
+        start--;
+        length += pieces[start]?.length ?? 0;
+    }
+    const tail = pieces.slice(start).join("");
+    return start > 0 ? `…${tail}` : tail;
+}
+
 /**
- * `{env:}` and `{file:}` substitution can put a secret in a key. `shownKeyPath` reveals a
- * nonnumeric segment only when `writtenText` contains its JSON-quoted string.
+ * `{env:}` and `{file:}` substitution can put a secret in a key. `written` is the parsed written
+ * file, or `undefined` when that text does not parse. The walk follows `path` through own
+ * properties of `written` and shows a name only when the written object at that position has an
+ * own property with that name; otherwise it shows `<key>`, and every name below it is `<key>`.
+ * Index segments always show.
  */
-function shownKeyPath(path: readonly PropertyKey[], writtenText: string): string {
-    return path
-        .map((segment) => {
-            if (typeof segment === "number") return `[${segment}]`;
-            const key = String(segment);
-            return writtenText.includes(JSON.stringify(key)) ? key : "<key>";
-        })
-        .join(".");
+function shownKeyPath(
+    path: readonly PropertyKey[],
+    written: Record<string, unknown> | undefined,
+): string {
+    const shown: string[] = [];
+    let node: unknown = written;
+    for (const [depth, segment] of path.entries()) {
+        if (depth === MAX_SHOWN_PATH_SEGMENTS) {
+            shown.push("…");
+            break;
+        }
+        if (typeof segment === "number") {
+            shown.push(`[${segment}]`);
+            node = Array.isArray(node) ? node[segment] : undefined;
+            continue;
+        }
+        const name = String(segment);
+        if (isRecord(node) && Object.hasOwn(node, name)) {
+            shown.push(shownSegment(name));
+            node = node[name];
+        } else {
+            shown.push("<key>");
+            node = undefined;
+        }
+    }
+    return shown.join(".");
+}
+
+/** Unknown keys of one schema object: the object's path from the config root and the keys it holds. */
+export interface UnknownConfigKeyGroup {
+    parentPath: readonly PropertyKey[];
+    keys: readonly string[];
+}
+
+/**
+ * Returns the unknown key paths of `raw`, grouped by the object that holds them: each key's path is
+ * `[...group.parentPath, key]`.
+ */
+export function unknownConfigKeyGroups(raw: Record<string, unknown>): UnknownConfigKeyGroup[] {
+    const result = EidnaraConfigSchema.safeParse(raw);
+    if (result.success) return [];
+    return result.error.issues.flatMap((issue) =>
+        issue.code === "unrecognized_keys" ? [{ parentPath: issue.path, keys: issue.keys }] : [],
+    );
 }
 
 /**
  * Throws `UnknownConfigKeyError` when `raw` holds a key the schema does not recognize; invalid
  * values of known keys keep their recovery policy. With a `source`, the error reports
- * `source.path` and the key paths formatted by `shownKeyPath`.
+ * `source.path` and the first key paths formatted by `shownKeyPath` against one parse of
+ * `source.writtenText`. Without a `source`, its `configPath` is `undefined` and its `keys` is empty.
  */
 export function assertKnownConfigKeys(
     raw: Record<string, unknown>,
     source?: ConfigKeySource,
 ): void {
-    const result = EidnaraConfigSchema.safeParse(raw);
-    if (result.success) return;
-    const unknown = result.error.issues.flatMap((issue) =>
-        issue.code === "unrecognized_keys" ? issue.keys.map((key) => [...issue.path, key]) : [],
-    );
-    if (unknown.length === 0) return;
-    throw new UnknownConfigKeyError(
-        source?.path,
-        source === undefined ? [] : unknown.map((path) => shownKeyPath(path, source.writtenText)),
-    );
+    const groups = unknownConfigKeyGroups(raw);
+    let total = 0;
+    for (const group of groups) total += group.keys.length;
+    if (total === 0) return;
+    const keys: string[] = [];
+    if (source !== undefined) {
+        const written = parseWrittenConfig(source.writtenText);
+        for (const { parentPath, keys: groupKeys } of groups) {
+            for (const key of groupKeys.slice(0, MAX_SHOWN_KEY_PATHS - keys.length)) {
+                keys.push(shownKeyPath([...parentPath, key], written));
+            }
+        }
+    }
+    throw new UnknownConfigKeyError(source?.path, keys, total - keys.length);
+}
+
+function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
+    try {
+        const written = parseConfigJsonc(writtenText);
+        return isRecord(written) ? written : undefined;
+    } catch {
+        return undefined;
+    }
 }

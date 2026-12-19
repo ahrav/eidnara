@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as config from "./config";
-import { __ignoredNotificationTest } from "./hooks/context/send-session-notification";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "./features/context/project-identity";
+import * as moduleTransport from "./hooks/context/module-transport";
+import * as startNoticeDelivery from "./plugin/start-notice-delivery";
+import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 
 let importCounter = 0;
@@ -17,21 +23,30 @@ async function freshPluginServer() {
 
 function fakeClient() {
     const prompt = mock(async (_input: unknown) => ({}));
-    return {
-        prompt,
-        client: {
-            config: {
-                get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
-                providers: async () => ({ data: { providers: [] } }),
-            },
-            session: {
-                list: async () => [],
-                get: async () => ({ title: "Investigating the flaky cache" }),
-                messages: async () => [],
-                prompt,
-            },
+    const promptAsync = mock(async (_input: unknown) => ({}));
+    const accessed: string[] = [];
+    const target = {
+        config: {
+            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
+            providers: async () => ({ data: { providers: [] } }),
+        },
+        session: {
+            list: async () => ({
+                data: [{ id: "ses_old", title: "Investigating the flaky cache" }],
+            }),
+            get: async () => ({ data: { title: "Investigating the flaky cache" } }),
+            messages: async () => ({ data: [] }),
+            prompt,
+            promptAsync,
         },
     };
+    const client = new Proxy(target, {
+        get(object, property, receiver) {
+            accessed.push(String(property));
+            return Reflect.get(object, property, receiver);
+        },
+    });
+    return { client, accessed, prompt, promptAsync };
 }
 
 function writeConfig(path: string, value: unknown): string {
@@ -40,21 +55,16 @@ function writeConfig(path: string, value: unknown): string {
     return path;
 }
 
-function promptedTexts(prompt: ReturnType<typeof fakeClient>["prompt"]): string[] {
-    return prompt.mock.calls.map(
-        ([input]) =>
-            (input as { body: { parts: Array<{ text: string }> } }).body.parts[0]?.text ?? "",
-    );
-}
-
-async function waitForPrompt(prompt: ReturnType<typeof fakeClient>["prompt"]): Promise<void> {
-    for (let attempt = 0; attempt < 200 && prompt.mock.calls.length === 0; attempt++) {
-        await Bun.sleep(5);
-    }
+async function dispose(hooks: Record<string, unknown>, directory: string): Promise<void> {
+    const event = hooks.event as (input: { event: unknown }) => Promise<void>;
+    await event({ event: { type: "server.instance.disposed", properties: { directory } } });
 }
 
 describe("plugin factory with a config file that holds an unknown key", () => {
     let rpcStartSpy: ReturnType<typeof spyOn>;
+    let logSpy: ReturnType<typeof spyOn>;
+    let demandStartSpy: ReturnType<typeof spyOn>;
+    let startNoticeSpy: ReturnType<typeof spyOn>;
     let directory: string;
     let configHome: string;
     let dataHome: string;
@@ -70,15 +80,23 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
         delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
+        // A home directory away from the project gives the project a bindable identity.
+        __setProjectIdentityTestHooks({ homeDirectory: () => join(tmpdir(), "not-the-project") });
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
-        __ignoredNotificationTest.setMidTurnDetector(() => false);
+        logSpy = spyOn(logger, "log");
+        demandStartSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        startNoticeSpy = spyOn(startNoticeDelivery, "createStartNoticeDelivery");
     });
 
     afterEach(() => {
         rpcStartSpy.mockRestore();
-        __ignoredNotificationTest.reset();
+        logSpy.mockRestore();
+        demandStartSpy.mockRestore();
+        startNoticeSpy.mockRestore();
+        __setProjectIdentityTestHooks({});
+        __resetProjectIdentityForTests();
         for (const [key, value] of Object.entries(savedEnv)) {
             if (value === undefined) delete process.env[key];
             else process.env[key] = value;
@@ -88,41 +106,60 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         }
     });
 
-    test("a user config key resolves to notice-only hooks that name the file and key once", async () => {
+    function refusalLogLines(): string[] {
+        return logSpy.mock.calls
+            .map(([message]) => String(message))
+            .filter((message) => message.includes("Eidnara is off"));
+    }
+
+    test("a user config key gives empty hooks and a log line, and the same server activates after repair", async () => {
         const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
             future_feature_flag: true,
         });
-        const fake = fakeClient();
+        const server = await freshPluginServer();
+        const refusedClient = fakeClient();
+        const timerSpy = spyOn(globalThis, "setTimeout");
+        let refused: Record<string, unknown>;
+        try {
+            refused = await server({ directory, client: refusedClient.client });
+        } finally {
+            timerSpy.mockRestore();
+        }
 
-        const hooks = await (await freshPluginServer())({ directory, client: fake.client });
-
-        expect(Object.keys(hooks).sort()).toEqual(["chat.message", "event"]);
-        expect(rpcStartSpy).not.toHaveBeenCalled();
-        const chatMessage = hooks["chat.message"] as (input: {
-            sessionID: string;
-        }) => Promise<void>;
-        await chatMessage({ sessionID: "ses_refused" });
-        await waitForPrompt(fake.prompt);
-        await chatMessage({ sessionID: "ses_refused" });
-        await chatMessage({ sessionID: "ses_other" });
+        expect(refused).toEqual({});
+        expect(timerSpy).not.toHaveBeenCalled();
         await Bun.sleep(20);
-        expect(promptedTexts(fake.prompt)).toEqual([
-            "## ⚠️ Eidnara is off\n\n" +
+        expect(refusedClient.accessed).toEqual([]);
+        expect(refusedClient.prompt).not.toHaveBeenCalled();
+        expect(refusedClient.promptAsync).not.toHaveBeenCalled();
+        expect(rpcStartSpy).not.toHaveBeenCalled();
+        expect(demandStartSpy).not.toHaveBeenCalled();
+        expect(startNoticeSpy).not.toHaveBeenCalled();
+        expect(refusalLogLines()).toEqual([
+            "[eidnara] Eidnara is off: " +
                 `Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
-                "Remove or rename the key, or update Eidnara to a version that recognizes it.",
+                "Remove or rename the key, or update Eidnara to a version that recognizes it. " +
+                "Restart OpenCode after fixing the file.",
         ]);
 
-        // After the unknown key is removed, the next factory call activates Eidnara in the same process.
         writeConfig(configPath, {});
-        const enabled = await (await freshPluginServer())({
-            directory,
-            client: fakeClient().client,
-        });
-        expect(Object.keys(enabled)).toContain("experimental.chat.messages.transform");
-        expect(Object.keys(enabled)).toContain("tool");
+        const enabledClient = fakeClient();
+        const enabled = await server({ directory, client: enabledClient.client });
+        try {
+            expect(rpcStartSpy).toHaveBeenCalledTimes(1);
+            expect(
+                Object.keys((enabled.tool ?? {}) as Record<string, unknown>).length,
+            ).toBeGreaterThan(0);
+            expect(enabledClient.accessed.length).toBeGreaterThan(0);
+            expect(demandStartSpy).toHaveBeenCalledTimes(1);
+            expect(startNoticeSpy).toHaveBeenCalledTimes(1);
+            expect(refusalLogLines()).toHaveLength(1);
+        } finally {
+            await dispose(enabled, directory);
+        }
     });
 
-    test("a project config key names the project file and nested key", async () => {
+    test("a project config key logs the project file and nested key", async () => {
         const configPath = writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), {
             memory: { future_memory_option: 1 },
         });
@@ -130,16 +167,13 @@ describe("plugin factory with a config file that holds an unknown key", () => {
 
         const hooks = await (await freshPluginServer())({ directory, client: fake.client });
 
-        expect(Object.keys(hooks).sort()).toEqual(["chat.message", "event"]);
-        const chatMessage = hooks["chat.message"] as (input: {
-            sessionID: string;
-        }) => Promise<void>;
-        await chatMessage({ sessionID: "ses_project" });
-        await waitForPrompt(fake.prompt);
-        expect(promptedTexts(fake.prompt)).toHaveLength(1);
-        expect(promptedTexts(fake.prompt)[0]).toContain(
-            `"memory.future_memory_option" in ${configPath}.`,
-        );
+        expect(hooks).toEqual({});
+        expect(fake.accessed).toEqual([]);
+        expect(rpcStartSpy).not.toHaveBeenCalled();
+        const lines = refusalLogLines();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain(`"memory.future_memory_option" in ${configPath}.`);
+        expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
     test("any other config load error still rejects the factory", async () => {

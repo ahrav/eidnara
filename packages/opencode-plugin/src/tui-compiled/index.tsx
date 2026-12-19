@@ -12,6 +12,8 @@ import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
+import { UnknownConfigKeyError } from "../config/schema/eidnara";
+import { openCodeConfigRefusalNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
@@ -1085,7 +1087,9 @@ function getModelKeyFromMessages(api, sessionId) {
         }
       }
     }
-  } catch {}
+  } catch {
+    return undefined;
+  }
   return undefined;
 }
 async function showStatusDialog(api, targetSessionId = getSessionId(api)) {
@@ -1180,7 +1184,9 @@ async function waitForTuiProbeHostPaint(api, result) {
   let renderer;
   try {
     renderer = api.renderer;
-  } catch {}
+  } catch {
+    renderer = undefined;
+  }
   if (!renderer || typeof renderer.once !== "function") {
     await new Promise(resolve => setTimeout(resolve, 500));
     result.hostPainted = null;
@@ -1325,14 +1331,24 @@ function registerCommandPaletteEntries(api) {
     return;
   }
 }
-const tui = async (api, _options, meta) => {
+const tui = async (api, _options, _meta) => {
   const directory = api.state.path.directory ?? "";
   // The TUI gates RPC discovery and socket startup so disabled installations perform no idle work.
   // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
   let pluginConfig;
   try {
     pluginConfig = loadPluginConfig(directory);
-  } catch {}
+  } catch (error) {
+    // An unknown key stops server initialization before hook registration, so this toast reports the refusal.
+    if (error instanceof UnknownConfigKeyError) {
+      showToast(api, {
+        message: openCodeConfigRefusalNotice(error),
+        variant: "warning",
+        durationOverrideMs: DEFAULT_TOAST_DURATION_MS
+      });
+      return;
+    }
+  }
   if (pluginConfig?.enabled === false) return;
   // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
   const resolvedCompaction = await resolveCompactionForBoot(api.client);
