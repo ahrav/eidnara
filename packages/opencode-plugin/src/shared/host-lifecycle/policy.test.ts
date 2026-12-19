@@ -2805,6 +2805,46 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
+    test("an expired storage wait observes a probe that rejects after the waiter detaches", async () => {
+        const root = tempDir("eidnara-policy-storage-late-reject-");
+        const { binary } = fakeBinary(root);
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        process.on("unhandledRejection", onUnhandled);
+        let probes = 0;
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    probes += 1;
+                    const until = performance.now() + 1_200;
+                    while (performance.now() < until) {
+                        // spin
+                    }
+                    return new Promise((_, reject) => {
+                        setTimeout(() => reject(new Error("late storage probe failure")), 10);
+                    });
+                },
+            });
+            await expect(
+                policy.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    deadlineMs: 1_000,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "deadline" });
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        } finally {
+            process.off("unhandledRejection", onUnhandled);
+            rmSync(root, { recursive: true, force: true });
+        }
+        expect(probes).toBe(1);
+        expect(unhandled).toEqual([]);
+    }, 20_000);
+
     test("a storage probe that answers after the caller deadline still detaches", async () => {
         const root = tempDir("eidnara-policy-storage-at-deadline-");
         const { binary } = fakeBinary(root);

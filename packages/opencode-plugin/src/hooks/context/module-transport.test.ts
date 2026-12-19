@@ -1133,6 +1133,42 @@ describe("a transport refusal on a managed connection", () => {
         expect(reports).toBe(0);
         expect(demands).toBe(0);
     });
+
+    test("a caller abort or a routed terminal error carrying a refusal code leaves the shared client live", async () => {
+        for (const aborts of [true, false]) {
+            const transport = internals(new HostModuleTransport("/srv/x/unused-eidnara-host.json"));
+            const controller = new AbortController();
+            const client = {
+                request: () =>
+                    Promise.reject(
+                        new HostCallError("terminal", "routed refusal", "connection_limit"),
+                    ),
+            } as unknown as HostClient;
+            transport.client = client;
+            transport.ensureRoute = async () => {
+                if (aborts) controller.abort(refusal("connection_limit"));
+                return {
+                    client,
+                    route: { channel: 7, epoch: 1 } as unknown as RouteHandle,
+                    routeKey: "s\0/srv/x",
+                    generation: 0,
+                };
+            };
+            const generation = transport.connectionGeneration;
+            await expect(
+                transport.call({
+                    sessionId: "s",
+                    projectRoot: "/srv/x",
+                    method: "session.status",
+                    body: { method: "session.status" },
+                    signal: controller.signal,
+                }),
+            ).rejects.toMatchObject({ code: "connection_limit" });
+            expect(transport.client).toBe(client);
+            expect(transport.connectionGeneration).toBe(generation);
+            expect(transport.nextProbeMs).toBe(0);
+        }
+    });
 });
 
 describe("generation-sensitive not-sent outcomes", () => {

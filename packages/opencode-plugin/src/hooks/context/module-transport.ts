@@ -43,7 +43,7 @@ import {
 } from "../../shared/host-lifecycle";
 import { remediationForReason } from "../../shared/host-lifecycle/contract";
 import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
-import type { DemandStartOutcome } from "../../shared/host-lifecycle/policy";
+import { type DemandStartOutcome, transportRefusal } from "../../shared/host-lifecycle/policy";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -454,13 +454,6 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
-}
-
-function transportRefusalCode(
-    error: unknown,
-): "connection_limit" | "transport_quarantined" | undefined {
-    const code = errorCodeOf(error);
-    return code === "connection_limit" || code === "transport_quarantined" ? code : undefined;
 }
 
 /** The facade throws `HostCallError` only before any body write. */
@@ -965,7 +958,11 @@ export class HostModuleTransport {
                             this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                             turnedOver = true;
                         }
-                    } else if (transportRefusalCode(error) !== undefined) {
+                    } else if (
+                        !callerAborted &&
+                        !requestInvoked &&
+                        transportRefusal(error) !== undefined
+                    ) {
                         // The identity check protects a replacement client from a stale refusal.
                         const failed = ensuredRoute?.client ?? connected.client;
                         if (failed && this.client === failed) {
@@ -1498,7 +1495,7 @@ export class HostModuleTransport {
 
     private reportTransportRefusal(error: unknown): void {
         if (this.connectionOrigin !== "managed-default") return;
-        const refusal = transportRefusalCode(error);
+        const refusal = transportRefusal(error);
         if (refusal !== undefined)
             this.demandStart?.refused?.(refusal, remediationForReason(refusal));
     }

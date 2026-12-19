@@ -17,6 +17,7 @@
 
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { isRecord } from "../record-type-guard";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
 import {
@@ -320,8 +321,9 @@ function unprovenCompatibility(result: DaemonResultV1): DaemonResultV1 {
 
 type TransportRefusal = "connection_limit" | "transport_quarantined";
 
-function transportRefusal(error: unknown): TransportRefusal | undefined {
-    const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+export function transportRefusal(error: unknown): TransportRefusal | undefined {
+    if (!isRecord(error) || error.name !== "HostClientError") return undefined;
+    const code = error.code;
     return code === "connection_limit" || code === "transport_quarantined" ? code : undefined;
 }
 
@@ -834,22 +836,6 @@ export class HostLifecyclePolicy {
                 reject(new WaiterDetachedError(kind));
             };
             const onAbort = (): void => detach("aborted");
-            if (signal) {
-                if (signal.aborted) {
-                    detach("aborted");
-                    return;
-                }
-                signal.addEventListener("abort", onAbort, { once: true });
-            }
-            if (deadlineAt !== undefined) {
-                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
-                const delayMs = deadlineAt - monotonicNow();
-                if (delayMs <= 0) {
-                    detach("deadline");
-                    return;
-                }
-                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
-            }
             shared.then(
                 (value) => {
                     if (settled) return;
@@ -876,6 +862,22 @@ export class HostLifecyclePolicy {
                     reject(error instanceof Error ? error : new Error(String(error)));
                 },
             );
+            if (signal) {
+                if (signal.aborted) {
+                    detach("aborted");
+                    return;
+                }
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            if (deadlineAt !== undefined) {
+                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
+                const delayMs = deadlineAt - monotonicNow();
+                if (delayMs <= 0) {
+                    detach("deadline");
+                    return;
+                }
+                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+            }
         });
     }
 

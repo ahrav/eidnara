@@ -657,6 +657,8 @@ const SHUTDOWN_FAILED: &str = "shutdown_failed";
 enum AuthFailure {
     /// `Refused` pairs the `ClientError` code with the daemon identified by `refused_by()`.
     Refused(&'static str, RefusingDaemon),
+    /// `Expired` reports only that the caller's deadline elapsed.
+    Expired,
     Failed,
 }
 
@@ -677,7 +679,7 @@ impl Runtime {
     fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, AuthFailure> {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(AuthFailure::Failed);
+            return Err(AuthFailure::Expired);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
@@ -693,7 +695,7 @@ impl Runtime {
                     Some(refusing) => Err(AuthFailure::Refused(error.code(), refusing.clone())),
                     None => Err(AuthFailure::Failed),
                 },
-                Err(_) => Err(AuthFailure::Failed),
+                Err(_) => Err(AuthFailure::Expired),
             }
         })
     }
@@ -935,7 +937,7 @@ fn start_phase(
     };
     let mut refused_by: Option<(&'static str, RefusingDaemon)> = None;
     loop {
-        // Deadline expiry and `successor_auth_gated()` preserve `refused_by`; an attempt that runs keeps a refusal only when the daemon refused it in place of a grant.
+        // Deadline expiry, an `Expired` attempt, and `successor_auth_gated()` preserve `refused_by`. `Refused` updates `refused_by`; a grant or `Failed` clears it.
         let attempt = if Instant::now() >= deadline || successor_auth_gated() {
             None
         } else if publication.exists() {
@@ -957,7 +959,7 @@ fn start_phase(
                 refused_by = None;
                 None
             }
-            None => None,
+            Some(Err(AuthFailure::Expired)) | None => None,
         };
         // `runtime.authenticate` can authenticate a stale publication for another endpoint, so authentication alone cannot identify this root's daemon.
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
@@ -1053,10 +1055,6 @@ fn start_phase(
                 if !daemon_version_compatible(&refusing.daemon_ver) {
                     child.terminate(phase_cap(STOP_TEARDOWN));
                     return refused("stopped", "incompatible_daemon", true);
-                }
-                if launcher_envelope.commit_selection(&publication).is_err() {
-                    child.terminate(phase_cap(STOP_TEARDOWN));
-                    return refused("stopped", "internal_error", true);
                 }
                 // The child keeps serving with its selection committed; `daemon_ver` comes from the refusal.
                 return refused("running", refusal, true);
@@ -1728,7 +1726,7 @@ fn cmd_start(
                     });
                     return result;
                 }
-                Err(AuthFailure::Failed) => {
+                Err(AuthFailure::Failed | AuthFailure::Expired) => {
                     return match probe() {
                         Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                             start_from_stopped(launcher_envelope)
@@ -2035,7 +2033,7 @@ fn cmd_restart(
                     .with_effects(effects(false, false));
             }
             // The incumbent can exit between the settle probe and this attempt; a stopped observation continues on the stopped path so the command restores service instead of reporting a daemon that is gone.
-            Err(AuthFailure::Failed) => match probe() {
+            Err(AuthFailure::Failed | AuthFailure::Expired) => match probe() {
                 Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                     observed = fresh;
                     None

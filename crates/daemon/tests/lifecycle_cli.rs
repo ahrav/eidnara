@@ -1087,7 +1087,8 @@ async fn lifecycle_commands_name_a_full_connection_table() {
 }
 
 /// The gate stays closed until every slot of the successor is held, so the launcher's first attempt meets a full
-/// connection table.
+/// connection table. If the launcher attempts to fsync its selection, `EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC`
+/// forces that fsync to fail.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn run_against_a_full_successor(
     data: &Path,
@@ -1099,9 +1100,16 @@ async fn run_against_a_full_successor(
     let gate_arg = gate.to_str().expect("gate path");
     let deadline = Instant::now() + BUDGET;
     loop {
-        let mut child = cli_command(data, args, &[("EIDNARA_HOST_TEST_AUTH_GATE", gate_arg)])
-            .spawn()
-            .expect("eidnara-host spawns");
+        let mut child = cli_command(
+            data,
+            args,
+            &[
+                ("EIDNARA_HOST_TEST_AUTH_GATE", gate_arg),
+                ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
+            ],
+        )
+        .spawn()
+        .expect("eidnara-host spawns");
         drop(child.stdin.take());
         let successor = loop {
             if let Ok(info) = host_runtime::read_connection_file(publication_of(data))
@@ -1183,6 +1191,10 @@ async fn a_full_successor_keeps_serving_and_names_the_connection_limit() {
             .find(|check| check["id"] == "artifact.current_generation")
             .expect("a spawned successor carries the generation check");
         assert_eq!(generation["status"], "pass");
+        assert!(
+            selection_path(&data).exists(),
+            "the selection the child committed stands"
+        );
         value
     };
 
@@ -1235,6 +1247,69 @@ async fn a_full_successor_keeps_serving_and_names_the_connection_limit() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(daemon_id(&data), successor);
+    let out = stop_until_stopped(&data);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
+}
+
+/// With every connection slot occupied and a 60-second phase cap, the test schedules `SIGSTOP` for 59 seconds after
+/// launch. `start` reports the refusal an earlier attempt recorded, and an admitted client reaches the successor.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_last_attempt_cut_by_the_deadline_keeps_the_recorded_refusal() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    let gate = root.path().join("auth-gate");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let gate_arg = gate.to_str().expect("gate path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let launched = Instant::now();
+    let mut child = cli_command(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        &[
+            ("EIDNARA_HOST_TEST_AUTH_GATE", gate_arg),
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "60000"),
+        ],
+    )
+    .spawn()
+    .expect("eidnara-host spawns");
+    drop(child.stdin.take());
+    let publication = publication_of(&data);
+    while host_runtime::read_connection_file(&publication).is_err() {
+        assert!(launched.elapsed() < BUDGET, "no successor published");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let held = hold_every_slot(&publication).await;
+    let pid = host_runtime::probe_lifecycle(Some(&data), &host_runtime::ProbeFreshness::default())
+        .expect("probe")
+        .record
+        .expect("lifecycle record")
+        .pid as libc::pid_t;
+    std::fs::write(&gate, b"open").expect("gate opens");
+    tokio::time::sleep_until((launched + Duration::from_secs(59)).into()).await;
+    // SAFETY: `kill` has no memory effects; `pid` names the successor this test started.
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
+    let out = cli_output(child.wait_with_output().expect("eidnara-host exits"));
+    // SAFETY: `kill` has no memory effects; `pid` names the successor that `SIGSTOP` suspended.
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
+    assert_eq!(out.code, 1, "{} {}", out.stdout, out.stderr);
+    let value = out.json();
+    assert_result(&value, "start", false, "running", "connection_limit");
+    assert_eq!(value["versions"]["proof"], Value::Null);
+    held[0]
+        .host_status()
+        .await
+        .expect("an admitted client still reaches the successor");
+    for client in held {
+        client.close().await.expect("client closes");
+    }
     let out = stop_until_stopped(&data);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     janitor.active = false;
