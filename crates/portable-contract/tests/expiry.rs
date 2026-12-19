@@ -42,7 +42,8 @@ fn an_unparsable_text_never_expires() {
         "Rejected strategy: force push\nRejection reason: loses history\nExpires at: 1000\n"
             .to_owned(),
         "Trigger: deploy\nRejection reason: loses history\nExpires at: 1000\n".to_owned(),
-        format!("{REQUIRED}trigger: lower case\nExpires at: 1000\n"),
+        // A case-blind match of labels would read this line as `Expires at`.
+        format!("{REQUIRED}expires at: 1000\n"),
         "Trigger: deploy\nRejected strategy: force push\nRejection reason:   \nExpires at: 1000\n"
             .to_owned(),
         format!("{REQUIRED}just words\nExpires at: 1000\n"),
@@ -120,4 +121,29 @@ fn trimming_removes_u_feff_and_keeps_u_0085() {
         &format!("{REQUIRED}\u{85}\nExpires at: 1000\n"),
         u64::MAX
     ));
+}
+
+/// ECMAScript's WhiteSpace and LineTerminator code points, but the line feed, which splits lines: listed from the
+/// ECMAScript specification and Unicode's category Zs, not from the function under test.
+const ECMASCRIPT_TRIMMED: [char; 24] = [
+    '\u{9}', '\u{b}', '\u{c}', '\u{d}', ' ', '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}',
+    '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}',
+    '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+];
+
+#[test]
+fn trimming_removes_exactly_what_ecmascript_trims() {
+    for c in ECMASCRIPT_TRIMMED {
+        let text = with_expiry(&format!("{c}1000{c}"));
+        assert!(expired_at(&text, 1000), "U+{:04X} is trimmed", u32::from(c));
+    }
+    // NEXT LINE, ZERO WIDTH SPACE and an information separator are no white space in ECMAScript.
+    for c in ['\u{85}', '\u{200b}', '\u{1c}'] {
+        let text = with_expiry(&format!("{c}1000{c}"));
+        assert!(
+            !expired_at(&text, u64::MAX),
+            "U+{:04X} is kept",
+            u32::from(c)
+        );
+    }
 }

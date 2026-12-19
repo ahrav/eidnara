@@ -21,8 +21,8 @@ const LABELS: [&str; 11] = [
 /// How many labels at the head of [`LABELS`] are required.
 const REQUIRED: usize = 3;
 
-/// The position of `Expires at` in [`LABELS`].
-const EXPIRES_AT: usize = 10;
+/// The position of `Expires at`, the last of [`LABELS`].
+const EXPIRES_AT: usize = LABELS.len() - 1;
 
 /// The latest expiry, 2^53 - 1, the largest integer ECMAScript's numbers hold exactly.
 const MAX_EXPIRY_MS: u64 = (1 << 53) - 1;
@@ -74,7 +74,8 @@ fn expiry(summary: &str) -> Option<u64> {
 
 /// `text` without the leading and trailing characters that ECMAScript's `String.prototype.trim` removes: its
 /// white space (U+0009, U+000B, U+000C, U+0020, U+00A0, U+FEFF and the category Zs) and its line terminators
-/// (U+000A, U+000D, U+2028, U+2029).
+/// (U+000A, U+000D, U+2028, U+2029). The set is listed, not derived from [`char::is_whitespace`], so that it
+/// stays ECMAScript's whatever Rust's tables do.
 fn js_trim(text: &str) -> &str {
     text.trim_matches(|c: char| {
         matches!(

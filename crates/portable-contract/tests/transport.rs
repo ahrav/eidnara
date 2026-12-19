@@ -7,9 +7,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, BindReply, BindRequest, Canceller, Candidate, Client, FindAnswer, FindBody,
-    FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
-    Request, decode_request,
+    BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, FindAnswer,
+    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Reply, Request, decode_request,
 };
 
 /// The gateway's side of the two pipes.
@@ -179,11 +179,27 @@ fn an_unknown_field_is_ignored_and_an_unknown_outcome_reads_as_unavailable() {
 }
 
 #[test]
+fn stray_lines_do_not_stretch_the_wait() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let id = peer.request_id();
+        for _ in 0..6 {
+            thread::sleep(Duration::from_millis(80));
+            peer.send(&read_answer(&format!("{id}x"), "denied"));
+        }
+        peer.send(&read_answer(&id, "missing"));
+        peer
+    });
+    assert_eq!(client.read(read_request(50)), Reply::Unavailable);
+    drop(peer.join().unwrap());
+}
+
+#[test]
 fn an_answer_behind_the_deadline_but_inside_the_grace_is_delivered() {
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
-        // The deadline is 50 ms and the grace 250 ms more.
-        thread::sleep(Duration::from_millis(150));
+        // The deadline is 50 ms and the grace 250 ms more; the wait starts after the write, so the answer comes
+        // behind the deadline.
+        thread::sleep(Duration::from_millis(60));
         peer.send(&found_answer(&id));
     });
     assert_eq!(found(client.find(find_request(50))), 1);
@@ -382,9 +398,15 @@ fn an_end_seen_while_no_request_is_pending_writes_no_later_line() {
         requests
     });
     let requests = peer.join().unwrap();
-    // The reader thread reads the end at once; the wait lets it queue the end before the request.
-    thread::sleep(Duration::from_millis(100));
-    assert!(client.take_end());
+    // The reader thread queues the end in its own time.
+    let waited = Instant::now();
+    while !client.take_end() {
+        assert!(
+            waited.elapsed() < Duration::from_secs(5),
+            "the end is reported"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     assert!(!client.take_end());
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
     drop(client);
@@ -420,7 +442,7 @@ fn a_last_line_with_no_newline_is_not_delivered() {
 }
 
 #[test]
-fn a_line_the_gateway_does_not_read_bounds_the_call_and_ends_the_gateway() {
+fn a_line_the_gateway_does_not_read_bounds_each_call_and_a_line_behind_it_is_never_written() {
     let (mut client, peer) = connect(|peer, _| {
         // The peer reads nothing for two seconds and keeps both pipes open.
         thread::sleep(Duration::from_secs(2));
@@ -442,9 +464,96 @@ fn a_line_the_gateway_does_not_read_bounds_the_call_and_ends_the_gateway() {
         waited < Duration::from_millis(1500),
         "each call ended at its deadline and grace, not {waited:?}"
     );
-    assert!(client.take_end(), "the second call found the input wedged");
+    assert!(
+        !client.take_end(),
+        "a gateway behind on its input is not ended"
+    );
+    let peer = peer.join().unwrap();
     drop(client);
-    drop(peer.join().unwrap());
+    assert_eq!(peer.remaining(), 1, "the second line was never written");
+}
+
+#[test]
+fn a_gateway_behind_on_a_cancelled_request_keeps_serving() {
+    let (mut client, peer) = connect(|mut peer, canceller| {
+        peer.request_id();
+        canceller.cancel();
+        // The gateway works the cancelled request inside its deadline and reads nothing meanwhile.
+        thread::sleep(Duration::from_millis(1000));
+        peer.request_id();
+        let next = peer.request_id();
+        // The answer comes inside the deadline and the grace counted from the write, and past them counted from
+        // the call, which came about 400 ms before the write.
+        thread::sleep(Duration::from_millis(1000));
+        peer.send(&read_answer(&next, "denied"));
+        peer
+    });
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    let field = "x".repeat(4000);
+    assert_eq!(
+        client.find(find_with_candidates(50, 100, &field)),
+        Reply::Unavailable
+    );
+    // Its line waits behind the large one past its time, so it is never written.
+    assert_eq!(client.read(read_request(50)), Reply::Unavailable);
+    assert!(!client.take_end());
+    assert_eq!(
+        outcome(client.read(read_request(1000))),
+        ReadOutcome::Denied
+    );
+    let peer = peer.join().unwrap();
+    assert!(!client.take_end());
+    drop(client);
+    assert_eq!(peer.remaining(), 0);
+}
+
+struct Panics;
+
+impl std::io::Read for Panics {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        panic!("a reader that fails by panic")
+    }
+}
+
+impl BufRead for Panics {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        panic!("a reader that fails by panic")
+    }
+
+    fn consume(&mut self, _: usize) {}
+}
+
+impl Write for Panics {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        panic!("a writer that fails by panic")
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_reader_that_panics_ends_the_gateway() {
+    let (_requests, to_peer) = pipe().unwrap();
+    let mut client = Client::new(Panics, to_peer).unwrap();
+    let started = Instant::now();
+    assert_eq!(
+        client.bind(bind_request(), Duration::from_secs(5)),
+        BindReply::Unavailable
+    );
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(client.take_end());
+}
+
+#[test]
+fn a_writer_that_panics_ends_the_gateway() {
+    let (from_peer, _answers) = pipe().unwrap();
+    let mut client = Client::new(BufReader::new(from_peer), Panics).unwrap();
+    let started = Instant::now();
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(client.take_end());
 }
 
 #[test]
@@ -469,6 +578,36 @@ fn a_request_the_contract_refuses_is_refused_by_the_client_and_not_written() {
     // Each control byte escapes to six bytes, so the line passes the bound though every field is in range.
     let escaped = "\u{1}".repeat(4096);
     refused(client.find(find_with_candidates(5000, 1024, &escaped)));
+    let read = client.read(ReadRequest {
+        deadline_ms: 0,
+        ..read_request(5000)
+    });
+    assert!(matches!(
+        read,
+        Reply::Answer(ReadAnswer {
+            request_id: Some(_),
+            body: ReadBody::Refused {
+                refusal: Refusal::MalformedRequest
+            },
+        })
+    ));
+    let bind = client.bind(
+        BindRequest {
+            versions: Vec::new(),
+            ..bind_request()
+        },
+        Duration::from_secs(5),
+    );
+    assert!(matches!(
+        bind,
+        BindReply::Answer(BindAnswer {
+            request_id: Some(_),
+            body: BindBody::Refused {
+                refusal: Refusal::MalformedRequest,
+                versions: None
+            },
+        })
+    ));
     let peer = peer.join().unwrap();
     assert!(!client.take_end());
     drop(client);
@@ -526,15 +665,14 @@ fn every_request_carries_a_request_id_of_its_own() {
     };
     let (mut first, first_peer) = connect(script);
     let (mut second, second_peer) = connect(script);
+    // The caller's own id is overwritten, so a caller cannot make two requests share one.
+    let request = || ReadRequest {
+        request_id: "fixed".to_owned(),
+        ..read_request(5000)
+    };
     for _ in 0..3 {
-        assert_eq!(
-            outcome(first.read(read_request(5000))),
-            ReadOutcome::Missing
-        );
-        assert_eq!(
-            outcome(second.read(read_request(5000))),
-            ReadOutcome::Missing
-        );
+        assert_eq!(outcome(first.read(request())), ReadOutcome::Missing);
+        assert_eq!(outcome(second.read(request())), ReadOutcome::Missing);
     }
     drop((first, second));
     let ids: Vec<String> = [first_peer, second_peer]

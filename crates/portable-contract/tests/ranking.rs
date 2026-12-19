@@ -129,3 +129,17 @@ fn vowel_signs_keep_a_word_whole_and_a_virama_splits_it() {
     // A combining acute accent splits a word too.
     assert_eq!(query_terms("cafe\u{301}s"), ["cafe"]);
 }
+
+#[test]
+fn an_entry_s_place_depends_on_that_entry_alone() {
+    // A weight by how rare a term is among the entries would put "d" first: only "d" holds "gamma".
+    let entries = [
+        entry("alpha beta", 1, "a"),
+        entry("alpha beta", 1, "b"),
+        entry("alpha beta", 1, "c"),
+        entry("gamma", 9, "d"),
+    ];
+    assert_eq!(rank("alpha beta gamma", 5, &entries), [0, 1, 2, 3]);
+    let reversed = [entries[3], entries[2], entries[1], entries[0]];
+    assert_eq!(rank("alpha beta gamma", 5, &reversed), [3, 2, 1, 0]);
+}

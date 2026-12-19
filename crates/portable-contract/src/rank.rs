@@ -1,6 +1,4 @@
-//! The reference ranking function, which both providers of release 1 call. It is outside the contract: scoring is
-//! the provider's and may change between builds, and the contract promises its two ranking guarantees alone (the
-//! section "What Find promises" of the contract document). No answer exposes the order's reasons.
+//! The reference ranking function, which both providers of release 1 call; [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -39,6 +37,10 @@ pub fn query_terms(query: &str) -> Vec<String> {
 }
 
 /// The positions in `entries` of at most `limit` results, best first.
+///
+/// This function is outside the contract: scoring is the provider's and may change between builds, and the
+/// contract promises its two ranking guarantees alone (the section "What Find promises" of the contract
+/// document). A caller relies on no other property of the order, and no answer exposes its reasons.
 ///
 /// An entry is a result when its lowered text contains at least one term of [`query_terms`]. Results order by
 /// the count of distinct terms they contain, more first, then by the higher recency, then by the lower id in byte

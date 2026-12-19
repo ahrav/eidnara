@@ -8,7 +8,9 @@
 //! fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
-//! within one version. A release of this crate that adds a public field raises its minor version.
+//! within one version. A release of this crate that adds a public field raises its minor version. The client's
+//! reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the caller; a
+//! release that adds a variant raises the minor version too.
 //!
 //! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions that
 //! every provider calls: the expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is
