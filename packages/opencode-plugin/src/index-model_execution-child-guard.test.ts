@@ -1,18 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as config from "./config";
 import * as rpcServer from "./shared/rpc-server";
+import { freshPluginServer } from "./testing/plugin-server";
 
 // EIDNARA_MODEL_EXECUTION_CHILD="1" returns before config load.
 const CHILD_GUARD_SENTINEL = "CHILD-GUARD-SIDE-EFFECT";
-
-let importCounter = 0;
-
-async function freshPluginServer() {
-    const module = (await import(`./index.ts?model_execution-guard=${importCounter++}`)) as {
-        default: { id: string; server: (ctx: unknown) => Promise<unknown> };
-    };
-    return module.default.server;
-}
 
 function minimalCtx() {
     return { directory: "/tmp/model_execution-guard-test", client: {} };

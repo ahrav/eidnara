@@ -312,7 +312,8 @@ repository, on the evaluation host.
 
 ### D22. A config file refusal reaches the user through the log and a host display surface
 
-- State: in force from 2026-12-19.
+- State: in force from 2026-12-19 for unknown-key refusals. D23 replaces the prompt-writer path that the last
+  sentence of its reason describes for the OpenCode daemon start notices and config warnings.
 - Choice: when an Eidnara config file holds an unknown key, the OpenCode server writes the refusal to the Eidnara
   log at error level and returns no hooks, and the OpenCode TUI entry shows it in a host dialog from its own read
   of the file. Pi shows it with `ctx.ui.notify` from the refused factory run's own `session_start` handler, or as
@@ -325,3 +326,23 @@ repository, on the evaluation host.
   config refusal queued there would show in another instance's session. The daemon start notices and config
   warnings still go through the prompt writer; that path is a separate change.
 - Evidence: the review round of 2026-12-19 on `fix/unknown-config-key-leaves-eidnara-off`, findings C29 and C31.
+
+### D23. OpenCode startup notices are TUI toasts and log lines
+
+- State: in force from 2026-12-19.
+- Choice: the OpenCode server writes each config warning to the Eidnara log at warn level and each announced daemon
+  start refusal at error level, and it writes neither to a session. The OpenCode TUI entry shows the warnings of its
+  own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning
+  toast. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
+  hello backlog replays. When none is registered, the instance holds the latest refusal and its RPC server hands it
+  to the next authenticated TUI hello once; a managed start that succeeds first, or the instance's disposal, drops
+  it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts
+  get the log lines alone.
+- Reason: the D22 reason. An automatic `noReply` prompt can commit an undo the user has pending, and a global entry
+  in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
+  toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
+  no in-session copy of either notice.
+- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results, and the forced conflict
+  and fold authority warnings keep their session writes.
+- Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
+  C4, C5, and C9.

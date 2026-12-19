@@ -127,6 +127,8 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
+export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
@@ -144,7 +146,7 @@ export function managedStartNotice(
             : reason === "unsupported_install_layout"
               ? "The daemon payload resolves from an npm install of the Eidnara package; install it with npm or `eidnara setup`."
               : suggested;
-    return [lead, hint, "Run `eidnara doctor` for details."].filter(Boolean).join(" ");
+    return [lead, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
 
 /**

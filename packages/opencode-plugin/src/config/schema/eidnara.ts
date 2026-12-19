@@ -1093,23 +1093,41 @@ const SHORT_ESCAPES: Readonly<Record<string, string>> = {
     "\t": "\\t",
 };
 
-function displayCodePoint(char: string): string {
-    const short = SHORT_ESCAPES[char];
-    if (short !== undefined) return short;
+function escapePlainCodePoint(char: string): string {
     if (!DISPLAY_UNSAFE.test(char)) return char;
     const hex = (char.codePointAt(0) ?? 0).toString(16);
     return hex.length <= 4 ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
 }
 
-/** Escaping stops once the shown text reaches `MAX_SHOWN_SEGMENT_CHARS`, so a long key costs bounded work. */
-function shownSegment(segment: string): string {
+function displayCodePoint(char: string): string {
+    return SHORT_ESCAPES[char] ?? escapePlainCodePoint(char);
+}
+
+/**
+ * The scan stops at the first escaped piece that would take the shown text past `limit` UTF-16
+ * units, so the cut falls between whole escapes.
+ */
+function shownPrefix(text: string, limit: number, encode: (char: string) => string): string {
     let shown = "";
-    for (const char of segment) {
-        const piece = displayCodePoint(char);
-        if (shown.length + piece.length > MAX_SHOWN_SEGMENT_CHARS) return `${shown}…`;
+    for (const char of text) {
+        const piece = encode(char);
+        if (shown.length + piece.length > limit) return `${shown}…`;
         shown += piece;
     }
     return shown;
+}
+
+function shownSegment(segment: string): string {
+    return shownPrefix(segment, MAX_SHOWN_SEGMENT_CHARS, displayCodePoint);
+}
+
+/**
+ * Each code point that matches `DISPLAY_UNSAFE` takes a `\uXXXX` or `\u{X}` escape, and every
+ * other code point stays literal. On overflow the result is the longest prefix of whole encoded
+ * code points that fits within `limit` UTF-16 units, followed by `…`.
+ */
+export function shownPlainText(text: string, limit: number): string {
+    return shownPrefix(text, limit, escapePlainCodePoint);
 }
 
 /**

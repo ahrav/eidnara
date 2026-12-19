@@ -7,15 +7,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "./features/context/project-identity";
 import * as rpcServer from "./shared/rpc-server";
-
-let importCounter = 0;
-
-async function freshPluginServer() {
-    const module = (await import(`./index.ts?rpc-project-gate=${importCounter++}`)) as {
-        default: { server: (ctx: unknown) => Promise<Record<string, unknown>> };
-    };
-    return module.default.server;
-}
+import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
 
 function fakeClient() {
     return {
@@ -28,11 +20,6 @@ function fakeClient() {
             messages: async () => ({ data: [] }),
         },
     };
-}
-
-async function dispose(hooks: Record<string, unknown>, directory: string): Promise<void> {
-    const event = hooks.event as (input: { event: unknown }) => Promise<void>;
-    await event({ event: { type: "server.instance.disposed", properties: { directory } } });
 }
 
 describe("RPC server project gate in the plugin entry", () => {
@@ -78,7 +65,7 @@ describe("RPC server project gate in the plugin entry", () => {
         try {
             expect(rpcStartSpy).not.toHaveBeenCalled();
         } finally {
-            await dispose(hooks, directory);
+            await disposeInstance(hooks, directory);
         }
     });
 
@@ -89,7 +76,7 @@ describe("RPC server project gate in the plugin entry", () => {
         try {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
         } finally {
-            await dispose(hooks, directory);
+            await disposeInstance(hooks, directory);
         }
     });
 });

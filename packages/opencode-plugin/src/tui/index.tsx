@@ -2,12 +2,11 @@
 
 import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
-import type { JSX } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { UnknownConfigKeyError } from "../config/schema/eidnara";
+import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
@@ -57,6 +56,52 @@ async function refreshToastDurationMs(): Promise<void> {
 
 function getToastDurationMs(): number {
     return unifiedToastDurationMs;
+}
+
+const MAX_SHOWN_CONFIG_WARNINGS = 5;
+const MAX_SHOWN_CONFIG_WARNING_CHARS = 512;
+
+/** The remedy and any shown/total summary appear above the warning list, so both stay above wrapped warning text. */
+function configWarningToastMessage(warnings: readonly string[]): string {
+    const listed = warnings
+        .slice(0, MAX_SHOWN_CONFIG_WARNINGS)
+        .map((warning) => `- ${shownPlainText(warning, MAX_SHOWN_CONFIG_WARNING_CHARS)}`);
+    return [
+        "Eidnara config warning:",
+        "Run `eidnara doctor --harness opencode` from this project to find its config files and the plugin log, then fix the settings and restart OpenCode.",
+        ...(listed.length < warnings.length
+            ? [`Showing ${listed.length} of ${warnings.length} warnings.`]
+            : []),
+        ...listed,
+    ].join("\n");
+}
+
+function showConfigWarningsOnMount(
+    api: TuiPluginApi,
+    warnings: readonly string[],
+    toastDurationMs: number | undefined,
+): void {
+    const message = configWarningToastMessage(warnings);
+    // Startup config warnings use `DEFAULT_TOAST_DURATION_MS` when `toast_duration_ms` is 0 so the diagnostic stays visible.
+    const durationOverrideMs =
+        typeof toastDurationMs === "number" && toastDurationMs > 0
+            ? toastDurationMs
+            : DEFAULT_TOAST_DURATION_MS;
+    let shown = false;
+    api.slots.register({
+        slots: {
+            app() {
+                if (!shown) {
+                    shown = true;
+                    queueMicrotask(() => {
+                        if (api.lifecycle.signal.aborted) return;
+                        showToast(api, { message, variant: "warning", durationOverrideMs });
+                    });
+                }
+                return null;
+            },
+        },
+    });
 }
 
 function showToast(
@@ -888,7 +933,7 @@ function renderTuiProbeHostArm(api: TuiPluginApi, result: TuiProbeResult): void 
                 return element;
             } catch (error) {
                 result.hostThrew = probeErrorMessage(error);
-                return null as unknown as JSX.Element;
+                return null;
             }
         });
     } catch (error) {
@@ -907,7 +952,7 @@ function renderTuiProbeCustomArm(api: TuiPluginApi, result: TuiProbeResult): voi
                 );
             } catch (error) {
                 result.customThrew = probeErrorMessage(error);
-                return null as unknown as JSX.Element;
+                return null;
             }
         });
     } catch (error) {
@@ -1057,6 +1102,8 @@ function registerCommandPaletteEntries(api: TuiPluginApi): void {
             register?: (cb: () => Array<Record<string, unknown>>) => unknown;
         };
     };
+    // SAFETY: every entry passed through `ApiAny` sets the required fields of its host entry type:
+    // `TuiCommand` for `command.register` and the keymap layer command for `registerLayer`.
     const apiAny = api as unknown as ApiAny;
 
     if (typeof apiAny.keymap?.registerLayer === "function") {
@@ -1153,6 +1200,10 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }
+    }
+    // The entry reports config warnings even when the plugin is disabled.
+    if (pluginConfig?.configWarnings?.length) {
+        showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
     }
     if (pluginConfig?.enabled === false) return;
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.

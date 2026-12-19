@@ -8,18 +8,15 @@ import {
     __setProjectIdentityTestHooks,
 } from "./features/context/project-identity";
 import * as moduleTransport from "./hooks/context/module-transport";
-import * as startNoticeDelivery from "./plugin/start-notice-delivery";
+import * as sessionNotification from "./hooks/context/send-session-notification";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-
-let importCounter = 0;
-
-async function freshPluginServer() {
-    const module = (await import(`./index.ts?config-refusal=${importCounter++}`)) as {
-        default: { server: (ctx: unknown) => Promise<Record<string, unknown>> };
-    };
-    return module.default.server;
-}
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+} from "./testing/plugin-server";
 
 function fakeClient() {
     const prompt = mock(async (_input: unknown) => ({}));
@@ -55,11 +52,6 @@ function writeConfig(path: string, value: unknown): string {
     return path;
 }
 
-async function dispose(hooks: Record<string, unknown>, directory: string): Promise<void> {
-    const event = hooks.event as (input: { event: unknown }) => Promise<void>;
-    await event({ event: { type: "server.instance.disposed", properties: { directory } } });
-}
-
 /** The setTimeout spy isolates client-call assertions from work scheduled through it during factory execution. */
 async function withRecordedTimers<T>(factory: () => Promise<T>): Promise<[T, number[]]> {
     const delays: number[] = [];
@@ -78,33 +70,20 @@ async function withRecordedTimers<T>(factory: () => Promise<T>): Promise<[T, num
     }
 }
 
-const HOST_CONFIG_ENV = [
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "EIDNARA_MODEL_EXECUTION_CHILD",
-    "OPENCODE_CONFIG",
-    "OPENCODE_CONFIG_CONTENT",
-    "OPENCODE_DISABLE_PROJECT_CONFIG",
-    "OPENCODE_DISABLE_AUTOCOMPACT",
-    "OPENCODE_DISABLE_PRUNE",
-] as const;
-
 describe("plugin factory with a config file that holds an unknown key", () => {
     let rpcStartSpy: ReturnType<typeof spyOn>;
     let logErrorSpy: ReturnType<typeof spyOn>;
     let demandStartSpy: ReturnType<typeof spyOn>;
-    let startNoticeSpy: ReturnType<typeof spyOn>;
     let directory: string;
     let configHome: string;
     let dataHome: string;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeEach(() => {
         directory = mkdtempSync(join(tmpdir(), "eidnara-refusal-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-data-"));
-        for (const key of HOST_CONFIG_ENV) savedEnv[key] = process.env[key];
-        for (const key of HOST_CONFIG_ENV) delete process.env[key];
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
         // A home directory away from the project gives the project a bindable identity.
@@ -114,20 +93,15 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         );
         logErrorSpy = spyOn(logger.log, "error").mockImplementation(() => {});
         demandStartSpy = spyOn(moduleTransport, "configureManagedDemandStart");
-        startNoticeSpy = spyOn(startNoticeDelivery, "createStartNoticeDelivery");
     });
 
     afterEach(() => {
         rpcStartSpy.mockRestore();
         logErrorSpy.mockRestore();
         demandStartSpy.mockRestore();
-        startNoticeSpy.mockRestore();
         __setProjectIdentityTestHooks({});
         __resetProjectIdentityForTests();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [directory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -156,7 +130,6 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(refusedClient.promptAsync).not.toHaveBeenCalled();
         expect(rpcStartSpy).not.toHaveBeenCalled();
         expect(demandStartSpy).not.toHaveBeenCalled();
-        expect(startNoticeSpy).not.toHaveBeenCalled();
         expect(refusalLogLines()).toEqual([
             "[eidnara] Eidnara is off: " +
                 `Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
@@ -174,10 +147,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             ).toBeGreaterThan(0);
             expect(enabledClient.accessed.length).toBeGreaterThan(0);
             expect(demandStartSpy).toHaveBeenCalledTimes(1);
-            expect(startNoticeSpy).toHaveBeenCalledTimes(1);
             expect(refusalLogLines()).toHaveLength(1);
         } finally {
-            await dispose(enabled, directory);
+            await disposeInstance(enabled, directory);
         }
     });
 
@@ -202,28 +174,21 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
-    test("the timer recorder sees the 3000 ms delivery timer of an admitted factory with a config warning", async () => {
-        writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), { transform_mode: "ts" });
+    test("the timer recorder sees the 2000 ms resolved-config timer of an admitted factory", async () => {
         const server = await freshPluginServer();
         const fake = fakeClient();
         const [enabled, delays] = await withRecordedTimers(() =>
             server({ directory, client: fake.client }),
         );
         try {
-            expect(delays).toContain(3000);
+            expect(delays).toContain(2000);
         } finally {
-            await dispose(enabled, directory);
+            await disposeInstance(enabled, directory);
         }
     });
 
-    test("a refused instance leaves a healthy instance's daemon refusal listener in place", async () => {
-        const announced: Array<[unknown, string]> = [];
-        startNoticeSpy.mockImplementation((client: unknown) => ({
-            announce: async (notice: string) => {
-                announced.push([client, notice]);
-            },
-            deliverTo: async () => {},
-        }));
+    test("a daemon refusal after a refused instance still requests one warning toast", async () => {
+        const toastSpy = spyOn(sessionNotification, "showTuiToast").mockImplementation(() => true);
         const createLazy = moduleTransport.createLazyManagedDemandStart;
         let onRefusal: ((reason: string, remediation: string | null) => void) | undefined;
         const lazySpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
@@ -248,14 +213,18 @@ describe("plugin factory with a config file that holds an unknown key", () => {
                 expect(onRefusal).toBeDefined();
                 onRefusal?.("fresh_persistent_refusal", null);
 
-                expect(announced).toHaveLength(1);
-                expect(announced[0]?.[0]).toBe(healthyClient.client);
-                expect(announced[0]?.[1]).toContain("fresh_persistent_refusal");
+                const shown = toastSpy.mock.calls
+                    .map(([toast]) => toast as sessionNotification.TuiToast)
+                    .filter((toast) => toast.message.includes("fresh_persistent_refusal"));
+                expect(shown.map(({ title, variant }) => ({ title, variant }))).toEqual([
+                    { title: "⚠️ Eidnara is off", variant: "warning" },
+                ]);
                 expect(refusedClient.accessed).toEqual([]);
             } finally {
-                await dispose(healthy, directory);
+                await disposeInstance(healthy, directory);
             }
         } finally {
+            toastSpy.mockRestore();
             lazySpy.mockRestore();
             rmSync(other, { recursive: true, force: true });
         }

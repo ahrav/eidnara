@@ -8,7 +8,7 @@ import {
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
-import { UnknownConfigKeyError } from "./config/schema/eidnara";
+import { shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import {
@@ -24,12 +24,9 @@ import {
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
+    type ManagedDemandStart,
 } from "./hooks/context/module-transport";
-import {
-    type ConfigWarningDelivery,
-    createConfigWarningDelivery,
-    formatConfigWarning,
-} from "./plugin/config-warning";
+import { showTuiToast, type TuiToast } from "./hooks/context/send-session-notification";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -39,7 +36,6 @@ import { createEventHandler } from "./plugin/event";
 import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
-import { createStartNoticeDelivery } from "./plugin/start-notice-delivery";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import {
@@ -50,19 +46,44 @@ import {
 } from "./shared/conflict-detector";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
-import { createStartRefusalAnnouncer } from "./shared/host-lifecycle/start-notice";
+import {
+    createStartRefusalAnnouncer,
+    START_NOTICE_REMEDY,
+} from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { log } from "./shared/logger";
 import { refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
+import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
-const managedDemandStart = createLazyManagedDemandStart({
+/** A successful managed start makes any held refusal stale. */
+let managedStartsOk = 0;
+const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
 });
+const managedDemandStart: ManagedDemandStart = async (request) => {
+    const result = await lazyDemandStart(request);
+    if (result.ok) managedStartsOk += 1;
+    return result;
+};
+
+const MAX_SHOWN_START_NOTICE_CHARS = 512;
+
+/** The remedy leads the message, so a clipped notice still shows it. */
+function startRefusalToast(notice: string): TuiToast {
+    const detail = notice.endsWith(START_NOTICE_REMEDY)
+        ? notice.slice(0, -START_NOTICE_REMEDY.length).trimEnd()
+        : notice;
+    return {
+        title: "⚠️ Eidnara is off",
+        message: `${START_NOTICE_REMEDY}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        variant: "warning",
+    };
+}
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -89,10 +110,11 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    const startNotices = createStartNoticeDelivery(ctx.client);
+    let heldRefusal: { toast: TuiToast; managedStartsOk: number } | undefined;
     startRefusals.listen((notice) => {
-        log(`[eidnara] ${notice}`);
-        void startNotices.announce(notice);
+        log.error(`[eidnara] ${notice}`);
+        const toast = startRefusalToast(notice);
+        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
     });
     const pluginConfig = loadedPluginConfig.config;
     const foldAuthority = pluginFoldAuthority(
@@ -122,24 +144,10 @@ const server: Plugin = async (ctx) => {
     });
     setKeepSubagents(pluginConfig.keep_subagents === true);
 
-    let configWarning: ConfigWarningDelivery | null = null;
     if (pluginConfig.configWarnings?.length) {
         for (const w of pluginConfig.configWarnings) {
-            log(`[eidnara] config warning: ${w}`);
+            log.warn(`[eidnara] config warning: ${w}`);
         }
-        configWarning = createConfigWarningDelivery(
-            ctx.client,
-            formatConfigWarning(pluginConfig.configWarnings),
-        );
-        // sendIgnoredMessage routes TUI notifications to toasts and Desktop notifications to ignored messages via isTuiConnected().
-        // Passing no agent, model, or variant records the ignored message with the defaults.
-        // Using the defaults attributes the notice to the default agent rather than the session agent.
-        // Using the defaults switches the model on the next user turn and invalidates the prefix cache.
-        // `resolvePromptContext` reads real session messages and returns `null` for fresh or empty sessions.
-        // A project with no session yet keeps the warning pending; the `chat.message` hook delivers it to the first session the user prompts.
-        setTimeout(() => {
-            void configWarning?.deliverToFirstSession();
-        }, 3000);
     }
 
     // Pass `resolvedCompaction` explicitly because `detectConflicts` does not re-derive it from config files.
@@ -221,6 +229,16 @@ const server: Plugin = async (ctx) => {
         rpcServer.start().catch((err) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
+        rpcServer.setHelloHandoff((send) => {
+            const held = heldRefusal;
+            if (held === undefined) return;
+            if (
+                held.managedStartsOk !== managedStartsOk ||
+                send(liveNotification("toast", { ...held.toast }))
+            ) {
+                heldRefusal = undefined;
+            }
+        });
 
         // Startup warms the model-context-limit cache from OpenCode's SDK once.
         // The resolver refreshes model context limits from the OpenCode API.
@@ -267,6 +285,7 @@ const server: Plugin = async (ctx) => {
             },
             onInstanceDisposed: (disposedDirectory: string) => {
                 if (path.resolve(disposedDirectory) !== path.resolve(ownInstanceDirectory)) return;
+                heldRefusal = undefined;
                 try {
                     rpcServer?.stop();
                 } catch {
@@ -307,11 +326,6 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
-            // Fire-and-forget: a pending delivery must not delay the user's prompt.
-            if (input.sessionID) {
-                if (configWarning?.pending) void configWarning.deliverTo(input.sessionID);
-                void startNotices.deliverTo(input.sessionID);
-            }
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

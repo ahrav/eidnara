@@ -1,0 +1,434 @@
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "./features/context/project-identity";
+import * as moduleTransport from "./hooks/context/module-transport";
+import {
+    __ignoredNotificationTest,
+    sendIgnoredMessage,
+} from "./hooks/context/send-session-notification";
+import { getEidnaraStorageDir } from "./shared/data-path";
+import * as logger from "./shared/logger";
+import {
+    __resetNotificationStateForTests,
+    drainNotifications,
+    pushNotification,
+    type RpcNotification,
+    registerNotificationSink,
+} from "./shared/rpc-notifications";
+import * as rpcServer from "./shared/rpc-server";
+import { parseRpcPortFile, rpcPortDir } from "./shared/rpc-utils";
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+} from "./testing/plugin-server";
+import { openRpcSocket, waitFor, waitForJsonMessage } from "./testing/rpc-websocket";
+
+const SESSION_ID = "ses_titled_idle";
+const SESSION_TITLE = "Investigating the flaky cache";
+const PAST_A_3000_MS_TIMER = 10_000;
+const REFUSAL_TITLE = "⚠️ Eidnara is off";
+const AWS_ENV = ["AWS_PROFILE", "AWS_REGION", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
+
+/** The ignored-message writer can target the fixture's idle, titled session with an assistant turn. */
+function titledSessionClient() {
+    const prompt = mock(async (_input: unknown) => ({}));
+    const promptAsync = mock(async (_input: unknown) => ({}));
+    const list = mock(async () => [{ id: SESSION_ID, title: SESSION_TITLE }]);
+    const client = {
+        config: {
+            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
+            providers: async () => ({ data: { providers: [] } }),
+        },
+        session: {
+            list,
+            get: async () => ({ id: SESSION_ID, title: SESSION_TITLE }),
+            messages: async () => [
+                {
+                    info: {
+                        role: "assistant",
+                        agent: "builder",
+                        model: { providerID: "anthropic", modelID: "claude-fable" },
+                    },
+                    parts: [],
+                },
+            ],
+            prompt,
+            promptAsync,
+        },
+    };
+    return { client, prompt, promptAsync, list };
+}
+
+type Hooks = Record<string, unknown>;
+
+async function chatMessage(hooks: Hooks, sessionID: string): Promise<void> {
+    const hook = hooks["chat.message"] as (input: unknown, output: unknown) => Promise<void>;
+    await hook({ sessionID }, {});
+}
+
+async function runPastA3000MsTimer(): Promise<void> {
+    jest.advanceTimersByTime(PAST_A_3000_MS_TIMER);
+    jest.useRealTimers();
+    await Bun.sleep(50);
+}
+
+function toasts(notifications: readonly RpcNotification[]) {
+    return notifications
+        .filter((notification) => notification.type === "toast")
+        .map((notification) => ({
+            sessionId: notification.sessionId,
+            ...(notification.payload as { title: string; variant: string; message: string }),
+        }));
+}
+
+function rpcEndpoint(directory: string): { port: number; token: string } {
+    const dir = rpcPortDir(getEidnaraStorageDir(), directory);
+    for (const entry of readdirSync(dir)) {
+        const record = parseRpcPortFile(readFileSync(join(dir, entry), "utf8"));
+        if (record?.pid === process.pid && typeof record.token === "string") {
+            return { port: record.port, token: record.token };
+        }
+    }
+    throw new Error(`no RPC port file for ${directory}`);
+}
+
+/** A notification pushed after the hello-ack arrives behind every frame that hello produced. */
+async function receivedEverySentFrame(tui: ConnectedTui): Promise<void> {
+    const type = `marker-${tui.markers++}`;
+    pushNotification(type, {}, tui.sessionId);
+    await waitFor(() => tui.notifications.some((n) => n.type === type), type);
+}
+
+type ConnectedTui = {
+    ws: WebSocket;
+    token: string;
+    sessionId: string;
+    notifications: RpcNotification[];
+    markers: number;
+};
+
+async function hello(tui: ConnectedTui): Promise<void> {
+    const ack = waitForJsonMessage(tui.ws, (message) => message.type === "hello-ack");
+    tui.ws.send(
+        JSON.stringify({ type: "hello", token: tui.token, sessionId: tui.sessionId, protocol: 2 }),
+    );
+    await ack;
+    await receivedEverySentFrame(tui);
+}
+
+async function connectTui(directory: string, sessionId: string): Promise<ConnectedTui> {
+    const { port, token } = rpcEndpoint(directory);
+    const ws = await openRpcSocket(port, token);
+    const tui: ConnectedTui = { ws, token, sessionId, notifications: [], markers: 0 };
+    ws.addEventListener("message", (event) => {
+        const frame = JSON.parse(String(event.data)) as {
+            type?: string;
+            notification?: RpcNotification;
+        };
+        if (frame.type === "notification" && frame.notification) {
+            tui.notifications.push(frame.notification);
+        }
+    });
+    await hello(tui);
+    return tui;
+}
+
+describe("automatic startup notices", () => {
+    let directory: string;
+    let configHome: string;
+    let dataHome: string;
+    let restoreEnv: () => void;
+    let realRpcServer: boolean;
+    let rpcStartSpy: ReturnType<typeof spyOn>;
+    let lazyStartSpy: ReturnType<typeof spyOn>;
+    let configureStartSpy: ReturnType<typeof spyOn>;
+    let logWarnSpy: ReturnType<typeof spyOn>;
+    let logErrorSpy: ReturnType<typeof spyOn>;
+    let managedStartOk: boolean;
+    let refuseStart: (reason: string, remediation: string | null) => void;
+    const sockets: WebSocket[] = [];
+
+    beforeEach(() => {
+        directory = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-project-"));
+        configHome = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-config-"));
+        dataHome = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-data-"));
+        restoreEnv = isolateEnv([...HOST_CONFIG_ENV, ...AWS_ENV]);
+        process.env.XDG_CONFIG_HOME = configHome;
+        process.env.XDG_DATA_HOME = dataHome;
+        __setProjectIdentityTestHooks({ homeDirectory: () => join(tmpdir(), "not-the-project") });
+        mkdirSync(join(configHome, "eidnara"), { recursive: true });
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer_timeout_ms: 5 }),
+        );
+        realRpcServer = false;
+        const start = rpcServer.EidnaraRpcServer.prototype.start;
+        rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
+            function (this: rpcServer.EidnaraRpcServer) {
+                return realRpcServer ? start.call(this) : Promise.resolve(0);
+            },
+        );
+        managedStartOk = false;
+        refuseStart = () => {
+            throw new Error("the plugin module never built its demand start");
+        };
+        lazyStartSpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
+            (options) => {
+                refuseStart = (reason, remediation) => options.onRefusal?.(reason, remediation);
+                return async () => ({
+                    ok: managedStartOk,
+                    reason: managedStartOk ? "started" : "harness_unavailable",
+                    storage: null,
+                });
+            },
+        );
+        configureStartSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        logWarnSpy = spyOn(logger.log, "warn");
+        logErrorSpy = spyOn(logger.log, "error");
+        __ignoredNotificationTest.setMidTurnDetector(() => false);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        for (const ws of sockets.splice(0)) ws.close();
+        rpcStartSpy.mockRestore();
+        lazyStartSpy.mockRestore();
+        configureStartSpy.mockRestore();
+        logWarnSpy.mockRestore();
+        logErrorSpy.mockRestore();
+        __ignoredNotificationTest.reset();
+        __resetNotificationStateForTests();
+        __setProjectIdentityTestHooks({});
+        __resetProjectIdentityForTests();
+        restoreEnv();
+        for (const dir of [directory, configHome, dataHome]) {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    function logLines(spy: ReturnType<typeof spyOn>, needle: string): string[] {
+        return spy.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(needle));
+    }
+
+    async function tui(dir: string, sessionId: string): Promise<ConnectedTui> {
+        const connected = await connectTui(dir, sessionId);
+        sockets.push(connected.ws);
+        return connected;
+    }
+
+    test("with no TUI sink, each notice logs one warn or error line and nothing prompts a session", async () => {
+        jest.useFakeTimers();
+        const fake = titledSessionClient();
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: fake.client });
+
+        refuseStart("harness_unavailable", "restart_with_supported_harness");
+        await chatMessage(hooks, SESSION_ID);
+        await runPastA3000MsTimer();
+        await chatMessage(hooks, SESSION_ID);
+
+        expect(
+            logLines(logWarnSpy, "history_summarizer_timeout_ms").filter((line) =>
+                line.startsWith("[eidnara] config warning: "),
+            ),
+        ).toHaveLength(1);
+        expect(logLines(logErrorSpy, "did not start (harness_unavailable)")).toHaveLength(1);
+        expect(toasts(drainNotifications(0, SESSION_ID, { globalLastReceivedId: 0 }))).toEqual([]);
+        expect(fake.list).not.toHaveBeenCalled();
+        expect(fake.prompt).not.toHaveBeenCalled();
+        expect(fake.promptAsync).not.toHaveBeenCalled();
+        expect(__ignoredNotificationTest.pendingTexts(SESSION_ID)).toEqual([]);
+
+        // The control checks that the session mocks record prompt delivery by `sendIgnoredMessage`.
+        await sendIgnoredMessage(fake.client, SESSION_ID, "control", {}, true);
+        expect(fake.prompt).toHaveBeenCalledTimes(1);
+        expect(fake.prompt.mock.calls[0]).toMatchObject([{ path: { id: SESSION_ID } }]);
+        await disposeInstance(hooks, directory);
+    });
+
+    test("a TUI connected before startup gets no config toast and one warning toast per refusal at once", async () => {
+        jest.useFakeTimers();
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const fake = titledSessionClient();
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: fake.client });
+        expect(toasts(sent)).toEqual([]);
+
+        refuseStart("internal_error", "report_bug");
+        const refusal = {
+            sessionId: undefined,
+            title: REFUSAL_TITLE,
+            variant: "warning",
+            message:
+                "Run `eidnara doctor` for details.\n" +
+                "Eidnara is off in this process: its daemon did not start (internal_error). " +
+                "Suggested fix: report bug.",
+        };
+        expect(toasts(sent)).toEqual([refusal]);
+        refuseStart("internal_error", "report_bug");
+        expect(toasts(sent)).toEqual([refusal]);
+
+        await chatMessage(hooks, SESSION_ID);
+        await runPastA3000MsTimer();
+        await chatMessage(hooks, SESSION_ID);
+
+        expect(toasts(sent)).toEqual([refusal]);
+        expect(toasts(drainNotifications(0, "ses_later", { globalLastReceivedId: 0 }))).toEqual([]);
+        expect(fake.list).not.toHaveBeenCalled();
+        expect(fake.prompt).not.toHaveBeenCalled();
+        expect(fake.promptAsync).not.toHaveBeenCalled();
+        await disposeInstance(hooks, directory);
+    });
+
+    test("a refusal shown live on one TUI is absent from a later TUI's hello backlog", async () => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const first = await tui(directory, "ses_A");
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            await waitFor(() => toasts(first.notifications).length === 1, "live refusal toast");
+            const [shown] = first.notifications.filter((n) => n.type === "toast");
+            first.ws.send(JSON.stringify({ type: "ack", ids: [shown?.id] }));
+            pushNotification("ses-b-backlog-marker", {}, "ses_B");
+
+            const later = await tui(directory, "ses_B");
+
+            expect(later.notifications.map((n) => n.type)).toContain("ses-b-backlog-marker");
+            expect(toasts(later.notifications)).toEqual([]);
+            expect(toasts(first.notifications)).toHaveLength(1);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a refusal raised before any TUI connects reaches the first TUI hello once, escaped", async () => {
+        realRpcServer = true;
+        const profile = "mid\u202e\u2028way";
+        const awsConfig = join(configHome, "aws-config");
+        writeFileSync(awsConfig, `[profile ${profile}]\ncredential_process = ada\n`);
+        const fake = titledSessionClient();
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: fake.client });
+        try {
+            process.env.AWS_PROFILE = profile;
+            process.env.AWS_REGION = "us-west-2";
+            process.env.AWS_CONFIG_FILE = awsConfig;
+            refuseStart("harness_unavailable", null);
+            expect(logLines(logErrorSpy, `AWS profile "${profile}" supplies`)).toHaveLength(1);
+
+            const first = await tui(directory, "ses_A");
+            const shown = String.raw`mid\u202e\u2028way`;
+            expect(toasts(first.notifications)).toEqual([
+                {
+                    sessionId: undefined,
+                    title: REFUSAL_TITLE,
+                    variant: "warning",
+                    message:
+                        "Run `eidnara doctor` for details.\n" +
+                        "Eidnara is off in this process: its daemon did not start (harness_unavailable). " +
+                        `AWS profile "${shown}" supplies credentials through credential_process. ` +
+                        "The daemon accepts SSO profiles, role profiles, including a role whose source " +
+                        "profile holds static keys, or the AWS_* environment credentials when " +
+                        "AWS_PROFILE is unset.",
+                },
+            ]);
+
+            await hello(first);
+            const second = await tui(directory, "ses_C");
+            refuseStart("harness_unavailable", null);
+            await receivedEverySentFrame(second);
+
+            expect(toasts(first.notifications)).toHaveLength(1);
+            expect(toasts(second.notifications)).toEqual([]);
+            expect(fake.prompt).not.toHaveBeenCalled();
+            expect(fake.promptAsync).not.toHaveBeenCalled();
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a managed start that succeeds after a held refusal leaves it out of the next hello", async () => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            const demandStart = configureStartSpy.mock.calls.at(-1)?.[0] as
+                | moduleTransport.ManagedDemandStart
+                | undefined;
+            managedStartOk = true;
+            expect(
+                (await demandStart?.({ origin: "plugin" as never, capability: "context" }))?.ok,
+            ).toBe(true);
+
+            const first = await tui(directory, "ses_A");
+
+            expect(first.notifications.map((n) => n.type)).toContain("marker-0");
+            expect(toasts(first.notifications)).toEqual([]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("disposing the instance drops its held refusal", async () => {
+        const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
+        try {
+            const server = await freshPluginServer();
+            const hooks = await server({ directory, client: titledSessionClient().client });
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            const handoff = handoffSpy.mock.calls.at(-1)?.[0] as rpcServer.HelloHandoff | undefined;
+            expect(handoff).toBeDefined();
+
+            await disposeInstance(hooks, directory);
+            const sends: RpcNotification[] = [];
+            handoff?.((notification) => sends.push(notification) > 0);
+
+            expect(sends).toEqual([]);
+        } finally {
+            handoffSpy.mockRestore();
+        }
+    });
+
+    test("a project's config warning reaches no other project's TUI and no hello backlog", async () => {
+        realRpcServer = true;
+        writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), "{}");
+        const other = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-other-"));
+        mkdirSync(join(other, ".eidnara"));
+        writeFileSync(
+            join(other, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ toast_duration_ms: "slow" }),
+        );
+        const server = await freshPluginServer();
+        const clean = await server({ directory, client: titledSessionClient().client });
+        try {
+            const cleanTui = await tui(directory, "ses_A");
+            const warned = await server({ directory: other, client: titledSessionClient().client });
+            try {
+                const warnedTui = await tui(other, "ses_B");
+                await receivedEverySentFrame(cleanTui);
+
+                expect(logLines(logWarnSpy, '"toast_duration_ms": invalid value')).toHaveLength(1);
+                expect(toasts(cleanTui.notifications)).toEqual([]);
+                expect(toasts(warnedTui.notifications)).toEqual([]);
+            } finally {
+                await disposeInstance(warned, other);
+            }
+        } finally {
+            await disposeInstance(clean, directory);
+            rmSync(other, { recursive: true, force: true });
+        }
+    });
+});
