@@ -3159,7 +3159,7 @@ fn production_waits(handler: &Handler) {
 
 /// A plan that decodes and that the Kernel accepts once it has the writer.
 fn statement_plan(quote: &str) -> String {
-    json!({"version": 3, "model": "test/model", "memories": [{
+    json!({"version": 4, "model": "test/model", "memories": [{
         "category": "PROJECT_RULES",
         "content": stated(quote),
         "quote": quote,
@@ -3572,48 +3572,52 @@ async fn a_rule_after_an_ideographic_full_stop_or_one_that_opens_with_code_is_de
     }
 }
 
-/// Japanese "Please use pnpm." and its correction "Please use bun, not
-/// pnpm." share the word `pnpm`, so the correction replaces the rule, and
-/// the next session's block holds the correction alone.
+/// Capture keeps each of these quotations as a labeled search entry: a
+/// standalone code span, a rule cut at `。` before its qualifier, a rule cut
+/// at `。` and a space before its bracketed condition, and an item of a list
+/// numbered with `。` under a negating lead-in.
 #[tokio::test]
-async fn a_japanese_correction_replaces_the_rule_whose_tool_it_names() {
-    let please_use = "\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
-    let rule = format!("pnpm{please_use}");
-    let correction = format!("pnpm\u{3067}\u{306f}\u{306a}\u{304f}bun{please_use}");
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", &rule)],
-        |text, _| vec![fact(text)],
-    )
-    .await;
-    capture(
-        &handler,
-        SECOND,
-        "s2",
-        &[("m2", "user", &correction)],
-        |text, existing| {
-            let targets = ids_containing(existing, "pnpm");
-            assert_eq!(targets.len(), 1, "{existing:?}");
-            vec![replacing(text, &targets[0])]
-        },
-    )
-    .await;
-    assert_eq!(
-        explicit_search(&handler, (THIRD, "s3"), &project).await,
-        [(stated(&correction), "visible".to_string())],
-        "the correction replaced the rule"
-    );
-    assert_eq!(
-        live_statement_records(&handler, &project),
-        [stated(&correction)]
-    );
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
-        .expect("the correction is delivered");
-    assert!(block.contains(&stated(&correction)), "{block}");
-    assert!(!block.contains(&stated(&rule)), "{block}");
+async fn a_rule_cut_at_an_ideographic_full_stop_or_a_code_span_alone_stays_labeled() {
+    let dont =
+        "\u{4ee5}\u{4e0b}\u{306f}\u{3057}\u{306a}\u{3044}\u{3067}\u{304f}\u{3060}\u{3055}\u{3044}";
+    let friday =
+        "\u{91d1}\u{66dc}\u{65e5}\u{306b}\u{30c7}\u{30d7}\u{30ed}\u{30a4}\u{3059}\u{308b}\u{3002}";
+    for (message, quote) in [
+        ("`bun test`".to_string(), "`bun test`"),
+        (
+            "never deploy on fridays\u{3002}unless the lead agrees\u{3002}".to_string(),
+            "never deploy on fridays\u{3002}",
+        ),
+        (
+            "Deploy to production\u{3002} (only if the lead approves)".to_string(),
+            "Deploy to production\u{3002}",
+        ),
+        (format!("{dont}\n1\u{3002}{friday}"), friday),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &message)],
+            |_, _| vec![fact(quote)],
+        )
+        .await;
+        assert_eq!(
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(stated(quote), "labeled".to_string())],
+            "{message:?}"
+        );
+        assert!(
+            live_statement_records(&handler, &project).is_empty(),
+            "{message:?}"
+        );
+        let served = serve(&handler, SECOND, "s2").await;
+        assert!(
+            project_memory_block(&served).is_none_or(|block| !block.contains(&stated(quote))),
+            "{message:?}"
+        );
+    }
 }
 
 /// A sentence the extractor attributes to another source, or to nobody, is
@@ -11039,7 +11043,7 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
     // The refused plan under this build's version commits.
     store
         .execute_tag_sql_for_test(
-            "UPDATE memory_capture_jobs SET retry_at_ms=0,prepared_json=replace(replace(prepared_json,'\"version\":2','\"version\":3'),'\"lifetime\"','\"speaker\":\"user\",\"lifetime\"') WHERE prepared_json IS NOT NULL",
+            "UPDATE memory_capture_jobs SET retry_at_ms=0,prepared_json=replace(replace(prepared_json,'\"version\":2','\"version\":4'),'\"lifetime\"','\"speaker\":\"user\",\"lifetime\"') WHERE prepared_json IS NOT NULL",
         )
         .unwrap();
     handler.native_capture.lock().unwrap().expire_all_for_test();
@@ -11052,6 +11056,105 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
         live_statement_records(&handler, &project),
         [stated(instruction)]
     );
+}
+
+/// An uncommitted version 3 plan triggers `reconciliation_conflict`. The
+/// conflict preserves the Kernel tip and releases the plan for a fresh
+/// extraction. A version 3 plan whose commit the Kernel already holds
+/// replays that receipt and completes its source.
+#[tokio::test]
+async fn a_version_3_plan_is_extracted_again_unless_its_commit_is_already_made() {
+    use sha2::{Digest, Sha256};
+    let rule = "`main` is protected, never push to it.";
+    let committed = "`dev` is shared, rebase before every push.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    let digest = binding.digest().to_owned();
+    let jobs = enqueue(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", rule), ("m2", "user", committed)],
+    )
+    .await;
+    let plan = |text: &str| {
+        json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(text),
+            "quote": text,
+            "speaker": "user",
+            "lifetime": "lasting",
+        }]})
+        .to_string()
+    };
+    for (job, text) in jobs.iter().zip([rule, committed]) {
+        assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+        assert!(
+            store
+                .prepare_memory_capture(&digest, job, &plan(text))
+                .unwrap()
+                .is_some()
+        );
+    }
+    let seeded = handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .commit_before(
+            std::time::Instant::now() + Duration::from_secs(5),
+            kernel::CommitIntent {
+                producer: "memory_capture".into(),
+                operation_key: binding.operation_key("memory_capture", &jobs[1]).unwrap(),
+                request_digest: format!("{:x}", Sha256::digest(plan(committed).as_bytes())),
+                actor: "agent:memory_capture".into(),
+                cause: "automatic project memory capture".into(),
+            },
+            |_| Ok("0".into()),
+        )
+        .unwrap();
+
+    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+    let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();
+    body(
+        handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await,
+    );
+    assert_eq!(
+        handler.kernel.kernel_store().unwrap().tip().unwrap(),
+        tip,
+        "the replay and the conflict commit nothing"
+    );
+    let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, &jobs[0]);
+    assert_eq!(
+        (attempts, error.as_deref(), abandoned, frozen),
+        (1, Some("reconciliation_conflict"), None, None),
+        "the version 3 plan is released"
+    );
+    assert_eq!(text, rule);
+    assert!(memory_rows(&handler, &project).is_empty());
+    let (attempts, _, error, abandoned, ..) = queue_row(&store, &jobs[1]);
+    assert_eq!((attempts, error, abandoned), (1, None, None));
+    let completed_at: i64 = store
+        .with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT commit_seq FROM memory_capture_jobs WHERE job_id=?1",
+                [jobs[1].as_str()],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(completed_at, seeded.commit_seq);
+
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+        .unwrap();
+    handler.native_capture.lock().unwrap().expire_all_for_test();
+    drain(&handler, FIRST, "s1", &[("m1", "user", rule)], |text, _| {
+        vec![fact(text)]
+    })
+    .await;
+    assert_eq!(live_statement_records(&handler, &project), [stated(rule)]);
 }
 
 /// A frozen plan decodes and names a replacement target it was never
@@ -11067,7 +11170,7 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
     let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
     let job = jobs[0].as_str();
     assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
-    let plan = json!({"version": 3, "model": "test/model", "memories": [{
+    let plan = json!({"version": 4, "model": "test/model", "memories": [{
         "category": "PROJECT_RULES",
         "content": stated(THURSDAY),
         "quote": THURSDAY,

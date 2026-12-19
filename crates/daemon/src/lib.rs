@@ -26604,7 +26604,7 @@ mod tests {
             .pending_memory_captures(&key, "pi", now_ms())
             .unwrap()
             .remove(0);
-        let legacy = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[{
+        let legacy = json!({"version":4,"model":"custom-native/model","existing":[],"memories":[{
             "category":"CONFIG_VALUES",
             "content":"User stated: Use port 4321 for staging.",
             "quote":"Use port 4321 for staging.","speaker":"user",
@@ -27024,7 +27024,7 @@ mod tests {
             .prepare_memory_capture(
                 project_key,
                 &frozen.job_id,
-                &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
+                &json!({"version":4,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
             .unwrap();
@@ -27179,7 +27179,7 @@ mod tests {
             .prepare_memory_capture(
                 project_key,
                 &frozen.job_id,
-                &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
+                &json!({"version":4,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
             .unwrap();
@@ -27367,7 +27367,7 @@ mod tests {
             .prepare_memory_capture(
                 project_key,
                 &frozen.job_id,
-                &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
+                &json!({"version":4,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
             .unwrap();
@@ -28091,7 +28091,7 @@ mod tests {
             .prepare_memory_capture(
                 project_key,
                 &frozen.job_id,
-                &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
+                &json!({"version":4,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
             .unwrap();

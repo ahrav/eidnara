@@ -1110,11 +1110,14 @@ the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
 rule and the lifetime class, below), it holds the words at every place the
 message has them, overlapping places included, read as it is stored with
-edge whitespace and one closing `.` or `!` of the statement aside, and
+edge whitespace and one closing `.`, `!`, `。`, `｡`, or `！` of the statement aside, and
 either publication writes it (it names no `duplicate_of`, or names a row
 that is no approved statement) or the row it names under `duplicate_of`
 holds its text word for word, under the statement's `lead` when the
-statement has one. Words that also stand outside that memory's
+statement has one. A memory that the second rule gives the statement's
+`lead`, one of the statement's category and quotation with no `lead` of
+its own and no `replaces`, `also_replaces`, `contests`, or `duplicate_of`,
+delivers no words of a statement that has a `lead`. Words that also stand outside that memory's
 quotation, such as a list item that repeats words of a sentence elsewhere,
 are held by none of its places. Second, when a memory of the source has the
 statement's category and quotation, that memory takes the judgement, the
@@ -1174,7 +1177,8 @@ that names a memory is settled among the extractor's memories of its
 source, and a change whose links were released joins as a read statement
 does (above). Before the three join rules (above), a read statement whose quotation a
 change that still names a memory stores adds nothing. Unless another memory
-of the source delivers those words under the first rule, the change takes
+of the source delivers those words under the first rule, a memory the second
+rule gives the statement's `lead` excepted, the change takes
 the statement's `lead`, and its class when the change only contests and the
 statement's holds longer, so the words both readings named are one memory,
 delivered with the link they carry, whatever category each reading gave
@@ -1372,8 +1376,9 @@ negation, or a condition is stored as the user's whole sentence. The widened
 text is approved as the user's statement, so words are added only up to a
 plain sentence edge. An edge of the quotation that the statement rule accepts
 as a sentence edge is kept. Otherwise the statement runs back to the
-paragraph's start or the word after an exclamation or question mark, and on
-to the paragraph's end or the next exclamation or question mark. A period
+paragraph's start or the word after an exclamation or question mark that whitespace follows, and on
+to the paragraph's end or the next exclamation or question mark that whitespace or the paragraph's end
+follows. A period
 before whitespace may end a sentence or an abbreviation, so it is no plain
 edge. Widening leaves a quotation as it is when it already meets the statement
 rule; when the widened sentence does not qualify; when the words widening
@@ -1418,7 +1423,7 @@ quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation whose `duplicate_of` names
 a fact served on `auto_inject` with another text names the served fact of its own delivery class (below) that
 holds the widened sentence, up to its attribution label, edge whitespace,
-and closing `.` or `!`, or drops that link and is
+and closing `.`, `!`, `。`, `｡`, or `！`, or drops that link and is
 stored as the user's own statement: the extractor matched the clause it
 quoted, and the whole sentence can say the opposite. A sentence with a lead-in clause before a
 colon, such as `Quick correction: use tabs in every Makefile.`, is one sentence
@@ -1431,15 +1436,15 @@ follow one another in a paragraph are joined into one quotation before any
 link of the proposals is judged, when the later one is whole statements under
 the statement rule below, or is but for a colon earlier in its paragraph, and starts
 inside the statement before it, or is whole statements but for such a colon and starts
-where that statement ends with only whitespace between, and the
+where that statement ends with nothing or only whitespace between, and the
 joined text is whole statements under that rule and fits 2,048 bytes. A quotation that stops directly before its
-sentence's closing `.` or `!` ends after that mark for this rule. Of
+sentence's closing `.`, `!`, `。`, `｡`, or `！` ends after that mark for this rule. Of
 `Correction: two tasks are open. One is the retry counter. The other is the
 dry-run flag.`, quoted one sentence per memory, the first sentence is a whole
 statement and each later one follows the colon, so the three are stored as
 the one statement from `Correction` through `flag.`. A later sentence the
-statement rule refuses for another reason, such as one that starts with an
-inline code span, is stored as proposed. A run starts at a
+statement rule refuses for another reason, such as a quotation of an
+inline code span alone, is stored as proposed. A run starts at a
 quotation that is a whole statement as proposed, or at one that the widening
 rule above stores as its whole sentence when it is applied to the links and
 categories as proposed, before any link is released, counted from that
@@ -1464,7 +1469,7 @@ source that share a category and `content` as proposed refuse the source,
 before the join as after it; a joined memory whose
 `duplicate_of` names a fact served on `auto_inject` with another text names
 the served fact of its own delivery class (below) that holds the joined text word for word, up to its
-attribution label, edge whitespace, and closing `.` or `!`, or drops the
+attribution label, edge whitespace, and closing `.`, `!`, `。`, `｡`, or `！`, or drops the
 link.
 The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
@@ -1486,7 +1491,7 @@ memories (below) names one, or when the rule for a quotation judged to stand
 alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
-closing `.` or `!`, is a duplicate of the served one; a named target that is
+closing `.`, `!`, `。`, `｡`, or `！`, is a duplicate of the served one; a named target that is
 served on `auto_inject` is kept, whatever its class. A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
@@ -1522,7 +1527,7 @@ it rejects, gives off, and not the value of the last file it admitted. The
 daemon memoizes the tier by the identity of its file, so asking costs file
 status calls while the file is unchanged, and the file is read again, under
 the bound of every configuration read, only after it changed. A plan that holds these
-memories is a plan of version 3 like any other (below), and a build from
+memories is a plan of version 4 like any other (below), and a build from
 before the key writes every memory of such a plan, so the publication check
 holds only for this build and later ones: an earlier binary is not run
 against a store a newer release has written (the rollback rule of
@@ -1577,7 +1582,7 @@ directly above the block's opening fence line, with blank lines between the
 two allowed. A block with no nonblank line between it and the block before
 it, or the start of the source, stores nothing. So does a block that holds no
 nonblank line, and a block whose paragraph ends in a list item line (a marker
-of the list rule below, then whitespace) or in a line whose first character
+of the list rule below, then whitespace, or digits closed by `。` or `｡`) or in a line whose first character
 after any whitespace is `#` or `>`, a heading or a block-quote line. A blank
 line holds nothing but whitespace. The memory's quotation is one contiguous stretch
 of the source text the capture queue holds, which is redacted. It starts at
@@ -1679,8 +1684,14 @@ extracted alone and its prompt carries an empty `existing_memories`. Every
 target an answer to that request names is released. The daemon marks a frozen
 memory a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
-included, are equal up to the attribution label, edge whitespace, and closing `.` or
-`!`; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+included, are equal up to the attribution label, edge whitespace, and closing `.`,
+`!`, `。`, `｡`, or `！`;
+a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own
+class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or
+carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon
+writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen
+from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in
+progress and records no contest. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -1801,7 +1812,10 @@ line holding only a markup tag opens through the last line closing that tag
 item (a line whose first word is a bullet, one character that is no letter
 or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric
 letters of any script closed by `.` or `)` or wrapped in parentheses, or one
-letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three spaces), or a line
+letter closed by `)` or wrapped; or an enclosed numeral such as `①`; or a line whose leading digits `。` or
+`｡` closes, with or without whitespace after the mark, as in `1。`),
+a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most
+three spaces), or a line
 ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph
 after such a line, every paragraph after one that holds an unclosed inline code span, and
 every paragraph that a fence or tag line borders without a blank
@@ -1817,7 +1831,8 @@ paragraph, or follows a `.`, `!`, or question mark and whitespace with a first c
 that is not lowercase, or follows an ideographic end (below), and no colon comes earlier in the paragraph;
 it ends with `.` or `!`, directly before one, or at the paragraph's end, whitespace or the
 paragraph's end follows that mark, and no lowercase word
-follows it past any punctuation, or it ends with an ideographic end other than `？` (below);
+follows it past any punctuation, a backtick directly after that whitespace aside, which opens the next
+sentence in a paragraph of either casing; or it ends with an ideographic stop or directly before one (below);
 a paragraph whose first letter is lowercase
 with no `<` before it, and in which no sentence start is capitalized, is
 written without sentence capitals. A sentence start is capitalized when
@@ -1827,7 +1842,8 @@ letter follows it, or when the next
 letter or digit after such a mark follows whitespace and is a letter that is not lowercase (an
 uppercase or titlecase letter, or a letter of a script with no letter case);
 other marks may stand between the closing mark and the whitespace and
-between the whitespace and that character. In a paragraph written without
+between the whitespace and that character. After an ideographic end (below) the same holds with or
+without whitespace after the mark, for the `<` and for the letter. In a paragraph written without
 sentence capitals a quotation whose first character is lowercase starts a
 sentence when it directly follows a `.`, `!`, or question mark and
 whitespace, and a lowercase word that directly follows the
@@ -1863,15 +1879,21 @@ for an edge the extractor chose, and the words widening adds hold no period
 except between two ASCII letters or digits; neither boundary falls inside
 an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and contains
 no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is
-finite), and when it opens with an inline code span, a letter or digit stands after that span, so a sentence
-may open with a command or a branch name between backticks and a quotation of a code span alone is no
-statement. The ideographic ends are the ideographic full stop `。`, its halfwidth form `｡`, and the
-fullwidth `！` and `？`. In a paragraph of either casing, a quotation that follows one starts a sentence,
-and a quotation that ends in one of the first three ends its sentence, when whitespace, the paragraph's
-end, a letter or digit, or a backtick follows the mark and the text after the mark and that whitespace
-does not open with a qualifying word of the list above; a closing bracket or quotation mark directly
-after the mark keeps the sentence going. The rule reads sentence ends in `.`, `!`, and these marks
-only, so text in a script that ends sentences otherwise is judged a paragraph at a time.
+finite), and when it opens with an inline code span, it closes every inline code span it opens and a letter
+or digit stands outside those spans, so a sentence may open with a command or a branch name between
+backticks, and a quotation of code spans alone, or of spans with only punctuation between them, is no
+statement. The ideographic stops are the ideographic full stop `。`, its halfwidth form `｡`, and the
+fullwidth `！`; the ideographic ends are those and the fullwidth `？`. In a paragraph of either casing, a
+quotation that follows an ideographic end starts a sentence, and a quotation that ends in an ideographic
+stop, or stops directly before one, ends its sentence, when the text after the mark and any whitespace
+there is the paragraph's end, or opens with a letter, a digit, or a backtick and does not open with a
+qualifying word of the list above; any other character there, such as a closing or opening bracket, a
+quotation mark, or a dash, keeps the sentence going, with or without whitespace after the mark. A
+quotation that ends in a question mark of the list ends its sentence only when whitespace or the
+paragraph's end follows the mark, `？` included, so a quotation may start directly after an unspaced
+`？` while the question before it is no whole sentence. The rule reads sentence ends in `.`, `!`, the
+question marks of the list, and the ideographic ends only, so text in a script that ends sentences
+otherwise is judged a paragraph at a time.
 A proposal of a user source carries `speaker`, the extractor's reading of
 whose words its quotation holds, read for the whole sentence the quotation
 may be stored as: `user`, the user speaks for themselves in every word of it,
@@ -1899,8 +1921,8 @@ proposals of one source that quote a common stretch of its message are the
 user's together or not at all, settled before sentences are joined and
 before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is compared without
 its edge whitespace, at every occurrence in the message, occurrences that
-overlap one another included. When the quotation ends in neither `.` nor
-`!`, the comparison at each occurrence includes one `.` or `!` that
+overlap one another included. When the quotation ends in none of `.`, `!`,
+`。`, `｡`, and `！`, the comparison at each occurrence includes one such mark that
 directly follows it, whether or not that mark closes a sentence there; the
 mark belongs to the comparison only, and the stored quotation is
 unchanged. A
@@ -1978,12 +2000,16 @@ settled (below), is an instruction for one occasion: it is stored with
 the fact it contests under that rule's conditions. A `current_work` fact frozen with no such contest,
 because it names none, contests only labeled facts, or another fact of its
 source or batch holds the contest, keeps its class. A frozen plan carries
-plan version 3, which names the classes and the speaker of each quotation as this section defines them.
+plan version 4, which names the classes and the speaker of each quotation as this section defines them, and
+whose links were settled under the statement rule this section defines.
 A plan of another version meets the recoveries above in publication's
 order: frozen bytes that do not decode are `invalid_preparation`; a decoded
 plan whose receipt the Kernel holds for the same source and the same frozen
 bytes replays it, which completes its source; a receipt for the source
-under other bytes is `reconciliation_conflict`; and a decoded plan with no
+under other bytes is `reconciliation_conflict`; a decoded plan of version 3 with no receipt is
+`reconciliation_conflict` as well, so it writes nothing and its source is extracted again under these
+rules, since its links were settled by a statement rule that read no ideographic end and no sentence that
+opens with an inline code span; and a decoded plan of any other version with no
 receipt is refused as invalid input (`kernel_write_refused`), so a class an
 earlier build froze, and a statement an earlier build would approve by a rule that read its quotation marks, is never written under these rules. A captured fact's rationale
 holds the class under `lifetime` when its proposal carried one. When proposals of
@@ -2493,8 +2519,7 @@ supersedes the captured fact it `replaces` (which must share its category
 and at least one content word), retires each further fact it names
 in `also_replaces` (each must share the replaced fact's category and at
 least half of its distinct content words, of which it must have at least
-one; a content word is a run of letters and digits, cut where the script changes among Han, Hiragana,
-Katakana, Hangul, and the other scripts, of three or more
+one; a content word is a run of letters and digits of three or more
 characters, or of two that hold a digit, other than common English function
 words) and a replaced
 memory the host memory tool wrote, and
@@ -2604,7 +2629,8 @@ user source's contests are kept when the source reaches capture under its
 own message id and its quotation is one or more whole sentences of a
 plain-prose paragraph of the message, wherever a colon stands before them,
 such as a question or a correcting sentence quoted alone after a colon,
-whose excerpt may then be text the colon introduces, or is a quotation that
+whose excerpt may then be text the colon introduces (a quoted question ends its sentence only where
+whitespace or the paragraph's end follows its mark, under the statement rule), or is a quotation that
 a change reading judged to stand alone and that meets
 the statement rule, its speaker the user; any other
 clause cut out of a sentence can say the opposite of that sentence and
@@ -2673,7 +2699,7 @@ its quotation name there is an observation: a fact the Kernel serves as
 unapproved that is no quotation capture stored under the `User stated: `
 label, which an assistant's report and a memory the host memory tool wrote
 are. Two facts share a quotation when their quotations are equal once edge
-whitespace and one closing `.` or `!` are dropped. The named facts of a
+whitespace and one closing `.`, `!`, `。`, `｡`, or `！` are dropped. The named facts of a
 quotation are judged together before the plan writes any fact, so one
 statement stored as two facts is judged as one. The
 record is an object with `recorded_seq`, the commit sequence that recorded
@@ -2775,7 +2801,7 @@ it, while a correction whose approval is refused leaves the fact approved and
 contested beside the labeled correction, unless the fact is live work in
 progress, which the correction ends,
 and a user statement that repeats the contested fact word for word, up to
-edge whitespace and its closing `.` or `!`, which names it under
+edge whitespace and its closing `.`, `!`, `。`, `｡`, or `！`, which names it under
 `duplicate_of` and writes no fact, supersedes it, while it is live and
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the

@@ -48,7 +48,7 @@ use serde::{Deserialize, Serialize};
 use crate::memory_render::MEMORY_CATEGORY_ORDER;
 
 pub const CAPTURE_SCHEMA_VERSION: u32 = 1;
-/// The version of a frozen plan. A plan of version 3 holds, for each memory
+/// The version of a frozen plan. A plan of version 4 holds, for each memory
 /// of a user source, the speaker the extractor attributed its quotation to
 /// ([`Speaker`]), and the lifetime classes as this build reads them:
 /// `current_work` is work the user leaves open beyond the turn, and
@@ -56,7 +56,8 @@ pub const CAPTURE_SCHEMA_VERSION: u32 = 1;
 /// froze carries no speaker, and its statements were approved by a rule
 /// that read quotation marks, so the write closure of a commit refuses a
 /// plan of another version.
-const CAPTURE_PLAN_VERSION: u32 = 3;
+const CAPTURE_PLAN_VERSION: u32 = 4;
+const REPLANNED_PLAN_VERSION: u32 = 3;
 pub const MAX_CAPTURE_MESSAGES: usize = 32;
 pub const MAX_CAPTURE_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_CAPTURE_OUTPUT_BYTES: usize = 128 * 1024;
@@ -213,7 +214,7 @@ fn speaks_for_user(memory: &CapturedMemory) -> bool {
 /// user whose quotation shares text with one attributed to another source,
 /// or to nobody, takes the speaker [`Speaker::Other`]. Every occurrence of
 /// a quotation in the message counts, and an occurrence that ends before a
-/// `.` or `!` is compared with that mark ([`each_stretch`]). A quotation
+/// [`STATEMENT_STOPS`] mark includes that mark in comparisons by [`each_stretch`]. A quotation
 /// covers the same text whatever speaker it carries, so the rule repeats
 /// until
 /// no proposal changes, so quotations that overlap in a chain are the
@@ -335,9 +336,9 @@ impl<'t> Relayed<'t> {
 /// Calls `visit` with the start and end of each stretch of `quote` in
 /// `text`, in ascending order, until it returns `false`. A stretch is an
 /// occurrence of the quotation without its edge whitespace, occurrences
-/// that overlap one another included. When the quotation ends in neither
-/// `.` nor `!`, the stretch takes one `.` or `!` that directly follows the
-/// occurrence, whether or not that mark closes a sentence there
+/// that overlap included. When the quotation ends in no mark of
+/// [`STATEMENT_STOPS`], the stretch takes one such mark that directly
+/// follows the occurrence, whether or not that mark closes a sentence there
 /// ([`closing_mark_len`]): a join stores that mark where it does close the
 /// quotation's sentence, so the comparison covers it at every occurrence.
 /// The stretch is a span of comparison; the stored quotation is unchanged.
@@ -1099,7 +1100,7 @@ fn join_sentence_runs(
             let to = run.to.max(end);
             (start < run.to
                 || (!alone
-                    && run.to < start
+                    && run.to <= start
                     && text[run.to..start].chars().all(char::is_whitespace)))
                 && to - run.from <= MAX_CAPTURE_MEMORY_BYTES
                 && quotes_whole_statements(&prose, &text[run.from..to])
@@ -1598,7 +1599,8 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// and port numbers such as `80`. They discard one-character tokens such
 /// as the `1` many versions share, and short words such as `is` or `Go`.
 fn content_words(content: &str) -> BTreeSet<String> {
-    word_runs(unattributed(content))
+    unattributed(content)
+        .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -1606,53 +1608,6 @@ fn content_words(content: &str) -> BTreeSet<String> {
         .map(str::to_lowercase)
         .filter(|word| !FUNCTION_WORDS.contains(&word.as_str()))
         .collect()
-}
-
-/// A word also ends where the script changes ([`WordScript`]), so a tool
-/// name in Latin letters written directly beside Chinese or Japanese
-/// characters is a word of its own.
-fn word_runs(text: &str) -> impl Iterator<Item = &str> {
-    let mut rest = text;
-    std::iter::from_fn(move || {
-        let word = &rest[rest.find(char::is_alphanumeric)?..];
-        let script = WordScript::of(word.chars().next()?);
-        let length = word
-            .find(|ch: char| !ch.is_alphanumeric() || WordScript::of(ch) != script)
-            .unwrap_or(word.len());
-        rest = &word[length..];
-        Some(&word[..length])
-    })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum WordScript {
-    Han,
-    Hiragana,
-    Katakana,
-    Hangul,
-    Other,
-}
-
-impl WordScript {
-    fn of(ch: char) -> Self {
-        match ch {
-            '\u{3005}'..='\u{3007}'
-            | '\u{3021}'..='\u{3029}'
-            | '\u{3400}'..='\u{4dbf}'
-            | '\u{4e00}'..='\u{9fff}'
-            | '\u{f900}'..='\u{faff}'
-            | '\u{20000}'..='\u{3ffff}' => Self::Han,
-            '\u{3041}'..='\u{309f}' => Self::Hiragana,
-            '\u{30a1}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}' => {
-                Self::Katakana
-            }
-            '\u{1100}'..='\u{11ff}'
-            | '\u{3131}'..='\u{318e}'
-            | '\u{a960}'..='\u{a97f}'
-            | '\u{ac00}'..='\u{d7ff}' => Self::Hangul,
-            _ => Self::Other,
-        }
-    }
 }
 
 fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) -> bool {
@@ -3231,27 +3186,24 @@ const QUESTION_MARKS: [char; 8] = [
 fn reads_as_statement(trimmed: &str) -> bool {
     trimmed.contains(char::is_alphanumeric)
         && !trimmed.contains(QUESTION_MARKS)
-        && after_leading_code_span(trimmed).is_none_or(|rest| rest.contains(char::is_alphanumeric))
+        && (!trimmed.starts_with('`') || holds_prose_outside_code(trimmed))
 }
 
-/// A leading run of backticks opens a span, and every other text yields
-/// `None`. The first later backtick run of exactly the opener's length
-/// closes the span. Reaching the end of `text` while seeking a closer
-/// yields `Some("")`.
-fn after_leading_code_span(text: &str) -> Option<&str> {
-    let opener = text.len() - text.trim_start_matches('`').len();
-    if opener == 0 {
-        return None;
+/// Whether `text` closes every inline code span it opens
+/// ([`inline_code_spans`]) and holds a letter or digit outside those spans.
+fn holds_prose_outside_code(text: &str) -> bool {
+    let mut spans = Vec::new();
+    if inline_code_spans(text, (0, text.len()), &mut spans) {
+        return false;
     }
-    let mut rest = &text[opener..];
-    while let Some(at) = rest.find('`') {
-        let run = rest[at..].len() - rest[at..].trim_start_matches('`').len();
-        if run == opener {
-            return Some(&rest[at + run..]);
+    let mut from = 0;
+    for (start, end) in spans {
+        if text[from..start].contains(char::is_alphanumeric) {
+            return true;
         }
-        rest = &rest[at + run..];
+        from = end;
     }
-    Some("")
+    text[from..].contains(char::is_alphanumeric)
 }
 
 /// Whether `paragraph[start..end]` starts and ends on sentence boundaries with
@@ -3317,7 +3269,9 @@ fn writes_lowercase_sentences(paragraph: &str) -> bool {
     // `first`: no letter has passed. `closed`: a mark that closes a
     // sentence has passed and only marks follow it. `awaiting`: such a run
     // and whitespace have passed, and the next letter or digit starts what
-    // follows them.
+    // follows them. A mark in `IDEOGRAPHIC_ENDS` sets `closed` and
+    // `awaiting`, since a sentence may start directly after one
+    // (`sentence_starts_at`).
     let (mut first, mut closed, mut awaiting) = (true, false, false);
     for ch in paragraph.chars() {
         if ch.is_whitespace() {
@@ -3331,6 +3285,8 @@ fn writes_lowercase_sentences(paragraph: &str) -> bool {
             (closed, awaiting) = (false, false);
         } else if ch == '<' && (first || closed) {
             return false;
+        } else if IDEOGRAPHIC_ENDS.contains(&ch) {
+            (closed, awaiting) = (true, true);
         } else {
             closed |= closes_sentence(ch);
         }
@@ -3389,19 +3345,22 @@ fn opens_qualifier(text: &str) -> bool {
 }
 
 /// The ideographic full stop, its halfwidth form, and the fullwidth
-/// exclamation and question marks. Each can end a sentence even when the
-/// next sentence starts immediately ([`opens_after_ideographic_end`]).
+/// exclamation mark.
+const IDEOGRAPHIC_STOPS: [char; 3] = ['\u{3002}', '\u{ff61}', '\u{ff01}'];
+
+/// The marks a quotation may stop directly before and still be its whole
+/// sentence ([`closing_mark_len`]).
+const STATEMENT_STOPS: [char; 5] = ['.', '!', '\u{3002}', '\u{ff61}', '\u{ff01}'];
+
+/// [`IDEOGRAPHIC_STOPS`] and the fullwidth question mark.
 const IDEOGRAPHIC_ENDS: [char; 4] = ['\u{3002}', '\u{ff61}', '\u{ff01}', '\u{ff1f}'];
 
-/// `spaced` tells that whitespace follows the mark, and `next` is the text
-/// after the mark and that whitespace. An unspaced sentence break requires
-/// `next` to start with an alphanumeric character or a backtick, so a
-/// closing bracket or quotation mark directly after the mark keeps the text
-/// one sentence. A qualifier opener ([`QUALIFIER_OPENERS`]) continues the
-/// sentence, so a rule stays with the clause that qualifies it.
-fn opens_after_ideographic_end(spaced: bool, next: &str) -> bool {
-    (spaced || next.starts_with(|ch: char| ch.is_alphanumeric() || ch == '`'))
-        && !opens_qualifier(next)
+/// `next` is the text after an ideographic end and any whitespace after the
+/// mark. A letter, a digit, or a backtick there starts a sentence, except
+/// at a qualifier opener ([`QUALIFIER_OPENERS`]), so a rule stays with the
+/// clause that qualifies it.
+fn opens_after_ideographic_end(next: &str) -> bool {
+    next.starts_with(|ch: char| ch.is_alphanumeric() || ch == '`') && !opens_qualifier(next)
 }
 
 /// The text of a paragraph before a quotation, or `""` when only the
@@ -3440,8 +3399,9 @@ fn following_text(after: &str) -> &str {
 /// only up to a plain sentence edge. An edge of the quotation that the
 /// statement rule accepts as a sentence edge is kept. Otherwise the
 /// statement runs to the paragraph's start, or the word after an
-/// exclamation or question mark, and to the paragraph's end or the next
-/// exclamation or question mark. A period before whitespace may end a
+/// exclamation or question mark that whitespace follows, and to the
+/// paragraph's end or the next exclamation or question mark that whitespace
+/// or the paragraph's end follows. A period before whitespace may end a
 /// sentence or an abbreviation, and widening across one would either cut
 /// the user's sentence or add a neighboring one: a quotation whose added
 /// words hold such a period, another terminator, or a line break is kept as
@@ -3649,20 +3609,14 @@ fn places(text: &str, words: &str) -> Vec<usize> {
 }
 
 /// Whether the quotation `outer` holds the words of `inner` where the
-/// message has them: `inner` stands in `text`, and each place it stands,
-/// overlapping places included, lies inside a place `outer` stands.
-///
-/// The test reads places of the message, so words that also stand outside
-/// `outer`, such as an item of a list that repeats words of a sentence
-/// elsewhere, are held by no quotation of that sentence. A `.` or `!` that
-/// closes `inner` is set aside, since a quotation that stops directly
-/// before its sentence's closing mark is that sentence
-/// ([`closing_mark_len`]). Both quotations are read without the whitespace
-/// around them.
+/// message has them: `inner` must occur in `text`, and every occurrence,
+/// including overlapping ones, must lie within an occurrence of `outer`.
+/// The test trims both quotations and ignores one trailing
+/// [`STATEMENT_STOPS`] mark in `inner`.
 pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
     let (outer, inner) = (outer.trim(), inner.trim());
     let words = inner
-        .strip_suffix(['.', '!'])
+        .strip_suffix(STATEMENT_STOPS)
         .filter(|words| !words.is_empty())
         .unwrap_or(inner);
     if outer.is_empty() || words.is_empty() {
@@ -3680,12 +3634,19 @@ pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
         })
 }
 
-/// The length of the `.` or `!` that directly follows a quotation which
-/// stops before its sentence's closing mark, or 0. Such a quotation is its
+/// The byte length of the [`STATEMENT_STOPS`] mark immediately following a
+/// quotation that stops before its sentence's closing mark, or 0. Such a quotation is its
 /// whole sentence to the statement rule, and the sentence ends after the
 /// mark.
 fn closing_mark_len(quotation: &str, after: &str) -> usize {
-    usize::from(!quotation.ends_with(['.', '!']) && after.starts_with(['.', '!']))
+    if quotation.ends_with(STATEMENT_STOPS) {
+        return 0;
+    }
+    after
+        .chars()
+        .next()
+        .filter(|ch| STATEMENT_STOPS.contains(ch))
+        .map_or(0, char::len_utf8)
 }
 
 /// Sentence terminators of other scripts: the ideographic and halfwidth full
@@ -4007,9 +3968,12 @@ fn fence_opener(line: &str) -> Option<&str> {
 }
 
 fn is_list_item(line: &str) -> bool {
-    line.trim_start()
-        .split_once(char::is_whitespace)
-        .is_some_and(|(marker, _)| is_list_marker(marker))
+    let line = line.trim_start();
+    let ordinal = line.trim_start_matches(char::is_numeric);
+    (ordinal.len() < line.len() && ordinal.starts_with(['\u{3002}', '\u{ff61}']))
+        || line
+            .split_once(char::is_whitespace)
+            .is_some_and(|(marker, _)| is_list_marker(marker))
 }
 
 /// Whether the first word of a line marks a list item:
@@ -4093,7 +4057,7 @@ fn sentence_starts_at(before: &str, quote: &str, lowercase_sentences: bool) -> b
     }
     let ended = before.trim_end();
     if ended.ends_with(IDEOGRAPHIC_ENDS) {
-        return opens_after_ideographic_end(ended.len() < before.len(), quote);
+        return opens_after_ideographic_end(quote);
     }
     if !(before.ends_with(char::is_whitespace)
         && ended.ends_with(closes_sentence)
@@ -4159,7 +4123,9 @@ fn is_abbreviation(word: &str, following: &str) -> bool {
 /// written without sentence capitals (`lowercase_sentences`) a letter or
 /// digit directly after the closing mark's whitespace starts the next
 /// sentence, so `continues_lowercase` is called only at another mark or at
-/// an opener from [`QUALIFIER_OPENERS`]. A mark such as a bracket or dash,
+/// an opener from [`QUALIFIER_OPENERS`]. In every paragraph a backtick
+/// directly after that whitespace opens the next sentence, which may start
+/// with an inline code span ([`reads_as_statement`]). A mark such as a bracket or dash,
 /// or such an opener, can introduce text that qualifies the sentence. The
 /// fullwidth question mark of [`IDEOGRAPHIC_ENDS`] ends the sentence
 /// exactly when `after` is empty or starts with whitespace, as every
@@ -4171,26 +4137,29 @@ fn sentence_ends_at(
     mut continues_lowercase: impl FnMut(usize) -> bool,
 ) -> bool {
     let mut continues_lowercase = |skip: usize| {
-        let opens_sentence = lowercase_sentences && {
-            let next = after[skip..].trim_start();
-            next.starts_with(char::is_alphanumeric) && !opens_qualifier(next)
-        };
+        let next = after[skip..].trim_start();
+        let opens_sentence = next.starts_with('`')
+            || (lowercase_sentences
+                && next.starts_with(char::is_alphanumeric)
+                && !opens_qualifier(next));
         !opens_sentence && continues_lowercase(skip)
     };
+    if after.is_empty() {
+        return true;
+    }
     // A question ends where whitespace or the paragraph's end follows it.
     if quote.ends_with(QUESTION_MARKS) {
-        return after.is_empty() || after.starts_with(char::is_whitespace);
+        return after.starts_with(char::is_whitespace);
     }
-    if quote.ends_with(IDEOGRAPHIC_ENDS) {
-        let next = after.trim_start();
-        return after.is_empty() || opens_after_ideographic_end(next.len() < after.len(), next);
+    if quote.ends_with(IDEOGRAPHIC_STOPS) {
+        return opens_after_ideographic_end(after.trim_start());
     }
     // An abbreviation keeps a period inside its sentence while the paragraph
     // goes on after the quotation: the quotation's own closing period, or
     // the period that directly follows it. A quotation that ends its
     // paragraph ends its last sentence there.
     let at_period = quote.ends_with('.') || (!quote.ends_with('!') && after.starts_with('.'));
-    if at_period && !after.is_empty() {
+    if at_period {
         let word = quote.rsplit(char::is_whitespace).next().unwrap_or_default();
         // The periods that close the quotation, its own and the ones that
         // directly follow it, read with its last word.
@@ -4203,13 +4172,14 @@ fn sentence_ends_at(
         }
     }
     if quote.ends_with(['.', '!']) {
-        return after.is_empty()
-            || (after.starts_with(char::is_whitespace) && !continues_lowercase(0));
+        return after.starts_with(char::is_whitespace) && !continues_lowercase(0);
     }
-    after.is_empty()
-        || after.strip_prefix(['.', '!']).is_some_and(|tail| {
-            tail.is_empty() || (tail.starts_with(char::is_whitespace) && !continues_lowercase(1))
-        })
+    after.strip_prefix(['.', '!']).is_some_and(|tail| {
+        tail.is_empty() || (tail.starts_with(char::is_whitespace) && !continues_lowercase(1))
+    }) || after.strip_prefix(IDEOGRAPHIC_STOPS).is_some_and(|tail| {
+        let next = tail.trim_start();
+        next.is_empty() || opens_after_ideographic_end(next)
+    })
 }
 
 /// The memories one batch is offered as replacement, contest, and duplicate
@@ -4271,7 +4241,7 @@ fn select_existing_memories(
     let mut batch: HashMap<String, BatchWord> = HashMap::new();
     for word in messages
         .iter()
-        .flat_map(|message| word_runs(&message.text))
+        .flat_map(|message| message.text.split(|ch: char| !ch.is_alphanumeric()))
         .filter(|word| word.chars().count() >= 3)
     {
         batch.entry(word.to_lowercase()).or_default().shared = true;
@@ -4331,7 +4301,9 @@ fn select_existing_memories(
     // The words of a stored summary after its attribution label, lowercased
     // into `lowered` one at a time.
     fn summary_words(summary: &str) -> impl Iterator<Item = &str> {
-        word_runs(unattributed(summary))
+        unattributed(summary)
+            .split(|ch: char| !ch.is_alphanumeric())
+            .filter(|word| !word.is_empty())
     }
     fn lower<'l>(word: &str, lowered: &'l mut String) -> &'l str {
         lowered.clear();
@@ -4574,12 +4546,11 @@ pub(crate) fn replaced_observation_commit(decision: &kernel::DecisionRow) -> Opt
 }
 
 /// A quotation as the facts of one statement share it: the words the
-/// extractor quoted, without edge whitespace and without one closing `.` or
-/// `!`, which the statement rule reads as the same sentence. Every other
-/// character stays, an attribution label the user typed among them.
+/// extractor quoted, trimmed, with one trailing [`STATEMENT_STOPS`] mark
+/// stripped. An attribution label the user typed stays.
 fn quotation_key(quote: &str) -> &str {
     let quote = quote.trim();
-    quote.strip_suffix(['.', '!']).unwrap_or(quote)
+    quote.strip_suffix(STATEMENT_STOPS).unwrap_or(quote)
 }
 
 /// For each fact of the plan, by index, the record of the observation it
@@ -5447,9 +5418,9 @@ fn contest_statements(
 }
 
 /// A stored statement's quotation for comparison: without its attribution
-/// label, edge whitespace, and closing `.` or `!`.
+/// label, edge whitespace, and closing marks of [`STATEMENT_STOPS`].
 pub(super) fn statement_text(text: &str) -> &str {
-    unattributed(text).trim().trim_end_matches(['.', '!'])
+    unattributed(text).trim().trim_end_matches(STATEMENT_STOPS)
 }
 
 /// Whether the Kernel serves live memory `target` as an approved fact, the
@@ -5644,6 +5615,9 @@ fn write_captured_memories(
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
     // completes its source.
+    if output.version == REPLANNED_PLAN_VERSION {
+        return Err(kernel::KernelError::Conflict);
+    }
     if output.version != CAPTURE_PLAN_VERSION {
         return Err(kernel::KernelError::InvalidInput);
     }
@@ -6115,6 +6089,18 @@ mod tests {
         assert_ne!(
             statement_text("User stated: The limit is 300."),
             statement_text("User stated: The limit is 300 requests.")
+        );
+        let required = "pnpm\u{306f}\u{5fc5}\u{9808}\u{3067}\u{3059}";
+        for mark in ['\u{3002}', '\u{ff61}', '\u{ff01}'] {
+            assert_eq!(
+                statement_text(&format!("User stated: {required}{mark}")),
+                required,
+                "{mark:?}"
+            );
+        }
+        assert_eq!(
+            statement_text(&format!("User stated: {required}\u{304b}\u{ff1f}")),
+            format!("{required}\u{304b}\u{ff1f}")
         );
     }
 
@@ -6741,6 +6727,13 @@ mod tests {
                 "\u{30dd}\u{30fc}\u{30c8}\u{306f}4321",
                 Some("\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}"),
             ),
+            // A cut quotation that opens with a code span widens to the end
+            // of the sentence that span opens.
+            (
+                "Thanks. `main` is protected, never push to it.",
+                "`main` is protected",
+                Some("`main` is protected, never push to it."),
+            ),
             // A recurring quotation that crosses a sentence boundary is
             // judged with the sentences on both sides of each occurrence.
             (
@@ -7091,7 +7084,8 @@ mod tests {
             "A. B. c. D e.g. F. G",
             "Ask Dr. No about gate No. 2 today. It waits 500 ms. Fine",
             "Run `cargo test! Never skip it` first! Keep the logs for a week",
-            "Thanks. `main` is protected, never push to it.\n\n\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}\u{3002}bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}",
+            "Thanks. `main` is protected, never push to it.",
+            "\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}\u{3002}bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}",
         ] {
             let mut widened = 0;
             let bounds: Vec<usize> = text
@@ -9398,11 +9392,14 @@ mod tests {
         // span forms a separate quotation regardless of whether the
         // preceding sentence contains a colon.
         let statement = "`DRY_RUN=1` is the default.";
+        let lowercase = "`dry_run=1` is the default.";
         let code = "`DRY_RUN=1`.";
         for (flag, default, joins) in [
             ("Note for the migration: use the flag.", statement, true),
+            ("Note for the migration: use the flag.", lowercase, true),
             ("Note for the migration: use the flag.", code, false),
             ("We deploy from the release branch.", statement, false),
+            ("We deploy from the release branch.", lowercase, false),
             ("We deploy from the release branch.", code, false),
         ] {
             let with_code = format!("{flag} {default}");
@@ -9421,6 +9418,26 @@ mod tests {
                 [flag, default]
             };
             assert_eq!(quotes, expected, "{with_code:?}");
+        }
+        // Both quotes take the lead-in with its colon and the sentence after
+        // it, whether zero or one space follows the lead-in's ideographic
+        // full stop.
+        let logs = "\u{904b}\u{7528}\u{ff1a}\u{30ed}\u{30b0}\u{3092}\u{4fdd}\u{5b58}\u{3059}\u{308b}\u{3002}";
+        let days = "\u{671f}\u{9593}\u{306f}\u{4e03}\u{65e5}\u{3067}\u{3059}\u{3002}";
+        for lead_in in [logs, "Logs: keep them for a week\u{3002}"] {
+            for gap in ["", " "] {
+                let cjk = format!("{lead_in}{gap}{days}");
+                let quotes = parsed_quotes(
+                    &cjk,
+                    CaptureRole::User,
+                    true,
+                    &[(lead_in, "CONSTRAINTS", None), (days, "CONSTRAINTS", None)],
+                )
+                .into_iter()
+                .map(|(quote, _, _)| quote)
+                .collect::<Vec<_>>();
+                assert_eq!(quotes, [cjk.as_str(); 2], "{cjk:?}");
+            }
         }
         // Two facts that quote one sentence share its place in the run,
         // whichever sentence it is.
@@ -11010,6 +11027,15 @@ mod tests {
         let qualified = "never deploy on fridays\u{3002}unless the lead agrees\u{3002}";
         let run_tests = "`bun test`\u{3092}\u{5b9f}\u{884c}\u{3057}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
         let asks = "bun\u{3092}\u{4f7f}\u{3044}\u{307e}\u{3059}\u{304b}\u{ff1f}";
+        let bun_words = "bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}";
+        let use_it = "bun\u{3092}\u{4f7f}\u{3046}";
+        let halfwidth = format!("{use_it}\u{ff61}");
+        let exclaimed = format!("{use_it}\u{ff01}");
+        let spaced_qualified = "never deploy on fridays\u{3002} unless the lead agrees\u{3002}";
+        let capital_after_stop = "pnpm is gone\u{3002}Always drop the table. never in production.";
+        let linter = "Always run the linter. `bun test` must pass.";
+        let dont = "\u{4ee5}\u{4e0b}\u{306f}\u{3057}\u{306a}\u{3044}\u{3067}\u{304f}\u{3060}\u{3055}\u{3044}";
+        let friday = "\u{91d1}\u{66dc}\u{65e5}\u{306b}\u{30c7}\u{30d7}\u{30ed}\u{30a4}\u{3059}\u{308b}\u{3002}";
         let mut wrong = Vec::new();
         for (text, quote, whole) in [
             (format!("{thanks}\u{3002}{use_bun}"), use_bun, true),
@@ -11074,12 +11100,135 @@ mod tests {
                 "`bun test must pass before every commit.",
                 false,
             ),
+            // Text that opens with a code span closes every span it opens
+            // and holds a letter or digit outside them.
+            (
+                "`DRY_RUN=1`, `VERBOSE=1`.".to_string(),
+                "`DRY_RUN=1`, `VERBOSE=1`.",
+                false,
+            ),
+            ("`foo` `bar".to_string(), "`foo` `bar", false),
+            ("``a ` b``".to_string(), "``a ` b``", false),
+            (
+                "``a ` b`` is the separator.".to_string(),
+                "``a ` b`` is the separator.",
+                true,
+            ),
+            (
+                "`main` and `dev` are protected.".to_string(),
+                "`main` and `dev` are protected.",
+                true,
+            ),
+            // After whitespace that follows an ideographic end, a letter, a
+            // digit, or a backtick that opens no qualifier starts the next
+            // sentence, and a bracket, a quotation mark, or a dash keeps the
+            // sentence going.
+            (format!("{use_bun} {thanks}\u{3002}"), use_bun, true),
+            (format!("{thanks}\u{3002} {closed}"), closed.as_str(), false),
+            (
+                format!(
+                    "{thanks}\u{3002}{use_bun} \u{300d}\u{3068}\u{8a00}\u{3063}\u{305f}\u{3002}"
+                ),
+                use_bun,
+                false,
+            ),
+            (
+                "Deploy to production\u{3002} (only if the lead approves)".to_string(),
+                "Deploy to production\u{3002}",
+                false,
+            ),
+            (
+                "Deploy to production\u{3002} -- only on staging.".to_string(),
+                "Deploy to production\u{3002}",
+                false,
+            ),
+            (
+                spaced_qualified.to_string(),
+                "never deploy on fridays\u{3002}",
+                false,
+            ),
+            (
+                spaced_qualified.to_string(),
+                "unless the lead agrees\u{3002}",
+                false,
+            ),
+            (spaced_qualified.to_string(), spaced_qualified, true),
+            // `\u{ff61}` and `\u{ff01}` end a quotation directly before the
+            // next sentence.
+            (
+                format!("{use_it}\u{ff61}{thanks}\u{3002}"),
+                halfwidth.as_str(),
+                true,
+            ),
+            (
+                format!("{use_it}\u{ff01}{thanks}\u{3002}"),
+                exclaimed.as_str(),
+                true,
+            ),
+            // A quotation that stops directly before its ideographic stop is
+            // judged as the quotation that holds the mark.
+            (
+                format!("{thanks}\u{3002}{use_bun}{thanks}\u{3002}"),
+                bun_words,
+                true,
+            ),
+            (
+                format!("{thanks}\u{3002}{use_bun}\u{300d}"),
+                bun_words,
+                false,
+            ),
+            (qualified.to_string(), "never deploy on fridays", false),
+            // A capital directly after an ideographic end shows that the
+            // writer capitalizes, so a lowercase word after a later period
+            // continues that sentence, as in the ASCII form.
+            (
+                capital_after_stop.to_string(),
+                "Always drop the table.",
+                false,
+            ),
+            (
+                capital_after_stop.to_string(),
+                "Always drop the table. never in production.",
+                true,
+            ),
+            // A backtick after a period and whitespace opens the next
+            // sentence in either casing, whatever letter the span holds.
+            (linter.to_string(), "Always run the linter.", true),
+            (linter.to_string(), "Always run the linter", true),
+            (
+                "Always run the linter. `/` is the root.".to_string(),
+                "Always run the linter.",
+                true,
+            ),
+            (
+                "always run the linter. `dry_run=1` is the default.".to_string(),
+                "always run the linter.",
+                true,
+            ),
+            // Digits closed by an ideographic full stop open a list item, so
+            // the paragraph that holds the item is no plain prose.
+            (format!("{dont}\n1\u{3002}{friday}"), friday, false),
+            (format!("{dont}\n1\u{3002} {friday}"), friday, false),
+            (format!("{dont}\n\u{ff11}\u{ff61}{friday}"), friday, false),
         ] {
             if quotes_whole_statements(&Prose::of(&text), quote) != whole {
                 wrong.push(format!("{quote:?} in {text:?}: expected {whole}"));
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        // A question ends its sentence only where whitespace follows it, so
+        // a question directly before the next sentence is no whole
+        // sentence, while that next sentence starts after its mark.
+        assert!(!whole_sentences(
+            &Prose::of(&format!("{asks}{use_bun}")),
+            asks,
+            true
+        ));
+        assert!(whole_sentences(
+            &Prose::of(&format!("{asks} {use_bun}")),
+            asks,
+            true
+        ));
     }
 
     /// The memories `parse_capture_batch` keeps for one user message held
@@ -12400,35 +12549,6 @@ mod tests {
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
     }
 
-    /// A correction in Japanese shares the tool name of the rule it
-    /// corrects: "use pnpm" and "use bun, not pnpm". `content_words` keeps
-    /// `bun` as a separate token before a Korean particle and `4321` as a
-    /// separate token between Japanese characters.
-    #[test]
-    fn content_words_end_where_the_script_changes() {
-        let words = |text: &str| -> Vec<String> { content_words(text).into_iter().collect() };
-        let please_use = "\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}";
-        let please = "\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}";
-        assert_eq!(
-            words(&format!("User stated: pnpm{please_use}")),
-            ["pnpm", please]
-        );
-        assert_eq!(
-            words(&format!(
-                "pnpm\u{3067}\u{306f}\u{306a}\u{304f}bun{please_use}"
-            )),
-            ["bun", "pnpm", please, "\u{3067}\u{306f}\u{306a}\u{304f}"]
-        );
-        assert_eq!(
-            words("bun\u{c744} \u{c0ac}\u{c6a9}\u{d558}\u{c138}\u{c694}"),
-            ["bun", "\u{c0ac}\u{c6a9}\u{d558}\u{c138}\u{c694}"]
-        );
-        assert_eq!(
-            words("\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}"),
-            ["4321", "\u{30dd}\u{30fc}\u{30c8}"]
-        );
-    }
-
     #[test]
     fn further_targets_need_a_replacement_and_each_must_be_replaceable() {
         let target = |id: &str, can_replace: bool| ExistingCaptureMemory {
@@ -12724,6 +12844,9 @@ mod tests {
         assert!(holds_in_place(text, "Ship on Fridays", "Ship on Fridays!"));
         assert!(holds_in_place(text, "Ship on Fridays!", "Ship on Fridays"));
         assert!(holds_in_place(text, " Ship on Fridays! ", "on Fridays"));
+        let rule = "bun\u{3092}\u{4f7f}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}";
+        let thanked = format!("\u{3042}\u{308a}\u{304c}\u{3068}\u{3046}\u{3002}{rule}\u{3002}");
+        assert!(holds_in_place(&thanked, rule, &format!("{rule}\u{3002}")));
         // Words past the quotation's end by more than that mark.
         assert!(!holds_in_place(text, "Ship on", "Ship on Fridays!"));
         // Overlapping places count each. "aa" stands at three places in
@@ -12819,6 +12942,18 @@ mod tests {
             vec![read("tabs in Python")],
         );
         assert_eq!(settled, [stored(sentence, Lifetime::Lasting)]);
+        assert!(own.is_empty());
+
+        // A bare memory matching the statement's category and quotation
+        // inherits the statement's lead.
+        let (settled, own) = join(
+            vec![extracted(sentence, Lifetime::Lasting)],
+            vec![read(sentence)],
+        );
+        assert_eq!(
+            settled,
+            [(sentence.to_owned(), true, lead(), lasting, None)]
+        );
         assert!(own.is_empty());
 
         // The same sentence delivers nothing when it is classed as a
@@ -13031,6 +13166,36 @@ mod tests {
                     ..stays.clone()
                 },
                 &idle
+            ])
+            .unwrap()
+        );
+        // A change for the statement's quotation inherits the statement's
+        // lead beside a bare memory of that quotation.
+        let contesting = CapturedMemory {
+            contests: vec!["mem_old".into()],
+            quote: sentence.into(),
+            content: format!("{USER_STATED}: {sentence}"),
+            ..change(Lifetime::Request)
+        };
+        let bare = extracted(sentence, Lifetime::Lasting);
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            vec![contesting.clone(), bare.clone()],
+            vec![read(sentence)],
+            [&[], &[]],
+            &[],
+        );
+        assert_eq!(
+            serde_json::to_value(&joined).unwrap(),
+            serde_json::to_value([
+                &CapturedMemory {
+                    lifetime: lasting,
+                    lead: lead(),
+                    ..contesting
+                },
+                &bare
             ])
             .unwrap()
         );
@@ -14042,6 +14207,7 @@ mod tests {
         for same in [
             "The release cut moved to Tuesday.",
             "The release cut moved to Tuesday!",
+            "The release cut moved to Tuesday\u{3002}",
             "  The release cut moved to Tuesday.\n",
         ] {
             assert_eq!(quotation_key(same), sentence, "{same:?}");

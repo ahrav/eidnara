@@ -1661,6 +1661,18 @@ pub(super) fn join_read_statements(
             .as_ref()
             .is_some_and(|target| settled_rows.contains(target))
     };
+    // Both delivery checks require evidence from a memory outside the set
+    // eligible to inherit the statement's lead.
+    let takes_lead = |memory: &CapturedMemory, statement: &CapturedMemory| {
+        statement.lead.is_some()
+            && memory.lead.is_none()
+            && memory.category == statement.category
+            && memory.quote == statement.quote
+            && memory.replaces.is_none()
+            && memory.also_replaces.is_empty()
+            && memory.contests.is_empty()
+            && memory.duplicate_of.is_none()
+    };
     for mut statement in read {
         statement.content = format!("{USER_STATED}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
@@ -1676,6 +1688,7 @@ pub(super) fn join_read_statements(
         }) {
             let delivered = memories.iter().enumerate().any(|(other, memory)| {
                 other != at
+                    && !takes_lead(memory, &statement)
                     && delivers(memory, statement.lead.as_deref())
                     && super::holds_in_place(text, &memory.quote, &statement.quote)
             });
@@ -1691,7 +1704,8 @@ pub(super) fn join_read_statements(
             continue;
         }
         if memories.iter().any(|memory| {
-            delivers(memory, statement.lead.as_deref())
+            !takes_lead(memory, &statement)
+                && delivers(memory, statement.lead.as_deref())
                 && super::holds_in_place(text, &memory.quote, &statement.quote)
         }) {
             continue;

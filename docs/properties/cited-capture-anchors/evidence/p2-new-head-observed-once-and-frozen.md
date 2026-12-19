@@ -27,7 +27,7 @@ once (`prepare_memory_capture`, `crates/memory-store/src/memory_capture.rs:450`,
 returns the stored text to a later call), and `publish` reads the stored
 text, so a retry publishes the value frozen at submit. The commit's request
 digest is the SHA-256 of the frozen text
-(`crates/daemon/src/memory_capture.rs:5456`), so the receipt covers the head.
+(`crates/daemon/src/memory_capture.rs:5535`), so the receipt covers the head.
 
 The observation runs inside the `kernel_routes::blocking` hop of the submit
 handler (`crates/daemon/src/memory_capture/native.rs:541`), before `publish`
@@ -86,11 +86,12 @@ aliased branch loose and in `packed-refs`.
 
 - Sources examined: `CAPTURE_SCHEMA_VERSION` and `PreparedCapture`.
 - Findings: the extractor's document version stays 1, and a frozen plan
-  carries plan version 3 (`CAPTURE_PLAN_VERSION`), which a commit that
+  carries plan version 4 (`CAPTURE_PLAN_VERSION`), which a commit that
   writes requires (a plan of another version that decodes and whose commit
-  the Kernel holds completes by replay); `head` is `#[serde(default)]`, so a plan of that
+  the Kernel holds completes by replay, and a version 3 plan the Kernel
+  holds no receipt for conflicts, so its source is extracted again); `head` is `#[serde(default)]`, so a plan of that
   version without it reads as `HeadUnavailable`
-  (`crates/daemon/src/memory_capture.rs:14153`).
+  (`crates/daemon/src/memory_capture.rs:14586`).
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 
