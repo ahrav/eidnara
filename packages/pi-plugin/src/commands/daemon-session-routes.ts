@@ -18,6 +18,34 @@ export const RECOMP_USAGE = [
 export const RECOMP_RANGE_UNSUPPORTED =
     "The daemon rebuilds the whole session; `session.recomp` accepts no message range.";
 
+/**
+ * Pi's TUI asks for confirmation before `/eidnara-recomp` or `/eidnara-wrapup` incurs summarizer charges, and it
+ * lets the user press Escape to cancel a running wrapup. RPC, JSON, and print modes start the requested command
+ * directly.
+ */
+export function isInteractiveTui(ctx: { mode?: string }): boolean {
+    return ctx.mode === "tui";
+}
+
+export const RECOMP_CONFIRM_TITLE = "Rebuild this session's history with /eidnara-recomp?";
+
+export const RECOMP_CONFIRM_MESSAGE =
+    "Recomp discards this session's folded history and rebuilds it from the raw Pi session. The summarizer models fold that history again, and each fold costs what its model charges. The discarded folds cannot be restored.";
+
+export const RECOMP_DECLINED =
+    "## Eidnara Recomp Cancelled\n\nRecomp did not run; the folded history is unchanged.";
+
+export const WRAPUP_CONFIRM_TITLE = "Compact older history with /eidnara-wrapup?";
+
+export function wrapupConfirmMessage(messagesToKeep: number, budgetMs: number): string {
+    const minutes = Math.round(budgetMs / 60_000);
+    return `Wrapup folds older history with the summarizer models and keeps at least the newest ${messagesToKeep} messages raw. Each round is a summarizer run that costs what its model charges. Rounds continue until no unfolded history remains, a round makes no progress, or the ${minutes}-minute budget ends. Press Escape while it runs to cancel.`;
+}
+
+export const WRAPUP_DECLINED = "## Eidnara Wrapup Cancelled\n\nWrapup did not run.";
+
+export const WRAPUP_PROGRESS_MESSAGE = "Eidnara wrapup is running. Press Escape to cancel.";
+
 export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Command paths use boot-resolved mode and must not reread configuration. */

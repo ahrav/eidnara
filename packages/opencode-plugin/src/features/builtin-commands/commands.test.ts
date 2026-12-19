@@ -47,4 +47,10 @@ describe("getEidnaraBuiltinCommands", () => {
         expect(description).not.toContain("<start>-<end>");
         expect(description).not.toMatch(/range/i);
     });
+
+    it("names the cancel argument in the /eidnara-wrapup description", () => {
+        expect(getEidnaraBuiltinCommands(true)["eidnara-wrapup"]?.description).toContain(
+            "`/eidnara-wrapup cancel` stops a running wrapup",
+        );
+    });
 });

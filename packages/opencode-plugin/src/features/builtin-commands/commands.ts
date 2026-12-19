@@ -21,7 +21,7 @@ export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinComm
         "eidnara-wrapup": {
             template: "eidnara-wrapup",
             description: compactionEnabled
-                ? "Compact older live history while keeping the newest messages raw"
+                ? "Compact older live history while keeping the newest messages raw; `/eidnara-wrapup cancel` stops a running wrapup"
                 : unavailableInCompactionOff("eidnara-wrapup"),
         },
         "eidnara-flush": {
