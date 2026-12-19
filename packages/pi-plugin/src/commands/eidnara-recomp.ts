@@ -6,7 +6,11 @@ import {
     callDaemonSession,
     type DaemonSessionDeps,
     formatRustOperationMessage,
+    isInteractiveTui,
     operationMessageLevel,
+    RECOMP_CONFIRM_MESSAGE,
+    RECOMP_CONFIRM_TITLE,
+    RECOMP_DECLINED,
     RECOMP_RANGE_UNSUPPORTED,
     RECOMP_USAGE,
     rustCommandId,
@@ -43,6 +47,11 @@ export function registerCtxRecompCommand(pi: ExtensionAPI, deps: RegisterCtxReco
                 result = `## Eidnara Recomp — Invalid Arguments\n\n${parsedArgs.message}`;
             } else if (parsedArgs.kind === "partial") {
                 result = `## Eidnara Recomp — Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
+            } else if (
+                isInteractiveTui(ctx) &&
+                !(await ctx.ui.confirm(RECOMP_CONFIRM_TITLE, RECOMP_CONFIRM_MESSAGE))
+            ) {
+                result = RECOMP_DECLINED;
             } else {
                 setEidnaraRecompActive(ctx, sessionId, true);
                 try {
