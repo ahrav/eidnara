@@ -1692,14 +1692,14 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         }
         ConfigKey::MemoryInjectionBudgetTokens => {
             if let Some(budget) = number_at(tier, pointer) {
-                cfg.memory_budget_tokens = budget.max(1.0);
+                apply_memory_budget(cfg, pointer, budget, warnings);
             }
         }
         ConfigKey::MemoryBudgetTokens => {
             if number_at(tier, ConfigKey::MemoryInjectionBudgetTokens.pointer()).is_none()
                 && let Some(budget) = number_at(tier, pointer)
             {
-                cfg.memory_budget_tokens = budget.max(1.0);
+                apply_memory_budget(cfg, pointer, budget, warnings);
             }
             if tier.pointer(pointer).is_some() {
                 warnings.push(
@@ -1994,6 +1994,29 @@ fn number_at(value: &Value, pointer: &str) -> Option<f64> {
         .pointer(pointer)
         .and_then(Value::as_f64)
         .filter(|v| v.is_finite())
+}
+
+/// Both memory budget keys, `memory.injection_budget_tokens` and `memory.budget_tokens`, take the documented range
+/// of `memory.injection_budget_tokens`: 500 through 20,000 tokens, inclusive.
+const MIN_MEMORY_BUDGET_TOKENS: f64 = 500.0;
+const MAX_MEMORY_BUDGET_TOKENS: f64 = 20_000.0;
+
+/// A finite `memory.injection_budget_tokens` value takes precedence over `memory.budget_tokens` even when it falls
+/// outside the accepted range.
+fn apply_memory_budget(
+    cfg: &mut DaemonConfig,
+    pointer: &str,
+    budget: f64,
+    warnings: &mut Vec<String>,
+) {
+    if (MIN_MEMORY_BUDGET_TOKENS..=MAX_MEMORY_BUDGET_TOKENS).contains(&budget) {
+        cfg.memory_budget_tokens = budget;
+    } else {
+        warnings.push(format!(
+            "ignoring {pointer}: expected a number from {MIN_MEMORY_BUDGET_TOKENS} to {MAX_MEMORY_BUDGET_TOKENS}; the budget stays {} tokens",
+            cfg.memory_budget_tokens
+        ));
+    }
 }
 
 /// Normalizes JSONC syntax to JSON without validating the result.
@@ -2387,6 +2410,61 @@ mod tests {
                 && warning.contains("user tier")
                 && warning.contains("/memory/injection_budget_tokens")
         }));
+    }
+
+    /// The daemon applies the same inclusive range, 500 to 20,000 tokens, to `memory.injection_budget_tokens` and
+    /// `memory.budget_tokens`.
+    #[test]
+    fn memory_budget_outside_the_schema_range_keeps_the_default_and_warns() {
+        for budget in [500.0, 4_321.5, 20_000.0] {
+            let user = serde_json::json!({ "memory": { "injection_budget_tokens": budget } });
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.memory_budget_tokens, budget);
+            assert!(warnings.is_empty(), "{budget}: {warnings:?}");
+        }
+
+        for budget in [1.0, 100.0, 499.5, 20_000.5, 100_000.0] {
+            let user = serde_json::json!({ "memory": { "injection_budget_tokens": budget } });
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(
+                cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS,
+                "{budget}"
+            );
+            assert_eq!(
+                warnings,
+                [
+                    "ignoring /memory/injection_budget_tokens: expected a number from 500 to 20000; the budget stays 4000 tokens"
+                ],
+                "{budget}"
+            );
+        }
+
+        for budget in [128.0, 20_001.0] {
+            let user = serde_json::json!({ "memory": { "budget_tokens": budget } });
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(
+                cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS,
+                "{budget}"
+            );
+            assert!(
+                warnings.iter().any(|warning| warning
+                    == "ignoring /memory/budget_tokens: expected a number from 500 to 20000; the budget stays 4000 tokens"),
+                "{budget}: {warnings:?}"
+            );
+        }
+
+        // An out-of-range standard key still takes precedence over an in-range deprecated key.
+        let user = serde_json::json!({
+            "memory": { "injection_budget_tokens": 100, "budget_tokens": 3_000 }
+        });
+        let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+        assert_eq!(cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.starts_with("ignoring /memory/injection_budget_tokens:")),
+            "{warnings:?}"
+        );
     }
 
     #[test]
@@ -3536,12 +3614,12 @@ mod tests {
                 3_000.0,
             ),
             (
-                serde_json::json!({ "memory": { "injection_budget_tokens": null, "budget_tokens": 128 } }),
-                128.0,
+                serde_json::json!({ "memory": { "injection_budget_tokens": null, "budget_tokens": 1_280 } }),
+                1_280.0,
             ),
             (
-                serde_json::json!({ "memory": { "injection_budget_tokens": "x", "budget_tokens": 128 } }),
-                128.0,
+                serde_json::json!({ "memory": { "injection_budget_tokens": "x", "budget_tokens": 1_280 } }),
+                1_280.0,
             ),
         ] {
             assert_eq!(

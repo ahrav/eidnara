@@ -43,7 +43,7 @@ never wait on the kernel or the job." Lens: concurrency; C9.
   `:938` `capture_latency_measurement`; `:298`
   `capture_off_memory_off_or_a_subagent_session_runs_no_adapter`.
 - Reachability: `crates/daemon/src/config.rs:309` `source_capture_enabled:
-  false` by default; `:3133` JSON default, the hostile fixture's user tier; the
+  false` by default; `:3211` JSON default, the hostile fixture's user tier; the
   module header's gate also requires `memory.enabled` and a non-subagent
   session. Both lines are in the current tree, corrected by symbol from lines 196
   and 2413.

@@ -556,11 +556,11 @@ Corrections: `lib.rs:211-251` is now `:227-263`; `:5722` is `:5428`;
 `:5924-5925` is `:5640`; `config.rs:2158` is `:2350`.
 Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
 `:778`; `crates/daemon/src/lib.rs:42380`;
-`crates/daemon/src/config.rs:2350` at `0ff62b29a`
+`crates/daemon/src/config.rs:2373` at `0ff62b29a`
 `mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`, a test
 that exists only at that tree; the current tree has
 `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
-(`crates/daemon/src/config.rs:3713`) in its place, which asserts that a
+(`crates/daemon/src/config.rs:3791`) in its place, which asserts that a
 rewrite restoring the mtime is read.
 Impact: High. Route mode alone is not a session-wide authority fact, which
 is why FA-N02 stores one.
@@ -1023,7 +1023,7 @@ Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)
 runs through the daemon's production file path in
 `every_fixture_row_matches_through_the_configuration_cache`
-(`crates/daemon/src/config.rs:2539` at `0ff62b29a`), green in #859 PR A's run at `fd0b52aa5`
+(`crates/daemon/src/config.rs:2617` at `0ff62b29a`), green in #859 PR A's run at `fd0b52aa5`
 (6,124 passed); through the OpenCode loader in "every row matches through the
 production loader" (`packages/opencode-plugin/src/config/index.test.ts:1114` at `d7b330113`)
 and the Pi loader in "every row matches through the Pi loader"
@@ -1060,8 +1060,8 @@ consumers found read the admission first
 (`crates/daemon/src/fold_authority.rs:105-113`;
 `packages/cli/src/commands/setup-opencode.ts:618-628`;
 `packages/cli/src/commands/doctor-opencode.ts:539-542`).
-Existing check, at `0ff62b29a`: `crates/daemon/src/config.rs:2539`
-`every_fixture_row_matches_through_the_configuration_cache`; `:2546`
+Existing check, at `0ff62b29a`: `crates/daemon/src/config.rs:2617`
+`every_fixture_row_matches_through_the_configuration_cache`; `:2624`
 `excluded_chain_values_warn_with_their_key`; `:2573`
 `the_pre_parsed_merge_seam_fails_the_fixture`; `:2588`
 `jsonc_only_discovery_fails_the_fixture`; `:2599`

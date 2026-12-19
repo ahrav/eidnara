@@ -250,7 +250,7 @@ unsupported adapter.
 Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
 Production routing/configuration reject absent paths; no product path interprets
 the proposed RP2.9 evidence gate, so that obligation has no production reachability.
-Existing check: `crates/daemon/src/config.rs:3440-3495`
+Existing check: `crates/daemon/src/config.rs:3518-3573`
 (`no_tier_can_enable_indexing_embedding_git_or_mural` in the current tree,
 corrected by symbol from lines 2023 to 2071) and
 `crates/daemon/src/lib.rs:33585-33625`, status unaudited.

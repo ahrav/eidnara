@@ -1,5 +1,14 @@
 # dec-a-memory-injection-budget-documented-range-has-no-implementing-code
 
+Update: `apply_memory_budget` in `crates/daemon/src/config.rs` now holds
+`memory.injection_budget_tokens` and the deprecated `memory.budget_tokens` to
+`500` through `20000` tokens. A user-tier value outside that range keeps the
+default `4000` and adds a warning naming the key, and a finite standard-key
+value still takes precedence over the deprecated key. The test
+`memory_budget_outside_the_schema_range_keeps_the_default_and_warns` constructs
+the cases "What a test must construct" names, so this record is invalidated.
+The sections below are historical at their source snapshot.
+
 ## Discovery trigger
 
 The source-catalog contract describes a `500-20000` memory-injection budget,

@@ -308,6 +308,16 @@ describe("Pi status dialog", () => {
         expect(text()).not.toContain("42.0%");
     });
 
+    it("labels the history block's budget as history compression on its own row", async () => {
+        const sessionId = "ses-status-compression-budget";
+        const { ctx, rows } = renderingContext(sessionId, 90);
+        await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(DAEMON_STATUS));
+        const budgetRows = rows().filter((row) => row.includes("budget ~"));
+        expect(budgetRows).toHaveLength(1);
+        expect(budgetRows[0]).toMatch(/│ History compression budget ~\S+ tok \(\d+% used\) +│$/);
+        expect(rows().some((row) => row.includes("Budget ~"))).toBe(false);
+    });
+
     it("scales estimated buckets so the legend never exceeds the reported input total", () => {
         const sessionId = "ses-status-bucket-overflow";
         // A long system prompt estimates to far more than the 100 reported input tokens.

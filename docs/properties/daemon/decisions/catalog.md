@@ -338,8 +338,8 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
 | `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1424-1427` in the current tree) |
-| `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`) | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). **Divergent**: neither documented bound exists |
-| `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`) | Yes, user-only and privileged (`config.rs:627-693`), with a deprecation warning (`config.rs:858-863`); project warns and ignores (`config.rs:729-732`) |
+| `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
+| `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); in the current tree the same range as `memory.injection_budget_tokens` through `apply_memory_budget` | Yes, user-only and privileged (`config.rs:627-693`), with a deprecation warning (`config.rs:858-863`); project warns and ignores (`config.rs:729-732`) |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | `.max(1.0)` (`config.rs:865-869`) | Yes, user-only (`config.rs:666-672`); project warns (`config.rs:729-732`) |
 | `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1428-1431` in the current tree) |
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
@@ -504,11 +504,13 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
-Exercised: partial - `config.rs:1311-1314` pins the default `4000` and
-`:1317-1350` pins precedence, the deprecated fallback, and project rejection.
-The fallback cases at `:1885-1903` accept `128`, but no check asserts the
-documented range for the standard user-tier key.
+Status: invalidated
+Exercised: yes - `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
+in `crates/daemon/src/config.rs` resolves user-only tiers with the standard key
+at `1`, `100`, `499.5`, `20000.5`, and `100000`, and the deprecated key at `128`
+and `20001`, and asserts the default `4000` and a warning naming each key; it
+also keeps `500`, `4321.5`, and `20000` with no warning. Test adequacy remains
+`unaudited`.
 Guarantee: A configured `memory.injection_budget_tokens` outside the documented
 range is rejected, clamped to the documented range, or reported.
 Check: `always` - after resolving a user-tier standard-key value,
@@ -527,16 +529,23 @@ default `4000`; that document is absent at HEAD. At
 (`:664-672`); project values warn without reaching those assignments
 (`:723-733`). `lib.rs:4832-4845` passes the configured budget to the canonical
 memory reader.
-Existing check: none for standard-key range enforcement. The default,
-precedence, and tier-policy checks named above remain `unaudited`; project
-rejection is not evidence that a user-tier range is enforced. The reader
+Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
+in `crates/daemon/src/config.rs` asserts the range for both keys from a user-only
+resolution; status `unaudited`. The default, precedence, and tier-policy checks
+named in the evidence remain `unaudited`; project rejection is not evidence that
+a user-tier range is enforced. The reader
 integration check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`
 loads a 500-token user value and checks trimming and revision stability; status
 `unaudited`. It does not supply an out-of-range budget.
-Impact: a user configuration can silently select a memory budget outside the
-documented range. The budget reaches canonical memory trimming; a large value
-does not remove the reader's separate row and byte caps.
+Impact: losing the range check would let a user value that the plugin loaders
+report invalid and replace with the default set the budget the daemon composes
+the block under.
 Open questions: None.
+
+Invalidated: `apply_memory_budget` in `crates/daemon/src/config.rs` stores a
+standard or deprecated value from `500` through `20000` tokens and otherwise
+keeps the default with a warning naming the key. The guarantee and existing
+check remain recorded; this is not an open defect.
 
 ### dec-a-commit-cluster-trigger-config-is-inert-in-this-crate
 
@@ -583,10 +592,10 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs:3127-3287`) supplies all 41 registered keys with
+(`crates/daemon/src/config.rs:3205-3365`) supplies all 41 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2728-2773`) asserts four rows for each memory
+(`crates/daemon/src/config.rs:2806-2851`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
 project false, and no user tier with project true and with project false. No
 single independent per-key oracle covers this whole contract.
@@ -655,14 +664,14 @@ the unchanged closed gate; `:1671-1700` pins all twelve privileged key names
 there, including all four budget keys; `:1705-1815` and `:1820-1855` are the
 hostile fixture and pointer inventory described above. In the current tree,
 `privileged_keys_are_the_model_budget_and_schedule_levers`
-(`crates/daemon/src/config.rs:2778-2824`) pins 29 privileged names, including
+(`crates/daemon/src/config.rs:2856-2902`) pins 29 privileged names, including
 both memory switches; `project_threshold_may_only_raise`
-(`crates/daemon/src/config.rs:2329-2346`) and
+(`crates/daemon/src/config.rs:2352-2369`) and
 `project_tier_cannot_raise_the_user_memory_gate`
-(`crates/daemon/src/config.rs:2685-2725`) assert the exact refusal for a
+(`crates/daemon/src/config.rs:2763-2803`) assert the exact refusal for a
 lowered threshold and an opened user-memory gate; and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2728-2773`) asserts the four memory-switch rows
+(`crates/daemon/src/config.rs:2806-2851`) asserts the four memory-switch rows
 above. That daemon test has no row whose project value equals the user's. The
 loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the

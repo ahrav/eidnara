@@ -147,12 +147,12 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs:2778-2824`) pins 29 privileged names, including
+  (`crates/daemon/src/config.rs:2856-2902`) pins 29 privileged names, including
   both memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs:3127-3287`) supplies all 41 registered keys with
+  (`crates/daemon/src/config.rs:3205-3365`) supplies all 41 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
-  (`crates/daemon/src/config.rs:2728-2773`) asserts four rows for each memory
+  (`crates/daemon/src/config.rs:2806-2851`) asserts four rows for each memory
   switch: user `false` with project `true`, which reads `false` with the exact
   warning; user `true` with project `false`, which reads `false` with no
   warning; and no user tier with project `true` and with project `false`, which

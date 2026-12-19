@@ -141,7 +141,7 @@ user is most likely to change:
 | `memory.enabled` | `true` | cross-session memory as a whole |
 | `memory.auto_capture` | `true` | extraction of the user's statements after each turn, with the session's model, and the background call that sorts stored statements into standing rules and remarks; a Pi session on a Pi virtual model needs the summarizer chain for both |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
-| `memory.injection_budget_tokens` | `4000` | the block's size, from 500 to 20,000 |
+| `memory.injection_budget_tokens` | `4000` | the block's size, from 500 to 20,000; other values use the default |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |

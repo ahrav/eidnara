@@ -122,7 +122,7 @@ and five among the active records.
 | Property | Required faults and enabling state | Non-vacuous today |
 | --- | --- | --- |
 | dec-a-execute-threshold-lower-bound-is-documented-20-and-enforced-1 | A user-tier threshold below `20`, such as `5`, with no project tier (F2) | **Yes.** `config.rs:750-752` clamps to `[1, 90]` without a range warning. `project_threshold_may_only_raise` (`config.rs:1297-1302`) covers the upper clamp only; status `unaudited`. A project-only low value is rejected by tier policy, so it cannot stand in for the user-range check. The historical `20-90` contract and its unresolved authority are recorded in the [evidence](evidence/dec-a-execute-threshold-lower-bound-is-documented-20-and-enforced-1.md) |
-| dec-a-memory-injection-budget-documented-range-has-no-implementing-code | A user-tier `eidnara.jsonc` with `memory.injection_budget_tokens` above `20000` or below `500`, with the project tier absent (F2) | **Yes.** The standard key and deprecated fallback apply `.max(1.0)` without the source-catalog `500-20000` range (`config.rs:847-864`). Both keys are user-only (`:664-672`). Assert the range or a key-specific warning from the user-only resolution. A separate project-rejection fixture must not substitute for that assertion: its ignored-key warning would pass without exercising the range. See the [budget evidence](evidence/dec-a-memory-injection-budget-documented-range-has-no-implementing-code.md) |
+| dec-a-memory-injection-budget-documented-range-has-no-implementing-code | A user-tier `eidnara.jsonc` with `memory.injection_budget_tokens` above `20000` or below `500`, with the project tier absent (F2) | **Invalidated premise; retained regression contract.** At the snapshot the standard key and deprecated fallback applied `.max(1.0)` without the source-catalog `500-20000` range (`config.rs:847-864`). In the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps a value from `500` through `20000` for either key and otherwise keeps the default with a warning naming the key, and `memory_budget_outside_the_schema_range_keeps_the_default_and_warns` asserts both from a user-only resolution; status `unaudited`. A separate project-rejection fixture must not substitute for that assertion: its ignored-key warning would pass without exercising the range. See the [budget evidence](evidence/dec-a-memory-injection-budget-documented-range-has-no-implementing-code.md) |
 | dec-a-commit-cluster-trigger-config-is-inert-in-this-crate | A nondefault user `commit_cluster_trigger` value and a workload that distinguishes it from the defaults | **Partial.** The production context uses `true` and `3` from constants (`lib.rs:642-643`, `lib.rs:4985-5007`), not parsed config. Default-valued input cannot distinguish those mechanisms. Observe the constructed context or use a workload whose commit-cluster trigger differs under the requested value (`boundary.rs:814-819`). The default-constant check (`boundary.rs:2011-2015`) is not a config-wiring check; status `unaudited` |
 | dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list | Distinct valid user and project values for every consumed key, both boolean directions, and both threshold directions (F2) | **Yes.** Compare effective values and warning keys against the [catalog's explicit policy](catalog.md#dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list), not the implementation's classification. The merge warns for all supplied user-only keys and rejected weakening candidates (`config.rs:723-747`). The hostile fixture (`config.rs:1705-1815`) asserts selected outputs but derives its ignored-key count from `tier_class`; exercise is partial, although the full independent check is constructible |
 | dec-a-config-value-clamps-and-zero-rejection-are-invisible-to-the-caller | One user-tier leaf: score threshold `0.99`, minimum prompt characters `0`, or terse_text_compression minimum characters `50`, with no project tier (F2) | **Yes.** `apply_key` clamps the score, prompt minimum, and terse_text_compression minimum at `config.rs:827-846`. `positive_usize_at` rejects zero (`config.rs:955-961`), so a user-only prompt minimum of zero leaves the default `20`. The merge returns warnings but these branches emit no range warning. Assert the altered value and a key-specific range diagnostic, not an unrelated tier-rejection or deprecation warning |
@@ -209,6 +209,11 @@ config-related dispositions are:
 - **The adjacent-only model-chain premise is invalidated.** Full deduplication
   and the non-adjacent-repeat check exist (`config.rs:950-953`,
   `config.rs:2185-2194`); the regression contract remains.
+- **`dec-a-memory-injection-budget-documented-range-has-no-implementing-code`
+  is invalidated.** `apply_memory_budget` (`crates/daemon/src/config.rs`) holds
+  both budget keys to `500-20000` and warns outside it;
+  `memory_budget_outside_the_schema_range_keeps_the_default_and_warns` is the
+  regression check, with status `unaudited`.
 
 ### Reachability qualifications
 
@@ -399,14 +404,13 @@ effort once `F0` is answered.
    independently defined age-only baseline and a workload. The historical lead
    is preserved without claiming that a flag flip alone proves byte equality.
 3. **`F2`, configuration values at and beyond documented bounds. The widest
-   capability per fixture.** In-memory config resolution makes **four active**
+   capability per fixture.** In-memory config resolution makes **three active**
    records constructible:
    `dec-a-execute-threshold-lower-bound-is-documented-20-and-enforced-1`,
-   `dec-a-memory-injection-budget-documented-range-has-no-implementing-code`,
    `dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list`, and
    `dec-a-config-value-clamps-and-zero-rejection-are-invisible-to-the-caller`.
-   The invalidated model-chain premise retains an existing
-   regression check instead of an open campaign. The oracle in every case is the
+   The invalidated model-chain and memory-budget premises retain existing
+   regression checks instead of open campaigns. The oracle in every case is the
    resolved struct plus the returned warning vector, both of which the merge path
    already materialises, so no new plumbing is needed. **The same fixture answers a
    documentation question the register raised**: eight of the thirteen `NOT FOUND`

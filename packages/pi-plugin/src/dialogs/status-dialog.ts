@@ -380,12 +380,13 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         )}`,
     );
     lines.push(
-        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok${
-            s.compressionBudget
-                ? ` · Budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`
-                : ""
-        }`,
+        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok`,
     );
+    if (s.compressionBudget) {
+        lines.push(
+            `History compression budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`,
+        );
+    }
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
 
