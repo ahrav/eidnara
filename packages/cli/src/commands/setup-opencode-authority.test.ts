@@ -515,7 +515,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(1);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
-        expect(prompts.transcript()).toContain("Eidnara stays disabled");
+        expect(prompts.transcript()).toContain("Eidnara's context management stays off");
     });
 
     it("reports an environment-forced auto=false as unresolved by its source", async () => {

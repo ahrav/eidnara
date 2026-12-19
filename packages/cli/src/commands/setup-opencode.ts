@@ -462,7 +462,7 @@ export function reportRemainingConflicts(
     if (remaining.disposition === "none") return false;
     output.warn(
         remaining.disposition === "disable"
-            ? "Conflicts remain after the automatic fixes; Eidnara stays disabled until they are resolved:"
+            ? "Conflicts remain after the automatic fixes; Eidnara's context management stays off until they are resolved:"
             : "Conflicts remain after the automatic fixes; Eidnara runs with a warning until they are resolved:",
     );
     for (const reason of [...remaining.reasons, ...remaining.unresolved]) {
@@ -715,7 +715,7 @@ export async function runSetup(
         if (conflicts.disposition !== "none") {
             log.warn(
                 conflicts.disposition === "disable"
-                    ? "Found conflicting configuration that can disable Eidnara:"
+                    ? "Found conflicting configuration that turns off Eidnara's context management:"
                     : "Found configuration that leaves the session without a fold authority:",
             );
             for (const reason of [...conflicts.reasons, ...conflicts.unresolved]) {

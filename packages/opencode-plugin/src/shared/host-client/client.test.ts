@@ -536,6 +536,24 @@ describe("HostClient", () => {
         ]);
     });
 
+    test("routeOpen sends consumer_capabilities only for a nonempty list", async () => {
+        const { client, daemon } = await connected();
+
+        const withCapability = client.routeOpen(MANAGED_TARGET, IDENTITY, {
+            consumerCapabilities: ["compaction-off"],
+        });
+        const first = await daemon.acceptRouteOpen();
+        await withCapability;
+        expect(first.consumer_capabilities).toEqual(["compaction-off"]);
+
+        const empty = client.routeOpen(MANAGED_TARGET, IDENTITY, { consumerCapabilities: [] });
+        const second = await daemon.nextRequest();
+        expect(second.json.op).toBe("route.open");
+        expect("consumer_capabilities" in second.json).toBe(false);
+        daemon.respond(second.header, { op: "route.open", route_channel: 9, route_epoch: 1 });
+        await empty;
+    });
+
     test("an empty credential derivation removes a caller-supplied credential_fingerprints claim", async () => {
         const { client, daemon } = await connected({ credentialSource: {} });
 

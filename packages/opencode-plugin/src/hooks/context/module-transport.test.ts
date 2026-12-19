@@ -32,6 +32,7 @@ import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
     __moduleTransportTest,
     buildManagedStartupEnvelope,
+    COMPACTION_OFF_CAPABILITY,
     createLazyManagedDemandStart,
     HostModuleTransport,
     harnessForParentPackage,
@@ -532,6 +533,46 @@ describe("a local close wins over recovery", () => {
         expect(await active).toEqual({ wrapped: true });
         expect(await deletion).toEqual({ deleted: true });
         expect(requests).toBe(2);
+    });
+});
+
+describe("consumer capabilities on a route bind", () => {
+    test("every route.open carries the transport's capabilities, and a default transport sends none", async () => {
+        const offered: Array<readonly string[] | undefined> = [];
+        const transportWith = (consumerCapabilities?: readonly string[]) => {
+            const transport = internals(
+                new HostModuleTransport({
+                    connectionFile: "/srv/x/unused-eidnara-host.json",
+                    ...(consumerCapabilities ? { consumerCapabilities } : {}),
+                }),
+            );
+            const client = {
+                routeOpen: async (
+                    _target: unknown,
+                    _identity: unknown,
+                    options: { consumerCapabilities?: readonly string[] },
+                ) => {
+                    offered.push(options.consumerCapabilities);
+                    return { channel: offered.length, epoch: 1 } as unknown as RouteHandle;
+                },
+                closeRoute: async () => {},
+            } as unknown as HostClient;
+            transport.client = client;
+            transport.ensureConnected = async () => ({ client });
+            return transport;
+        };
+
+        const off = transportWith([COMPACTION_OFF_CAPABILITY]);
+        await off.ensureRoute("s1", "/srv/x", Deadline.start(5_000));
+        await off.ensureRoute("s2", "/srv/x", Deadline.start(5_000));
+        await transportWith().ensureRoute("s1", "/srv/x", Deadline.start(5_000));
+
+        expect(offered).toEqual([[COMPACTION_OFF_CAPABILITY], [COMPACTION_OFF_CAPABILITY], []]);
+        expect(COMPACTION_OFF_CAPABILITY).toBe("compaction-off");
+        const rustSource = readFileSync(join(REPO_ROOT, "crates/daemon/src/lib.rs"), "utf8");
+        expect(rustSource).toContain(
+            `pub const COMPACTION_OFF_CAPABILITY: &str = "${COMPACTION_OFF_CAPABILITY}";`,
+        );
     });
 });
 

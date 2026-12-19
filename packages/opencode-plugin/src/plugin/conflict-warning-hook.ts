@@ -25,7 +25,7 @@ import type { SqliteReader } from "../shared/sqlite";
 import { jsonField } from "../shared/sqlite-helpers";
 
 const CONFLICT_WARNING_MARKERS = [CONFLICT_DISABLED_HEADER, CONFLICT_WARNING_HEADER];
-const ENABLED_MARKER = "✨ Eidnara is now enabled";
+const ENABLED_MARKER = "✨ Eidnara's context management is back on";
 
 function getDesktopStatePath(): string | null {
     const os = platform();
@@ -400,9 +400,9 @@ async function reconcileNow(
 }
 
 /**
- * The plugin removes leftover conflict-warning messages from disabled and warning runs.
- * The "enabled" confirmation follows a removed disabled-run message; a warning run
- * kept the plugin enabled, so its message is removed silently.
+ * The plugin removes leftover conflict-warning messages from context-management-off and warning runs.
+ * The "back on" confirmation follows a removed context-management-off message; a warning run
+ * kept context management on, so its message is removed silently.
  */
 export async function cleanupConflictWarnings(
     client: unknown,

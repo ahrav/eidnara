@@ -525,6 +525,8 @@ export class HostClient {
             awsSource?: AwsSourceSelection;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
+            /** The `route.open` request includes `consumer_capabilities` only for a nonempty list. */
+            consumerCapabilities?: readonly string[];
         } = {},
     ): Promise<RouteHandle> {
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
@@ -540,6 +542,7 @@ export class HostClient {
             ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
+            options.consumerCapabilities,
         );
     }
 
@@ -1144,8 +1147,16 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        consumerCapabilities?: readonly string[],
     ): Promise<RouteHandle> {
-        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline);
+        const run = this.runRouteOpen(
+            active,
+            target,
+            identity,
+            consumerIdentity,
+            deadline,
+            consumerCapabilities,
+        );
         const tracked = run.then(
             () => undefined,
             () => undefined,
@@ -1165,8 +1176,9 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        consumerCapabilities: readonly string[] | undefined,
     ): Promise<RouteHandle> {
-        const bodyText = routeOpenBody(target, identity, consumerIdentity);
+        const bodyText = routeOpenBody(target, identity, consumerIdentity, consumerCapabilities);
         let parsed: Record<string, unknown>;
         try {
             parsed = await this.controlRequest(active, bodyText, "route.open", deadline);
@@ -1554,6 +1566,7 @@ function routeOpenBody(
     target: RouteTarget,
     identity: BindIdentity,
     consumerIdentity: ConsumerIdentity | undefined,
+    consumerCapabilities: readonly string[] | undefined,
 ): string {
     const canonicalTarget =
         target.kind === "internal_service"
@@ -1567,19 +1580,22 @@ function routeOpenBody(
             ? {}
             : { credential_fingerprints: identity.credential_fingerprints }),
     };
-    return JSON.stringify(
-        consumerIdentity
+    return JSON.stringify({
+        op: "route.open",
+        target: canonicalTarget,
+        identity: canonicalIdentity,
+        ...(consumerIdentity
             ? {
-                  op: "route.open",
-                  target: canonicalTarget,
-                  identity: canonicalIdentity,
                   consumer_identity: {
                       module_id: consumerIdentity.module_id,
                       launch_nonce: consumerIdentity.launch_nonce,
                   },
               }
-            : { op: "route.open", target: canonicalTarget, identity: canonicalIdentity },
-    );
+            : {}),
+        ...(consumerCapabilities && consumerCapabilities.length > 0
+            ? { consumer_capabilities: [...consumerCapabilities] }
+            : {}),
+    });
 }
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };

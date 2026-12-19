@@ -286,6 +286,10 @@ impl SessionBinding {
 /// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing.
 pub const OBSERVATIONAL_HARNESS: &str = "cli";
 
+/// The `route.open` consumer capability that binds the route with Eidnara compaction off, as a
+/// user configuration with `compaction.enabled: false` does.
+pub const COMPACTION_OFF_CAPABILITY: &str = "compaction-off";
+
 #[derive(Default)]
 pub(crate) struct RouteBindings {
     by_route: HashMap<RouteHandle, BoundRoute>,
@@ -13891,7 +13895,14 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        let config = self.effective_config(&identity.project_root);
+        let mut config = Arc::unwrap_or_clone(self.effective_config(&identity.project_root));
+        if identity
+            .consumer_capabilities
+            .iter()
+            .any(|capability| capability == COMPACTION_OFF_CAPABILITY)
+        {
+            config.compaction_enabled = false;
+        }
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route(
             route,
@@ -13901,7 +13912,7 @@ impl CompositeComponent for Handler {
                 harness: identity.harness,
                 session: identity.session,
                 model_key: None,
-                config: Arc::unwrap_or_clone(config),
+                config,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
                 credential_fingerprints: identity.credential_fingerprints,
                 context_capabilities,
@@ -21849,6 +21860,40 @@ mod tests {
             metrics["contradiction_candidates"],
             "the host forwards the block field for field"
         );
+    }
+
+    #[tokio::test]
+    async fn a_route_opened_with_the_compaction_off_capability_binds_without_eidnara_folding() {
+        let (handler, _store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (plain, off) = (test_route(7), test_route(8));
+        let identity =
+            |session| crate::kernel_route_fixtures::route_identity(&project, "opencode", session);
+        let mut compaction_off = identity("ses-off");
+        compaction_off.consumer_capabilities = vec![
+            "another-capability".to_owned(),
+            COMPACTION_OFF_CAPABILITY.to_owned(),
+        ];
+        for (route, bind_identity) in [(plain, identity("ses-plain")), (off, compaction_off)] {
+            assert!(matches!(
+                CompositeComponent::bind(&handler, route, bind_identity).await,
+                BindOutcome::Accept
+            ));
+        }
+        let bound = |route, session| handler.resolve_binding(route, session).unwrap().config;
+        let plain_config = bound(plain, "ses-plain");
+        assert!(
+            plain_config.eidnara_folds(),
+            "a route without the capability folds"
+        );
+        let off_config = bound(off, "ses-off");
+        assert!(!off_config.compaction_enabled);
+        assert!(!off_config.eidnara_folds());
+        assert_eq!(
+            off_config.model_chain, plain_config.model_chain,
+            "the capability changes the compaction switch alone"
+        );
+        assert!(off_config.memory_enabled && off_config.memory_auto_inject);
     }
 
     #[tokio::test]

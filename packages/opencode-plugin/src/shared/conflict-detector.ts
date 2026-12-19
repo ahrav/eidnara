@@ -599,7 +599,8 @@ function readOmoDisabledHooks(directory: string): Set<string> {
 
 /**
  */
-export const CONFLICT_DISABLED_HEADER = "⚠️ Eidnara is disabled due to conflicting configuration:";
+export const CONFLICT_DISABLED_HEADER =
+    "⚠️ Eidnara's context management (compaction and nudges) is off due to conflicting configuration; memory, capture, search, and tools stay on:";
 export const CONFLICT_WARNING_HEADER = "⚠️ Eidnara is running with a configuration warning:";
 
 export type ConflictWarning = Pick<ConflictResult, "disposition" | "reasons" | "unresolved">;

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+    CONFLICT_DISABLED_HEADER,
     type CompactionPatch,
     type ConflictDisposition,
     detectConflicts,
@@ -620,6 +621,17 @@ describe("detectConflicts", () => {
             } finally {
                 if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
             }
+        });
+
+        it("formats a disable result as context management off with memory, search, and tools on", () => {
+            writeCompactionConfig(true);
+            const result = detectWithMode(true);
+            expect(result.disposition).toBe("disable");
+            const text = formatConflictShort(result);
+            expect(text.startsWith(CONFLICT_DISABLED_HEADER)).toBe(true);
+            expect(text).toContain("context management (compaction and nudges) is off");
+            expect(text).toContain("memory, capture, search, and tools stay on");
+            expect(text).not.toContain("Eidnara is disabled");
         });
 
         it("formats a warning without claiming Eidnara is disabled", () => {
