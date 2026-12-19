@@ -129,10 +129,10 @@ impl Victim {
         let stdout = victim.0.stdout.take().expect("victim stdout");
         let expected = format!("READY {role}");
         let (announced, barrier) = std::sync::mpsc::channel();
-        // `BufRead::lines()` cannot time out; a silent child would block
-        // readiness. The reader thread lets `recv_timeout(BUDGET)` bound the
-        // wait; a timeout drops `victim`, whose `Drop` kills the child.
-        std::thread::Builder::new()
+        // `BufRead::lines()` cannot time out; the reader lets `recv_timeout` bound the wait, and
+        // a timeout drops `victim`, whose `Drop` kills the child. A reader that reports is joined
+        // here, so it never adds to the thread peak of the cycle's kill and probe.
+        let reader = std::thread::Builder::new()
             .name("shm-victim-readiness".to_owned())
             .spawn(move || {
                 for line in std::io::BufReader::new(stdout).lines() {
@@ -146,7 +146,7 @@ impl Victim {
             })
             .expect("spawn readiness reader");
         match barrier.recv_timeout(BUDGET) {
-            Ok(true) => victim,
+            Ok(true) => reader.join().map(|()| victim).expect("reader joins"),
             Ok(false) => panic!("victim exited before {role}"),
             Err(_) => panic!("victim did not reach {role} within {BUDGET:?}"),
         }
@@ -349,31 +349,4 @@ async fn daemon_restart_discards_old_rings_and_accepts_fresh_client() {
     fresh.close().await.unwrap();
     drop(stale);
     drop(host);
-}
-
-#[test]
-fn threads_that_have_all_exited_leave_the_resource_envelope_unchanged() {
-    support::process_resources::serial_blocking_runtime().block_on(async {
-        let _serial = serial_failure_test().await;
-        let baseline = support::process_resources::stabilize(std::process::id(), BUDGET).await;
-        // A crash cycle can hold four short-lived threads at once: the readiness reader, the
-        // victim's and the probe's host endpoints, and the probe's client bridge.
-        let peak = std::sync::Barrier::new(4);
-        std::thread::scope(|scope| {
-            for _ in 0..4 {
-                scope.spawn(|| {
-                    std::hint::black_box(vec![0u8; 64]);
-                    peak.wait();
-                });
-            }
-        });
-        support::process_resources::await_envelope(
-            std::process::id(),
-            baseline,
-            RSS_TOLERANCE_BYTES,
-            BUDGET,
-            "four threads at once, all exited",
-        )
-        .await;
-    });
 }

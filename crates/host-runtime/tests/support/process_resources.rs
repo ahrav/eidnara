@@ -73,9 +73,14 @@ pub fn observe(pid: u32) -> Result<ResourceCounts, ObserveError> {
 
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(25);
 
+/// Short-lived threads a crash cycle can hold at once: the victim's and the probe's host endpoints
+/// and the probe's client bridge, and one spare for a thread a failed connect attempt leaves exiting.
+const CYCLE_THREADS: usize = 4;
+
 /// Task completion can wake a serial caller before its blocking worker becomes idle.
-/// A single blocking worker queues the next operation instead of expanding the resource baseline,
-/// and it lives as long as the runtime: Tokio retires an idle one after 10 s, within a 10 s wait.
+/// A single blocking worker queues the next operation instead of expanding the resource baseline.
+/// Tokio's default retires an idle blocking worker after 10 s, the callers' wait budget, which
+/// would lower the thread count against the baseline; this runtime keeps its worker.
 pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -110,20 +115,25 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
         3,
         "resource tests require two async workers and one blocking worker"
     );
-    // glibc keeps the stack and the malloc arena of an exited thread for the next thread and
-    // unmaps neither, so mapped regions settle at the most threads ever alive at once. A crash
-    // cycle can hold four short-lived threads at once; holding four here puts that peak into
-    // every baseline.
-    let peak = std::sync::Barrier::new(4);
-    std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                std::hint::black_box(vec![0u8; 64]);
-                peak.wait();
-            });
-        }
-    });
+    // glibc reuses the stacks (within its stack-cache size) and the malloc arenas of exited threads
+    // for later threads instead of unmapping them, so a cycle holding more threads at once than any
+    // before the baseline can add mappings that no wait removes. Holding that many first puts the
+    // peak into the baseline.
+    hold_threads_at_once(CYCLE_THREADS);
     runtime
+}
+
+/// Keeps `count` allocating threads alive at once; each spawns and joins the next, so a failed
+/// spawn panics through every join instead of leaving a thread waiting.
+fn hold_threads_at_once(count: usize) {
+    if count > 0 {
+        std::thread::spawn(move || {
+            std::hint::black_box(vec![0u8; 64]);
+            hold_threads_at_once(count - 1);
+        })
+        .join()
+        .expect("held thread joins");
+    }
 }
 
 /// Returns a baseline for `pid` once three consecutive samples are identical.
