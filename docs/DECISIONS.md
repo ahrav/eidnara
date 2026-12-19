@@ -355,8 +355,8 @@ repository, on the evaluation host.
   tests, and a pinned build that installs. Through it a caller binds behind a trusted gateway and finds and reads
   existing memory; retrieval is read-only first. Three rulings hold from the campaign's start. (a) The first
   release's pinned build targets the one supported platform. (b) Storage keeps its single baseline through the
-  first increment. (c) The ten ignored tests that print timings, that no check runs and that nothing names leave by
-  #1322; every other ignored test that prints a timing it measured is named by a property record and stays.
+  first increment. (c) The ten ignored timing probes that no check runs and that nothing names leave by #1322; the
+  seven timing probes that #1322 lists as cited by a property record stay.
 - Reason: (a) the release manifest lists one supported platform; (b) every existing project keeps its identity and
   its memories; (c) a property record that cites such a test names it, so removing the test would change its
   record.
