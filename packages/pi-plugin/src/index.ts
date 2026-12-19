@@ -38,9 +38,11 @@ import {
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import {
+    captureGeneration,
     captureNotBefore,
-    capturePausedForWindow,
+    captureResumeBound,
     isCapturePaused,
+    transformCapturePaused,
 } from "@eidnara/opencode/shared/capture-pause";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
@@ -759,11 +761,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
-                        capturePaused: capturePausedForWindow(
-                            sessionId,
-                            messages.length,
-                            completedAtMs,
-                        ),
+                        capturePaused: transformCapturePaused(sessionId),
                     }),
             });
             if (!result.messages) return undefined;
@@ -933,15 +931,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             scope = captureScope(ctx);
             if (!scope) return undefined;
-            const notBefore = captureNotBefore(scope.sessionId, Date.now() - CAPTURE_MAX_AGE_MS);
+            const sessionId = scope.sessionId;
+            const generation = captureGeneration(sessionId);
+            const notBefore = captureNotBefore(sessionId, Date.now() - CAPTURE_MAX_AGE_MS);
             const { entries, leaf } = entriesAfterCheckpoint(
-                scope.sessionId,
+                sessionId,
                 ctx.sessionManager,
                 notBefore,
             );
             const accepted = await captureCheckpoint({
                 ...scope,
-                messages: piCaptureMessages(entries, { notBefore }),
+                messages: piCaptureMessages(entries, {
+                    notBefore,
+                    resumed: captureResumeBound(sessionId),
+                }),
+                // A pause, or a pause and a resume, during the daemon calls stops the batches.
+                stop: () =>
+                    isCapturePaused(sessionId) || captureGeneration(sessionId) !== generation,
             });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
@@ -958,7 +964,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     async function checkpointAndDrainMemory(ctx: ExtensionContext): Promise<void> {
         const scope = await checkpointMemory(ctx);
-        if (scope) scheduleMemoryDrain(ctx, scope);
+        // Capture can pause during the checkpoint's daemon calls, so `checkpointAndDrainMemory`
+        // rechecks the pause state before scheduling a drain.
+        if (scope && !isCapturePaused(scope.sessionId)) scheduleMemoryDrain(ctx, scope);
     }
 
     pi.on("agent_end", async (event, ctx) => {

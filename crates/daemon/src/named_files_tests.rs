@@ -1490,9 +1490,7 @@ async fn serve_pi_from(
 }
 
 fn pi_request(session: &str, rows: &[Value], boundary: Value) -> Value {
-    let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
-    let messages = codec::pi::decode_pi_rows(&shared).unwrap().messages;
-    let mut request = request_with_usage(messages, 1_000, 200_000);
+    let mut request = request_with_usage(Vec::new(), 1_000, 200_000);
     request["serializer_profile"] = json!("pi");
     request["native_messages"] = json!(rows);
     request["session_id"] = json!(session);

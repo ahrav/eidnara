@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeSummarizerChain } from "../config/fold-authority";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { type CaptureResumeBound, isCapturePaused } from "./capture-pause";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -71,6 +72,8 @@ export function memoryExtractionNotice(config: {
 export interface CaptureSourceOptions {
     /** Epoch milliseconds; messages created before this are skipped. Undated messages stay. */
     notBefore?: number;
+    /** With `resumed` set, capture keeps only a user message whose write time is readable and strictly after `resumedAtMs`. */
+    resumed?: CaptureResumeBound;
 }
 
 /** `undefined` means the age is unknown, which never excludes a message. */
@@ -87,7 +90,13 @@ function tooOld(createdAt: number | undefined, notBefore: number | undefined): b
     return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
 }
 
-/** Native text only: no tool results, reasoning, synthetic summaries, or failed responses. */
+function writtenAfterResume(writtenAt: number | undefined, resumed: CaptureResumeBound): boolean {
+    return writtenAt !== undefined && writtenAt > resumed.resumedAtMs;
+}
+
+/** Native text only: no tool results, reasoning, synthetic summaries, or failed responses.
+ * Under `options.resumed` a message's write time is the earlier of its entry's append time and
+ * its own timestamp, so a message created during the pause and appended later stays out. */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
     options: CaptureSourceOptions = {},
@@ -102,11 +111,15 @@ export function* piCaptureMessages(
             (message.stopReason === "error" || message.stopReason === "aborted")
         )
             continue;
+        const appended = createdAtMs(entry.timestamp);
+        const created = createdAtMs(message.timestamp);
+        if (tooOld(appended ?? created, options.notBefore)) continue;
         if (
-            tooOld(
-                createdAtMs(entry.timestamp) ?? createdAtMs(message.timestamp),
-                options.notBefore,
-            )
+            options.resumed &&
+            (message.role !== "user" ||
+                appended === undefined ||
+                created === undefined ||
+                !writtenAfterResume(Math.min(appended, created), options.resumed))
         )
             continue;
         const text =
@@ -135,7 +148,9 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
     );
 }
 
-/** Complete OpenCode conversation records; ignored/synthetic text is not source evidence. */
+/** Complete OpenCode conversation records; ignored/synthetic text is not source evidence.
+ * With `options.resumed` set, capture requires both a user message id in `submittedUserIds` and
+ * a creation time strictly after `resumedAtMs`. */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
     options: CaptureSourceOptions = {},
@@ -147,7 +162,15 @@ export function* openCodeCaptureMessages(
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
-        if (tooOld(openCodeCreatedAtMs(info), options.notBefore)) continue;
+        const created = openCodeCreatedAtMs(info);
+        if (tooOld(created, options.notBefore)) continue;
+        if (
+            options.resumed &&
+            (info.role !== "user" ||
+                !options.resumed.submittedUserIds.has(info.id) ||
+                !writtenAfterResume(created, options.resumed))
+        )
+            continue;
         const text = message.parts
             .flatMap((part: unknown) => {
                 const block = record(part);
@@ -465,7 +488,8 @@ export function createMemoryCaptureDrain(
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = entry.rerun;
                 entry.rerun = undefined;
-                if (!next) return;
+                // Capture discards the queued rerun if its session is paused at dispatch.
+                if (!next || isCapturePaused(next.sessionId)) return;
                 scope = next;
             }
         } finally {
@@ -501,8 +525,9 @@ export function createMemoryCaptureDrain(
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing; callers must not treat the input as offered.
- * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * `"stopped"` means `stop()` answered true before a batch: the session was deleted, capture
+ * closed, or the session's capture pause state changed mid-checkpoint, and the remaining
+ * batches were never sent. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {

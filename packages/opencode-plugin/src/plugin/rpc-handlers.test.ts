@@ -438,6 +438,20 @@ describe("registerRpcHandlers", () => {
         expect(calls).toEqual(["session.status", "session.status"]);
     });
 
+    test("a status detail the daemon cannot answer still carries the plugin's capture pause line", async () => {
+        const { handlers } = register({}, new Error("route closed"));
+        const sessionId = "ses-handler-daemon-down-paused";
+        applyCapturePause(sessionId, "pause");
+        try {
+            expect(await handlers.get("status-detail")?.({ sessionId })).toEqual({
+                error: "status detail unavailable",
+                capturePausedLine: CAPTURE_PAUSED_STATUS_LINE,
+            });
+        } finally {
+            resetCapturePausesForTest();
+        }
+    });
+
     test("status-detail classifies a restored child from host metadata before reporting isSubagent", async () => {
         const sessionId = "ses-restored-child";
         const liveSessionState = createLiveSessionState();

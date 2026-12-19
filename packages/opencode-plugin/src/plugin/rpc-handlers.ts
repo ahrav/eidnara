@@ -35,7 +35,7 @@ import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/toke
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
-import { CAPTURE_PAUSED_STATUS_LINE, isCapturePaused } from "../shared/capture-pause";
+import { captureStatusLine } from "../shared/capture-pause";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -683,7 +683,8 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
-    if (isCapturePaused(sessionId)) detail.capturePausedLine = CAPTURE_PAUSED_STATUS_LINE;
+    const capturePausedLine = captureStatusLine(sessionId);
+    if (capturePausedLine !== undefined) detail.capturePausedLine = capturePausedLine;
 
     try {
         if (activeModel) {
@@ -896,7 +897,13 @@ export function registerRpcHandlers(
         // The same host read also classifies a restored child, so it runs before `isSubagent` is read.
         const dir = await routeRootFor(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir);
-        if (!inputs) return { error: "status detail unavailable" };
+        if (!inputs) {
+            const capturePausedLine = captureStatusLine(sessionId);
+            return {
+                error: "status detail unavailable",
+                ...(capturePausedLine === undefined ? {} : { capturePausedLine }),
+            };
+        }
         const { foldAuthority } = inputs.ownership;
         const ownership =
             foldAuthority && args.foldAuthority

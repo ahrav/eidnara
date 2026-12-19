@@ -30,7 +30,7 @@ describe("Pi /eidnara-capture", () => {
         await run("resume");
         expect(isCapturePaused("ses-capture")).toBe(false);
         expect(notify).toHaveBeenCalledTimes(2);
-        expect(notify.mock.calls[1]?.[0]).toContain("on again");
+        expect(notify.mock.calls[1]?.[0]).toContain("pause lifted");
     });
 
     it("answers an unknown argument and a missing session without pausing", async () => {

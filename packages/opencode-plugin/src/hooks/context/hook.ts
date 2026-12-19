@@ -11,7 +11,14 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
-import { captureNotBefore, forgetCapturePause, isCapturePaused } from "../../shared/capture-pause";
+import {
+    captureGeneration,
+    captureNotBefore,
+    captureResumeBound,
+    forgetCapturePause,
+    isCapturePaused,
+    noteSubmittedUserMessage,
+} from "../../shared/capture-pause";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { log, sessionLog } from "../../shared/logger";
@@ -51,7 +58,7 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
-import { sendIgnoredMessage } from "./send-session-notification";
+import { sendIgnoredMessage, showTuiToast } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
@@ -233,15 +240,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const moduleClient = deps.rustModeModuleClient;
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
     const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
-    const notifyCaptureIncomplete = () =>
-        deps.client.tui.showToast({
-            body: {
-                title: "Eidnara memory capture",
-                message:
-                    "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
-                variant: "warning",
-            },
-        });
+    // `.then` turns a synchronous throw from a disposed client into a rejection.
+    const captureToast = (
+        title: string,
+        message: string,
+        variant: "info" | "warning",
+    ): Promise<void> =>
+        withTimeout(
+            Promise.resolve().then(() =>
+                deps.client.tui.showToast({ body: { title, message, variant } }),
+            ),
+            HOST_SDK_READ_TIMEOUT_MS,
+            "capture notification timed out",
+        ).then(() => undefined);
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -250,11 +261,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const warnCaptureIncomplete = (projectRoot: string): void => {
         if (captureWarned.has(projectRoot)) return;
         captureWarned.add(projectRoot);
-        // `.then` turns a synchronous throw from a disposed client into a rejection this swallows.
-        void withTimeout(
-            Promise.resolve().then(notifyCaptureIncomplete),
-            HOST_SDK_READ_TIMEOUT_MS,
-            "capture notification timed out",
+        void captureToast(
+            "Eidnara memory capture",
+            "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+            "warning",
         ).catch(() => undefined);
     };
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
@@ -293,12 +303,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deletedSessions.has(sessionId) ||
         subagentSessions.has(sessionId) ||
         internalChildSessions.has(sessionId);
-    /** A checkpoint already sending batches stops at the next one once its session is gone or
-     * capture has closed; a batch started after either would re-enqueue fenced text. The mark is
-     * pinned per checkpoint because `deletedSessions` is bounded and can forget a deletion while
-     * a long checkpoint is still running. */
+    /** A checkpoint already sending batches stops at the next one once its session is gone,
+     * capture has closed, or the session's pause `generation` differs from the one the checkpoint
+     * recorded at admission; a batch started after any of these would re-enqueue fenced text. The
+     * mark is pinned per checkpoint because `deletedSessions` is bounded and can forget a
+     * deletion while a long checkpoint is still running. */
     const checkpointMarks = new Map<string, Set<{ deleted: boolean }>>();
-    const guardCheckpoint = (sessionId: string) => {
+    const guardCheckpoint = (sessionId: string, generation: number) => {
         const mark = { deleted: excludedFromCapture(sessionId) };
         let marks = checkpointMarks.get(sessionId);
         if (!marks) checkpointMarks.set(sessionId, (marks = new Set()));
@@ -307,7 +318,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             captureClosed ||
             mark.deleted ||
             excludedFromCapture(sessionId) ||
-            isCapturePaused(sessionId);
+            isCapturePaused(sessionId) ||
+            captureGeneration(sessionId) !== generation;
         const release = (): void => {
             marks?.delete(mark);
             if (marks?.size === 0) checkpointMarks.delete(sessionId);
@@ -318,17 +330,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
-        if (captureClosed || captureDisabled() || isCapturePaused(sessionId)) return;
         try {
+            const info = readOwnDataProperty(output, "message");
+            const messageId = readOwnDataProperty(info, "id");
+            // The pause registry records the delivery even when this checkpoint sends nothing.
+            if (typeof messageId === "string") noteSubmittedUserMessage(sessionId, messageId);
+            if (captureClosed || captureDisabled() || isCapturePaused(sessionId)) return;
+            const generation = captureGeneration(sessionId);
             const messages = [
                 ...openCodeCaptureMessages(
-                    [
-                        {
-                            info: readOwnDataProperty(output, "message"),
-                            parts: readOwnDataProperty(output, "parts"),
-                        },
-                    ],
-                    { notBefore: captureNotBefore(sessionId, 0) },
+                    [{ info, parts: readOwnDataProperty(output, "parts") }],
+                    {
+                        notBefore: captureNotBefore(sessionId, 0),
+                        resumed: captureResumeBound(sessionId),
+                    },
                 ),
             ];
             if (messages.length === 0) return;
@@ -336,7 +351,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const previous = pendingUserCaptures.get(sessionId);
             const pending = (async () => {
                 await previous?.catch(() => undefined);
-                const guard = guardCheckpoint(sessionId);
+                const guard = guardCheckpoint(sessionId, generation);
                 try {
                     const projectRoot = await sessionDirectoryFor(sessionId);
                     if (guard.stop()) return;
@@ -380,7 +395,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         )
             return;
         let scope: MemoryCaptureScope | undefined;
-        const guard = guardCheckpoint(sessionId);
+        const guard = guardCheckpoint(sessionId, captureGeneration(sessionId));
         try {
             const model = liveModelKey(sessionId);
             // The user's message is acknowledged first, so the transcript read below does not resend it.
@@ -423,6 +438,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
                     notBefore: captureNotBefore(sessionId, Date.now() - CAPTURE_MAX_AGE_MS),
+                    resumed: captureResumeBound(sessionId),
                 }),
                 stop: guard.stop,
             });
@@ -636,20 +652,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             systemPromptRefreshSessions.add(sessionId);
             pendingMaterializationSessions.add(sessionId);
         },
-        showCaptureNotice: (notice) =>
-            withTimeout(
-                Promise.resolve().then(() =>
-                    deps.client.tui.showToast({
-                        body: {
-                            title: "Eidnara memory capture",
-                            message: notice.text,
-                            variant: notice.level,
-                        },
-                    }),
-                ),
-                HOST_SDK_READ_TIMEOUT_MS,
-                "capture notice timed out",
-            ).then(() => undefined),
+        showCaptureNotice: async (sessionId, notice) => {
+            const title = "Eidnara memory capture";
+            if (showTuiToast({ title, message: notice.text, variant: notice.level }, sessionId))
+                return;
+            await captureToast(`${title} (session ${sessionId})`, notice.text, notice.level);
+        },
         sendNotification: async (sessionId, text, params) => {
             const notificationParams = {
                 ...getLiveNotificationParams(

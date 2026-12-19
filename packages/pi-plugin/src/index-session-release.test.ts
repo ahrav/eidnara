@@ -9,6 +9,12 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import {
+    applyCapturePause,
+    isCapturePaused,
+    resetCapturePausesForTest,
+    transformCapturePaused,
+} from "@eidnara/opencode/shared/capture-pause";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -126,6 +132,26 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+describe("Pi capture pause across session lifecycle events", () => {
+    it("keeps a paused session's pause and its resume bound through a reload and a switch", async () => {
+        const { shutdown, beforeSwitch } = await registeredHandlers();
+        applyCapturePause("ses-paused", "pause");
+        applyCapturePause("ses-resumed", "pause");
+        applyCapturePause("ses-resumed", "resume", 5_000);
+        try {
+            for (const sessionId of ["ses-paused", "ses-resumed"]) {
+                await shutdown({ reason: "reload" }, contextFor(sessionId));
+                await beforeSwitch({ reason: "resume" }, contextFor(sessionId));
+            }
+            expect(isCapturePaused("ses-paused")).toBe(true);
+            expect(isCapturePaused("ses-resumed")).toBe(false);
+            expect(transformCapturePaused("ses-resumed")).toBe(true);
+        } finally {
+            resetCapturePausesForTest();
+        }
     });
 });
 

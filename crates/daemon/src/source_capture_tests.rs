@@ -377,6 +377,14 @@ async fn the_response_is_identical_whatever_capture_and_the_kernel_are_doing() {
     );
     settle(&handler).await;
 
+    // Capture paused: the pass answers the capture-off bytes and admits nothing.
+    let (paused_handler, _paused_dir, _) = capture_handler(capture_config(true), true).await;
+    let mut paused = transform_with(&window, "base-1");
+    paused["capture_paused"] = json!(true);
+    assert_eq!(pass(&paused_handler, paused).await, baseline);
+    settle(&paused_handler).await;
+    assert_eq!(report(&paused_handler)["admitted"], 0);
+
     // Kernel starting: the pass returns the same bytes and the units stay pending.
     let (starting_off, _starting_off_dir, _) = capture_handler(capture_config(false), false).await;
     let starting_baseline = pass(&starting_off, transform_with(&window, "base-1")).await;

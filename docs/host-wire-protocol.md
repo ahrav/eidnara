@@ -919,7 +919,8 @@ identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
 identities is retained: pending sources until they finish, completed or
 abandoned ones for 30 days after their first enqueue. Unacknowledged input
-must remain available for retry. Limits are 1,024 pending sources per project
+must remain available for retry, except that after a capture pause a checkpoint
+offers only the messages the pause rules below admit. Limits are 1,024 pending sources per project
 and 8,192 overall.
 
 A connected harness requests work with the common envelope and
@@ -2802,20 +2803,34 @@ claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
 only when a checkpoint or drain fails. Notification failure never discards the
 answer.
 
-The capture pause holds one session out of capture. `/eidnara-capture pause` pauses the session it runs in until
-`/eidnara-capture resume` or the session ends, and the command answers with one notice on a display-only surface
-(Pi's `ui.notify`, an OpenCode TUI toast, and the plugin log). `/eidnara-status` shows the pause. While the
-session is paused, the plugin sends no `memory.capture` checkpoint for it and starts no capture drain from it, and
-each of its `transform` requests carries `capture_paused: true`. After a resume, a checkpoint offers only
-messages written after the resume, and a `transform` request carries `capture_paused: true` while its window holds
-a message written at or before the resume. A pass that carries the field is served as any other pass; it queues
-no capture source, judges no failed command, records no named file, and offers nothing to source capture. Sources
-the session offered before the pause stay queued: a drain already running goes on, a drain of the project's queue
-by a session that is not paused extracts them under the rules above, and the extraction prompt is the same. The
-pause is plugin process state keyed by session id. It lasts until `/eidnara-capture resume`, an OpenCode session
-deletion, or the end of the harness process, so a Pi `/reload` and a switch away from the session and back keep
-it. A fork of a paused session, and the session reopened by a new harness process, start with capture on, and
-their checkpoints and passes can offer messages written during the pause.
+The capture pause holds one session out of automatic capture. `/eidnara-capture pause` pauses the session it runs
+in until `/eidnara-capture resume`, an OpenCode session deletion, or the end of the harness process, and the
+command answers with one notice on a display-only surface: Pi's `ui.notify`; on OpenCode, a toast to the Eidnara
+TUI that shows the session, or an OpenCode toast whose title names the session when no such TUI is connected; and
+the plugin log. `/eidnara-status` shows the pause. While the session is paused, the plugin sends no
+`memory.capture` checkpoint for it and starts no capture drain from it; a checkpoint the pause overtakes stops
+before its next batch, and a drain rerun queued for the session is dropped. From the first pause until the end of
+the harness process every `transform` request of the session carries `capture_paused: true`, after a resume as
+well, because the window, its folded history, and native summaries can still hold text written during the pause.
+A pass that carries `capture_paused: true` is served as any other pass. It queues no capture source, judges no
+failed command, records no named file, and offers nothing to source capture. Its history summarizer firing, a
+wrapup of its snapshot, and the recovery of a firing it observes run with `memory.enabled` and user-observation
+collection treated as off: the summarizer prompt asks for history segments only, and the publication keeps no
+fact and no user observation. An omitted field and `capture_paused: false` leave the ordinary rules in effect.
+
+After a resume, a checkpoint offers only user messages written after the resume. A message whose write time is
+missing or unreadable counts as written during the pause. On Pi the write time is the earlier of the entry's
+append time and the message's own `timestamp`, so a message created during the pause and appended after the
+resume stays out. On OpenCode it is `time.created`, and a user message also needs an id that `chat.message`
+delivered after the resume, which keeps out a harness copy of an earlier prompt such as the overflow replay. The
+agent's answers stay out after a resume, since they can repeat what was said during the pause. A message written
+before the pause that no checkpoint acknowledged stays out as well: only sources the session queued before the
+pause stay eligible. A drain already running goes on, a drain of the project's queue by a session that is not
+paused extracts them under the rules above, and the extraction prompt is the same. Memories the agent writes with
+`eidnara_memory` are stored as usual. The pause is plugin process state keyed by session id, so a Pi `/reload`
+and a switch away from the session and back keep it. A fork of a paused session, and the session reopened by a
+new harness process, start with capture on, and their checkpoints and passes can offer messages written during
+the pause.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
@@ -3308,7 +3323,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
-| `capture_paused` | optional, default `false` | boolean; `true` under the capture pause of Section 7.9 |
+| `capture_paused` | optional, default `false` | boolean; `true` from the first capture pause on (Section 7.9) |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |

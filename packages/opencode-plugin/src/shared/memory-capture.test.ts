@@ -332,3 +332,82 @@ describe("capture native source adapters", () => {
         expect(openCodeMessagesSince(tail, "gone", 2)).toEqual(tail);
     });
 });
+
+describe("capture source adapters after a capture resume", () => {
+    const resumed = { resumedAtMs: 5_000, submittedUserIds: new Set(["u-after", "u-undated"]) };
+
+    it("keeps only Pi user messages whose earlier write time follows the resume", () => {
+        const at = (ms: number) => new Date(ms).toISOString();
+        const entries = [
+            {
+                type: "message",
+                id: "u-after",
+                timestamp: at(6_000),
+                message: { role: "user", content: "Production uses port 5000.", timestamp: 5_500 },
+            },
+            {
+                type: "message",
+                id: "u-queued",
+                timestamp: at(6_000),
+                message: { role: "user", content: "Typed during the pause.", timestamp: 4_000 },
+            },
+            {
+                type: "message",
+                id: "u-at-resume",
+                timestamp: at(5_000),
+                message: { role: "user", content: "Written at the resume.", timestamp: 5_000 },
+            },
+            {
+                type: "message",
+                id: "u-garbled",
+                timestamp: "not a date",
+                message: { role: "user", content: "Append time unreadable.", timestamp: 6_000 },
+            },
+            {
+                type: "message",
+                id: "u-nan",
+                timestamp: at(6_000),
+                message: { role: "user", content: "Own time unreadable.", timestamp: Number.NaN },
+            },
+            {
+                type: "message",
+                id: "a-after",
+                timestamp: at(7_000),
+                message: { role: "assistant", content: "Card 4242 noted.", timestamp: 6_500 },
+            },
+        ];
+        expect([...piCaptureMessages(entries, { resumed })].map((part) => part.id)).toEqual([
+            "u-after",
+        ]);
+        expect([...piCaptureMessages(entries)].map((part) => part.id)).toHaveLength(6);
+    });
+
+    it("keeps only OpenCode user messages delivered after the resume and dated after it", () => {
+        const messages = [
+            {
+                info: { id: "u-after", role: "user", time: { created: 6_000 } },
+                parts: [{ type: "text", text: "Production uses port 5000." }],
+            },
+            {
+                info: { id: "u-replay", role: "user", time: { created: 6_000 } },
+                parts: [{ type: "text", text: "A copy of a paused prompt." }],
+            },
+            {
+                info: { id: "u-undated", role: "user" },
+                parts: [{ type: "text", text: "Creation time missing." }],
+            },
+            {
+                info: {
+                    id: "a-after",
+                    role: "assistant",
+                    time: { created: 6_000, completed: 7_000 },
+                },
+                parts: [{ type: "text", text: "Card 4242 noted." }],
+            },
+        ];
+        expect([...openCodeCaptureMessages(messages, { resumed })].map((part) => part.id)).toEqual([
+            "u-after",
+        ]);
+        expect([...openCodeCaptureMessages(messages)].map((part) => part.id)).toHaveLength(4);
+    });
+});

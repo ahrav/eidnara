@@ -13,9 +13,19 @@ import {
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
-import { applyCapturePause, resetCapturePausesForTest } from "../../shared/capture-pause";
+import {
+    applyCapturePause,
+    isCapturePaused,
+    resetCapturePausesForTest,
+    transformCapturePaused,
+} from "../../shared/capture-pause";
 import * as logger from "../../shared/logger";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import {
+    __resetNotificationStateForTests,
+    type RpcNotification,
+    registerNotificationSink,
+} from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -185,12 +195,7 @@ function requireHook(
 }
 
 async function expectSentinel(promise: Promise<unknown>, sentinel: string): Promise<void> {
-    try {
-        await promise;
-        throw new Error(`Expected sentinel ${sentinel}`);
-    } catch (error) {
-        expect(String(error)).toContain(sentinel);
-    }
+    await expect(promise).rejects.toThrow(sentinel);
 }
 
 describe("eidnara hook", () => {
@@ -909,11 +914,19 @@ describe("eidnara hook", () => {
         });
 
         describe("capture pause", () => {
-            afterEach(() => resetCapturePausesForTest());
+            afterEach(() => {
+                resetCapturePausesForTest();
+                __resetNotificationStateForTests();
+            });
 
-            function userMessage(id: string, text: string, created: number) {
+            function userMessage(id: string, text: string, created?: number) {
                 return {
-                    info: { id, role: "user", sessionID: SESSION, time: { created } },
+                    info: {
+                        id,
+                        role: "user",
+                        sessionID: SESSION,
+                        ...(created === undefined ? {} : { time: { created } }),
+                    },
                     parts: [{ type: "text", text }],
                 };
             }
@@ -921,17 +934,35 @@ describe("eidnara hook", () => {
             function captureCommand(
                 hook: NonNullable<ReturnType<typeof createEidnaraHook>>,
                 args: string,
+                sessionID = SESSION,
             ): Promise<void> {
                 return expectSentinel(
                     hook["command.execute.before"](
-                        { command: "eidnara-capture", sessionID: SESSION, arguments: args },
+                        { command: "eidnara-capture", sessionID, arguments: args },
                         { parts: [{ type: "text", text: "" }] },
                     ),
                     "__CONTEXT_MANAGEMENT_EIDNARA-CAPTURE_HANDLED__",
                 );
             }
 
-            it("offers nothing while paused and, after a resume, only what follows it", async () => {
+            function deliver(
+                hook: NonNullable<ReturnType<typeof createEidnaraHook>>,
+                message: { info: unknown; parts: unknown },
+            ): Promise<void> {
+                return hook["chat.message"](
+                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                    { message: message.info, parts: message.parts },
+                );
+            }
+
+            async function idle(hook: NonNullable<ReturnType<typeof createEidnaraHook>>) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            }
+
+            it("offers nothing while paused and, after a resume, only the user's new messages", async () => {
                 useTempDataHome("capture-pause-");
                 const fake = createFakeModuleClient(({ method }) => ({
                     state: method === "memory.capture.next" ? "ready" : "accepted",
@@ -941,59 +972,82 @@ describe("eidnara hook", () => {
                     userMessage("before", "Staging uses port 4000.", now - 10_000),
                 ];
                 const { hook, client } = createCaptureHook(fake, transcript);
-                const idle = async () => {
-                    await hook.event({
-                        event: { type: "session.idle", properties: { sessionID: SESSION } },
-                    });
-                    await hook.memoryCaptureDrain.settle();
-                };
-                await idle();
+                await idle(hook);
                 expect(fake.calls.map((call) => call.method)).toEqual([
                     "memory.capture",
                     "memory.capture.next",
                 ]);
 
                 await captureCommand(hook, "pause");
-                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
-                expect(client.tui.showToast).toHaveBeenLastCalledWith({
-                    body: expect.objectContaining({
-                        message: expect.stringContaining("paused for this session"),
-                        variant: "warning",
-                    }),
-                });
-                const paused = userMessage(
-                    "paused",
-                    "The customer's card ends in 4242.",
-                    now - 5_000,
-                );
-                await hook["chat.message"](
-                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
-                    { message: paused.info, parts: paused.parts },
-                );
+                const paused = userMessage("paused", "The customer's card ends in 4242.", now);
+                await deliver(hook, paused);
                 transcript.push(paused);
                 const reads = client.session.messages as unknown as ReturnType<typeof mock>;
                 const readsBeforeIdle = reads.mock.calls.length;
-                await idle();
+                await idle(hook);
                 expect(fake.calls).toHaveLength(2);
                 expect(reads.mock.calls.length).toBe(readsBeforeIdle);
 
                 await captureCommand(hook, "resume");
-                expect(client.tui.showToast).toHaveBeenCalledTimes(2);
                 const after = userMessage(
                     "after",
                     "Production uses port 5000.",
                     Date.now() + 1_000,
                 );
-                await hook["chat.message"](
-                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
-                    { message: after.info, parts: after.parts },
+                await deliver(hook, after);
+                transcript.push(
+                    after,
+                    assistantMessage(
+                        "answer",
+                        [{ type: "text", text: "Card 4242 and port 5000 noted." }],
+                        Date.now() + 2_000,
+                    ),
                 );
-                transcript.push(after);
-                await idle();
+                await idle(hook);
                 expect(capturedMessages(fake).map((message) => message.id)).toEqual([
                     "before",
                     "after",
                 ]);
+            });
+
+            it("keeps a harness replay of a paused prompt out after the resume", async () => {
+                useTempDataHome("capture-pause-replay-");
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const transcript: unknown[] = [];
+                const { hook } = createCaptureHook(fake, transcript);
+                await captureCommand(hook, "pause");
+                const paused = userMessage("paused", "The customer's card ends in 4242.", 1_000);
+                await deliver(hook, paused);
+                applyCapturePause(SESSION, "resume", 2_000);
+                // The overflow replay copies the paused prompt under a new id and creation time,
+                // and `chat.message` never delivers it.
+                const replay = userMessage("replay", "The customer's card ends in 4242.", 3_000);
+                const fresh = userMessage("fresh", "Production uses port 5000.", 4_000);
+                await deliver(hook, fresh);
+                transcript.push(paused, replay, fresh);
+                await idle(hook);
+                expect(capturedMessages(fake).map((message) => message.id)).toEqual(["fresh"]);
+            });
+
+            it("offers a delivered user message only when it is dated after the resume", async () => {
+                useTempDataHome("capture-pause-bound-");
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const { hook } = createCaptureHook(fake, []);
+                applyCapturePause(SESSION, "pause");
+                applyCapturePause(SESSION, "resume", 5_000);
+                for (const message of [
+                    userMessage("old", "Old.", 5_000),
+                    userMessage("undated", "Undated."),
+                    userMessage("new", "New.", 5_001),
+                ]) {
+                    await deliver(hook, message);
+                }
+                await idle(hook);
+                expect(capturedMessages(fake).map((message) => message.id)).toEqual(["new"]);
             });
 
             it("drops a message sent while paused even when the resume lands before its checkpoint", async () => {
@@ -1001,30 +1055,22 @@ describe("eidnara hook", () => {
                 const fake = createFakeModuleClient(({ method }) => ({
                     state: method === "memory.capture.next" ? "ready" : "accepted",
                 }));
-                const { hook, client } = createCaptureHook(fake, []);
-                let release = (_value: { data: { directory: string } }) => {};
-                client.session.get = mock(
-                    () =>
-                        new Promise((resolve) => {
-                            release = resolve;
-                        }),
-                ) as never;
+                const transcript: unknown[] = [];
+                const { hook, client } = createCaptureHook(fake, transcript);
+                const directory = Promise.withResolvers<{ data: { directory: string } }>();
+                client.session.get = mock(() => directory.promise) as never;
                 applyCapturePause(SESSION, "pause");
                 const paused = userMessage(
                     "paused",
                     "The customer's card ends in 4242.",
                     Date.now(),
                 );
-                await hook["chat.message"](
-                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
-                    { message: paused.info, parts: paused.parts },
-                );
+                await deliver(hook, paused);
+                transcript.push(paused);
                 applyCapturePause(SESSION, "resume");
-                release({ data: { directory: "/project" } });
-                await hook.event({
-                    event: { type: "session.idle", properties: { sessionID: SESSION } },
-                });
-                await hook.memoryCaptureDrain.settle();
+                const checkpoint = idle(hook);
+                directory.resolve({ data: { directory: "/project" } });
+                await checkpoint;
                 expect(capturedMessages(fake)).toEqual([]);
             });
 
@@ -1034,25 +1080,90 @@ describe("eidnara hook", () => {
                     state: method === "memory.capture.next" ? "ready" : "accepted",
                 }));
                 const { hook, client } = createCaptureHook(fake, []);
-                let release = (_value: unknown) => {};
-                const read = mock(
-                    () =>
-                        new Promise((resolve) => {
-                            release = resolve;
-                        }),
-                );
-                client.session.messages = read as never;
-                const idle = hook.event({
-                    event: { type: "session.idle", properties: { sessionID: SESSION } },
-                });
-                while (read.mock.calls.length === 0) await Bun.sleep(0);
+                const read = Promise.withResolvers<unknown>();
+                const messages = mock(() => read.promise);
+                client.session.messages = messages as never;
+                const checkpoint = idle(hook);
+                while (messages.mock.calls.length === 0) await Bun.sleep(0);
                 applyCapturePause(SESSION, "pause");
-                release({
+                read.resolve({
                     data: [userMessage("late", "A fact read after the pause.", Date.now())],
                 });
-                await idle;
-                await hook.memoryCaptureDrain.settle();
+                await checkpoint;
                 expect(fake.calls).toHaveLength(0);
+            });
+
+            it("stops a checkpoint when a pause and a resume land during its transcript read", async () => {
+                useTempDataHome("capture-pause-generation-");
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const { hook, client } = createCaptureHook(fake, []);
+                const read = Promise.withResolvers<unknown>();
+                const messages = mock(() => read.promise);
+                client.session.messages = messages as never;
+                const checkpoint = idle(hook);
+                while (messages.mock.calls.length === 0) await Bun.sleep(0);
+                applyCapturePause(SESSION, "pause");
+                applyCapturePause(SESSION, "resume");
+                read.resolve({ data: [] });
+                await checkpoint;
+                expect(fake.calls).toHaveLength(0);
+            });
+
+            it("shows the notice only on the TUI of the session that ran the command", async () => {
+                useTempDataHome("capture-pause-toast-");
+                const fake = createFakeModuleClient();
+                const { hook, client } = createCaptureHook(fake, []);
+                const own: RpcNotification[] = [];
+                const other: RpcNotification[] = [];
+                registerNotificationSink({
+                    sessionId: SESSION,
+                    protocol: 2,
+                    send: (n) => own.push(n),
+                });
+                registerNotificationSink({
+                    sessionId: "ses-other",
+                    protocol: 2,
+                    send: (n) => other.push(n),
+                });
+                await captureCommand(hook, "pause");
+                expect(own.map((n) => n.type)).toEqual(["toast"]);
+                expect(own[0]?.payload).toMatchObject({
+                    message: expect.stringContaining("paused for this session"),
+                    variant: "warning",
+                });
+                expect(other).toEqual([]);
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+            });
+
+            it("names the session in the OpenCode toast when no Eidnara TUI shows it", async () => {
+                useTempDataHome("capture-pause-native-toast-");
+                const fake = createFakeModuleClient();
+                const { hook, client } = createCaptureHook(fake, []);
+                registerNotificationSink({ sessionId: "ses-other", protocol: 2, send: () => {} });
+                await captureCommand(hook, "pause");
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                    body: expect.objectContaining({
+                        title: `Eidnara memory capture (session ${SESSION})`,
+                        variant: "warning",
+                    }),
+                });
+            });
+
+            it("forgets only the deleted session's pause", async () => {
+                useTempDataHome("capture-pause-delete-");
+                const fake = createFakeModuleClient();
+                const { hook } = createCaptureHook(fake, []);
+                applyCapturePause(SESSION, "pause");
+                applyCapturePause("ses-peer", "pause");
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                });
+                expect(isCapturePaused(SESSION)).toBe(false);
+                expect(transformCapturePaused(SESSION)).toBe(false);
+                expect(isCapturePaused("ses-peer")).toBe(true);
             });
         });
     });
@@ -1953,7 +2064,7 @@ describe("eidnara hook", () => {
         expect(transformBody?.is_subagent).toBe(true);
     });
 
-    it("marks the passes of a paused session and, after a resume, of a window from before it", async () => {
+    it("marks every pass of a session from its first pause on, after a resume as well", async () => {
         useTempDataHome("hook-capture-paused-");
         const fake = createFakeModuleClient(({ method, body }) =>
             method === "transform"
@@ -1982,7 +2093,7 @@ describe("eidnara hook", () => {
             expect(await pass(1_000)).toBe(true);
             applyCapturePause(sessionId, "resume", 2_000);
             expect(await pass(1_000)).toBe(true);
-            expect(await pass(3_000)).toBeUndefined();
+            expect(await pass(3_000)).toBe(true);
             expect(fake.calls.filter((call) => call.method === "transform")).toHaveLength(4);
         } finally {
             resetCapturePausesForTest();

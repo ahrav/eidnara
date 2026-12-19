@@ -190,7 +190,7 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).not.toContain(CAPTURE_PAUSED_STATUS_LINE);
     });
 
-    it("shows a paused session's capture pause in the text and in the dialog", async () => {
+    it("shows a paused session's capture pause in the text status", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
         registerCtxStatusCommand(pi, statusDeps(module.client));
@@ -198,36 +198,6 @@ describe("Pi /eidnara-status", () => {
         try {
             const [entry] = await run("eidnara-status");
             expect(entry?.text).toContain(CAPTURE_PAUSED_STATUS_LINE);
-            const rendered: string[] = [];
-            const { ui } = dialogUi();
-            await run("eidnara-status", "", {
-                hasUI: true,
-                ui: {
-                    ...ui,
-                    async custom(factory: unknown) {
-                        const component = (
-                            factory as (
-                                tui: unknown,
-                                theme: unknown,
-                                keybindings: unknown,
-                                done: () => void,
-                            ) => { render: (width: number) => string[]; dispose?: () => void }
-                        )(
-                            { requestRender: () => undefined },
-                            {
-                                fg: (_name: string, text: string) => text,
-                                bold: (text: string) => text,
-                            },
-                            undefined,
-                            () => undefined,
-                        );
-                        rendered.push(...component.render(200));
-                        component.dispose?.();
-                        return undefined;
-                    },
-                },
-            });
-            expect(rendered.join("\n")).toContain("Memory capture is paused for this session");
         } finally {
             resetCapturePausesForTest();
         }

@@ -4,7 +4,12 @@ import type { BuiltinCommandConfig } from "./types";
 
 const COMPACTION_ENABLED_PATH = `compaction${".enabled"}`;
 
-export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinCommandConfig {
+/** `capturePauseHandled` is true only when this instance's Eidnara command hook handles
+ * `/eidnara-capture`. */
+export function getEidnaraBuiltinCommands(
+    compactionEnabled = true,
+    capturePauseHandled = true,
+): BuiltinCommandConfig {
     const unavailableInCompactionOff = (command: string) =>
         `Unavailable when ${COMPACTION_ENABLED_PATH} is false: /${command} manages compacted history.`;
 
@@ -40,9 +45,13 @@ export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinComm
             template: MEMORY_MARK_COMMAND,
             description: MEMORY_MARK_DESCRIPTION,
         },
-        [CAPTURE_PAUSE_COMMAND]: {
-            template: CAPTURE_PAUSE_COMMAND,
-            description: CAPTURE_PAUSE_DESCRIPTION,
-        },
+        ...(capturePauseHandled
+            ? {
+                  [CAPTURE_PAUSE_COMMAND]: {
+                      template: CAPTURE_PAUSE_COMMAND,
+                      description: CAPTURE_PAUSE_DESCRIPTION,
+                  },
+              }
+            : {}),
     };
 }

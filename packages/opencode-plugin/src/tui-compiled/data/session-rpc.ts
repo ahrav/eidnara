@@ -198,7 +198,10 @@ export async function loadStatusDetail(
             modelKey,
         });
         if (isRpcError(result)) {
-            return emptyDetail;
+            const line = (result as { capturePausedLine?: unknown }).capturePausedLine;
+            return typeof line === "string"
+                ? { ...emptyDetail, capturePausedLine: line }
+                : emptyDetail;
         }
         return result;
     } catch {

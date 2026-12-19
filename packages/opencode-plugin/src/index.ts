@@ -342,7 +342,10 @@ const server: Plugin = async (ctx) => {
                 }
                 const commandConfig = {
                     ...(config.command ?? {}),
-                    ...getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    ...getEidnaraBuiltinCommands(
+                        isCompactionEnabled(pluginConfig),
+                        eidnara !== null,
+                    ),
                     ...(pluginConfig.command ?? {}),
                 };
 

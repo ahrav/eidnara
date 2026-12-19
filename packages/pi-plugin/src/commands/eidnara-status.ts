@@ -1,10 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import {
-    CAPTURE_PAUSED_STATUS_LINE,
-    isCapturePaused,
-} from "@eidnara/opencode/shared/capture-pause";
+import { captureStatusLine } from "@eidnara/opencode/shared/capture-pause";
 import { describeError } from "@eidnara/opencode/shared/error-message";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
 import {
@@ -82,7 +79,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 });
                 const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
                 const lines = ["## Eidnara Status"];
-                if (isCapturePaused(sessionId)) lines.push("", CAPTURE_PAUSED_STATUS_LINE);
+                const captureLine = captureStatusLine(sessionId);
+                if (captureLine !== undefined) lines.push("", captureLine);
                 if (deps.compactionOff) {
                     lines.push(
                         "",
