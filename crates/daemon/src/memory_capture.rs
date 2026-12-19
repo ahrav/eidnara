@@ -96,6 +96,23 @@ pub struct CaptureMessage {
     pub own_id: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckpointMessage {
+    id: String,
+    role: CaptureRole,
+    text: String,
+    #[serde(default, deserialize_with = "present_model")]
+    model: Option<String>,
+}
+
+/// An absent `model` reads as `None`; a present one must be a string.
+fn present_model<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
+}
+
 /// A proposed project memory anchored to the exact source message text.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1974,6 +1991,7 @@ impl CaptureCheckpoint {
                         message_id: &fragment.id,
                         role: &fragment.role,
                         text: &fragment.text,
+                        model: None,
                     },
                     now_ms(),
                 ) {
@@ -2134,13 +2152,43 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
-        let messages: Vec<CaptureMessage> = match request
+        let checkpoint: Vec<CheckpointMessage> = match request
             .get("messages")
-            .map(<Vec<CaptureMessage>>::deserialize)
+            .map(<Vec<CheckpointMessage>>::deserialize)
         {
             Some(Ok(messages)) => messages,
             _ => return invalid_params_error("memory.capture requires messages"),
         };
+        if checkpoint.iter().any(|message| {
+            message
+                .model
+                .as_deref()
+                .is_some_and(|model| !valid_capture_model(model))
+        }) {
+            return invalid_params_error(
+                "memory.capture message model must be a provider/model string",
+            );
+        }
+        let (messages, models): (Vec<CaptureMessage>, Vec<Option<String>>) = checkpoint
+            .into_iter()
+            .map(|message| {
+                let CheckpointMessage {
+                    id,
+                    role,
+                    text,
+                    model,
+                } = message;
+                (
+                    CaptureMessage {
+                        id,
+                        role,
+                        text,
+                        own_id: false,
+                    },
+                    model,
+                )
+            })
+            .unzip();
         if let Err(error) = validate_capture_messages(&messages) {
             return invalid_params_error(error);
         }
@@ -2164,7 +2212,7 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             let _gate = gate.lock().expect("capture publication mutex");
             let mut accepted = Vec::new();
-            for message in messages {
+            for (message, model) in messages.into_iter().zip(models) {
                 match store.enqueue_memory_capture(
                     CaptureSource {
                         project: &project,
@@ -2176,6 +2224,7 @@ impl HandlerCore {
                             CaptureRole::Assistant => "assistant",
                         },
                         text: &message.text,
+                        model: model.as_deref(),
                     },
                     now_ms(),
                 ) {

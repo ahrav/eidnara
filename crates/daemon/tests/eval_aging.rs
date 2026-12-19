@@ -328,6 +328,7 @@ fn work_enqueued_between_the_close_and_the_copy_is_refused() {
                 message_id: "message-0",
                 role: "user",
                 text: "left behind",
+                model: None,
             },
             0,
         )

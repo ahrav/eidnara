@@ -260,6 +260,7 @@ fn capture_source(message_id: &'static str) -> CaptureSource<'static> {
         message_id,
         role: "user",
         text: "password=retained-secret. Use staging port 4321.",
+        model: None,
     }
 }
 

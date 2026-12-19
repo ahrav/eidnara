@@ -162,6 +162,61 @@ describe("capture native source adapters", () => {
         ]);
     });
 
+    it("attaches the model the session record names for each message", () => {
+        const entries = [
+            { type: "message", id: "u", message: { role: "user", content: "Project fact" } },
+            { type: "message", id: "a", message: { role: "assistant", content: "A decision" } },
+        ];
+        const models = new Map([["u", "anthropic/opus"]]);
+        expect([...piCaptureMessages(entries, { modelOf: (id) => models.get(id) })]).toEqual([
+            { id: "u", role: "user", text: "Project fact", model: "anthropic/opus" },
+            { id: "a", role: "assistant", text: "A decision" },
+        ]);
+        const opencode = [
+            {
+                info: {
+                    id: "u",
+                    role: "user",
+                    model: { providerID: "anthropic", modelID: "opus" },
+                },
+                parts: [{ type: "text", text: "Project fact" }],
+            },
+            {
+                info: {
+                    id: "a",
+                    role: "assistant",
+                    time: { completed: 1 },
+                    providerID: "openai",
+                    modelID: "gpt",
+                },
+                parts: [{ type: "text", text: "A decision" }],
+            },
+        ];
+        expect([...openCodeCaptureMessages(opencode)]).toEqual([
+            { id: "u", role: "user", text: "Project fact", model: "anthropic/opus" },
+            { id: "a", role: "assistant", text: "A decision", model: "openai/gpt" },
+        ]);
+        const large = { ...message, text: "abc\n".repeat(10000), model: "anthropic/opus" };
+        const fragments = [...captureFragments(large)];
+        expect(fragments.length).toBeGreaterThan(1);
+        for (const fragment of fragments) expect(fragment.model).toBe("anthropic/opus");
+    });
+
+    it("sends each message's model and sends a message again when its model changes", async () => {
+        const bodies: Array<{ messages: CaptureMessage[] }> = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async (args) => {
+                bodies.push(args.body as { messages: CaptureMessage[] });
+                return { state: "accepted" };
+            },
+        });
+        const named = { ...message, model: "anthropic/opus" };
+        await capture({ ...scope, messages: [message] });
+        await capture({ ...scope, messages: [named] });
+        await capture({ ...scope, messages: [named] });
+        expect(bodies.map((body) => body.messages)).toEqual([[message], [named]]);
+    });
+
     it("takes complete OpenCode text without mutating signed reasoning", () => {
         const messages = [
             {

@@ -58,7 +58,7 @@ import {
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
-
+import { piMessageModels } from "./capture-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -775,7 +775,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!entry || (stop < 0 && Date.parse(entry.timestamp) < notBefore)) break;
             entries.push(entry);
         }
-        return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
+        const first = branch.length - entries.length;
+        function* earlier(): Generator<SessionEntry> {
+            for (let index = first - 1; index >= 0; index -= 1) {
+                const entry = reader.getEntry(branch.idAt(index) as string);
+                if (!entry) return;
+                yield entry;
+            }
+        }
+        return {
+            entries: entries.reverse(),
+            earlier: earlier(),
+            leaf: branch.idAt(branch.length - 1),
+        };
     }
     function setCaptureStatus(ctx: ExtensionContext, status: string | undefined): void {
         try {
@@ -873,14 +885,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const { entries, leaf } = entriesAfterCheckpoint(
+            const { entries, earlier, leaf } = entriesAfterCheckpoint(
                 scope.sessionId,
                 ctx.sessionManager,
                 notBefore,
             );
+            const models = piMessageModels(entries, earlier, (provider, modelId) => {
+                const model = ctx.modelRegistry.find(provider, modelId);
+                return model !== undefined && isVirtualModel(model);
+            });
             const accepted = await captureCheckpoint({
                 ...scope,
-                messages: piCaptureMessages(entries, { notBefore }),
+                messages: piCaptureMessages(entries, {
+                    notBefore,
+                    modelOf: (id) => models.get(id),
+                }),
             });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.

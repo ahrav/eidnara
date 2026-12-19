@@ -3308,7 +3308,7 @@ async fn prepare_submission(
     messages: &[(&str, &str)],
     quotes: &[&str],
 ) -> Value {
-    let request = json!({"method":"memory.capture","session_id":session,"messages":messages.iter().map(|(id, text)| json!({"id":id,"role":"user","text":text})).collect::<Vec<_>>()});
+    let request = json!({"method":"memory.capture","session_id":session,"messages":messages.iter().map(|(id, text)| json!({"id":id,"role":"user","text":text,"model":"custom-native/model"})).collect::<Vec<_>>()});
     assert_eq!(
         tool_body(handler.handle_memory_capture(route, &request).await)["state"],
         "accepted"
@@ -3792,7 +3792,7 @@ async fn misses_carry_one_closed_reason_each_and_the_counters_follow_them() {
 async fn an_invented_source_id_is_refused_before_any_citation_lookup() {
     let (handler, dir, project) = capture_handler(citing_config(true), true).await;
     publish_cited_sources(&handler, &project).await;
-    let request = json!({"method":"memory.capture","session_id":SESSION,"messages":[{"id":"pi-one","role":"user","text":CITED_SOURCES[0].1}]});
+    let request = json!({"method":"memory.capture","session_id":SESSION,"messages":[{"id":"pi-one","role":"user","text":CITED_SOURCES[0].1,"model":"custom-native/model"}]});
     assert_eq!(
         tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
         "accepted"
@@ -4213,6 +4213,12 @@ async fn an_opencode_submit_during_the_publish_waits_and_then_cites() {
 async fn a_submit_on_another_session_waits_on_each_job_session_it_carries() {
     let (handler, dir, project) = settling_handler().await;
     let go = parked_pass(&handler).await;
+    // The capture names a model for the same SOURCE message that `parked_pass` submitted.
+    let named = json!({"method":"memory.capture","session_id":SESSION,"messages":[{"id":SOURCE.0,"role":"user","text":SOURCE.1,"model":"custom-native/model"}]});
+    assert_eq!(
+        tool_body(handler.handle_memory_capture(test_route(7), &named).await)["state"],
+        "accepted"
+    );
     let mut other = binding_with_harness(project.to_str().unwrap(), "pi", "ses-y");
     other.config = capture_config(true);
     handler.bind_route(test_route(8), other.clone());
@@ -4572,24 +4578,6 @@ async fn a_completed_publish_with_a_deferred_unit_reports_descriptor_not_found()
         capture_quotes(&handler, &sources, &quotes).await,
         "processed"
     );
-    // The pass auto-captured every message, so later leases carry the rest.
-    let next =
-        json!({"method":"memory.capture.next","session_id":SESSION,"model":"custom-native/model"});
-    loop {
-        let work = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
-        if work["state"] != "work" {
-            break;
-        }
-        let submission = submission_for(&work, SESSION, &quotes);
-        assert_eq!(
-            submit_state(&handler, test_route(7), &submission).await,
-            "processed"
-        );
-    }
     assert_eq!(waits(&handler), 0);
     let deferred = live(&kernel_store(&handler), OccurrenceClass::Messages)
         .iter()

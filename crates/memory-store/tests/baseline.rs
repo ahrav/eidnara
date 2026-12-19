@@ -489,12 +489,10 @@ fn a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch() {
     );
 }
 
-/// The preceding Memory Store baseline, frozen byte for byte, and its digest. Its
-/// MemoryReviewer receipt and attempt triggers refuse every delete, so a settled job kept its
-/// rows for the store incarnation.
+/// `PRIOR_BASELINE_DIGEST` pins the exact contents of the prior Memory Store schema fixture.
 const PRIOR_BASELINE: &str = include_str!("fixtures/prior_baseline.sql");
 const PRIOR_BASELINE_DIGEST: &str =
-    "55edb9a928bb249a0860f69e23cc0e342c9a0fd246edaffe09d83b636202987d";
+    "9cb222e4c7be5d34bb2ea6a59a89a9b67d42aa6290843c837dffe0c3d8a4522d";
 
 /// A store laid down under the prior baseline refuses to open and is left byte-identical.
 #[test]

@@ -156,6 +156,8 @@ Keys marked user-only in the schema are read from the user file alone.
 | Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | `history_summarizer.module_model` |
 
+Without a summarizer chain, a pending capture waits up to 7 days for a session on the model it was captured under.
+
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
 about 0.002 USD per session. Both run after the agent's reply.
 

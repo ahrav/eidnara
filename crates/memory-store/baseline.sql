@@ -66,6 +66,10 @@ CREATE INDEX covered_system_messages_by_scan_version
 -- identities remain replayable; only their source and prepared-output bytes go.
 -- `abandoned_at_ms` is terminal: the row keeps its identity and last error but
 -- releases its text and leaves every pending selection and quota count.
+-- `model` is the provider/model the first checkpoint of the source named, NULL
+-- while none has; with no summarizer chain the source is extracted only by a
+-- claim under that model. It precedes `text`, so the extraction window tests it
+-- without reading the text of a row it skips.
 CREATE TABLE memory_capture_jobs (
     job_id TEXT PRIMARY KEY,
     project TEXT NOT NULL,
@@ -73,6 +77,7 @@ CREATE TABLE memory_capture_jobs (
     session_id TEXT NOT NULL,
     message_id TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+    model TEXT,
     text TEXT NOT NULL,
     prepared_json TEXT,
     attempts INTEGER NOT NULL DEFAULT 0,

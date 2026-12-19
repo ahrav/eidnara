@@ -926,9 +926,24 @@ impl CaptureWork {
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
+        // When `self.models` is empty and `primary` is set, the query selects
+        // captures recorded under `primary`.
+        let captured_under = if self.models.is_empty() {
+            self.store
+                .abandon_unmatched_memory_captures(
+                    &project,
+                    &self.binding.harness,
+                    primary,
+                    now_ms(),
+                )
+                .map_err(|_| "store_failed")?;
+            primary
+        } else {
+            None
+        };
         let jobs = self
             .store
-            .pending_memory_captures(&project, &self.binding.harness, now_ms())
+            .pending_memory_captures(&project, &self.binding.harness, captured_under, now_ms())
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.

@@ -26601,7 +26601,7 @@ mod tests {
         );
         let key = capture_key(&project);
         let job = store
-            .pending_memory_captures(&key, "pi", now_ms())
+            .pending_memory_captures(&key, "pi", None, now_ms())
             .unwrap()
             .remove(0);
         let legacy = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[{
@@ -27017,7 +27017,7 @@ mod tests {
             );
         }
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
@@ -27053,7 +27053,7 @@ mod tests {
             "a batch missing a member is not issued"
         );
         let survivor = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap()
             .into_iter()
             .find(|job| job.message_id == "native-user-1")
@@ -27102,7 +27102,7 @@ mod tests {
             "pending"
         );
         let job = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap()
             .pop()
             .unwrap();
@@ -27113,7 +27113,7 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures(project_key, "pi", now_ms())
+                .pending_memory_captures(project_key, "pi", None, now_ms())
                 .unwrap()
                 .is_empty(),
             "a cancelled dispatch still backs off, so a tight claim/cancel loop cannot form"
@@ -27172,7 +27172,7 @@ mod tests {
             );
         }
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
@@ -27201,7 +27201,7 @@ mod tests {
         holder.join().unwrap();
         assert_eq!(tool_body(outcome)["state"], "stale");
         let unprepared = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap()
             .into_iter()
             .find(|job| job.message_id == "native-user-1")
@@ -27236,7 +27236,7 @@ mod tests {
         // A restart forgets the lease; the durable row alone must carry the backoff.
         assert!(
             store
-                .pending_memory_captures(project_key, "pi", now_ms())
+                .pending_memory_captures(project_key, "pi", None, now_ms())
                 .unwrap()
                 .is_empty(),
             "an issued dispatch is not immediately reclaimable once its lease is lost"
@@ -27244,7 +27244,7 @@ mod tests {
         // The first dispatch backs off by the protocol's initial one second,
         // the same deadline a submission for it would record.
         let job = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_500)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_500)
             .unwrap()
             .pop()
             .expect("the first dispatch is eligible again after one second");
@@ -27357,7 +27357,7 @@ mod tests {
         }
         // A frozen plan at the head publishes during the claim and waits on the gate.
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let frozen = jobs
             .iter()
@@ -27398,7 +27398,7 @@ mod tests {
         }
         assert_eq!(reserved, 0);
         let unprepared = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap()
             .into_iter()
             .find(|job| job.message_id == "native-user-2")
@@ -27649,7 +27649,7 @@ mod tests {
             );
         }
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let veteran = jobs
             .iter()
@@ -27683,7 +27683,7 @@ mod tests {
         );
         // The fresh source is on its second dispatch (2 s); the veteran on its seventh (128 s).
         let soon = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 10_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 10_000)
             .unwrap();
         assert_eq!(
             soon.iter()
@@ -27746,7 +27746,7 @@ mod tests {
             2
         );
         let pending = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let sources: Vec<(&str, &str)> = pending
             .iter()
@@ -27830,7 +27830,7 @@ mod tests {
             "a checkpoint takes only the trailing messages it is asked for"
         );
         let pending = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].message_id, "m2");
@@ -27988,13 +27988,13 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures(project_key, "pi", now_ms())
+                .pending_memory_captures(project_key, "pi", None, now_ms())
                 .unwrap()
                 .is_empty(),
             "a refused plan must back off instead of retrying at the head of the queue"
         );
         let later = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap();
         assert_eq!(later.len(), 1);
         assert_eq!(later[0].attempts, 1);
@@ -28024,7 +28024,7 @@ mod tests {
             );
         }
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let failed = jobs
             .iter()
@@ -28061,6 +28061,230 @@ mod tests {
         );
     }
 
+    fn chainless_capture_binding(project: &Path, session: &str) -> SessionBinding {
+        let mut binding = capture_binding(project, "pi");
+        binding.config.model_chain.clear();
+        binding.session = session.into();
+        binding
+    }
+
+    fn capture_next(session: &str, model: &str) -> Value {
+        json!({"method":"memory.capture.next","session_id":session,"model":model})
+    }
+
+    #[tokio::test]
+    async fn with_no_chain_a_source_is_leased_only_to_a_claim_under_its_capturing_model() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), chainless_capture_binding(&project, "ses"));
+        handler.bind_route(test_route(8), chainless_capture_binding(&project, "ses-2"));
+        for (id, text, model) in [
+            ("native-user-1", "Use port 4321 for staging.", None),
+            (
+                "native-user-2",
+                "Production listens on 8080.",
+                Some("prov/model-a"),
+            ),
+        ] {
+            // Capture records a source model only when the message supplies `model`, even when
+            // the checkpoint names `prov/model-a`.
+            let mut request = json!({"method":"memory.capture","session_id":"ses","model":"prov/model-a","messages":[{"id":id,"role":"user","text":text}]});
+            if let Some(model) = model {
+                request["messages"][0]["model"] = json!(model);
+            }
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
+                "accepted"
+            );
+        }
+        // Model-b claims stay pending both in the capturing session after a model switch
+        // and in another session of the same project.
+        for (route, session) in [(7, "ses"), (8, "ses-2")] {
+            let reply = tool_body(
+                handler
+                    .handle_native_capture_next(
+                        test_route(route),
+                        &capture_next(session, "prov/model-b"),
+                    )
+                    .await,
+            );
+            assert_eq!(reply["state"], "pending", "{session}: {reply}");
+        }
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-a"))
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        assert_eq!(work["model"], "prov/model-a");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let messages = prompt["messages"].as_array().unwrap();
+        assert_eq!(
+            messages.len(),
+            1,
+            "the source with no recorded model stays out of the batch"
+        );
+        assert_eq!(messages[0]["text"], "Production listens on 8080.");
+        let attempts: Vec<(String, u32)> = store
+            .pending_memory_captures(&capture_key(&project), "pi", None, now_ms() + 1_000_000)
+            .unwrap()
+            .into_iter()
+            .map(|job| (job.message_id, job.attempts))
+            .collect();
+        assert_eq!(
+            attempts,
+            [
+                ("native-user-1".to_owned(), 0),
+                ("native-user-2".to_owned(), 1)
+            ],
+            "only the claim under the capturing model records a dispatch"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_source_with_no_recorded_model_waits_for_a_chain_and_a_chain_takes_every_source() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), chainless_capture_binding(&project, "ses"));
+        let legacy = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &legacy).await)["state"],
+            "accepted"
+        );
+        let reply = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-a"))
+                .await,
+        );
+        assert_eq!(reply["state"], "pending", "{reply}");
+        // A binding with a chain serves every source under the chain's model.
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let named = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-2","role":"user","text":"Production listens on 8080.","model":"prov/model-a"}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &named).await)["state"],
+            "accepted"
+        );
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-b"))
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        assert_eq!(work["model"], "test/model", "the chain names the model");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        assert_eq!(prompt["messages"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_pi_transform_source_takes_the_model_of_the_first_checkpoint_that_names_one() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let pi = chainless_capture_binding(&project, "ses");
+        handler.bind_route(test_route(7), pi.clone());
+        let text = "Use port 4321 for staging.";
+        let request = capture_transform_request(&[capture_ingress("m1", "user", text, 1)]);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            1
+        );
+        let reply = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-a"))
+                .await,
+        );
+        assert_eq!(
+            reply["state"], "pending",
+            "a transform checkpoint records no model: {reply}"
+        );
+        for model in ["prov/model-a", "prov/model-b"] {
+            let capture = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"m1","role":"user","text":text,"model":model}]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &capture).await)["state"],
+                "accepted"
+            );
+        }
+        assert_eq!(
+            store
+                .memory_capture_status(&capture_key(&project))
+                .unwrap()
+                .pending,
+            1,
+            "the harness checkpoints replay the transform's source"
+        );
+        let reply = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-b"))
+                .await,
+        );
+        assert_eq!(
+            reply["state"], "pending",
+            "the first named model stands: {reply}"
+        );
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-a"))
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        assert_eq!(work["model"], "prov/model-a");
+    }
+
+    #[tokio::test]
+    async fn a_chainless_claim_abandons_the_sources_no_claim_matched_for_a_week() {
+        use memory_store::memory_capture::{
+            CAPTURE_UNMATCHED_MS, CaptureQueueStatus, CaptureSource,
+        };
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), chainless_capture_binding(&project, "ses"));
+        let key = capture_key(&project);
+        let week_ago = now_ms() - CAPTURE_UNMATCHED_MS - 60_000;
+        for (id, model, at) in [
+            ("old-b", Some("prov/model-b"), week_ago),
+            ("old-none", None, week_ago),
+            ("old-a", Some("prov/model-a"), week_ago),
+            ("new-b", Some("prov/model-b"), now_ms()),
+        ] {
+            let text = format!("The {id} source names port 4321.");
+            let source = CaptureSource {
+                project: &key,
+                harness: "pi",
+                session_id: "ses",
+                message_id: id,
+                role: "user",
+                text: &text,
+                model,
+            };
+            store.enqueue_memory_capture(source, at).unwrap();
+        }
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &capture_next("ses", "prov/model-a"))
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let messages = prompt["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["text"], "The old-a source names port 4321.");
+        assert_eq!(
+            store.memory_capture_status(&key).unwrap(),
+            CaptureQueueStatus {
+                pending: 2,
+                prepared: 0,
+                completed: 0,
+                failed: 2
+            },
+            "the week-old model-b and no-model sources leave the queue as failed"
+        );
+    }
+
     #[tokio::test]
     async fn issued_work_keeps_its_full_lease_however_long_preparation_waited() {
         let state = Arc::new(ProducerState::default());
@@ -28081,7 +28305,7 @@ mod tests {
         // A frozen plan at the queue head publishes during preparation, and
         // publication waits on the commit gate.
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms())
+            .pending_memory_captures(project_key, "pi", None, now_ms())
             .unwrap();
         let frozen = jobs
             .iter()
@@ -28191,7 +28415,7 @@ mod tests {
             "an unfittable head source is a recorded failure, not work"
         );
         let jobs = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
+            .pending_memory_captures(project_key, "pi", None, now_ms() + 1_000_000)
             .unwrap();
         let head = jobs
             .iter()

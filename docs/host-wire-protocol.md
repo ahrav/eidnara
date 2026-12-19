@@ -895,11 +895,12 @@ A checkpoint is:
 {"method":"memory.capture","session_id":"session-1","project_root":"/workspace/project","messages":[{"id":"native-message-1","role":"user","text":"Project conversation text."}]}
 ```
 
-`messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`.
-IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
+`messages` contains 1 to 32 entries with `id`, `role`, and `text`, and an
+optional `model`. IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
 size is at most 65,536 bytes. Clients split larger native text on UTF-8
-boundaries. Reasoning, tool output, and synthetic summaries are excluded.
+boundaries, and each fragment carries its message's `model`. Reasoning, tool output, and
+synthetic summaries are excluded.
 A `pi` transform also checkpoints the text of its window. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
 summaries; a window message is a source only when its own native row's role
@@ -910,6 +911,18 @@ does not show who composed the text of a `user` entry.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
+
+A message's `model` has the same form and is never `null`; any other value is `invalid_params`. It names the model the
+session record holds for that message. Pi gives an assistant message its own
+`provider` and `model`, and a user message the branch's model selection before it:
+the latest `model_change` entry, or a later response on a physical model while that
+change names no virtual model. A Pi virtual model gives none. OpenCode gives a user
+message its `model.providerID` and `model.modelID`, and an assistant message its
+`providerID` and `modelID`. The host records each source's `model` from its own
+message, never from the checkpoint-level hint. A source queued without one, as a `pi`
+transform queues it, takes the `model` of the first later message of the same source
+that carries one, while it is pending. A `model` the host's secret redaction would
+change is not recorded, so that source waits for a summarizer chain.
 
 `accepted` with `jobs` acknowledges redacted, durably queued source text, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
@@ -929,7 +942,14 @@ overall, and then attempts already-frozen commits, which need no model.
 Each call reads two windows of the pair's ripe sources, oldest first: at
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
-text. The windows are independent, so frozen plans take no place in the
+text. With no chain, the extraction window holds only the sources recorded under
+the call's `model`. A source recorded under another model stays pending for a call
+under that model, and one recorded under none stays pending until a message names
+its model or a chain is configured. Before it reads the windows, a call with no chain
+abandons up to 32 of the pair's sources that were enqueued more than 7 days earlier,
+were never dispatched, hold no plan, and are recorded under a model other than the
+call's `model`, or under none, with the error `model_unmatched`; a call with no
+`model` matches none. The windows are independent, so frozen plans take no place in the
 extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a model is

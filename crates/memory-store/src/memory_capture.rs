@@ -7,6 +7,7 @@
 
 use std::sync::atomic::Ordering;
 
+use context_core::redaction::redact_durable_text;
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
@@ -40,6 +41,10 @@ pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Enqueue prunes expired identities at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
+/// [`MemoryStore::abandon_unmatched_memory_captures`] abandons an otherwise
+/// eligible model-unmatched source with the error `model_unmatched` when its
+/// age since enqueue exceeds `CAPTURE_UNMATCHED_MS`.
+pub const CAPTURE_UNMATCHED_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// `pending` excludes abandoned jobs; they still count as failed.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL),0) FROM memory_capture_jobs WHERE project=?1";
@@ -51,8 +56,14 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 const PENDING_PLANS_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NOT NULL AND retry_at_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
 /// The extraction window: the oldest 32 ripe sources that hold no plan and
 /// whose model-failure pause has ended.
-const PENDING_SOURCES_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND retry_at_ms<=?3 AND paused_until_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
+const PENDING_SOURCES_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND (?4 IS NULL OR model=?4) AND retry_at_ms<=?3 AND paused_until_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
+/// For project `?1` and harness `?2`, the query selects up to 32 eligible
+/// sources, oldest first: never dispatched, holding no plan, enqueued before
+/// `?3`, and recorded under a model other than `?4` or under none. A NULL `?4`
+/// admits every model.
+const UNMATCHED_SQL: &str = "SELECT job_id FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts=0 AND created_at_ms<?3 AND (?4 IS NULL OR model IS NULL OR model<>?4) ORDER BY created_at_ms,rowid LIMIT 32";
+const ABANDON_UNMATCHED_SQL: &str = "UPDATE memory_capture_jobs SET last_error='model_unmatched',abandoned_at_ms=?5,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts=0 AND created_at_ms<?3 AND (?4 IS NULL OR model IS NULL OR model<>?4)";
 const QUEUED_IDS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -82,6 +93,7 @@ pub struct CaptureSource<'a> {
     pub message_id: &'a str,
     pub role: &'a str,
     pub text: &'a str,
+    pub model: Option<&'a str>,
 }
 
 /// `Full` is not an acknowledgment: the caller must keep the source for retry.
@@ -243,6 +255,8 @@ impl MemoryStore {
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
+    /// Enqueue accepts a `model` value only when durable-text redaction
+    /// preserves it unchanged.
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
@@ -255,6 +269,9 @@ impl MemoryStore {
             || [source.session_id, source.message_id]
                 .iter()
                 .any(|id| id.is_empty() || id.len() > 256 || id.chars().any(char::is_control))
+            || source.model.is_some_and(|model| {
+                model.is_empty() || model.len() > 512 || model.chars().any(char::is_control)
+            })
             || source.project.is_empty()
             || source.project.len() > 4096
         {
@@ -272,6 +289,11 @@ impl MemoryStore {
                 "redacted capture source requires smaller fragments".into(),
             ));
         }
+        let model = source
+            .model
+            .filter(|model| redact_durable_text(model).text == *model)
+            .map(|model| write.content("model", model))
+            .transpose()?;
         let job = job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
@@ -292,7 +314,13 @@ impl MemoryStore {
             }
             let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [&job], |row| row.get(0))?;
             if exists {
-                return Ok(WriteDisposition::Replay(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true }));
+                let named = match &model {
+                    Some(model) => tx.execute("UPDATE memory_capture_jobs SET model=?2 WHERE job_id=?1 AND model IS NULL AND commit_seq IS NULL AND abandoned_at_ms IS NULL", params![job, model])? == 1,
+                    None => false,
+                };
+                let replayed = CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true };
+                // A replay that fills `model` changes the pending job, so it counts as `Applied`.
+                return Ok(if named { WriteDisposition::Applied(replayed) } else { WriteDisposition::Replay(replayed) });
             }
             let mismatched: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
@@ -303,8 +331,8 @@ impl MemoryStore {
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(CaptureEnqueue::Full));
             }
-            tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms])?;
+            tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,model) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,model])?;
             Ok(WriteDisposition::Applied(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))
         })
     }
@@ -316,18 +344,26 @@ impl MemoryStore {
     /// are independent, so a plan whose commit keeps failing takes no slot
     /// from a source that has not reached the model. Prepared jobs respect
     /// commit retry deadlines but do not consume the model-failure allowance.
+    /// With `model` set, the extraction window holds only the sources recorded
+    /// under that provider/model; the frozen-plan window spans all models.
     pub fn pending_memory_captures(
         &self,
         project: &str,
         harness: &str,
+        model: Option<&str>,
         now_ms: i64,
     ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
-                for (prepared, sql) in [(true, PENDING_PLANS_SQL), (false, PENDING_SOURCES_SQL)] {
+                let plans = params![project, harness, now_ms];
+                let sources = params![project, harness, now_ms, model];
+                for (prepared, sql, bound) in [
+                    (true, PENDING_PLANS_SQL, plans),
+                    (false, PENDING_SOURCES_SQL, sources),
+                ] {
                     let mut statement = conn.prepare_cached(sql)?;
-                    let rows = statement.query_map(params![project, harness, now_ms], |row| {
+                    let rows = statement.query_map(bound, |row| {
                         Ok(CaptureJob {
                             job_id: row.get(0)?,
                             project: row.get(1)?,
@@ -392,6 +428,36 @@ impl MemoryStore {
                     .collect()
             })
             .map_err(Into::into)
+    }
+
+    pub fn abandon_unmatched_memory_captures(
+        &self,
+        project: &str,
+        harness: &str,
+        model: Option<&str>,
+        now_ms: i64,
+    ) -> Result<usize, MemoryStoreError> {
+        let before = now_ms.saturating_sub(CAPTURE_UNMATCHED_MS);
+        let jobs: Vec<String> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(UNMATCHED_SQL)?
+                .query_map(params![project, harness, before, model], |row| row.get(0))?
+                .collect()
+        })?;
+        if jobs.is_empty() {
+            return Ok(0);
+        }
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+            let tx = tx.tx();
+            let mut abandoned = 0;
+            for job in &jobs {
+                let bound = params![project, job, before, model, now_ms];
+                if tx.execute(ABANDON_UNMATCHED_SQL, bound)? == 1 {
+                    retire_capture_scans(tx, project, job)?;
+                    abandoned += 1;
+                }
+            }
+            Ok(WriteDisposition::Applied(abandoned))
+        })
     }
 
     /// Records each dispatch, including interrupted ones, for replay and backoff.
@@ -683,6 +749,7 @@ mod tests {
             message_id: "native-1",
             role: "user",
             text,
+            model: None,
         }
     }
 
@@ -763,7 +830,9 @@ mod tests {
         );
         drop(store);
         let store = MemoryStore::open(&descriptor).unwrap();
-        let jobs = store.pending_memory_captures("/project", "pi", 2).unwrap();
+        let jobs = store
+            .pending_memory_captures("/project", "pi", None, 2)
+            .unwrap();
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].attempts, 1);
         assert_eq!(jobs[0].prepared.as_deref(), Some("[]"));
@@ -795,7 +864,7 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures("/project", "pi", 200)
+                .pending_memory_captures("/project", "pi", None, 200)
                 .unwrap()
                 .is_empty()
         );
@@ -814,7 +883,9 @@ mod tests {
                 .enqueue_memory_capture(source("password=hunter-two. Use staging port 4321."), 1)
                 .unwrap(),
         );
-        let jobs = store.pending_memory_captures("/project", "pi", 1).unwrap();
+        let jobs = store
+            .pending_memory_captures("/project", "pi", None, 1)
+            .unwrap();
         assert!(!jobs[0].text.contains("hunter-two"));
         assert!(jobs[0].text.contains("4321"));
         assert!(
@@ -833,13 +904,13 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures("/other", "pi", 1)
+                .pending_memory_captures("/other", "pi", None, 1)
                 .unwrap()
                 .is_empty()
         );
         assert!(
             store
-                .pending_memory_captures("/project", "opencode", 1)
+                .pending_memory_captures("/project", "opencode", None, 1)
                 .unwrap()
                 .is_empty()
         );
@@ -857,7 +928,7 @@ mod tests {
                     .unwrap(),
             );
             let pending = store
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", "pi", None, 100)
                 .unwrap();
             assert_eq!(pending.len(), 1);
             assert_eq!(pending[0].attempts, attempt);
@@ -891,7 +962,7 @@ mod tests {
         }
         assert!(
             store
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", "pi", None, 100)
                 .unwrap()
                 .is_empty()
         );
@@ -902,7 +973,7 @@ mod tests {
         drop(store);
         let reopened = MemoryStore::open(&descriptor).unwrap();
         let pending = reopened
-            .pending_memory_captures("/project", "pi", 100)
+            .pending_memory_captures("/project", "pi", None, 100)
             .unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].attempts, MAX_CAPTURE_FAILURES);
@@ -928,7 +999,12 @@ mod tests {
         }
         assert!(
             store
-                .pending_memory_captures("/project", "pi", 1_000 + CAPTURE_FAILURE_PAUSE_MS - 1)
+                .pending_memory_captures(
+                    "/project",
+                    "pi",
+                    None,
+                    1_000 + CAPTURE_FAILURE_PAUSE_MS - 1
+                )
                 .unwrap()
                 .is_empty(),
             "the exhausted allowance pauses the source for the whole window"
@@ -939,7 +1015,7 @@ mod tests {
             "a paused source still occupies its queue slot"
         );
         let resumed = store
-            .pending_memory_captures("/project", "pi", 1_000 + CAPTURE_FAILURE_PAUSE_MS)
+            .pending_memory_captures("/project", "pi", None, 1_000 + CAPTURE_FAILURE_PAUSE_MS)
             .unwrap();
         assert_eq!(
             resumed.len(),
@@ -1004,7 +1080,7 @@ mod tests {
         }
         assert!(
             store
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", "pi", None, 100)
                 .unwrap()
                 .is_empty()
         );
@@ -1047,7 +1123,7 @@ mod tests {
         let reopened = MemoryStore::open(&descriptor).unwrap();
         assert!(
             reopened
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", "pi", None, 100)
                 .unwrap()
                 .is_empty(),
             "a new store owner must not revive an abandoned source"
@@ -1105,7 +1181,9 @@ mod tests {
                 .unwrap(),
         );
 
-        let jobs = store.pending_memory_captures("/project", "pi", 10).unwrap();
+        let jobs = store
+            .pending_memory_captures("/project", "pi", None, 10)
+            .unwrap();
         let (plans, sources): (Vec<_>, Vec<_>) =
             jobs.iter().partition(|job| job.prepared.is_some());
         assert_eq!(
@@ -1171,7 +1249,9 @@ mod tests {
                     .unwrap(),
             ));
         }
-        let jobs = store.pending_memory_captures("/project", "pi", 10).unwrap();
+        let jobs = store
+            .pending_memory_captures("/project", "pi", None, 10)
+            .unwrap();
         let ids = |prepared: bool| -> Vec<&str> {
             jobs.iter()
                 .filter(|job| job.prepared.is_some() == prepared)
@@ -1408,7 +1488,7 @@ mod tests {
                 assert_eq!(outcome, CaptureRefusal::Retried, "dispatch {dispatch}");
                 let ripe = |at: i64| -> Vec<String> {
                     store
-                        .pending_memory_captures("/project", "pi", at)
+                        .pending_memory_captures("/project", "pi", None, at)
                         .unwrap()
                         .into_iter()
                         .map(|job| job.job_id)
@@ -1478,13 +1558,13 @@ mod tests {
             );
             assert!(
                 store
-                    .pending_memory_captures("/project", "pi", retry_at - 1)
+                    .pending_memory_captures("/project", "pi", None, retry_at - 1)
                     .unwrap()
                     .is_empty(),
                 "the plan waits for its retry deadline"
             );
             let jobs = store
-                .pending_memory_captures("/project", "pi", retry_at)
+                .pending_memory_captures("/project", "pi", None, retry_at)
                 .unwrap();
             assert_eq!(jobs.len(), 1);
             assert_eq!(jobs[0].attempts, refusal + 1);
@@ -1506,7 +1586,7 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures("/project", "pi", i64::MAX)
+                .pending_memory_captures("/project", "pi", None, i64::MAX)
                 .unwrap()
                 .is_empty()
         );
@@ -1561,7 +1641,7 @@ mod tests {
                 .unwrap();
         }
         let pending = store
-            .pending_memory_captures("/project", "pi", 100)
+            .pending_memory_captures("/project", "pi", None, 100)
             .unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].attempts, MAX_CAPTURE_ATTEMPTS + 1);
@@ -1595,9 +1675,12 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
-        for window in [PENDING_PLANS_SQL, PENDING_SOURCES_SQL] {
+        for (window, binds) in [
+            (PENDING_PLANS_SQL, &["", "pi", "0"][..]),
+            (PENDING_SOURCES_SQL, &["", "pi", "0", "prov/model"][..]),
+        ] {
             assert_eq!(
-                plan(window, &["", "pi", "0"]),
+                plan(window, binds),
                 [
                     "SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?)"
                 ],
@@ -1610,6 +1693,164 @@ mod tests {
             ["SCAN memory_capture_jobs USING INDEX idx_memory_capture_pending"],
             "quota counts must read only pending rows, not every completed one"
         );
+    }
+
+    #[test]
+    fn a_model_the_redaction_would_alter_is_left_unrecorded_and_waits_for_a_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let shaped = ["prov/model ", "pass", "word=hunter-two"].concat();
+        assert_ne!(redact_durable_text(&shaped).text, shaped);
+        let recorded = |job: &str| -> Option<String> {
+            store
+                .with_conn_for_test(|conn| {
+                    conn.query_row(
+                        "SELECT model FROM memory_capture_jobs WHERE job_id=?1",
+                        [job],
+                        |row| row.get(0),
+                    )
+                })
+                .unwrap()
+        };
+        let shaped_job = accepted(
+            store
+                .enqueue_memory_capture(
+                    CaptureSource {
+                        model: Some(shaped.as_str()),
+                        ..source("Keep this project fact.")
+                    },
+                    1,
+                )
+                .unwrap(),
+        );
+        let named_job = accepted(
+            store
+                .enqueue_memory_capture(
+                    CaptureSource {
+                        message_id: "native-2",
+                        model: Some("prov/model-a"),
+                        ..source("Another project fact.")
+                    },
+                    1,
+                )
+                .unwrap(),
+        );
+        assert_eq!(recorded(shaped_job.as_str()), None);
+        assert_eq!(
+            recorded(named_job.as_str()).as_deref(),
+            Some("prov/model-a")
+        );
+        // A replay with the same `message_id` preserves the row's `NULL` model.
+        store
+            .enqueue_memory_capture(
+                CaptureSource {
+                    model: Some(shaped.as_str()),
+                    ..source("Keep this project fact.")
+                },
+                2,
+            )
+            .unwrap();
+        assert_eq!(recorded(shaped_job.as_str()), None);
+        let under = |model: Option<&str>| -> Vec<String> {
+            store
+                .pending_memory_captures("/project", "pi", model, 10)
+                .unwrap()
+                .into_iter()
+                .map(|job| job.job_id)
+                .collect()
+        };
+        assert!(under(Some(shaped.as_str())).is_empty());
+        assert_eq!(under(Some("prov/model-a")), [named_job.clone()]);
+        assert_eq!(under(None), [shaped_job, named_job]);
+    }
+
+    #[test]
+    fn a_source_no_claim_matched_for_a_week_is_abandoned_as_model_unmatched() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let enqueue = |message_id: &'static str, model: Option<&'static str>| {
+            accepted(
+                store
+                    .enqueue_memory_capture(
+                        CaptureSource {
+                            message_id,
+                            model,
+                            ..source("Keep this project fact.")
+                        },
+                        1_000,
+                    )
+                    .unwrap(),
+            )
+        };
+        let a = enqueue("native-a", Some("prov/model-a"));
+        let b = enqueue("native-b", Some("prov/model-b"));
+        let none = enqueue("native-none", None);
+        let sent = enqueue("native-sent", Some("prov/model-b"));
+        assert!(
+            store
+                .begin_memory_capture_attempt("/project", &sent, 0)
+                .unwrap()
+        );
+        let due = 1_000 + CAPTURE_UNMATCHED_MS;
+        assert_eq!(
+            store
+                .abandon_unmatched_memory_captures("/project", "pi", Some("prov/model-a"), due)
+                .unwrap(),
+            0,
+            "a source stays for the whole window"
+        );
+        assert_eq!(
+            store
+                .abandon_unmatched_memory_captures("/project", "pi", Some("prov/model-a"), due + 1)
+                .unwrap(),
+            2
+        );
+        let row = |job: &str| -> (Option<String>, String, Option<i64>) {
+            store
+                .with_conn_for_test(|conn| {
+                    conn.query_row(
+                        "SELECT last_error,text,abandoned_at_ms FROM memory_capture_jobs WHERE job_id=?1",
+                        [job],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                })
+                .unwrap()
+        };
+        for job in [b.as_str(), none.as_str()] {
+            assert_eq!(
+                row(job),
+                (
+                    Some("model_unmatched".to_owned()),
+                    String::new(),
+                    Some(due + 1)
+                )
+            );
+        }
+        for job in [a.as_str(), sent.as_str()] {
+            assert_eq!(
+                row(job).2,
+                None,
+                "a matched or dispatched source stays queued"
+            );
+        }
+        assert_eq!(
+            store.memory_capture_status("/project").unwrap(),
+            CaptureQueueStatus {
+                pending: 2,
+                prepared: 0,
+                completed: 0,
+                failed: 2
+            }
+        );
+        assert_eq!(
+            store
+                .abandon_unmatched_memory_captures("/project", "pi", None, due + 1)
+                .unwrap(),
+            1,
+            "a claim that names no model matches none"
+        );
+        assert_eq!(row(a.as_str()).0.as_deref(), Some("model_unmatched"));
+        assert_eq!(row(sent.as_str()).2, None);
     }
 
     #[test]
@@ -1766,13 +2007,13 @@ mod tests {
         );
         assert!(
             store
-                .pending_memory_captures("/project", "pi", 99)
+                .pending_memory_captures("/project", "pi", None, 99)
                 .unwrap()
                 .is_empty()
         );
         assert_eq!(
             store
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", "pi", None, 100)
                 .unwrap()
                 .len(),
             1

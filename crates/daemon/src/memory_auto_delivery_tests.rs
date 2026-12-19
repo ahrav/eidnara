@@ -2915,7 +2915,7 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
     let now = now_ms();
     assert!(
         store
-            .pending_memory_captures(&digest, "pi", now)
+            .pending_memory_captures(&digest, "pi", None, now)
             .unwrap()
             .is_empty(),
         "the third failure pauses the source"
@@ -2924,6 +2924,7 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
         .pending_memory_captures(
             &digest,
             "pi",
+            None,
             now + memory_store::memory_capture::CAPTURE_FAILURE_PAUSE_MS + 1_000,
         )
         .unwrap();

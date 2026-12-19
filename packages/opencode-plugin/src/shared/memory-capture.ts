@@ -6,6 +6,8 @@ export interface CaptureMessage {
     id: string;
     role: "user" | "assistant";
     text: string;
+    /** `provider/id` the session record names for the message. */
+    model?: string;
 }
 
 const CHUNK_BYTES = 16 * 1024;
@@ -27,9 +29,15 @@ export function* captureFragments(message: CaptureMessage): Generator<CaptureMes
         let end = Math.min(start + CHUNK_BYTES, bytes.length);
         while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
         const text = bytes.subarray(start, end).toString("utf8");
-        if (text.trim()) yield { id: `${source}:${start}`, role: message.role, text };
+        if (text.trim())
+            yield withModel({ id: `${source}:${start}`, role: message.role, text }, message.model);
         start = end;
     }
+}
+
+function withModel(message: CaptureMessage, model: string | undefined): CaptureMessage {
+    if (model !== undefined) message.model = model;
+    return message;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -58,6 +66,11 @@ export interface CaptureSourceOptions {
     notBefore?: number;
 }
 
+export interface PiCaptureSourceOptions extends CaptureSourceOptions {
+    /** The `provider/id` the session branch names for the message entry `id`. */
+    modelOf?: (id: string) => string | undefined;
+}
+
 /** `undefined` means the age is unknown, which never excludes a message. */
 function createdAtMs(value: unknown): number | undefined {
     if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
@@ -75,7 +88,7 @@ function tooOld(createdAt: number | undefined, notBefore: number | undefined): b
 /** Native text only: no tool results, reasoning, synthetic summaries, or failed responses. */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
-    options: CaptureSourceOptions = {},
+    options: PiCaptureSourceOptions = {},
 ): Generator<CaptureMessage> {
     for (const value of entries) {
         const entry = record(value);
@@ -107,7 +120,11 @@ export function* piCaptureMessages(
                         })
                         .join("\n")
                   : "";
-        if (text.trim()) yield { id: entry.id, role: message.role, text };
+        if (text.trim())
+            yield withModel(
+                { id: entry.id, role: message.role, text },
+                options.modelOf?.(entry.id),
+            );
     }
 }
 
@@ -144,8 +161,16 @@ export function* openCodeCaptureMessages(
                     : [];
             })
             .join("\n");
-        if (text.trim()) yield { id: info.id, role: info.role, text };
+        if (text.trim())
+            yield withModel({ id: info.id, role: info.role, text }, openCodeModel(info));
     }
+}
+
+function openCodeModel(info: Record<string, unknown>): string | undefined {
+    const named = info.role === "user" ? record(info.model) : info;
+    return typeof named?.providerID === "string" && typeof named.modelID === "string"
+        ? `${named.providerID}/${named.modelID}`
+        : undefined;
 }
 
 /** The id of the last message whose text can no longer change: a user message, or an
@@ -558,6 +583,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     .update(fragment.role)
                     .update("\0")
                     .update(fragment.text)
+                    .update("\0")
+                    .update(fragment.model ?? "")
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
                 const size = Buffer.byteLength(fragment.text);
