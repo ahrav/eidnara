@@ -73,5 +73,5 @@ ledgers at list prices.
 
 - The campaign keeps its spend record in its own records.
 - This file carries no amount for it, so the recorded total above does not include it.
-- The campaign provisions cloud hosts and storage of its own, and what is provisioned and what it costs is tracked
-  in those records.
+- The campaign provisions cloud hosts and storage of its own, beyond the standing resources above, and what is
+  provisioned and what it costs is tracked in those records.
