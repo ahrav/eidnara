@@ -14,10 +14,12 @@ import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { sessionDirectoryResolvesToHome } from "../features/context/project-identity";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
+import { claimHomeDirectoryNotice, homeDirectoryMemoryNotice } from "../shared/home-directory-notice";
 import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
@@ -1390,6 +1392,16 @@ function showConfigFileDialog(api, message) {
     onConfirm: () => {}
   }));
 }
+const HOME_DIRECTORY_NOTICE_TOAST_MS = 15_000;
+function showHomeDirectoryNotice(api, directory, config) {
+  if (config.allow_home_project || !config.memory.enabled) return;
+  if (!sessionDirectoryResolvesToHome(directory) || !claimHomeDirectoryNotice()) return;
+  showToast(api, {
+    message: homeDirectoryMemoryNotice("restart OpenCode"),
+    variant: "warning",
+    durationOverrideMs: HOME_DIRECTORY_NOTICE_TOAST_MS
+  });
+}
 const tui = async (api, _options, _meta) => {
   const directory = await resolveInstanceDirectory(api);
   if (directory === undefined) return;
@@ -1423,6 +1435,7 @@ const tui = async (api, _options, _meta) => {
     }));
   }
   if (conflictResult.disposition === "disable") return;
+  if (pluginConfig !== undefined) showHomeDirectoryNotice(api, directory, pluginConfig);
   initRpcClient(directory);
   const sidebarSlot = createSidebarContentSlot(api);
   api.slots.register(sidebarSlot);

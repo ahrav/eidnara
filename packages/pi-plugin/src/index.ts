@@ -37,6 +37,10 @@ import {
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    claimHomeDirectoryNotice,
+    homeDirectoryMemoryNotice,
+} from "@eidnara/opencode/shared/home-directory-notice";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { log } from "@eidnara/opencode/shared/logger";
 import {
@@ -607,6 +611,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     registerStatusLine(pi, { projectIdentity });
     pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const deps = resolveCurrentProjectDeps(ctx);
+            // An empty identity is the home-directory opt-out.
+            if (deps.projectIdentity || !deps.config.memory.enabled) return;
+            if (!claimHomeDirectoryNotice()) return;
+            const mode: ExtensionContext["mode"] | undefined = ctx.mode;
+            ctx.ui.notify(
+                homeDirectoryMemoryNotice(
+                    mode === "rpc" ? "restart Pi" : "run /reload (/reload-plugins in OMP)",
+                ),
+                "warning",
+            );
+        } catch (error) {
+            warn("home directory notice not shown:", error);
+        }
+    });
     info("registered eidnara status line");
 
     registerCtxFlushCommand(pi, daemonSessionDeps);

@@ -19,6 +19,7 @@
         "src/config",
         "src/agents",
         "src/features/context/defaults.ts",
+        "src/features/context/project-identity.ts",
         "!src/**/*.test.ts",
         "!src/**/*.test.tsx",
         "!src/**/*.typecheck.ts",

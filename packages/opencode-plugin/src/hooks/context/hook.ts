@@ -131,7 +131,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.config.allow_home_project,
     );
     if (!projectPath) {
-        log("[eidnara] not binding a project identity for this directory");
+        log(
+            "[eidnara] not binding a project identity: the directory resolves to the home directory and the user config leaves allow_home_project off",
+        );
         recordHookInitFailure({ type: "no_project" });
         return null;
     }
