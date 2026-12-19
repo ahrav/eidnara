@@ -9487,12 +9487,13 @@ impl HandlerCore {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
-        let consents = source_capture::consents(
-            &binding.config,
-            parsed.is_subagent,
-            serializer_profile,
-            &binding.harness,
-        );
+        let consents = !parsed.capture_paused
+            && source_capture::consents(
+                &binding.config,
+                parsed.is_subagent,
+                serializer_profile,
+                &binding.harness,
+            );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));
@@ -27090,6 +27091,40 @@ mod tests {
             1,
             "the deferred fragment replays once the pool admits it"
         );
+    }
+
+    #[tokio::test]
+    async fn a_paused_pass_queues_no_capture_source() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let project_key = &capture_key(&project);
+        let pi = capture_binding(&project, "pi");
+        let messages = [capture_ingress(
+            "m1",
+            "user",
+            "Use port 4321 for staging.",
+            1,
+        )];
+        let mut request = capture_transform_request(&messages);
+        request.capture_paused = true;
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            0,
+            "a paused pass queues nothing"
+        );
+        assert_eq!(store.memory_capture_status(project_key).unwrap().pending, 0);
+        request.capture_paused = false;
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            1,
+            "the same pass without the pause queues its source"
+        );
+        assert_eq!(store.memory_capture_status(project_key).unwrap().pending, 1);
     }
 
     #[tokio::test]

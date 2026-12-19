@@ -85,6 +85,7 @@ export function transformPassFields(args: TransformPassInputs): Record<string, u
         ...(typeof args.passInputs.working_directory === "string"
             ? { working_directory: args.passInputs.working_directory }
             : {}),
+        ...(args.passInputs.capture_paused === true ? { capture_paused: true } : {}),
         prompt_surface_preset: args.passInputs.prompt_surface_preset ?? "full",
         prompt_surface_model_key: args.passInputs.prompt_surface_model_key,
         prompt_surface_config_identity: args.passInputs.prompt_surface_config_identity,

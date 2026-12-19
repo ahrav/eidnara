@@ -12,6 +12,11 @@ import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
+import {
+    applyCapturePause,
+    CAPTURE_PAUSED_STATUS_LINE,
+    resetCapturePausesForTest,
+} from "../shared/capture-pause";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { unavailable } from "../shared/kernel-client";
@@ -1159,6 +1164,14 @@ describe("buildStatusDetail", () => {
         expect(bare.cacheRemainingMs).toBe(0);
         expect(bare.cacheExpired).toBe(false);
         expect(bare.cacheNeverExpires).toBe(false);
+        expect(bare.capturePausedLine).toBeUndefined();
+        applyCapturePause("ses-status-neutral", "pause");
+        try {
+            const paused = buildStatusDetail("ses-status-neutral", process.cwd());
+            expect(paused.capturePausedLine).toBe(CAPTURE_PAUSED_STATUS_LINE);
+        } finally {
+            resetCapturePausesForTest();
+        }
     });
 
     test("cache countdown and tag totals follow the live response time and daemon status", () => {

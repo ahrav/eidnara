@@ -1486,6 +1486,10 @@ async fn serve_pi_from(
     rows: &[Value],
     boundary: Value,
 ) -> Result<Value, String> {
+    serve_request(handler, channel, pi_request(session, rows, boundary)).await
+}
+
+fn pi_request(session: &str, rows: &[Value], boundary: Value) -> Value {
     let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
     let messages = codec::pi::decode_pi_rows(&shared).unwrap().messages;
     let mut request = request_with_usage(messages, 1_000, 200_000);
@@ -1495,6 +1499,10 @@ async fn serve_pi_from(
     request["working_directory"] = json!("");
     request["boundary"] = boundary;
     request.as_object_mut().unwrap().remove("base_revision");
+    request
+}
+
+async fn serve_request(handler: &Handler, channel: u16, request: Value) -> Result<Value, String> {
     match handler
         .handle_transform_applied_for_test(test_route(channel), request)
         .await
@@ -1581,6 +1589,39 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
         "{served}"
     );
     assert!(!served.contains("Tag the release"), "{served}");
+}
+
+#[tokio::test]
+async fn a_paused_pi_pass_queues_no_source_and_records_no_file() {
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::new(ProducerState::default()), default_test_config())
+            .await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join(NOTES), BODY).unwrap();
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let queued = || {
+        store
+            .memory_capture_status(&capture_key(&project))
+            .unwrap()
+            .pending
+    };
+
+    let mut paused = pi_request("writer", &pi_turn(true), Value::Null);
+    paused["capture_paused"] = json!(true);
+    let served = serve_request(&handler, WRITER, paused).await.unwrap();
+    assert_eq!(served["status"], "ok", "{served}");
+    settle(&handler).await;
+    assert_eq!(queued(), 0);
+    assert!(stored_records(&handler, &project).is_empty());
+
+    // The unpaused pass verifies that the same turn qualifies for capture.
+    let served = serve_pi(&handler, WRITER, "writer", &pi_turn(true))
+        .await
+        .unwrap();
+    assert_eq!(served["status"], "ok", "{served}");
+    settle(&handler).await;
+    assert_eq!(queued(), 1);
+    assert_eq!(stored_paths(&handler, &project), [NOTES]);
 }
 
 /// Stores a memory under `id` with the shape capture gives a statement of the user that

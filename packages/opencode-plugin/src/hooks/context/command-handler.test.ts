@@ -1,6 +1,12 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import {
+    applyCapturePause,
+    CAPTURE_PAUSED_STATUS_LINE,
+    isCapturePaused,
+    resetCapturePausesForTest,
+} from "../../shared/capture-pause";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import {
@@ -475,6 +481,17 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("- Daemon:");
         });
 
+        it("shows a paused session's capture pause", async () => {
+            const { run, texts } = setup(() => STATUS_RESPONSE);
+            await expectSentinel(run("eidnara-status", "ses-status-pause"), "eidnara-status");
+            applyCapturePause("ses-status-pause", "pause");
+            await expectSentinel(run("eidnara-status", "ses-status-pause"), "eidnara-status");
+            resetCapturePausesForTest();
+            const [unpaused, paused] = texts();
+            expect(unpaused).not.toContain(CAPTURE_PAUSED_STATUS_LINE);
+            expect(paused).toContain(CAPTURE_PAUSED_STATUS_LINE);
+        });
+
         it("renders tail hygiene when the daemon reports a baseline", async () => {
             const { run, texts } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -532,6 +549,39 @@ describe("createEidnaraCommandHandler", () => {
                 expect.stringContaining("## Eidnara Status"),
                 { forcePersist: true },
             );
+        });
+    });
+
+    describe("eidnara-capture", () => {
+        afterEach(() => resetCapturePausesForTest());
+
+        it("pauses and resumes the session with one display-only notice per command", async () => {
+            const showCaptureNotice = mock(async (_notice: unknown) => {});
+            const { run, calls, sendNotification } = setup(() => ({ ok: true }), {
+                showCaptureNotice,
+            });
+            await expectSentinel(run("eidnara-capture", "ses-capture", "pause"), "eidnara-capture");
+            expect(isCapturePaused("ses-capture")).toBe(true);
+            expect(showCaptureNotice).toHaveBeenCalledTimes(1);
+            expect(showCaptureNotice.mock.calls[0]?.[0]).toMatchObject({ level: "warning" });
+            await expectSentinel(
+                run("eidnara-capture", "ses-capture", "resume"),
+                "eidnara-capture",
+            );
+            expect(isCapturePaused("ses-capture")).toBe(false);
+            expect(showCaptureNotice).toHaveBeenCalledTimes(2);
+            expect(sendNotification).not.toHaveBeenCalled();
+            expect(calls).toHaveLength(0);
+        });
+
+        it("answers an unknown argument with the usage and leaves capture on", async () => {
+            const showCaptureNotice = mock(async (_notice: unknown) => {});
+            const { run } = setup(() => ({ ok: true }), { showCaptureNotice });
+            await expectSentinel(run("eidnara-capture", "ses-capture", "stop"), "eidnara-capture");
+            expect(isCapturePaused("ses-capture")).toBe(false);
+            expect(showCaptureNotice.mock.calls[0]?.[0]).toMatchObject({
+                text: expect.stringContaining("Usage:"),
+            });
         });
     });
 

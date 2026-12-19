@@ -6808,6 +6808,18 @@ async fn a_failure_is_recorded_only_under_the_source_capture_consent_of_a_primar
     );
 }
 
+/// Pausing capture suppresses the window's failure checkpoint.
+#[tokio::test]
+async fn a_paused_pass_records_no_failed_command() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let on = failure_binding(&project, "pi", "s1");
+    let mut window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    window.capture_paused = true;
+    assert!(handler.failure_checkpoint(&on, &window).is_none());
+    window.capture_paused = false;
+    assert_eq!(record_window(&handler, &project, "s1", &window).await, 1);
+}
+
 /// A failing command carries a credential in its arguments, in a form the
 /// redactor finds and in one it has no rule for, and prints one. The record
 /// holds the program's name and no argument, so neither form reaches it,

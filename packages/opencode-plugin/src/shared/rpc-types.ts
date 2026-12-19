@@ -210,6 +210,7 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
+    capturePausedLine?: string;
 }
 
 export interface RpcNotificationMessage {

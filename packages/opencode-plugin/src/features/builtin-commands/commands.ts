@@ -1,3 +1,4 @@
+import { CAPTURE_PAUSE_COMMAND, CAPTURE_PAUSE_DESCRIPTION } from "../../shared/capture-pause";
 import { MEMORY_MARK_COMMAND, MEMORY_MARK_DESCRIPTION } from "../../shared/memory-mark-command";
 import type { BuiltinCommandConfig } from "./types";
 
@@ -38,6 +39,10 @@ export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinComm
         [MEMORY_MARK_COMMAND]: {
             template: MEMORY_MARK_COMMAND,
             description: MEMORY_MARK_DESCRIPTION,
+        },
+        [CAPTURE_PAUSE_COMMAND]: {
+            template: CAPTURE_PAUSE_COMMAND,
+            description: CAPTURE_PAUSE_DESCRIPTION,
         },
     };
 }

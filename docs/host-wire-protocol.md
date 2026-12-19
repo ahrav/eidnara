@@ -900,7 +900,8 @@ IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
 size is at most 65,536 bytes. Clients split larger native text on UTF-8
 boundaries. Reasoning, tool output, and synthetic summaries are excluded.
-A `pi` transform also checkpoints the text of its window. Pi gives the wire
+A `pi` transform also checkpoints the text of its window, except a pass that carries `capture_paused: true`
+(the capture pause, below). Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
 summaries; a window message is a source only when its own native row's role
 is `user` or `assistant`. A transform of another serializer profile, one that
@@ -1745,7 +1746,8 @@ pass reads for its prompt block, as Kernel source descriptors, published by
 a background supervisor after the transform response settles and reported
 through `metrics.source_capture`. Source capture runs only when
 `source_capture.enabled` and `memory.enabled` both permit it, and a session
-marked `is_subagent` never captures. The configured repository documents are
+marked `is_subagent` never captures. A pass that carries `capture_paused: true` offers its window to no source
+capture. The configured repository documents are
 the user-only `project_docs.files` list (default `["ARCHITECTURE.md",
 "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the
 prompt block and, under `source_capture.enabled`, retains it; an empty list
@@ -2150,7 +2152,7 @@ clear the line. The next element, `<NAMED_FILES note="...">`, lists project file
 message of the user named and the agent then used. Each transform pass of a
 primary Pi session whose configuration permits memory capture, and whose
 request carries the empty `working_directory` (the session works in the
-project root), is observed before its window is resolved. The observation
+project root) and no `capture_paused: true`, is observed before its window is resolved. The observation
 reads the last message of the user and the rows after it. A message of the
 user is a row that Pi gives the user role: a prompt the user types, a
 template the user invokes, or a prompt an extension sends in the user's
@@ -2800,6 +2802,21 @@ claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
 only when a checkpoint or drain fails. Notification failure never discards the
 answer.
 
+The capture pause holds one session out of capture. `/eidnara-capture pause` pauses the session it runs in until
+`/eidnara-capture resume` or the session ends, and the command answers with one notice on a display-only surface
+(Pi's `ui.notify`, an OpenCode TUI toast, and the plugin log). `/eidnara-status` shows the pause. While the
+session is paused, the plugin sends no `memory.capture` checkpoint for it and starts no capture drain from it, and
+each of its `transform` requests carries `capture_paused: true`. After a resume, a checkpoint offers only
+messages written after the resume, and a `transform` request carries `capture_paused: true` while its window holds
+a message written at or before the resume. A pass that carries the field is served as any other pass; it queues
+no capture source, judges no failed command, records no named file, and offers nothing to source capture. Sources
+the session offered before the pause stay queued: a drain already running goes on, a drain of the project's queue
+by a session that is not paused extracts them under the rules above, and the extraction prompt is the same. The
+pause is plugin process state keyed by session id. It lasts until `/eidnara-capture resume`, an OpenCode session
+deletion, or the end of the harness process, so a Pi `/reload` and a switch away from the session and back keep
+it. A fork of a paused session, and the session reopened by a new harness process, start with capture on, and
+their checkpoints and passes can offer messages written during the pause.
+
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
 sources leave out. Each `transform` request of a primary session carries the
@@ -2809,8 +2826,8 @@ result, so it is written under the consent that already retains tool
 results: `source_capture.enabled`, which is user-only and defaults to false.
 A session writes these facts when `source_capture.enabled`,
 `memory.enabled`, `memory.auto_promote`, and `memory.auto_capture` all
-permit, the session is primary, and the request's serializer profile and its
-binding's harness are both `pi`. With the default configuration no
+permit, the session is primary, the pass carries no `capture_paused: true`, and the request's serializer profile
+and its binding's harness are both `pi`. With the default configuration no
 failed-command fact is written. The consents are read when a pass hands its
 results off, from the settings saved when the pass's route was bound: a
 route keeps its saved settings until it is bound again, so a changed setting
@@ -3291,6 +3308,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
 | `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
+| `capture_paused` | optional, default `false` | boolean; `true` under the capture pause of Section 7.9 |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |

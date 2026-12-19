@@ -34,6 +34,7 @@ export interface PiPassFieldsArgs {
     now: number;
     /** The session's working directory beneath the project root, from {@link projectRelativeDirectory}. */
     workingDirectory?: string;
+    capturePaused?: boolean;
 }
 
 /**
@@ -129,6 +130,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
             terse_text_compression_min_chars: config.terse_text_compression?.min_chars ?? 500,
             cache_ttl: resolveCacheTtl(config.cache_ttl, modelKey ?? undefined),
             is_subagent: false,
+            capture_paused: args.capturePaused === true,
             working_directory: args.workingDirectory,
             tool_present: args.reduceRegistered,
             todo_tool_present: args.todowriteRegistered,
