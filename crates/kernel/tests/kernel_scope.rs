@@ -509,6 +509,15 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             ))?;
             envelope.insert_scope(scope_with("branch", exact("branch", "main")))?;
             envelope.insert_scope(scope_with("filler", exact("project", "filler")))?;
+            envelope.insert_domain(DomainSpec {
+                domain_id: "elsewhere".to_string(),
+                object_id: "elsewhere-object".to_string(),
+                name: "elsewhere".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "elsewhere".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
             Ok(String::new())
         })
         .unwrap();
@@ -527,7 +536,8 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .unwrap();
     }
     // Each inner list is one commit, oldest first: the object, its scope, and whether it is an observation.
-    let commits: [&[(&str, Option<&str>, bool)]; 9] = [
+    // An object named `e-` is a decision of the domain `elsewhere`; every other row is of `domain`.
+    let commits: [&[(&str, Option<&str>, bool)]; 10] = [
         &[
             ("d-one-1", Some("one"), false),
             ("d-two-1", Some("two"), false),
@@ -545,7 +555,9 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         &[
             ("d-one-2", Some("one"), false),
             ("d-one-3", Some("one"), false),
+            ("e-two-1", Some("two"), false),
         ],
+        &[("e-none-1", None, false)],
     ];
     for (index, rows) in commits.iter().enumerate() {
         store
@@ -554,7 +566,11 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                     if *is_observation {
                         envelope.insert_observation(observation(object, scope_id.unwrap()))?;
                     } else {
-                        envelope.insert_decision(decision(object, *scope_id))?;
+                        let mut spec = decision(object, *scope_id);
+                        if object.starts_with("e-") {
+                            spec.domain_id = "elsewhere".to_string();
+                        }
+                        envelope.insert_decision(spec)?;
                     }
                     envelope.record_admission(admitted(object))?;
                 }
@@ -630,6 +646,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     // The full read keeps the rows with no scope and the scope with no project term; the read by commits
     // serves them only from a commit a matching row shares, which `d-none-2` does.
     let full = [
+        "e-none-1",
         "d-one-2",
         "d-one-3",
         "o-one-1",
@@ -726,6 +743,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             &["two", "ranged", "redacted"],
             &[
                 "d-two-3",
+                "e-two-1",
                 "d-ranged-1",
                 "d-redacted-1",
                 "d-two-2",
@@ -771,13 +789,13 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     // read serves, the rows with no scope among them.
     let walked = ids(&read(true, tip, "filler", 100));
     assert_eq!(walked, ids(&read(false, tip, "filler", 100)));
-    assert_eq!(walked.len(), 45);
+    assert_eq!(walked.len(), 46);
     assert!(walked.contains(&"d-none-1".to_string()));
 
-    // The read of the domain's decisions, in object-id order, follows the same rule. By the scope's commits
-    // it serves the decisions of those commits: no observation, and no decision of a commit no matching row
-    // shares.
-    let domain = |by_commits: bool, requested: i64, value: &str| {
+    // The read of one domain's decisions, in object-id order. By the scope's commits it serves the decisions
+    // of those commits that are of the domain: no observation, no decision of a commit that no matching
+    // decision shares, and not `e-two-1`, which shares a commit and is of another domain.
+    let domain_read = |by_commits: bool, requested: i64, domain_id: &str, value: &str| {
         let term = ScopeTermFilter {
             dimension: Dimension::Project,
             value,
@@ -786,19 +804,22 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             store.visible_domain_decisions_as_of_naming_scope(
                 Surface::ExplicitSearch,
                 requested,
-                "domain",
+                domain_id,
                 term,
             )
         } else {
             store.visible_domain_decisions_as_of_in_scope(
                 Surface::ExplicitSearch,
                 requested,
-                "domain",
+                domain_id,
                 Some(term),
             )
         }
         .unwrap();
         ids(&visible.rows)
+    };
+    let domain = |by_commits: bool, requested: i64, value: &str| {
+        domain_read(by_commits, requested, "domain", value)
     };
     assert_eq!(
         domain(false, tip, "one"),
@@ -846,9 +867,17 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             "d-two-3"
         ]
     );
+    // The rows of `filler` are more than half the domain's objects, so its read goes through the domain's
+    // index and serves what that read serves.
     let walked = domain(true, tip, "filler");
     assert_eq!(walked, domain(false, tip, "filler"));
     assert!(walked.contains(&"d-none-1".to_string()));
+    // Six rows name a scope that can match `two`, and the domain `elsewhere` holds two decisions: a domain
+    // smaller than the scope is read through its own index, which keeps the decision with no scope.
+    assert_eq!(
+        domain_read(true, tip, "elsewhere", "two"),
+        ["e-none-1", "e-two-1"]
+    );
 }
 
 #[test]

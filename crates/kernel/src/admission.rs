@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "2c673182a53e091f8f3109b3bb0be15828eb437567fc3652c5dca2bc24b96a2f";
+    "f2d08ca5b165ab038c83a6145c7ff5b23b7aea29e7df6148c1f89bfa5b782363";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3355,9 +3355,9 @@ impl KernelStore {
 
     /// Rows of [`Self::visible_domain_decisions_as_of_in_scope`] with every row whose own scope can match
     /// `scope` among them. A row that read keeps for another reason, one with no scope or with a scope that has
-    /// no term on the dimension, may be left out. Where the rows that name a matching scope are no more than
-    /// the store's other rows, the read seeks the commits that created them, so its cost follows the rows of
-    /// those commits whatever else the domain holds; otherwise it reads the domain as that read does.
+    /// no term on the dimension, may be left out. Where the rows that name a matching scope are few beside the
+    /// domain's objects, the read seeks the commits that created them, so its cost follows the rows of those
+    /// commits whatever else the domain holds; otherwise it reads the domain as that read does.
     pub fn visible_domain_decisions_as_of_naming_scope(
         &self,
         surface: Surface,
@@ -3366,7 +3366,7 @@ impl KernelStore {
         scope: ScopeTermFilter<'_>,
     ) -> Result<VisibleAsOf, KernelError> {
         let (tip, rows) = self.read_snapshot(requested, |tx, _| {
-            let selection = if scope_rows_are_few(tx, scope, usize::MAX)? {
+            let selection = if domain_is_read_by_scope_commits(tx, scope, domain_id)? {
                 ServedSelection::ScopedDomainDecisions(domain_id)
             } else {
                 ServedSelection::DomainDecisions(domain_id)
@@ -3877,9 +3877,9 @@ pub(crate) enum ServedSelection<'a> {
     Named(&'a str),
     /// The decision objects of one domain, bound as `:domain_id`.
     DomainDecisions(&'a str),
-    /// [`Self::DomainDecisions`] over the commits that created a decision or an observation whose scope can
-    /// match the bound scope term. The statement seeks those commits in the registry's commit index, so its
-    /// cost follows the rows of those commits and not the decisions of the domain.
+    /// [`Self::DomainDecisions`] over the commits that created a decision whose scope can match the bound
+    /// scope term. The statement seeks those commits in the registry's commit index, so its cost follows the
+    /// rows of those commits and not the decisions of the domain.
     ScopedDomainDecisions(&'a str),
 }
 
@@ -3947,25 +3947,27 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     // A row the scope predicate keeps for a matching scope is a decision or an observation that names it, so
     // the commits that created those rows hold every such row. Rows the predicate keeps for another reason, a
     // row with no scope or a scope with no term on the dimension, are read only where they share such a commit.
-    let scoped_commits = |newest: &str| {
-        format!(
-            "o.created_commit_seq IN (
+    let scoped_page = format!(
+        "o.created_commit_seq IN (
                     SELECT n.created_commit_seq FROM decisions nd
                     JOIN object_registry n ON n.object_id=nd.object_id
                     WHERE nd.scope_id IN ({matching_scopes})
-                      AND n.created_commit_seq<={newest}
+                      AND n.created_commit_seq<=:created_at_or_before
                     UNION
                     SELECT n.created_commit_seq FROM observations nb
                     JOIN object_registry n ON n.object_id=nb.object_id
                     WHERE nb.scope_id IN ({matching_scopes})
-                      AND n.created_commit_seq<={newest}) AND"
-        )
-    };
-    let scoped_page = scoped_commits(":created_at_or_before");
-    // The domain test is kept off the domain index, so the planner seeks the listed commits.
+                      AND n.created_commit_seq<=:created_at_or_before) AND"
+    );
+    // A domain read serves decisions, so the commits of the decisions that name a matching scope hold every
+    // row it serves. The domain test is kept off the domain index, so the planner seeks the listed commits.
     let scoped_domain = format!(
-        "{} +o.domain_id=:domain_id AND o.object_kind='decision' AND",
-        scoped_commits(":governing_as_of")
+        "o.created_commit_seq IN (
+                    SELECT n.created_commit_seq FROM decisions nd
+                    JOIN object_registry n ON n.object_id=nd.object_id
+                    WHERE nd.scope_id IN ({matching_scopes})
+                      AND n.created_commit_seq<=:governing_as_of) AND
+               +o.domain_id=:domain_id AND o.object_kind='decision' AND"
     );
     let (ids_predicate, decision_columns, order) = match selection {
         ServedSelection::Named(_) => (
@@ -4101,17 +4103,13 @@ fn matching_scopes_sql() -> String {
     )
 }
 
-/// Whether a chunk of `min_rows` rows is read by the commits of `scope` and not by a walk of every commit. A
-/// walk stops where the chunk is full, so it passes every other row of the store only when the rows that name
-/// a matching scope cannot fill the chunk. The read by commits lists each of those rows once a chunk. So the
-/// commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
-/// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
-/// past `min_rows`. A read of every row passes `usize::MAX`, and the second test alone decides.
-fn scope_rows_are_few(
+/// How many decisions and observations name a scope that can match `scope`, counted through the scope indexes
+/// and no further than `limit` of each.
+fn rows_naming_scope(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
-    min_rows: usize,
-) -> Result<bool, KernelError> {
+    limit: i64,
+) -> Result<i64, KernelError> {
     static SQL: LazyLock<String> = LazyLock::new(|| {
         let matching_scopes = matching_scopes_sql();
         format!(
@@ -4121,20 +4119,33 @@ fn scope_rows_are_few(
                                            WHERE scope_id IN ({matching_scopes}) LIMIT :limit))"
         )
     });
-    let min_rows = i64::try_from(min_rows).unwrap_or(i64::MAX);
-    let named: i64 = tx
-        .prepare_cached(&SQL)
+    tx.prepare_cached(&SQL)
         .and_then(|mut statement| {
             statement.query_row(
                 rusqlite::named_params! {
                     ":scope_dimension": scope.dimension.as_str(),
                     ":scope_value": scope.value,
-                    ":limit": min_rows.saturating_add(1),
+                    ":limit": limit,
                 },
                 |row| row.get(0),
             )
         })
-        .map_err(map_sqlite)?;
+        .map_err(map_sqlite)
+}
+
+/// Whether a chunk of `min_rows` rows is read by the commits of `scope` and not by a walk of every commit. A
+/// walk stops where the chunk is full, so it passes every other row of the store only when the rows that name
+/// a matching scope cannot fill the chunk. The read by commits lists each of those rows once a chunk. So the
+/// commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
+/// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
+/// past `min_rows`.
+fn scope_rows_are_few(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+    min_rows: usize,
+) -> Result<bool, KernelError> {
+    let min_rows = i64::try_from(min_rows).unwrap_or(i64::MAX);
+    let named = rows_naming_scope(tx, scope, min_rows.saturating_add(1))?;
     if named > min_rows {
         return Ok(false);
     }
@@ -4143,6 +4154,42 @@ fn scope_rows_are_few(
         .and_then(|mut statement| statement.query_row([], |row| row.get(0)))
         .map_err(map_sqlite)?;
     Ok(named <= stored.saturating_sub(named))
+}
+
+/// The most rows that may name a matching scope for a domain read to list their commits. Both counts of
+/// [`domain_is_read_by_scope_commits`] stop here or at twice this, so the choice costs a read of a large scope
+/// or a large domain no more than a read of this many index entries.
+const SCOPED_DOMAIN_ROWS: i64 = 8192;
+
+/// Whether the decisions of `domain_id` are read by the commits of `scope` and not through the domain's index.
+/// The read through the index visits every object of the domain, and the read by commits lists every row that
+/// names a matching scope, in any domain, and visits the objects of their commits. So the commits are read
+/// when those rows are at most half the domain's objects and at most [`SCOPED_DOMAIN_ROWS`]. The domain is
+/// counted first, so a small domain is read through its index without a look at the scope.
+fn domain_is_read_by_scope_commits(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+    domain_id: &str,
+) -> Result<bool, KernelError> {
+    let domain_rows: i64 = tx
+        .prepare_cached(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM object_registry WHERE domain_id=:domain_id LIMIT :limit)",
+        )
+        .and_then(|mut statement| {
+            statement.query_row(
+                rusqlite::named_params! {
+                    ":domain_id": domain_id,
+                    ":limit": 2 * SCOPED_DOMAIN_ROWS + 1,
+                },
+                |row| row.get(0),
+            )
+        })
+        .map_err(map_sqlite)?;
+    let most = (domain_rows / 2).min(SCOPED_DOMAIN_ROWS);
+    if most == 0 {
+        return Ok(false);
+    }
+    Ok(rows_naming_scope(tx, scope, most + 1)? <= most)
 }
 
 /// The returned SQL checks approval authority at `:governing_as_of` for the identifiers bound to `:ids` as a JSON
