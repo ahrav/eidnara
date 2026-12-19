@@ -56,10 +56,11 @@ function showToast(api, input) {
 function showConflictDialog(api, directory, result, redetect) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
-  const stillWord = disabled ? "Disabled" : "Warning";
+  const stillTitle = disabled ? "⚠️ Eidnara Context Management Still Off" : "⚠️ Eidnara Still Warning";
+  const effect = disabled ? "\n\nEidnara's context management (compaction and nudges) is off until these conflicts are fixed and OpenCode restarts; memory, capture, search, and tools stay on." : "";
   api.ui.dialog.replace(() => _$createComponent(api.ui.DialogConfirm, {
-    title: disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
-    message: `${findings}\n\nFix these conflicts automatically?`,
+    title: disabled ? "⚠️ Eidnara Context Management Off" : "⚠️ Eidnara Warning",
+    message: `${findings}${effect}\n\nFix these conflicts automatically?`,
     onConfirm: () => {
       // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
       // an empty action list and a thrown error mean the conflict stands.
@@ -75,11 +76,11 @@ function showConflictDialog(api, directory, result, redetect) {
         if (failure !== null || actions.length === 0) {
           const outcome = failure !== null ? `Editing the configuration failed: ${failure}\nEdits made before the failure were kept.` : "No configuration file could be edited, so nothing changed.";
           api.ui.dialog.replace(() => _$createComponent(api.ui.DialogAlert, {
-            title: `⚠️ Eidnara Still ${stillWord}`,
+            title: stillTitle,
             message: `${outcome}\n\n${findings}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`,
             onConfirm: () => {
               showToast(api, {
-                message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
+                message: disabled ? "Eidnara's context management stays off. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
                 variant: "warning"
               });
             }
@@ -99,7 +100,7 @@ function showConflictDialog(api, directory, result, redetect) {
           },
           onConfirm: () => {
             showToast(api, {
-              message: disabled ? "Restart OpenCode to enable Eidnara" : "Restart OpenCode to apply the fix",
+              message: disabled ? "Restart OpenCode to turn Eidnara's context management back on" : "Restart OpenCode to apply the fix",
               variant: "warning",
               durationOverrideMs: 10_000
             });
@@ -109,7 +110,7 @@ function showConflictDialog(api, directory, result, redetect) {
     },
     onCancel: () => {
       showToast(api, {
-        message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
+        message: disabled ? "Eidnara's context management stays off. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
         variant: "warning"
       });
     }
@@ -1384,7 +1385,6 @@ const tui = async (api, _options, _meta) => {
       compactionEnabled
     }));
   }
-  if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);
   const sidebarSlot = createSidebarContentSlot(api);
   api.slots.register(sidebarSlot);

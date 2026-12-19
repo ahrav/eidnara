@@ -86,7 +86,12 @@ export interface HostModuleTransportOptions {
     moduleId?: string;
     requestTimeoutMs?: number;
     demandStart?: ManagedDemandStart;
+    /** The `route.open` request includes `consumer_capabilities` only when `consumerCapabilities` is nonempty. */
+    consumerCapabilities?: readonly string[];
 }
+
+/** The `route.open` consumer capability that binds a Context route with Eidnara compaction off (`docs/host-wire-protocol.md`, Section 8.2). */
+export const COMPACTION_OFF_CAPABILITY = "compaction-off";
 
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
@@ -553,6 +558,7 @@ export class HostModuleTransport {
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
+    private readonly consumerCapabilities: readonly string[];
     private client: HostClient | null = null;
     private clientCacheOptions: HostClientOptions | null = null;
     private routes = new Map<string, CachedRoute>();
@@ -598,6 +604,7 @@ export class HostModuleTransport {
         this.moduleId = options.moduleId ?? DEFAULT_MODULE_ID;
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
+        this.consumerCapabilities = [...(options.consumerCapabilities ?? [])];
     }
 
     private deadlineError(detail: string): Error & { code?: string } {
@@ -1110,6 +1117,7 @@ export class HostModuleTransport {
                     ...fence,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
+                    consumerCapabilities: this.consumerCapabilities,
                 });
                 try {
                     route = await this.beforeDeadline(open, deadline, "opening the module route");
@@ -1511,8 +1519,11 @@ export const __moduleTransportTest = {
  * The daemon client every harness hands to the transform, tool backends, and session commands.
  * `connectionFile` undefined selects the default connection file for the current harness.
  */
-export function createHostModuleClient(connectionFile: string | undefined): HostModuleClient {
-    const transport = new HostModuleTransport(connectionFile);
+export function createHostModuleClient(
+    connectionFile: string | undefined,
+    consumerCapabilities: readonly string[] = [],
+): HostModuleClient {
+    const transport = new HostModuleTransport({ connectionFile, consumerCapabilities });
     return {
         call: (args) => transport.call(args),
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),

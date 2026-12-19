@@ -20,6 +20,7 @@ import {
     isNativeCaptureProject,
 } from "./hooks/context/memory-capture-native";
 import {
+    COMPACTION_OFF_CAPABILITY,
     configureManagedDemandStart,
     createHostModuleClient,
     createLazyManagedDemandStart,
@@ -95,28 +96,6 @@ const server: Plugin = async (ctx) => {
         void startNotices.announce(notice);
     });
     const pluginConfig = loadedPluginConfig.config;
-    const foldAuthority = pluginFoldAuthority(
-        ctx.directory,
-        loadedPluginConfig,
-        publishOnChange((warning, sessionId) => {
-            if (warning) {
-                log(
-                    `[eidnara] fold authority warning for ${sessionId}, plugin enabled: ${warning.reasons.join("; ")}`,
-                );
-            }
-            // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
-            return reconcileFoldAuthorityWarning(
-                ctx.client as unknown as Record<string, unknown>,
-                ctx.directory,
-                sessionId,
-                warning,
-                desktopServerUrl(ctx),
-            ).catch((error) => {
-                log(`[eidnara] fold authority warning for ${sessionId} failed:`, error);
-                return false;
-            });
-        }, MAX_LIVE_USAGE_SESSIONS),
-    );
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => log(`[eidnara] config warning: ${message}`),
     });
@@ -153,6 +132,7 @@ const server: Plugin = async (ctx) => {
     // If the resolved-config fetch fails or times out, conflict detection uses the file-based check.
     let conflictResult: ConflictResult | null = null;
     let resolvedCompaction: ResolvedCompaction | null = null;
+    const consumerCapabilities: string[] = [];
     if (pluginConfig.enabled) {
         resolvedCompaction = await resolveCompactionForBoot(ctx.client);
         if (resolvedCompaction === null) {
@@ -166,8 +146,12 @@ const server: Plugin = async (ctx) => {
         });
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
-            pluginConfig.enabled = false;
-            log(`[eidnara] disabled due to conflicts: ${findings}`);
+            // The `"disable"` disposition turns off Eidnara's context management (compaction and
+            // nudges) alone, and `pluginConfig.enabled` stays true. The host module client
+            // receives `COMPACTION_OFF_CAPABILITY` for this process.
+            pluginConfig.compaction = { ...pluginConfig.compaction, enabled: false };
+            consumerCapabilities.push(COMPACTION_OFF_CAPABILITY);
+            log(`[eidnara] context management off due to conflicts, memory enabled: ${findings}`);
         } else if (conflictResult.disposition === "warn") {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
         } else {
@@ -175,10 +159,34 @@ const server: Plugin = async (ctx) => {
         }
     }
 
+    const foldAuthority = pluginFoldAuthority(
+        ctx.directory,
+        loadedPluginConfig,
+        publishOnChange((warning, sessionId) => {
+            if (warning) {
+                log(
+                    `[eidnara] fold authority warning for ${sessionId}, plugin enabled: ${warning.reasons.join("; ")}`,
+                );
+            }
+            // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
+            return reconcileFoldAuthorityWarning(
+                ctx.client as unknown as Record<string, unknown>,
+                ctx.directory,
+                sessionId,
+                warning,
+                desktopServerUrl(ctx),
+            ).catch((error) => {
+                log(`[eidnara] fold authority warning for ${sessionId} failed:`, error);
+                return false;
+            });
+        }, MAX_LIVE_USAGE_SESSIONS),
+    );
+
     const liveSessionState = createLiveSessionState();
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
+        consumerCapabilities,
     );
 
     const hooks = await createSessionHooksAsync({

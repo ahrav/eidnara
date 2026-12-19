@@ -3522,6 +3522,13 @@ The channel namespace is process-global, and `Handler` keys bindings and cleanup
 
 A bind stores `project_root`, `harness`, and `session` as handler scope. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2); the value grants nothing.
 
+A Context route opened with the consumer capability `compaction-off` binds with Eidnara compaction off, as a user tier
+that sets `compaction.enabled` to `false` does: the binding's fold-authority intent is native, the session's applied
+authority follows the same rule as a configuration change (Section 7.10.3), and every other setting is the one the
+daemon reads at bind. The OpenCode plugin's module client, which sends the session's `transform` passes, carries the
+capability on every route it opens while a configuration conflict detected at the plugin's boot keeps its context
+management off. A route opened without the capability binds the configuration as read.
+
 ```mermaid
 sequenceDiagram
   participant C as Client
