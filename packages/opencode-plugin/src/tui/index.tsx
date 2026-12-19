@@ -2,7 +2,6 @@
 
 import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
-import type { JSX } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
@@ -57,6 +56,43 @@ async function refreshToastDurationMs(): Promise<void> {
 
 function getToastDurationMs(): number {
     return unifiedToastDurationMs;
+}
+
+const MAX_SHOWN_CONFIG_WARNINGS = 5;
+const MAX_SHOWN_CONFIG_WARNING_CHARS = 512;
+
+/** A matched code point can move the terminal cursor, reorder or hide text, or pass for an ordinary space. */
+const DISPLAY_UNSAFE =
+    /^(?:[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs})$/u;
+
+function displayCodePoint(char: string): string {
+    if (!DISPLAY_UNSAFE.test(char)) return char;
+    const hex = (char.codePointAt(0) ?? 0).toString(16);
+    return hex.length <= 4 ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
+}
+
+/** The first piece that would exceed `MAX_SHOWN_CONFIG_WARNING_CHARS` ends the scan, bounding the work per warning. */
+function shownConfigWarning(warning: string): string {
+    let shown = "";
+    for (const char of warning) {
+        const piece = displayCodePoint(char);
+        if (shown.length + piece.length > MAX_SHOWN_CONFIG_WARNING_CHARS) return `${shown}…`;
+        shown += piece;
+    }
+    return shown;
+}
+
+function configWarningToastMessage(warnings: readonly string[]): string {
+    const listed = warnings
+        .slice(0, MAX_SHOWN_CONFIG_WARNINGS)
+        .map((warning) => `- ${shownConfigWarning(warning)}`);
+    const unlisted = warnings.length - listed.length;
+    return [
+        "Eidnara config warning:",
+        ...listed,
+        ...(unlisted > 0 ? [`- and ${unlisted} more`] : []),
+        "Fix the config file each warning names, then restart OpenCode.",
+    ].join("\n");
 }
 
 function showToast(
@@ -888,7 +924,7 @@ function renderTuiProbeHostArm(api: TuiPluginApi, result: TuiProbeResult): void 
                 return element;
             } catch (error) {
                 result.hostThrew = probeErrorMessage(error);
-                return null as unknown as JSX.Element;
+                return null;
             }
         });
     } catch (error) {
@@ -907,7 +943,7 @@ function renderTuiProbeCustomArm(api: TuiPluginApi, result: TuiProbeResult): voi
                 );
             } catch (error) {
                 result.customThrew = probeErrorMessage(error);
-                return null as unknown as JSX.Element;
+                return null;
             }
         });
     } catch (error) {
@@ -1057,6 +1093,7 @@ function registerCommandPaletteEntries(api: TuiPluginApi): void {
             register?: (cb: () => Array<Record<string, unknown>>) => unknown;
         };
     };
+    // SAFETY: `ApiAny` types `command.register` callback results as `Record<string, unknown>[]`; `TuiPluginApi` requires each entry to include `title: string` and `value: string`.
     const apiAny = api as unknown as ApiAny;
 
     if (typeof apiAny.keymap?.registerLayer === "function") {
@@ -1153,6 +1190,13 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }
+    }
+    // The entry reports config warnings even when the plugin is disabled.
+    if (pluginConfig?.configWarnings?.length) {
+        showToast(api, {
+            message: configWarningToastMessage(pluginConfig.configWarnings),
+            variant: "warning",
+        });
     }
     if (pluginConfig?.enabled === false) return;
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
