@@ -6,6 +6,9 @@
 //! no start request: it connects to the connection file its caller names, and every route it opens is on the
 //! module `context` with harness `cli`, which takes no part in the daemon's background work.
 //!
+//! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code to the
+//! same bounds; they check again only the fields that decide the workspace's identity.
+//!
 //! # Identity
 //!
 //! A workspace reaches the daemon as a project root, and the daemon's scope for it is `project:` and the SHA-256
@@ -21,21 +24,27 @@
 //! - Every other workspace gets [`unmapped_root`]: `/eidnara-workspace/./` and a digest of the workspace id. A
 //!   resolved path never holds a `.` component, so no directory and no plugin produces this root.
 //!
-//! # The reserved-path window
+//! # The resolution window
 //!
-//! An unmapped Bind is refused while `/eidnara-workspace` exists. Between that probe and the daemon's own
-//! resolution of the root at route open, a directory `/eidnara-workspace/<hex64>` could appear; the daemon would
-//! then resolve the root to that directory's real path, and the new binding would take that directory's
-//! identity instead of the workspace's. The window is a residual of this design: closing it needs the daemon to
-//! read the identity from the route's admission facts at bind, a change of the daemon and its wire.
+//! The gateway resolves a root, and the daemon resolves it again when the route opens; between the two, which
+//! spans the connection's handshake and the route's open, a change of the filesystem moves the identity the
+//! daemon binds. For an unmapped root, a directory `/eidnara-workspace/<hex64>` that appears in the window, or a
+//! link planted there, gives the new binding that path's identity instead of the workspace's. For a mapped root,
+//! a component swapped for a link does the same. Each needs write access to `/` or to a parent of the project.
+//! The gateway probes `/eidnara-workspace` before the open and again behind it, so only a directory that comes and
+//! goes inside the window escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only
+//! where both processes see one filesystem. Closing the window needs the daemon to read the identity from the
+//! route's admission facts at bind, a change of the daemon and its wire.
+
+#![forbid(unsafe_code)]
 
 mod identity;
+mod route;
 mod seed;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use host_runtime::{Client, ClientRoute, RouteIdentity, RouteTarget, TargetKind};
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Operation, Refusal,
     SERVED_VERSIONS, choose_version,
@@ -43,27 +52,23 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
-pub use seed::{SeedError, Statement, Written, seed};
+pub use seed::{SeedError, SeedStatement, Written, seed};
+
+use identity::Identity;
+use route::Route;
 
 /// The one source a build of release 1 serves: the workspace's memory.
 pub const MEMORY_SOURCE: &str = "memory";
 
-/// The module every route of the gateway is opened on.
-const MODULE: &str = "context";
-
-/// The harness every route of the gateway is bound with, as any command-line client binds.
-const HARNESS: &str = "cli";
+/// The operations the build serves on [`MEMORY_SOURCE`].
+const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// Where a gateway finds its daemon and the paths its identity rules read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GatewayConfig {
-    /// The daemon's connection file.
-    pub connection_file: PathBuf,
-    /// The path whose presence refuses an unmapped Bind: [`RESERVED_PATH`] in a deployment. Only the probe moves;
-    /// the unmapped root stays under [`RESERVED_PATH`].
-    pub reserved_probe: PathBuf,
-    /// The home directory of the user the gateway runs as, or `None` where it has none.
-    pub home: Option<PathBuf>,
+    connection_file: PathBuf,
+    reserved_probe: PathBuf,
+    home: Option<PathBuf>,
 }
 
 impl GatewayConfig {
@@ -76,71 +81,54 @@ impl GatewayConfig {
             home: std::env::home_dir(),
         }
     }
+
+    /// The same configuration with `home` as the home directory of the user the gateway runs as, or none.
+    pub fn with_home(self, home: Option<PathBuf>) -> Self {
+        Self { home, ..self }
+    }
+
+    /// The same configuration probing `probe` in place of [`RESERVED_PATH`], so a test can construct the probe's
+    /// presence; the unmapped root stays under [`RESERVED_PATH`].
+    #[cfg(feature = "test-support")]
+    pub fn with_reserved_probe(self, probe: impl Into<PathBuf>) -> Self {
+        Self {
+            reserved_probe: probe.into(),
+            ..self
+        }
+    }
+
+    /// The daemon's connection file.
+    pub fn connection_file(&self) -> &Path {
+        &self.connection_file
+    }
+
+    /// The path whose presence refuses an unmapped Bind.
+    pub fn reserved_probe(&self) -> &Path {
+        &self.reserved_probe
+    }
+
+    /// The home directory of the user the gateway runs as, where it has one.
+    pub fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
 }
 
 /// The answer to a lookup of a handle this gateway does not hold, also before any Bind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Denied;
 
-/// One route to the daemon, on a client of its own, bound to a workspace's root and session.
-pub(crate) struct Route {
-    client: Client,
-    route: ClientRoute,
-    project_root: PathBuf,
-    session: String,
-}
-
-impl Route {
-    /// Connects to the daemon at `connection_file` and opens a route with `project_root` and `session`; `None`
-    /// when either step fails.
-    async fn open(connection_file: &Path, project_root: PathBuf, session: String) -> Option<Self> {
-        let client = Client::connect(connection_file).await.ok()?;
-        let target = RouteTarget {
-            module_id: MODULE.to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let identity = RouteIdentity {
-            project_root: project_root.clone(),
-            harness: HARNESS.to_owned(),
-            session: session.clone(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
-        match client.open_route(target, identity).await {
-            Ok(route) => Some(Self {
-                client,
-                route,
-                project_root,
-                session,
-            }),
-            Err(_) => {
-                let _ = client.close().await;
-                None
-            }
-        }
-    }
-
-    /// Ends the route and its client.
-    async fn close(self) {
-        let _ = self.client.close().await;
-    }
-}
-
-/// The binding a Bind grants: one workspace, as one principal, with what the host allowed.
+/// The binding a Bind grants: one workspace, as one principal, served what both the host and the build allow.
 pub struct Binding {
     handle: String,
     version: u32,
     scope: BindingScope,
-    sources: Vec<String>,
-    operations: Vec<String>,
+    /// The operations of [`MEMORY_SOURCE`] the host allowed and the build serves.
+    served: Vec<Operation>,
     route: Route,
 }
 
 impl fmt::Debug for Binding {
-    /// Leaves out the handle, which names the binding to anyone who holds it, and the workspace's root.
+    /// Leaves out the handle, which names the binding to anyone who holds it, the scope and the workspace's root.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Binding")
             .field("version", &self.version)
@@ -162,18 +150,12 @@ impl Binding {
     /// The root the binding's route was opened with. The daemon's scope id for the binding's rows is `project:`
     /// and the SHA-256 of this path's bytes.
     pub fn project_root(&self) -> &Path {
-        &self.route.project_root
+        self.route.project_root()
     }
 
     /// Whether the binding serves `operation` on `source`: the host allowed both, and the build serves them.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
-        source == MEMORY_SOURCE
-            && matches!(operation, Operation::Find | Operation::Read)
-            && self.sources.iter().any(|allowed| allowed == source)
-            && self
-                .operations
-                .iter()
-                .any(|allowed| allowed == operation.word())
+        source == MEMORY_SOURCE && self.served.contains(&operation)
     }
 }
 
@@ -181,7 +163,7 @@ impl Binding {
 pub fn capabilities() -> Vec<Capability> {
     vec![Capability {
         source: MEMORY_SOURCE.to_owned(),
-        operations: vec![Operation::Find, Operation::Read],
+        operations: SERVED_OPERATIONS.to_vec(),
         candidates: false,
     }]
 }
@@ -209,9 +191,9 @@ impl Gateway {
         }
     }
 
-    /// Answers a decoded Bind request with a binding or with one refusal, checked in the contract's order:
-    /// `malformed_request`, `already_bound`, `unsupported_version`, `directory_unresolved` or
-    /// `reserved_path_present`, `daemon_unreachable`.
+    /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
+    /// `malformed_request` for the fields of the identity, `already_bound`, `unsupported_version`,
+    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
     /// serving, and an unbound gateway stays open to another Bind.
@@ -219,33 +201,32 @@ impl Gateway {
     /// # Panics
     ///
     /// Panics when the operating system's random source fails, since no handle can then be made.
+    #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
         };
-        let statement = match identity::Statement::of(request) {
-            Ok(statement) => statement,
-            Err(refusal) => return refused(refusal, None),
-        };
+        if let Err(refusal) = Identity::of(request) {
+            return refused(refusal, None);
+        }
         if self.binding.is_some() {
             return refused(Refusal::AlreadyBound, None);
         }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let project_root = match statement.project_root(&self.config) {
-            Ok(root) => root,
+        let route = match Route::open(&self.config, request).await {
+            Ok(route) => route,
             Err(refusal) => return refused(refusal, None),
         };
-        let session = internal_session(
-            &request.workspace,
-            &request.principal,
-            &request.host_session,
-        );
-        let Some(route) = Route::open(&self.config.connection_file, project_root, session).await
-        else {
-            return refused(Refusal::DaemonUnreachable, None);
+        let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
+            SERVED_OPERATIONS
+                .into_iter()
+                .filter(|operation| request.allows(*operation))
+                .collect()
+        } else {
+            Vec::new()
         };
         let handle = identity::new_handle();
         let scope = BindingScope {
@@ -256,8 +237,7 @@ impl Gateway {
             handle: handle.clone(),
             version,
             scope: scope.clone(),
-            sources: request.sources.clone(),
-            operations: request.operations.clone(),
+            served,
             route,
         });
         BindAnswer {
@@ -271,8 +251,8 @@ impl Gateway {
         }
     }
 
-    /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]; the lookup
-    /// reads the gateway's own state alone and never reaches the daemon.
+    /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup
+    /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
     pub fn binding(&self, handle: &str) -> Result<&Binding, Denied> {
         self.binding
             .as_ref()

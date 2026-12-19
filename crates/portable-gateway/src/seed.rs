@@ -1,13 +1,15 @@
 //! The seeding function: test memory written through the daemon's existing `kernel.commit` with the values the
 //! memory tool sends. It is no operation of the contract, which defines no write.
 
-use host_runtime::RequestOptions;
-use portable_contract::{BindRequest, Refusal};
+use std::fmt;
+
+use portable_contract::{BindRequest, MAX_REVISION, Refusal};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::identity::{Statement as Identity, tagged_digest};
-use crate::{GatewayConfig, Route, internal_session};
+use crate::GatewayConfig;
+use crate::identity::tagged_digest;
+use crate::route::{Failure, Route};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -28,9 +30,9 @@ const CAUSE: &str = "portable_seed";
 const SEED_TAG: &[u8] = b"eidnara.portable.seed.v1";
 
 /// One write of test memory. The writer is recorded as the commit's actor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Statement<'a> {
-    /// A new memory at revision 1, named `name` within the workspace's session.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SeedStatement<'a> {
+    /// A new memory at revision 1, named `name` within the workspace's root and session.
     Put {
         name: &'a str,
         category: &'a str,
@@ -51,6 +53,18 @@ pub enum Statement<'a> {
     },
 }
 
+impl fmt::Debug for SeedStatement<'_> {
+    /// Names the statement's kind alone: its name and text are memory a log line must not hold.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match self {
+            Self::Put { .. } => "Put",
+            Self::Correct { .. } => "Correct",
+            Self::Retire { .. } => "Retire",
+        };
+        f.debug_struct(kind).finish_non_exhaustive()
+    }
+}
+
 /// The memory a statement wrote, or retired.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
@@ -58,88 +72,112 @@ pub struct Written {
     pub revision: u64,
 }
 
-/// Why a statement wrote nothing.
+/// Why a statement may not have been written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
-    /// The workspace's identity or the daemon connection is refused as Bind would refuse it.
+    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
     Refused(Refusal),
-    /// The daemon did not commit the statement; the words say what it answered, or that no answer came.
-    NotCommitted(String),
+    /// The statement was not sent or the daemon wrote nothing; the words say what it answered.
+    Rejected(String),
+    /// No answer came, so the commit may have taken effect; sending the statement again replays it.
+    Unknown(String),
 }
 
 /// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, and
 /// returns the written memory's object id and revision.
 ///
 /// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
-/// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the session and
-/// the statement, so a repeated statement replays the first commit.
+/// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
+/// session and the statement, so a repeated statement replays the first commit, and one that reuses a name with
+/// other content is rejected.
 pub async fn seed(
     config: &GatewayConfig,
     bind: &BindRequest,
-    statement: &Statement<'_>,
+    statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
-    let root = Identity::of(bind)
-        .and_then(|identity| identity.project_root(config))
-        .map_err(SeedError::Refused)?;
-    let session = internal_session(&bind.workspace, &bind.principal, &bind.host_session);
-    let route = Route::open(&config.connection_file, root, session)
+    let route = Route::open(config, bind)
         .await
-        .ok_or(SeedError::Refused(Refusal::DaemonUnreachable))?;
-    let (operation, writer, key, written) = operation(&route.session, statement);
-    let answer = commit(&route, operation, writer, &key).await;
+        .map_err(SeedError::Refused)?;
+    let answer = match commit_of(&route, statement) {
+        Some(commit) => send(&route, &commit, writer_of(statement))
+            .await
+            .map(|()| commit.written),
+        None => Err(SeedError::Rejected("revision_out_of_range".to_owned())),
+    };
     route.close().await;
-    answer.map(|()| written)
+    answer
 }
 
-/// The operation a statement commits, its writer, and the memory it names; the ids derive from `session` and the
-/// statement, so they differ between workspaces, principals and host sessions.
-fn operation<'a>(session: &str, statement: &Statement<'a>) -> (Value, &'a str, String, Written) {
-    match *statement {
-        Statement::Put {
+/// The writer a statement names.
+fn writer_of<'a>(statement: &SeedStatement<'a>) -> &'a str {
+    let (SeedStatement::Put { writer, .. }
+    | SeedStatement::Correct { writer, .. }
+    | SeedStatement::Retire { writer, .. }) = *statement;
+    writer
+}
+
+/// One commit of a statement: its operation, its operation key, and the memory it names.
+struct Commit {
+    operation: Value,
+    key: String,
+    written: Written,
+}
+
+/// The commit of `statement` on `route`; `None` where a correct's revision would pass the contract's range. Ids
+/// and keys derive from the route's root and session, so they differ between workspaces, principals, host
+/// sessions and roots: an object id is unique across the whole store.
+fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Option<Commit> {
+    let root = route.project_root().to_string_lossy();
+    let digest = |parts: &[&str]| {
+        let mut all = vec![root.as_ref(), route.session()];
+        all.extend_from_slice(parts);
+        tagged_digest(SEED_TAG, &all)
+    };
+    Some(match *statement {
+        SeedStatement::Put {
             name,
             category,
             text,
-            writer,
+            ..
         } => {
-            let key = tagged_digest(SEED_TAG, &[session, "put", name]);
+            let key = digest(&["put", name]);
             let (spec, written) = decision(&key, category, text, 1);
-            (
-                json!({"op": "insert_decision", "spec": spec}),
-                writer,
+            let operation = json!({"op": "insert_decision", "spec": spec});
+            Commit {
+                operation,
                 key,
                 written,
-            )
+            }
         }
-        Statement::Correct {
+        SeedStatement::Correct {
             predecessor,
             category,
             text,
-            writer,
+            ..
         } => {
-            let revision = predecessor.revision + 1;
-            let key = tagged_digest(
-                SEED_TAG,
-                &[
-                    session,
-                    "correct",
-                    &predecessor.object_id,
-                    &revision.to_string(),
-                ],
-            );
+            let revision = predecessor
+                .revision
+                .checked_add(1)
+                .filter(|revision| *revision <= MAX_REVISION)?;
+            let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
             let (spec, written) = decision(&key, category, text, revision);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
                 "spec": spec,
             });
-            (operation, writer, key, written)
+            Commit {
+                operation,
+                key,
+                written,
+            }
         }
-        Statement::Retire { memory, writer } => {
-            let key = tagged_digest(SEED_TAG, &[session, "retire", &memory.object_id]);
-            let operation = json!({"op": "retire_decision", "object_id": memory.object_id});
-            (operation, writer, key, memory.clone())
-        }
-    }
+        SeedStatement::Retire { memory, .. } => Commit {
+            operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
+            key: digest(&["retire", &memory.object_id]),
+            written: memory.clone(),
+        },
+    })
 }
 
 /// A memory decision as the memory tool writes it, with ids taken from `key`.
@@ -163,17 +201,17 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
     )
 }
 
-/// Sends one operation through `route`'s `kernel.commit` under the operation key `key`.
-async fn commit(route: &Route, operation: Value, writer: &str, key: &str) -> Result<(), SeedError> {
-    let operations = json!([operation]);
+/// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
+async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
+    let operations = json!([commit.operation]);
     let request_digest = format!("{:x}", Sha256::digest(operations.to_string().as_bytes()));
     let body = json!({
         "method": "kernel.commit",
-        "session_id": route.session,
-        "project_root": route.project_root,
+        "session_id": route.session(),
+        "project_root": route.project_root().to_string_lossy(),
         "intent": {
             "producer": PRODUCER,
-            "operation_key": key,
+            "operation_key": commit.key,
             "request_digest": request_digest,
             "actor": writer,
             "cause": CAUSE,
@@ -182,23 +220,19 @@ async fn commit(route: &Route, operation: Value, writer: &str, key: &str) -> Res
         "operations": operations,
         "source_kind": SOURCE_KIND,
     });
-    let response = route
-        .client
-        .request(
-            route.route,
-            body.to_string().into_bytes(),
-            RequestOptions::default(),
-        )
+    let answer = route
+        .request(&body)
         .await
-        .map_err(|error| SeedError::NotCommitted(error.code().to_owned()))?;
-    let answer: Value = serde_json::from_slice(&response.body)
-        .map_err(|_| SeedError::NotCommitted("unparsed_answer".to_owned()))?;
+        .map_err(|failure| match failure {
+            Failure::NoEffect(code) => SeedError::Rejected(code),
+            Failure::Unknown(code) => SeedError::Unknown(code),
+        })?;
     let state = &answer["state"];
     if state["kind"] == "available" {
         return Ok(());
     }
     let word = |field: &str| state[field].as_str().unwrap_or("none").to_owned();
-    Err(SeedError::NotCommitted(format!(
+    Err(SeedError::Rejected(format!(
         "{}: {}",
         word("kind"),
         word("reason")

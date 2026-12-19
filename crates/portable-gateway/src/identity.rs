@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_contract::{BindRequest, Refusal};
+use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, Refusal};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -20,7 +20,8 @@ const SESSION_TAG: &[u8] = b"eidnara.portable.session.v1";
 /// `eidnara.portable.workspace.v1`, one zero byte and the workspace id.
 ///
 /// The `.` component is kept in the bytes the daemon hashes, and a resolved path never holds one, so no directory
-/// and no plugin produces this root while `/eidnara-workspace/<hex64>` does not exist.
+/// and no plugin produces this root while `/eidnara-workspace/<hex64>` does not exist. `Path` equality skips `.`
+/// components, so compare this root by its bytes.
 pub fn unmapped_root(workspace: &str) -> PathBuf {
     let mut digest = Sha256::new();
     digest.update(WORKSPACE_TAG);
@@ -59,32 +60,44 @@ pub(crate) fn new_handle() -> String {
 }
 
 /// What a Bind request states about its workspace's identity.
-pub(crate) enum Statement<'a> {
+pub(crate) enum Identity<'a> {
     /// The workspace is the existing project at this directory.
     Mapped(&'a Path),
-    /// The workspace has an identity of its own.
+    /// The workspace has an identity of its own; a `directory` without the statement plays no part in it.
     Unmapped(&'a str),
 }
 
-impl<'a> Statement<'a> {
-    /// Reads the statement. `existing_project` other than `true`, or without `directory`, is malformed; the
-    /// contract crate's decoding refuses both, and a request built in code is held to the same rule.
+impl<'a> Identity<'a> {
+    /// Reads the statement. `existing_project` other than `true`, without `directory`, or with a directory that is
+    /// not absolute, holds a NUL or passes its bound, is malformed: the contract crate's decoding refuses each,
+    /// and a request built in code is held to the same rule, so a relative directory never resolves against the
+    /// process's working directory.
     pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Refusal> {
         match (request.existing_project, request.directory.as_deref()) {
             (None, _) => Ok(Self::Unmapped(&request.workspace)),
-            (Some(true), Some(directory)) => Ok(Self::Mapped(Path::new(directory))),
+            (Some(true), Some(directory))
+                if directory.starts_with('/')
+                    && !directory.contains('\0')
+                    && directory.len() <= MAX_DIRECTORY_BYTES =>
+            {
+                Ok(Self::Mapped(Path::new(directory)))
+            }
             _ => Err(Refusal::MalformedRequest),
         }
+    }
+
+    pub(crate) fn is_unmapped(&self) -> bool {
+        matches!(self, Self::Unmapped(_))
     }
 
     /// The root the daemon's route is opened with, or the refusal that applies.
     pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
         match *self {
             Self::Mapped(directory) => {
-                mapped_root(directory, config.home.as_deref()).ok_or(Refusal::DirectoryUnresolved)
+                mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
             Self::Unmapped(workspace) => {
-                if reserved_path_present(&config.reserved_probe) {
+                if reserved_path_present(config.reserved_probe()) {
                     Err(Refusal::ReservedPathPresent)
                 } else {
                     Ok(unmapped_root(workspace))
@@ -118,8 +131,8 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
     Some(root)
 }
 
-/// Whether anything stands at `probe`. A probe that fails for another reason than absence counts as present, so
-/// an unreadable parent refuses the Bind rather than admitting it.
-fn reserved_path_present(probe: &Path) -> bool {
+/// Whether anything stands at `probe`, a link whose target is absent among it. A probe that fails for another
+/// reason than absence counts as present, so an unreadable parent refuses the Bind rather than admitting it.
+pub(crate) fn reserved_path_present(probe: &Path) -> bool {
     !matches!(std::fs::symlink_metadata(probe), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
