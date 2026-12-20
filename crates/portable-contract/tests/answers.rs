@@ -54,6 +54,18 @@ fn read_outcome(answer: ReadAnswer) -> ReadOutcome {
     outcome
 }
 
+/// `line` without the member at `path`, a JSON pointer.
+fn without(line: &str, path: &str) -> String {
+    let mut value: Value = serde_json::from_str(line).unwrap();
+    let (parent, name) = path.rsplit_once('/').unwrap();
+    let removed = value
+        .pointer_mut(parent)
+        .and_then(Value::as_object_mut)
+        .and_then(|object| object.remove(name));
+    assert!(removed.is_some(), "{line} holds {path}");
+    value.to_string()
+}
+
 #[test]
 fn bind_answers_decode_and_encode_back() {
     let bound: BindAnswer = round_trip(
@@ -373,10 +385,16 @@ fn each_unknown_word_decodes_to_its_fallback() {
 fn an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded() {
     let line = r#"{"request_id":"r-1","outcome":"missing"}"#;
     let bound = portable_contract::MAX_LINE_BYTES;
-    let padded = |total: usize| format!("{line}{}", " ".repeat(total - line.len()));
-    assert!(decode_answer::<ReadAnswer>(padded(bound - 1).as_bytes()).is_some());
+    // The padding stands before the answer, so the line's last byte at the bound is the answer's own.
+    let padded = |total: usize| format!("{}{line}", " ".repeat(total - line.len()));
+    let missing = decode_answer::<ReadAnswer>(line.as_bytes());
+    assert!(missing.is_some());
+    assert_eq!(decode_answer(padded(bound - 1).as_bytes()), missing);
     assert!(decode_answer::<ReadAnswer>(padded(bound).as_bytes()).is_none());
-    assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound - 1)).as_bytes()).is_some());
+    assert_eq!(
+        decode_answer(format!("{}\n", padded(bound - 1)).as_bytes()),
+        missing
+    );
     assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound)).as_bytes()).is_none());
     assert!(decode_answer::<ReadAnswer>(br#"{"request_id":"r-1"}"#).is_none());
     assert!(decode_answer::<FindAnswer>(br#"{"request_id":"r-1","results":[]}"#).is_none());
@@ -616,8 +634,12 @@ fn an_answer_object_written_as_a_json_array_is_no_object() {
     );
     assert_eq!(result, None);
     let report: Option<FindAnswer> =
-        decode_answer(br#"{"request_id":"r-1","results":[],"sources":[["memory","complete"]]}"#);
+        decode_answer(br#"{"request_id":"r-1","results":[],"sources":[["memory","denied"]]}"#);
     assert_eq!(report, None);
+    let named: FindAnswer = decoded(
+        r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}"#,
+    );
+    assert_eq!(source_report(named), Coverage::Denied);
     let content = r#"{"category":"c","summary":"s","rationale":"r"}"#;
     let provenance = r#"{"source_kind":"k","lineage":"l","scope":"workspace"}"#;
     for (content, provenance) in [
@@ -675,7 +697,8 @@ fn an_answer_object_that_repeats_a_defined_member_is_not_decoded() {
     ] {
         assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
     }
-    let report = r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"partial","outcome":"complete","freshness":"current"}]}"#;
+    // Either value of the repeated outcome alone would decode, so only the repeat makes the line undecodable.
+    let report = r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"denied","outcome":"unavailable"}]}"#;
     assert_eq!(decode_answer::<FindAnswer>(report.as_bytes()), None);
     let capability = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","source":"notes","operations":["find"]}],"scope":{"workspace":"ws","principal":"p"}}"#;
     assert_eq!(decode_answer::<BindAnswer>(capability.as_bytes()), None);
@@ -752,6 +775,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut lines = 0;
     let mut bound = 0;
     let mut requests = Vec::new();
+    let mut refused = Vec::new();
     for line in document.lines() {
         let line = line.trim();
         if line.starts_with("```") {
@@ -774,19 +798,33 @@ fn each_example_line_of_the_document_decodes() {
                 assert_eq!(bind.request_id, requests.last().cloned(), "{line}");
                 bound += 1;
             } else {
-                for find in [true, false] {
-                    let refused = if find {
-                        decode_answer::<FindAnswer>(line.as_bytes()).map(|answer| answer.request_id)
-                    } else {
-                        decode_answer::<ReadAnswer>(line.as_bytes()).map(|answer| answer.request_id)
-                    };
-                    assert_eq!(refused, Some(bind.request_id.clone()), "{line}");
-                }
+                // The document's refusal examples are the ones the three operations share.
+                let find: FindAnswer = decoded(line);
+                let read: ReadAnswer = decoded(line);
+                let word = Refusal::MalformedRequest;
+                assert_eq!(
+                    bind.body,
+                    BindBody::Refused {
+                        refusal: word,
+                        versions: None
+                    },
+                    "{line}"
+                );
+                assert_eq!(find.body, FindBody::Refused { refusal: word }, "{line}");
+                assert_eq!(read.body, ReadBody::Refused { refusal: word }, "{line}");
+                assert_eq!(find.request_id, bind.request_id, "{line}");
+                assert_eq!(read.request_id, bind.request_id, "{line}");
+                refused.push(bind.request_id);
             }
         }
     }
     assert_eq!(lines, 5, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
+    assert_eq!(
+        refused,
+        [Some("r-7".to_owned()), None],
+        "the document's refusals, the first with the id of its Read example"
+    );
 }
 
 #[test]
@@ -886,16 +924,31 @@ fn a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone() {
             "{line}"
         );
     }
-    let misshapen_versions = format!(
-        r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"a"],{bound}}}"#
-    );
-    assert_eq!(
-        decode_answer::<BindAnswer>(misshapen_versions.as_bytes()).map(|answer| answer.body),
-        Some(BindBody::Refused {
-            refusal: Refusal::UnsupportedVersion,
-            versions: None
-        })
-    );
+    for versions in [
+        r#"[1,"a"]"#,
+        "[4294967296]",
+        "[-1]",
+        "[1.5]",
+        "[[1]]",
+        r#""1""#,
+        r#"{"1":1}"#,
+        "null",
+    ] {
+        let misshapen = format!(
+            r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":{versions},{bound}}}"#
+        );
+        assert_eq!(
+            decode_answer(misshapen.as_bytes()),
+            Some(BindAnswer {
+                request_id: Some("b-1".to_owned()),
+                body: BindBody::Refused {
+                    refusal: Refusal::UnsupportedVersion,
+                    versions: None
+                }
+            }),
+            "{misshapen}"
+        );
+    }
     let find: FindAnswer =
         decoded(r#"{"request_id":"r-1","refusal":"malformed_request","results":[],"sources":[]}"#);
     assert_eq!(
@@ -965,6 +1018,12 @@ fn a_request_id_that_is_not_a_string_makes_the_line_undecodable() {
         assert_eq!(decode_answer::<FindAnswer>(find.as_bytes()), None, "{find}");
         let read = format!(r#"{{"request_id":{id},{missing}}}"#);
         assert_eq!(decode_answer::<ReadAnswer>(read.as_bytes()), None, "{read}");
+        // The rule holds on a refusal as on any other answer.
+        let refusal = format!(r#"{{"request_id":{id},"refusal":"malformed_request"}}"#);
+        let line = refusal.as_bytes();
+        assert_eq!(decode_answer::<BindAnswer>(line), None, "{refusal}");
+        assert_eq!(decode_answer::<FindAnswer>(line), None, "{refusal}");
+        assert_eq!(decode_answer::<ReadAnswer>(line), None, "{refusal}");
     }
     let bind = format!("{{{bound}}}");
     assert_eq!(decode_answer::<BindAnswer>(bind.as_bytes()), None, "{bind}");
@@ -1125,6 +1184,12 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
         decoded::<ReadAnswer>(&with_scope),
         decoded::<ReadAnswer>(missing)
     );
+    // A label that is no string is weighed only where the answer reads the label.
+    let with_label = missing.replace(r#""missing""#, r#""missing","provenance":{"label":null}"#);
+    assert_eq!(
+        decoded::<ReadAnswer>(&with_label),
+        decoded::<ReadAnswer>(missing)
+    );
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"a","operations":["find"],"candidates":null},{"source":"b","operations":{}},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
@@ -1156,4 +1221,61 @@ fn an_escape_of_an_unpaired_surrogate_is_read_only_where_the_client_reads_it() {
     );
     let operation = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["f\ud800","read"]}],"scope":{"workspace":"ws","principal":"p"}}"#;
     assert_eq!(decode_answer::<BindAnswer>(operation.as_bytes()), None);
+}
+
+#[test]
+fn an_answer_that_lacks_a_member_its_body_requires_is_not_decoded() {
+    let bound = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
+    decoded::<BindAnswer>(bound);
+    for path in [
+        "/version",
+        "/handle",
+        "/capabilities",
+        "/scope",
+        "/scope/workspace",
+        "/scope/principal",
+    ] {
+        let line = without(bound, path);
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    let found = r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1}],"sources":[{"source":"memory","outcome":"denied"}]}"#;
+    decoded::<FindAnswer>(found);
+    for path in [
+        "/results",
+        "/sources",
+        "/results/0/source",
+        "/results/0/key",
+        "/results/0/revision",
+        "/sources/0/source",
+        "/sources/0/outcome",
+    ] {
+        let line = without(found, path);
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    let content = r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
+    let changed = r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":2}"#;
+    for (answer, paths) in [
+        (
+            content,
+            &[
+                "/outcome",
+                "/revision",
+                "/content",
+                "/provenance",
+                "/content/category",
+                "/content/summary",
+                "/content/rationale",
+                "/provenance/source_kind",
+                "/provenance/lineage",
+                "/provenance/scope",
+            ][..],
+        ),
+        (changed, &["/outcome", "/key", "/revision"][..]),
+    ] {
+        decoded::<ReadAnswer>(answer);
+        for path in paths {
+            let line = without(answer, path);
+            assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+        }
+    }
 }
