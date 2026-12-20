@@ -19,12 +19,15 @@ use tokio::task::coop;
 const PROBE_BUDGET: Duration = Duration::from_secs(10);
 /// The interval at which a connect the daemon refused is tried again.
 const RETRY_INTERVAL: Duration = Duration::from_millis(20);
-/// Five of the daemon's 10 ms looks for a peer's release of its rings.
+/// Five of `peer_released_ring`'s 10 ms looks for a peer's release of its rings.
 const RECLAIM_PAUSE: Duration = Duration::from_millis(50);
 /// Tokio's cooperative budget per poll of a task, the root of `block_on` among them.
 const COOP_BUDGET: usize = 128;
 /// A connect spawns its writer and its reader task.
 const CONNECT_TASKS: usize = 2;
+/// Discovery, dial, authentication, ring grant, bridge start and commit each
+/// yield at least once ahead of the spawns.
+const CONNECT_PHASES: usize = 6;
 
 enum Stop {
     DroppedAhead,
@@ -39,9 +42,10 @@ enum Stop {
 /// leaf that completes is followed by a yield at the next. It counts the polls
 /// that end with the unit spent and drops `connect` at its `ahead_stop`-th
 /// such yield ahead of the writer and reader spawns or, once they have run on
-/// the fresh runtime, at its `behind_stop`-th yield behind them. A read that
-/// finds stale readiness spends a unit of its own, so the count ahead of the
-/// spawns can differ by one between runs; behind them no await waits on I/O.
+/// the fresh runtime, at its `behind_stop`-th yield behind them. A setup read
+/// that finds stale readiness spends a unit of its own, so the count ahead of
+/// the spawns can differ between runs by one for each such read, and a stop
+/// there can be skipped or repeated; behind them no await waits on I/O.
 struct DropAt<F> {
     connect: Option<Pin<Box<F>>>,
     ahead_stop: usize,
@@ -156,11 +160,10 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
     let (mut stops_ahead, mut stops_behind) = (0, 0);
     let mut longest_probe = Duration::ZERO;
     // A probe's close returns before the daemon has reclaimed it, so a run
-    // that starts at once can be refused after authentication. The sweep
-    // pauses past the daemon's reclamation before each run; a refused run that
-    // ends in an error took no connection and runs again at the same stop, and
-    // one dropped at the yield right after authentication is not told apart
-    // from a granted one.
+    // that starts at once can be refused after authentication. A refused run
+    // that ends in an error took no connection and runs again at the same
+    // stop; one dropped between authentication and reading the refusal is not
+    // told apart from a granted one.
     let mut refused_until = Instant::now() + PROBE_BUDGET;
     loop {
         // The client's runtime stays alive through the probe, so tasks a drop
@@ -214,6 +217,7 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
             } => panic!("a connect run kept failing: {error}"),
         };
         longest_probe = longest_probe.max(client_runtime.block_on(probe(&path, &name)));
+        // The pause usually covers the daemon's reclamation of the probe.
         std::thread::sleep(RECLAIM_PAUSE);
         refused_until = Instant::now() + PROBE_BUDGET;
     }
@@ -221,10 +225,8 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
         stops_behind, 2,
         "the sweep did not stop at both slot awaits"
     );
-    // Discovery, dial, authentication, ring grant, bridge start and commit
-    // each yield at least once.
     assert!(
-        stops_ahead >= 6,
+        stops_ahead >= CONNECT_PHASES,
         "the sweep stopped at fewer earlier suspensions than the connect's phases"
     );
     eprintln!(
