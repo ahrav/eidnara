@@ -23,6 +23,9 @@ const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
 pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 
+/// The source of every memory a case puts.
+pub(crate) const MEMORY_SOURCE: &str = "memory";
+
 /// One case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -402,7 +405,8 @@ struct Declared {
     oversized: HashSet<String>,
     unserved: HashSet<String>,
     gateways: HashSet<String>,
-    bound: HashSet<String>,
+    /// What the binding each gateway holds allows.
+    bound: HashMap<String, Grant>,
     /// Whether each directory a workspace names resolves.
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
@@ -445,8 +449,29 @@ impl Declared {
         }
     }
 
-    fn holds(&self, gateway: &String, handle_of: Option<&String>) -> bool {
-        self.bound.contains(gateway) && handle_of.is_none_or(|other| other == gateway)
+    /// The binding the call's handle names where it is its own gateway's.
+    fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
+        (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
+        match gateway {
+            Some(gateway) if !self.bound.contains_key(gateway) => Err(undeclared(gateway)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The sources and operation words of the Bind that made a binding.
+struct Grant {
+    sources: Vec<String>,
+    operations: Vec<String>,
+}
+
+impl Grant {
+    fn allows(&self, source: &str, operation: Operation) -> bool {
+        self.operations.iter().any(|word| word == operation.word())
+            && self.sources.iter().any(|allowed| allowed == source)
     }
 }
 
@@ -641,7 +666,7 @@ impl BindCall {
                 "a Bind expects malformed_request exactly when its request is malformed".into(),
             );
         }
-        let holds = declared.bound.contains(&self.gateway);
+        let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
         match self.expect {
             _ if self.expect == malformed => {}
@@ -661,8 +686,11 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
-            BindExpect::Refused(Refusal::DirectoryUnresolved) if !mapped => {
-                return Err("directory_unresolved refuses a mapped workspace alone".into());
+            BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
+                return Err("directory_unresolved refuses an unresolved mapped workspace".into());
+            }
+            BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
+                return Err("reserved_path_present refuses an unmapped workspace alone".into());
             }
             _ => {}
         }
@@ -670,7 +698,11 @@ impl BindCall {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
-            declared.bound.insert(self.gateway.clone());
+            let grant = Grant {
+                sources: self.sources.clone(),
+                operations: self.operations.clone(),
+            };
+            declared.bound.insert(self.gateway.clone(), grant);
             declared.classed = true;
         }
         declared.gateways.insert(self.gateway.clone());
@@ -721,9 +753,7 @@ impl FindExpect {
         if self.sources.is_some() && !named.eq(&find.sources) {
             return Err("the expected reports name the requested sources in order".into());
         }
-        if let Some(gateway) = &find.handle_of {
-            known(&declared.bound, gateway)?;
-        }
+        declared.known_bound(find.handle_of.as_ref())?;
         let request = FindRequest {
             request_id: "r".into(),
             handle: "h".into(),
@@ -741,23 +771,31 @@ impl FindExpect {
         // A provider refuses `candidates` it does not serve, so such a Find may be refused whatever its line.
         let may_be_refused = find.candidates.is_some();
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
-        let holds = declared.holds(&find.gateway, find.handle_of.as_ref());
+        let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
+        let allowed =
+            |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         let mut reports = self.sources.iter().flatten();
-        if !holds
-            && reports
-                .clone()
-                .any(|report| report.coverage != Coverage::Denied)
+        if reports
+            .clone()
+            .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
         {
-            return Err(
-                "a Find without its gateway's own binding answers denied for every source".into(),
-            );
+            return Err("a source the binding does not allow answers denied".into());
         }
         let searches = |report: &SourceReport| {
             !matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
         };
-        let searched = holds && (self.sources.is_none() || reports.any(searches));
+        let searched = match &self.sources {
+            None => find.sources.iter().any(|source| allowed(source)),
+            Some(_) => reports.clone().any(searches),
+        };
         if !searched && fewest > 0 {
             return Err("a Find that searches no source answers no results".into());
+        }
+        let memory_searched = allowed(MEMORY_SOURCE)
+            && find.sources.iter().any(|source| source == MEMORY_SOURCE)
+            && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
+        if !found.is_empty() && !memory_searched {
+            return Err("a Find that does not search the memory source finds no memory".into());
         }
         // An answer equal to an earlier one meets that one's expectation too, so the two may not conflict.
         if let Some(prior) = self
@@ -808,9 +846,7 @@ impl ReadExpect {
             }
             _ => {}
         }
-        if let Some(gateway) = &read.handle_of {
-            known(&declared.bound, gateway)?;
-        }
+        declared.known_bound(read.handle_of.as_ref())?;
         let request = ReadRequest {
             request_id: "r".into(),
             handle: "h".into(),
@@ -825,9 +861,13 @@ impl ReadExpect {
         }
         .line();
         meetable(&line, self.refused, self.outcome.is_some(), false)?;
-        let holds = declared.holds(&read.gateway, read.handle_of.as_ref());
-        if !holds && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
-            return Err("a Read without its gateway's own binding answers denied".into());
+        let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
+        let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
+        if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
+            return Err("a Read the binding does not allow answers denied".into());
+        }
+        if self.memory.is_some() && read.source != MEMORY_SOURCE {
+            return Err("a Read that names a memory of the case asks the memory source".into());
         }
         if let Some(prior) = self
             .equal_to

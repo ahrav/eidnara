@@ -347,6 +347,11 @@ fn check_refuses_each_case_no_answer_can_meet() {
         read_latest,
         bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
         format!("{close}{}", bind("g", "[1]", r#""expect": {"bound": {}}"#)),
+        bind(
+            "h",
+            "[1]",
+            r#""expect": {"refused": "reserved_path_present"}"#,
+        ),
         format!(
             r#", {{"find": {{{FIND}, "name": "x", "expect": {{}}}}}}, {{"find": {{{FIND}, "expect": {{"equal_to": "x"}}}}}}"#
         ),
@@ -389,7 +394,12 @@ fn check_refuses_each_case_no_answer_can_meet() {
         ),
         (bind("h", "[1]", r#""expect": {"refused": "already_bound"}"#), "holds no binding"),
         (format!("{unresolved}{}", bind_of(r#""workspace": "m""#, r#"{"bound": {}}"#)), "never bound"),
-        (bind("h", "[1]", r#""expect": {"refused": "directory_unresolved"}"#), "a mapped workspace alone"),
+        (bind("h", "[1]", r#""expect": {"refused": "directory_unresolved"}"#), "refuses an unresolved mapped workspace"),
+        (
+            format!("{}{}", r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true}}"#, bind_of(r#""workspace": "m""#, r#"{"refused": "directory_unresolved"}"#)),
+            "refuses an unresolved mapped workspace",
+        ),
+        (format!("{unresolved}{}", bind_of(r#""workspace": "m""#, r#"{"refused": "reserved_path_present"}"#)), "an unmapped workspace alone"),
         (bind_of(r#""workspace": "z""#, r#"{"bound": {}}"#), "\"z\" is not declared"),
         (r#", {"close": {"gateway": "z"}}"#.to_owned(), "is no gateway that a call started"),
         (format!("{close}{close}"), "is no gateway that a call started"),
@@ -437,6 +447,10 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         )
     };
     let (other, third) = (put("other", "s", "l"), put("third", "s", "l"));
+    let read_only = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["find", "read"]"#, r#"["read"]"#);
+    let derived = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
     let big = put("big", &"x".repeat(512 * 1024 + 1), "l");
     let long_lineage = put("big", "s", &"l".repeat(4097));
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
@@ -571,7 +585,22 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "exactly when its request is malformed".into(),
         ),
         (on("z", find(r#"{"includes": ["kept"]}"#)), "searches no source".into()),
-        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "denied for every source".into()),
+        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "does not allow answers denied".into()),
+        (
+            find(r#"{"sources": [{"source": "memory", "outcome": "denied"}, {"source": "derived", "outcome": "unavailable"}]}"#)
+                .replace(r#""sources": ["memory"]"#, r#""sources": ["memory", "derived"]"#),
+            "does not allow answers denied".into(),
+        ),
+        (format!("{read_only}{}", on("h", find(r#"{"includes": ["kept"]}"#))), "searches no source".into()),
+        (
+            format!("{derived}{}", on("h", find(r#"{"includes": ["kept"]}"#)).replace(r#""sources": ["memory"]"#, r#""sources": ["derived"]"#)),
+            "finds no memory".into(),
+        ),
+        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "answers denied".into()),
+        (
+            format!("{derived}{}", on("h", read(latest, r#"{"outcome": "content", "memory": "kept"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)),
+            "asks the memory source".into(),
+        ),
         (
             format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(r#"{"count": 1}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
             "searches no source".into(),
