@@ -407,6 +407,9 @@ struct Declared {
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
+    /// The expectation of each named call, which a later call that equals its answer may not contradict.
+    find_expects: HashMap<String, FindExpect>,
+    read_expects: HashMap<String, ReadExpect>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
 }
@@ -583,6 +586,11 @@ impl Case {
                 find.expect.check(find, declared)?;
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
+                if let Some(name) = &find.name {
+                    declared
+                        .find_expects
+                        .insert(name.clone(), find.expect.clone());
+                }
                 declared.gateways.insert(find.gateway.clone());
             }
             Step::Read(read) => {
@@ -590,6 +598,11 @@ impl Case {
                 read.expect.check(read, declared)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
+                if let Some(name) = &read.name {
+                    declared
+                        .read_expects
+                        .insert(name.clone(), read.expect.clone());
+                }
                 declared.gateways.insert(read.gateway.clone());
             }
         }
@@ -746,6 +759,20 @@ impl FindExpect {
         if !searched && fewest > 0 {
             return Err("a Find that searches no source answers no results".into());
         }
+        // An answer equal to an earlier one meets that one's expectation too, so the two may not conflict.
+        if let Some(prior) = self
+            .equal_to
+            .as_ref()
+            .and_then(|name| declared.find_expects.get(name))
+        {
+            let counts_differ = matches!((self.count, prior.count), (Some(a), Some(b)) if a != b);
+            let refusals_differ = self.refused != prior.refused
+                && (self.refused.is_some() || self.expects_results())
+                && (prior.refused.is_some() || prior.expects_results());
+            if counts_differ || refusals_differ {
+                return Err("a Find expects another answer than the earlier one it equals".into());
+            }
+        }
         compared(&mut declared.finds, self.equal_to.as_ref())
     }
 }
@@ -801,6 +828,17 @@ impl ReadExpect {
         let holds = declared.holds(&read.gateway, read.handle_of.as_ref());
         if !holds && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
             return Err("a Read without its gateway's own binding answers denied".into());
+        }
+        if let Some(prior) = self
+            .equal_to
+            .as_ref()
+            .and_then(|name| declared.read_expects.get(name))
+        {
+            let words = |expect: &ReadExpect| (expect.refused, expect.outcome);
+            let stated = |expect: &ReadExpect| expect.refused.is_some() || expect.outcome.is_some();
+            if stated(self) && stated(prior) && words(self) != words(prior) {
+                return Err("a Read expects another answer than the earlier one it equals".into());
+            }
         }
         compared(&mut declared.reads, self.equal_to.as_ref())
     }
