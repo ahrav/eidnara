@@ -145,8 +145,9 @@ pub enum StoreState {
     /// passes the checks ahead of the store is refused with `daemon_unreachable`.
     Unavailable,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
-    /// copy of the records as they stood, and answers `stale` to a binding once that binding's own visible
-    /// records differ from the copy.
+    /// copy of the records as they stood, and a copied record that the binding may no longer see is no result.
+    /// Freshness is a comparison made at each Find: the answer says `stale` where the binding's own visible
+    /// records differ from the copy at that Find, and `current` where they are equal.
     Behind { source: String },
 }
 

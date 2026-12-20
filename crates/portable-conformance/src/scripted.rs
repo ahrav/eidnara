@@ -23,8 +23,9 @@ use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
-/// A source served from derived state: a copy of the workspace's memory that Find searches. While a case holds the
-/// copy behind the records, it answers `stale` to a binding whose own records the copy no longer matches.
+/// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
+/// holds the copy behind the records, each Find compares the binding's own visible records with the copy and
+/// answers `stale` where they differ; a copied record the binding may no longer see is no result.
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// The rows of a binding's memory one Find reads, unless the case sets its own bound.
@@ -61,7 +62,9 @@ struct Row {
     key: String,
     revision: u64,
     /// The store-wide sequence number of the row's latest write. It orders recency in the ranking alone, and no
-    /// answer carries it, so another workspace's writes shift no key, revision or answer of a binding.
+    /// answer carries it, so a write to a memory with another owner shifts no key, revision or answer of a
+    /// binding. Workspaces mapped to one project share its memory, so the owner and not the workspace keeps
+    /// two memories apart.
     written: u64,
     memory: Memory,
     live: bool,
