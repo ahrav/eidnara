@@ -140,7 +140,9 @@ operations `find` and `read`.
   alone maps a workspace to an existing project, and with it the directory names which one: the project that the
   product's own integrations bind when started in that directory. At Bind, the provider resolves the
   directory's real path once and takes the nearest directory at or above it that holds an entry named `.git` that
-  exists once symbolic links are followed, of any kind, or the real path itself where none does; the binding
+  exists once symbolic links are followed, of any kind, or the real path itself where none does; an entry whose
+  existence the provider cannot read, or a link whose target is absent, counts as none, as the integrations read
+  it; the binding
   reaches the memory of the project at that root, under the identity the project already has. A directory inside
   a checkout thus reaches the project
   of the innermost checkout that holds it, a nested clone or a submodule among them. A directory that does not
@@ -301,7 +303,8 @@ Each source report is an object:
 | `freshness` | string | `current` or `stale` | with `complete` and `partial` |
 
 A report that leaves out its `gap` still reads as partial, and one that leaves out its `freshness` reads as not
-current. A present `gap`, `freshness` or `label` that is not a string makes the line undecodable.
+current. A present `label`, or a `gap` or `freshness` that the report's outcome carries, that is not a string
+makes the line undecodable.
 
 | `outcome` | Further fields | Meaning |
 | --- | --- | --- |
@@ -504,7 +507,8 @@ Requests are closed and answers are open.
 - **Closed requests.** A provider refuses a request field or word that its version does not define, so a client
   learns at once that a build does not serve what it sent. Source names and Bind's `operations` are the one
   exception: Bind's `sources` and `operations` and the source of a Find, a candidate and a Read take any word of
-  the name form, and a word the build does not serve is served nowhere: a Find or a Read of it answers `denied`.
+  the name form, and a word the build does not serve is served nowhere: a Find or a Read of it answers `denied`,
+  and a Find that carries `candidates` for it is refused at the ranges step.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown

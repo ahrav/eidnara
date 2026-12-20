@@ -20,6 +20,12 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
         return None;
     }
     let known = known_members(std::str::from_utf8(line).ok()?, T::SHAPE)?;
+    if known
+        .get("refusal")
+        .is_some_and(|refusal| !refusal.is_string())
+    {
+        return None;
+    }
     serde_json::from_value(known).ok()
 }
 
@@ -142,6 +148,7 @@ fn known_members(text: &str, shape: &Shape) -> Option<Value> {
         (Shape::Scalar, Some(b'{' | b'[')) | (Shape::Object(_) | Shape::List(_), _) => {
             Some(Value::Null)
         }
+        (Shape::Scalar, Some(b'"')) => serde_json::from_str(text).ok(),
         (Shape::Scalar, _) => Some(serde_json::from_str(text).unwrap_or(Value::Null)),
     }
 }

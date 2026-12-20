@@ -727,3 +727,61 @@ fn each_example_line_of_the_document_decodes() {
     }
     assert_eq!(lines, 5, "the document's example lines");
 }
+
+#[test]
+fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[["notes",["find"],true],{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    let BindBody::Bound { capabilities, .. } = bound.body else {
+        panic!("a bound answer decodes as bound")
+    };
+    assert_eq!(
+        capabilities,
+        vec![Capability {
+            source: "memory".to_owned(),
+            operations: vec![Operation::Read],
+            candidates: false,
+        }]
+    );
+}
+
+#[test]
+fn a_marker_object_is_no_gap_freshness_or_provenance_label() {
+    let marker = |word: &str| {
+        format!(
+            r#"{{"$serde_json::private::RawValue":{}}}"#,
+            serde_json::to_string(&format!("\"{word}\"")).unwrap()
+        )
+    };
+    for report in [
+        format!(
+            r#"{{"source":"memory","outcome":"partial","gap":{},"freshness":"current"}}"#,
+            marker("deadline")
+        ),
+        format!(
+            r#"{{"source":"memory","outcome":"complete","freshness":{}}}"#,
+            marker("current")
+        ),
+    ] {
+        let line = format!(r#"{{"request_id":"r-1","results":[],"sources":[{report}]}}"#);
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    let label = format!(
+        r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","label":{},"scope":"workspace"}}}}"#,
+        marker("inferred")
+    );
+    assert_eq!(decode_answer::<ReadAnswer>(label.as_bytes()), None);
+}
+
+#[test]
+fn a_held_refusal_that_is_not_a_string_and_a_word_that_is_no_unicode_are_not_decoded() {
+    let read = br#"{"request_id":"r-1","refusal":null,"outcome":"missing"}"#;
+    assert_eq!(decode_answer::<ReadAnswer>(read), None);
+    let find = br#"{"request_id":"r-1","refusal":1,"results":[],"sources":[]}"#;
+    assert_eq!(decode_answer::<FindAnswer>(find), None);
+    let bind = br#"{"request_id":"b-1","refusal":null,"version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
+    assert_eq!(decode_answer::<BindAnswer>(bind), None);
+    let surrogate = br#"{"request_id":"r-1","outcome":"missing\ud800"}"#;
+    assert_eq!(decode_answer::<ReadAnswer>(surrogate), None);
+}

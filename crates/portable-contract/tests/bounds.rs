@@ -58,7 +58,7 @@ fn the_crate_depends_on_serde_and_serde_json_alone() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|dependency| dependency["kind"].is_null())
+        .filter(|dependency| dependency["kind"] != "dev")
         .map(|dependency| {
             (
                 dependency["name"].as_str().unwrap(),
