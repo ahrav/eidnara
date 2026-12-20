@@ -194,7 +194,8 @@ describe.skipIf(!PAYLOAD_DIR)(
                     category: "PROJECT_RULES",
                 });
                 const search = { query: QUERY, sources: ["memory"] };
-                const ocFinds = async (objectId: string) =>
+                // A plugin finds a memory where its search result holds the memory's row with the text as written.
+                const ocFinds = async (objectId: string, content: string) =>
                     rowFor(
                         (
                             await runScriptedToolCall(oc, ocSession, {
@@ -204,10 +205,10 @@ describe.skipIf(!PAYLOAD_DIR)(
                             })
                         ).resultText,
                         objectId,
-                    ) !== null;
-                const piFinds = async (objectId: string) =>
-                    rowFor(await runScriptedPiToolCall(pi, "eidnara_search", search), objectId) !==
-                    null;
+                    )?.body === content;
+                const piFinds = async (objectId: string, content: string) =>
+                    rowFor(await runScriptedPiToolCall(pi, "eidnara_search", search), objectId)
+                        ?.body === content;
 
                 const ocWrites = async (content: string) =>
                     createdId(
@@ -224,8 +225,8 @@ describe.skipIf(!PAYLOAD_DIR)(
 
                 const ocId = await ocWrites(OC_MEMORY);
                 const piId = await piWrites(PI_MEMORY);
-                expect(await ocFinds(ocId)).toBe(true);
-                expect(await piFinds(piId)).toBe(true);
+                expect(await ocFinds(ocId, OC_MEMORY)).toBe(true);
+                expect(await piFinds(piId, PI_MEMORY)).toBe(true);
 
                 // The daemon was first started with no harness, so its selection names neither.
                 const selectionFile = join(
@@ -295,15 +296,15 @@ describe.skipIf(!PAYLOAD_DIR)(
                     connection.ino,
                     connection.mtimeNs,
                 ]);
-                expect(await ocFinds(ocId)).toBe(true);
-                expect(await piFinds(piId)).toBe(true);
+                expect(await ocFinds(ocId, OC_MEMORY)).toBe(true);
+                expect(await piFinds(piId, PI_MEMORY)).toBe(true);
                 // Each plugin still writes and finds a memory on the daemon the gateway used.
-                const ocLater = await ocWrites(
-                    "The lighthouse runbook names the on-call rotation.",
-                );
-                const piLater = await piWrites("The lighthouse alerts page the release channel.");
-                expect(await ocFinds(ocLater)).toBe(true);
-                expect(await piFinds(piLater)).toBe(true);
+                const ocLaterText = "The lighthouse runbook names the on-call rotation.";
+                const piLaterText = "The lighthouse alerts page the release channel.";
+                const ocLater = await ocWrites(ocLaterText);
+                const piLater = await piWrites(piLaterText);
+                expect(await ocFinds(ocLater, ocLaterText)).toBe(true);
+                expect(await piFinds(piLater, piLaterText)).toBe(true);
             },
             SUITE_TIMEOUT_MS,
         );
