@@ -16,6 +16,9 @@
 #
 # Exit 1 with each offending path named, 2 on a tool failure.
 set -euo pipefail
+# Bytes, not characters: a name or a line with a byte outside UTF-8 is matched as
+# it stands, and `-i` folds ASCII letters alone.
+export LC_ALL=C
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
 ENV_WORD='(-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'

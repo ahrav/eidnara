@@ -119,6 +119,15 @@ test("accepts the repository's own tree, where many files mention Python", () =>
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
 });
 
+// Under a UTF-8 locale `grep` takes a name with a byte outside UTF-8 for binary
+// data and prints no record of it.
+test("refuses a name that holds a byte outside UTF-8, under a UTF-8 locale", () => {
+    const blob = git(["hash-object", "-w", "--stdin"], "plain text\n");
+    const name = Buffer.concat([Buffer.from("src/caf"), Buffer.from([0xe9]), Buffer.from(".py")]);
+    git(["update-index", "-z", "--index-info"], Buffer.concat([Buffer.from(`100644 ${blob}\t`), name, Buffer.from([0])]));
+    expectRefused("src/caf\uFFFD.py\n", { env: { LC_ALL: "C.UTF-8" } });
+});
+
 // A colored file name is no path: the first-line read of it fails.
 test("refuses in plain words under forced Git colors", () => {
     git(["config", "color.ui", "always"]);
