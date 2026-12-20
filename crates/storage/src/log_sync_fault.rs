@@ -57,8 +57,8 @@ fn armed() -> MutexGuard<'static, Vec<Armed>> {
     ARMED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The layer, resolved on the first call. That call is the installer's, so the dereferences of
-/// the resolution stand under the installer's contract.
+/// The layer, resolved by the first call whose check passes. Every call up to it is the
+/// installer's, so the dereferences of the resolution stand under the installer's contract.
 fn layer() -> &'static Layer {
     LAYER.get_or_init(|| {
         // SAFETY: `sqlite3_vfs_find` initializes the library and returns a registered VFS or null.
@@ -103,9 +103,9 @@ fn layer() -> &'static Layer {
 /// unregistered or freed, during this call or after it. The layer keeps the default VFS's
 /// pointer, opens through it and forwards its other callbacks unchanged, which holds for the
 /// built-in `unix` VFS alone. The check before registration refuses the defaults it can tell
-/// apart; no check inside this function can detect a process that replaces `unix`, or both
-/// built-in names, with VFSes of its own that keep SQLite's open, or one that frees a VFS the
-/// check or the layer reads.
+/// apart; no check inside this function can detect a process that replaces `unix` with a VFS of
+/// its own that keeps SQLite's open and version, or both built-in names with VFSes of its own
+/// that share an open, or one that frees a VFS the check or the layer reads.
 ///
 /// # Panics
 ///
