@@ -1,17 +1,18 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases alone go
 //! unserved on a provider that does not list the derived source, and the files reach every outcome word, gap and
-//! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
-//! or state. A case file cannot send a request with an empty request id or the handle of a binding that was
-//! closed, and it runs on one store. It cannot state the capability list, the served versions, a handle's width,
-//! the values of a key or a revision, or an answer held against the answer of a second store. The text fields at
-//! and past their bound of 512 KiB are built here rather than written out in a file.
+//! refusal that a case can build; and a case of a bound no release case holds. Direct tests through the provider
+//! interface show what a case file cannot send or state. A case file cannot send a request with an empty request id
+//! or the handle of a binding that was closed, and it runs on one store. It cannot state the capability list, the
+//! served versions, a handle's width, the values of a key or a revision, or an answer held against the answer of a
+//! second store. The text fields at and past their bound of 512 KiB are built here rather than written out in a
+//! file.
 
 use std::collections::HashSet;
 
 use portable_conformance::{
     BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Memory, Needed, NotServed, Provider,
-    ReadWord, Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases,
-    run_dir,
+    ReadWord, Report, ScriptedProvider, Sent, Statement, Step, StoreState, Stored, fixtures_dir,
+    load_cases, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest,
@@ -224,6 +225,19 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     assert_eq!(expected.bind_refusals, refusals);
 }
 
+/// The contract's rule for a source kind past its bound, which no release case holds since no build of this
+/// product stores one: in `tests/cases/writer-bound`, the scripted provider leaves a memory whose writer passes
+/// 4,096 bytes out of Find and reads its key `missing`, while a memory beside it whose writer is at the bound is
+/// found and read with that writer as its source kind.
+#[test]
+fn a_writer_past_the_bound_is_not_served() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/writer-bound");
+    let report =
+        run_dir(&mut ScriptedProvider::new(), &dir, HOST_REVISION).expect("the case loads");
+    assert_eq!(report.cases.len(), 1);
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
 fn sent<T>(request: T) -> Sent<T> {
     Sent {
         request,
@@ -428,6 +442,53 @@ fn correct(stored: &Stored, rationale: &str) -> Statement {
         summary: "kilo".into(),
         rationale: rationale.into(),
     }
+}
+
+/// A store stated unavailable takes no memory write: a put, a correction and a retirement behind the statement are
+/// errors of the provider, where each applied before it, as on a provider whose store no longer runs. A workspace
+/// statement, which writes no memory, still applies.
+#[test]
+fn an_unavailable_store_takes_no_memory_write() {
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "stored before the outage");
+    let corrected = seed(
+        &mut provider,
+        correct(&stored, "corrected before the outage"),
+    );
+    let doomed = put(&mut provider, "a", "retired before the outage");
+    let retire = |stored: &Stored| Statement::Retire {
+        key: stored.key.clone(),
+        revision: stored.revision,
+    };
+    assert_eq!(provider.seed(&retire(&doomed)), Ok(None));
+    (provider.set_store(&StoreState::Unavailable)).expect("the store state applies");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".into(),
+            summary: "put behind the outage".into(),
+            rationale: String::new(),
+        },
+        writer: "assistant".into(),
+        lineage: "test".into(),
+    };
+    let writes = [
+        Statement::Put {
+            workspace: "a".into(),
+            memory,
+        },
+        correct(&corrected, "corrected behind the outage"),
+        retire(&corrected),
+    ];
+    for statement in &writes {
+        assert!(provider.seed(statement).is_err(), "{statement:?}");
+    }
+    let workspace = Statement::Workspace {
+        workspace: "c".into(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    assert_eq!(provider.seed(&workspace), Ok(None));
 }
 
 #[test]

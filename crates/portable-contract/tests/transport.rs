@@ -427,6 +427,46 @@ fn a_valid_refusal_of_a_bind_is_delivered_with_its_versions() {
     ));
 }
 
+/// A Bind that offers `versions`, answered by a binding of `version`.
+fn bind_offering(versions: &[u32], version: u32) -> (BindReply, Client, Peer) {
+    let mut request = bind_request();
+    request.versions = versions.to_vec();
+    let (mut client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        peer.send(&format!(
+            r#"{{"request_id":"{id}",{}}}"#,
+            BOUND.replace(r#""version":1"#, &format!(r#""version":{version}"#))
+        ));
+        peer
+    });
+    let reply = client.bind(request, Duration::from_secs(5));
+    (reply, client, peer.join().unwrap())
+}
+
+#[test]
+fn a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway() {
+    // Version 2 lies between the two offered ones, so a check against the lowest and the highest offered version
+    // would take it.
+    let (reply, mut client, peer) = bind_offering(&[1, 3], 2);
+    assert_eq!(reply, BindReply::UnofferedVersion);
+    assert!(client.take_end());
+    assert!(!client.take_end());
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    // The count ends when the peer's input closes, which the client's end does while the client lives.
+    assert_eq!(peer.remaining(), 0, "no request followed the Bind");
+    drop(client);
+}
+
+#[test]
+fn a_binding_of_any_offered_version_is_taken() {
+    // The first offered version and the last, so a check against one entry of the offer fails one of the two.
+    for version in [1, 3] {
+        let (reply, mut client, _peer) = bind_offering(&[1, 3], version);
+        assert_eq!(handle(&reply), "h-1");
+        assert!(!client.take_end());
+    }
+}
+
 /// A peer that reads one request, holds its late answer until the test releases it, then counts the request lines
 /// that follow until its input closes, with its own output still open.
 fn holding_peer(
@@ -524,10 +564,17 @@ fn a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer()
 
 #[test]
 fn a_cancelled_bind_answers_no_answer_and_ends_the_gateway() {
+    // The peer holds its answer until the Bind has returned, so the bound shows that the cancel, not the wait of
+    // five seconds, ended the Bind.
     let (mut client, release, peer) = holding_peer(true);
+    let started = Instant::now();
     assert_eq!(
         client.bind(bind_request(), Duration::from_secs(5)),
         BindReply::NoAnswer
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(1500),
+        "the cancel ended the wait at once, not at its end"
     );
     assert!(client.take_end());
     release.send(()).unwrap();

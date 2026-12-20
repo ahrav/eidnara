@@ -12,17 +12,17 @@ use std::time::Duration;
 use host_runtime::{
     Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
 };
-use portable_contract::{BindRequest, Refusal};
+use portable_contract::Refusal;
 use serde_json::{Value, json};
 
 use crate::GatewayConfig;
-use crate::identity::{Identity, internal_session};
+use crate::identity::Identity;
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
 
 /// The harness every route of the gateway is bound with, as any command-line client binds.
-const HARNESS: &str = "cli";
+pub const HARNESS: &str = "cli";
 
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
@@ -30,40 +30,69 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
-const DEADLINE_EXPIRED: &str = "deadline_expired";
-
-/// Local capacity refusals count as `CallFailed::Answered`.
-const LOCAL_CAPACITY: [&str; 3] = [
-    "pending_capacity",
-    "writer_queue_full",
-    "queued_byte_capacity",
-];
-
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
 
-/// A call that gave no page or chain answer.
+/// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
+/// needs to know: `Answered` where it stands, `Unanswered` where it ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
-    /// The call failed while the connection to the daemon stands: the daemon answered it with an error, or its time limit passed.
+    /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
+    /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
+    /// queue or its pending calls are full and for a body past its bound.
     Answered,
-    /// The connection to the daemon ended before the call got an answer.
+    /// The route or the connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
+/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
+/// route it closes, the internal client's for a connection it retired or a route no longer live, and every code the
+/// client settles a connection's pending calls with when it retires or closes the connection (the codes its
+/// `retire` and `settle_all` are called with). A code this list lacks reads as a standing connection, so a test
+/// holds the list to the client's source.
+const ROUTE_ENDED: [&str; 22] = [
+    "host.unknown_channel",
+    "host.cancelled",
+    "connection_retired",
+    "client_closed",
+    "generation_retired",
+    "route_not_live",
+    "route_gone",
+    "eof",
+    "write_failed",
+    "connection_goodbye",
+    "protocol_violation",
+    "invalid_route_response",
+    "correlations_exhausted",
+    "control_capacity_exhausted",
+    "stranded_route_cleanup_failed",
+    "route_close_timeout",
+    "shutdown_timeout",
+    "owner_drop",
+    "owner_close",
+    "owner_close_dropped",
+    "invalid_shutdown_response",
+    "invalid_host_status_response",
+];
+
+impl CallFailed {
+    /// What a call that failed with the client's or the host's `code` is read as.
+    #[cfg(feature = "test-support")]
+    pub fn of_code(code: &str) -> Self {
+        Self::from(Failure::Unknown(code.to_owned()))
+    }
+}
+
 impl From<Failure> for CallFailed {
-    /// A terminal error of the host is the daemon's answer, but for the channel it no longer knows, which is a
-    /// route the daemon has lost; a passed time limit leaves the connection standing; every other failure is the client's own and got no answer.
+    /// A call whose route or connection has ended got no answer; every other failure, a passed time limit, an error
+    /// of the host and a refusal of the client for this call alone among them, leaves the connection standing.
     fn from(failure: Failure) -> Self {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
-        if code == DEADLINE_EXPIRED
-            || LOCAL_CAPACITY.contains(&code.as_str())
-            || (code.starts_with("host.") && code != "host.unknown_channel")
-        {
-            Self::Answered
-        } else {
+        if ROUTE_ENDED.contains(&code.as_str()) {
             Self::Unanswered
+        } else {
+            Self::Answered
         }
     }
 }
@@ -84,7 +113,7 @@ pub enum Rows<'a> {
     Tip,
     /// A later page of a scan.
     Next(&'a NextPage),
-    /// `Objects` reads rows for `ids` at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
     Objects {
         ids: &'a [&'a str],
         as_of: Option<u64>,
@@ -112,8 +141,8 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// `kernel.chain` for `ids`. The answer holds one entry per id, in the order of `ids`, and Find pairs entries
-    /// with ids by position.
+    /// `kernel.chain` for `ids`, 1 to 64 of them. The answer holds one entry per id, in the order of `ids`, and Find
+    /// pairs entries with ids by position.
     fn chain(
         &self,
         route: &Self::Route,
@@ -236,30 +265,34 @@ pub struct Route {
     session: String,
 }
 
-/// Derives the root and the session `request` names and opens a route with them through `daemon`. It answers
-/// Bind's refusals for the identity first, then `daemon_unreachable` when the route does not open.
+/// Opens a route through `daemon` with the root and the session `identity`'s request derives. It answers Bind's
+/// refusals for the identity first, then `daemon_unreachable` when the route does not open.
 ///
-/// For an unmapped workspace the reserved path is probed once more behind the daemon's resolution, and the route
-/// is dropped, which ends it, and refused where the path is present, so a directory that appeared during the open
-/// is caught unless it also left again.
+/// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
+/// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
+/// a mapped one where its directory no longer resolves to the root the route was opened with. A change that comes
+/// and goes between the two resolutions is the residual the crate's documentation names.
 pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
-    request: &BindRequest,
+    identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
-    let identity = Identity::of(request)?;
-    let project_root = identity.project_root(config)?;
-    let session = internal_session(
-        &request.workspace,
-        &request.principal,
-        &request.host_session,
-    );
+    let derive = || {
+        identity.check_reserved(config)?;
+        identity.project_root(config)
+    };
+    let project_root = derive()?;
+    let session = identity.session();
     let route = daemon
         .open(&project_root, &session)
         .await
         .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
-    identity.check_reserved(config)?;
-    Ok((route, project_root))
+    config.between_resolutions();
+    match derive() {
+        Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
+        Ok(_moved) => Err(Refusal::DirectoryUnresolved),
+        Err(refusal) => Err(refusal),
+    }
 }
 
 impl Route {
@@ -293,16 +326,7 @@ impl Route {
             .client
             .request(self.route, body.to_string().into_bytes(), options)
             .await
-            .map_err(|error| {
-                let code = error.code().to_owned();
-                if error.outcome() == SendOutcome::NotSent
-                    || NOT_DISPATCHED.contains(&code.as_str())
-                {
-                    Failure::NoEffect(code)
-                } else {
-                    Failure::Unknown(code)
-                }
-            })?;
+            .map_err(|error| failure_of(error.outcome(), error.code()))?;
         Ok(response.body)
     }
 
@@ -318,9 +342,42 @@ impl Route {
     }
 }
 
+/// A request the client did not send, or one the host refused before dispatching it, took no effect; every other
+/// failure may have.
+fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
+    if outcome == SendOutcome::NotSent || NOT_DISPATCHED.contains(&code) {
+        Failure::NoEffect(code.to_owned())
+    } else {
+        Failure::Unknown(code.to_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CallFailed, Failure};
+    use super::{CallFailed, Failure, SendOutcome, failure_of};
+
+    #[test]
+    fn only_an_unsent_or_undispatched_request_took_no_effect() {
+        let cases = [
+            (SendOutcome::NotSent, "client_closed", true),
+            (SendOutcome::NotSent, "deadline_expired", true),
+            (SendOutcome::Terminal, "host.server_busy", true),
+            (SendOutcome::Terminal, "host.unknown_channel", true),
+            (SendOutcome::Terminal, "host.invalid_params", false),
+            (SendOutcome::Terminal, "handler_failed", false),
+            (SendOutcome::OutcomeUnknown, "connection_lost", false),
+        ];
+        for (outcome, code, no_effect) in cases {
+            let failure = failure_of(outcome, code);
+            let (Failure::NoEffect(named) | Failure::Unknown(named)) = &failure;
+            assert_eq!(named, code);
+            assert_eq!(
+                matches!(failure, Failure::NoEffect(_)),
+                no_effect,
+                "{outcome:?} {code}"
+            );
+        }
+    }
 
     #[test]
     fn a_call_fails_with_its_connection_standing_unless_the_connection_ended() {
@@ -329,13 +386,15 @@ mod tests {
         assert_eq!(kind("host.server_busy"), CallFailed::Answered);
         assert_eq!(kind("host.unknown_channel"), CallFailed::Unanswered);
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
-        for full in [
-            "pending_capacity",
+        assert_eq!(kind("eof"), CallFailed::Unanswered);
+        assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
+        for refused in [
             "writer_queue_full",
-            "queued_byte_capacity",
+            "pending_capacity",
+            "body_too_large",
+            "unexpected_stream",
         ] {
-            let refused = CallFailed::from(Failure::NoEffect(full.to_owned()));
-            assert_eq!(refused, CallFailed::Answered, "{full}");
+            assert_eq!(kind(refused), CallFailed::Answered, "{refused}");
         }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);

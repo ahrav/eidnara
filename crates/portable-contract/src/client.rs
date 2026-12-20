@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, Request, decode_answer,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest,
+    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -44,6 +44,10 @@ pub enum BindReply {
     /// holds, so an `unsupported_version` refusal can come with no `versions`: the line gave none in a form that
     /// decodes.
     Answer(BindAnswer),
+    /// The gateway bound a version the Bind did not offer. The client takes no such binding and treats the
+    /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
+    /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
+    UnofferedVersion,
     /// The gateway gave no answer within the caller's wait, or the caller cancelled. The client treats the
     /// gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
@@ -95,12 +99,17 @@ impl Canceller {
 /// other request of this process carries, and it sends no request twice. A request the contract refuses, a value
 /// out of its range or a line over the bound, it answers `malformed_request` itself and never writes. It delivers
 /// an answer only to the pending request whose id the answer carries, and only when the answer decodes and is
-/// neither late nor behind a cancel; every other line is discarded and the pending request runs on. Version 1 has
-/// no cancel message, so cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the
-/// deadline. When the gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind
-/// [`BindReply::NoAnswer`], and every later request answers `unavailable`; no later line is written. The caller
-/// keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys the
-/// answers name, and no field of a later build that Bind did not list.
+/// neither late nor behind a cancel; every other line is discarded and the pending request runs on. It takes a
+/// binding only of a version its Bind offered: a Bind bound to another version answers
+/// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
+/// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
+/// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
+/// and every later request answers `unavailable`. Once the client knows of the end, by the latch its threads set
+/// or by its own end of the gateway, it hands no line to its writer, and the writer writes no line it takes from
+/// then on; a write that had passed the writer's check before the end is in flight and may still reach the
+/// gateway, and an answer to a line already handed over is still delivered. The caller keeps the other client
+/// rules: at most three follows of `changed` for one Read of its own, whatever keys the answers name, and no
+/// field of a later build that Bind did not list.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
@@ -125,7 +134,9 @@ pub struct Client {
     /// The count of the latest request a [`Canceller`] cancelled.
     cancelled: Arc<AtomicU64>,
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
-    /// end it sends, and by the client when it ends the gateway, which stops the reader's discard of a long line.
+    /// end it sends, by the reader when it reads a last line with no newline, ahead of that line, and by the client
+    /// when it ends the gateway. The client reads it before it hands a line to the writer, the writer before each
+    /// write, and the reader's discard of a long line before its reads.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -233,10 +244,20 @@ impl Client {
 
     /// Sends a Bind under a request id of the client's own and waits for its answer at most `wait` from when it
     /// hands the line to its writer, since Bind carries no deadline. With no answer in that time it returns
-    /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound.
+    /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound. A binding
+    /// of a version the request's `versions` do not list is not taken: the call returns
+    /// [`BindReply::UnofferedVersion`] and ends the gateway.
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
         next_request(&mut request.request_id);
+        let offered = request.versions.clone();
         match self.exchange(&Request::Bind(request), wait) {
+            Outcome::Answer(BindAnswer {
+                body: BindBody::Bound { version, .. },
+                ..
+            }) if !offered.contains(&version) => {
+                self.end();
+                BindReply::UnofferedVersion
+            }
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
                 self.end();
@@ -263,8 +284,8 @@ impl Client {
     }
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
-    /// gateway as ended, by the end of its output, a failed write or a Bind with no answer, and `false` at every
-    /// other call.
+    /// gateway as ended, by the end of its output, a failed write, a Bind with no answer or a binding of a version
+    /// its Bind did not offer, and `false` at every other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
@@ -304,7 +325,7 @@ impl Client {
         self.cancelled.load(Ordering::SeqCst) >= taken
     }
 
-    /// Hands `line` to the writer once it holds no earlier line, then reads events until an answer to the request,
+    /// Hands `line` to the writer once it holds no earlier line and the latch shows no end, then reads events until an answer to the request,
     /// a cancel, the end of the output, or `wait` from the hand-off. Every other line is discarded. A line still
     /// held when `wait` from the call ends is never written, and no answer is taken for it. A wait longer than the
     /// clock can count has no bound.
@@ -332,10 +353,12 @@ impl Client {
                 if behind && until.is_some_and(|until| handed_at >= until) {
                     return Outcome::Late;
                 }
-                let handed = self
-                    .lines
-                    .as_ref()
-                    .is_some_and(|lines| lines.try_send(line).is_ok());
+                // The latch shows an end the client has yet to read, and no line goes to the writer behind it.
+                let handed = !self.closed.load(Ordering::SeqCst)
+                    && self
+                        .lines
+                        .as_ref()
+                        .is_some_and(|lines| lines.try_send(line).is_ok());
                 if !handed {
                     self.end();
                     return Outcome::Ended;
@@ -407,11 +430,12 @@ impl Client {
         }
     }
 
-    /// Treats the gateway as ended: no later line is written, the writer thread closes the gateway's input, a
-    /// thread blocked on the full event slot is released, and a child gateway is killed.
+    /// Treats the gateway as ended: the latch is set ahead of the close of the writer's queue, so the writer writes
+    /// no line it takes behind it, the writer thread closes the gateway's input, a thread blocked on the full event
+    /// slot is released, and a child gateway is killed.
     fn end(&mut self) {
-        self.lines = None;
         self.closed.store(true, Ordering::SeqCst);
+        self.lines = None;
         // The stand-in receiver has no sender, so a later read reports `Disconnected` and `drain` stops at once.
         self.events = mpsc::sync_channel(0).1;
         stop(self.child.take());
@@ -497,8 +521,8 @@ impl Drop for EndOnExit {
 }
 
 /// Sends each line of `reader` that holds at most [`MAX_LINE_BYTES`] with its newline, and a last line that holds
-/// no newline under the same bound, until the end of the output or a read error. The rest of a longer line is
-/// discarded unkept, and the discard stops when the client has ended.
+/// no newline under the same bound, until the end of the output or a read error; the latch is set before that last
+/// line is sent. The rest of a longer line is discarded unkept, and the discard stops when the client has ended.
 fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     loop {
@@ -514,6 +538,11 @@ fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
             // A line, or the last one with no newline at the end of the output, which the decoder reads alike.
             Ok(_) => {
                 let last = !line.ends_with(b"\n");
+                // The reader knows the output has ended once it reads such a line, so the latch shows that end
+                // before the line waits on the slot, and the end still comes behind the line.
+                if last {
+                    events.1.store(true, Ordering::SeqCst);
+                }
                 if events.0.send(Event::Line(line)).is_err() || last {
                     return;
                 }
@@ -522,7 +551,8 @@ fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     }
 }
 
-/// Discards `reader` through its next newline; `false` at the end of the output, a read error, or the client's end.
+/// Discards `reader` through its next newline; `false` at the end of the output, a read error, or the client's end,
+/// which it reads before each read and behind the read that ends the line.
 fn discard_line<R: BufRead>(reader: &mut R, closed: &AtomicBool) -> bool {
     loop {
         if closed.load(Ordering::SeqCst) {
@@ -538,15 +568,19 @@ fn discard_line<R: BufRead>(reader: &mut R, closed: &AtomicBool) -> bool {
         };
         reader.consume(seen);
         if found {
-            return true;
+            return !closed.load(Ordering::SeqCst);
         }
     }
 }
 
-/// Writes each queued line and reports it written, until the client drops the queue or a write fails; `writer`
-/// is closed when this returns, ahead of the end the guard reports.
+/// Writes each queued line and reports it written, until the client drops the queue, the latch shows the end or a
+/// write fails; a line taken once the latch is set is not written. `writer` is closed when this returns, ahead of
+/// the end the guard reports.
 fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndOnExit) {
     for line in queue {
+        if events.1.load(Ordering::SeqCst) {
+            return;
+        }
         if writer
             .write_all(&line)
             .and_then(|()| writer.flush())
@@ -601,6 +635,69 @@ mod tests {
             })
             .collect();
         assert_eq!(lines, [b"short\n".to_vec()]);
+    }
+
+    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, which ends
+    /// the long first line; it counts the reads that start once the latch is set.
+    struct LatchOnLineEnd {
+        chunks: std::collections::VecDeque<Vec<u8>>,
+        served: usize,
+        closed: Arc<AtomicBool>,
+        behind_latch: usize,
+    }
+
+    impl Read for LatchOnLineEnd {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let bytes = self.fill_buf()?;
+            let count = bytes.len().min(buffer.len());
+            buffer[..count].copy_from_slice(&bytes[..count]);
+            self.consume(count);
+            Ok(count)
+        }
+    }
+
+    impl BufRead for LatchOnLineEnd {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            if self.closed.load(Ordering::SeqCst) {
+                self.behind_latch += 1;
+            }
+            if self.chunks.front().is_some_and(Vec::is_empty) {
+                self.chunks.pop_front();
+                self.served += 1;
+            }
+            if self.served == 1 {
+                self.closed.store(true, Ordering::SeqCst);
+            }
+            Ok(self.chunks.front().map_or(&[], Vec::as_slice))
+        }
+
+        fn consume(&mut self, count: usize) {
+            if let Some(chunk) = self.chunks.front_mut() {
+                chunk.drain(..count);
+            }
+        }
+    }
+
+    /// The discard of a long line reads the latch behind the read that brings the line's end, so a client that
+    /// ended during that read leaves the reader no further read.
+    #[test]
+    fn the_discard_reads_no_more_behind_a_latch_set_while_it_reads_the_line_s_end() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let mut source = LatchOnLineEnd {
+            chunks: [
+                vec![b'x'; MAX_LINE_BYTES],
+                b"x\n".to_vec(),
+                b"next\n".to_vec(),
+            ]
+            .into(),
+            served: 0,
+            closed: Arc::clone(&closed),
+            behind_latch: 0,
+        };
+        let (sender, events) = mpsc::sync_channel(4);
+        read_lines(&mut source, &EndOnExit(sender, closed));
+        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
     }
 
     /// A client over channels the test holds, with no request taken up yet and the writer busy or not.
@@ -796,14 +893,38 @@ mod tests {
         answering.join().unwrap();
     }
 
+    thread_local! {
+        /// Where the reporting clock sends each of its readings.
+        static READINGS: std::cell::RefCell<Option<mpsc::Sender<()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// The real clock, which reports each reading on the thread that reads it.
+    fn reporting_clock() -> Instant {
+        READINGS.with(|readings| {
+            if let Some(readings) = readings.borrow().as_ref() {
+                let _ = readings.send(());
+            }
+        });
+        Instant::now()
+    }
+
     /// A cancel recorded for a request wins over an end the request meets, at the one place that decides.
     #[test]
     fn a_cancel_wins_over_an_end_and_the_end_is_kept() {
         let (mut client, wake, queue) = bare_client(true);
         let cancelled = Arc::clone(&client.cancelled);
-        // While the request waits, a cancel is recorded with no wake, and then the end comes.
+        let (report, readings) = mpsc::channel();
+        READINGS.with(|readings| *readings.borrow_mut() = Some(report));
+        client.now = reporting_clock;
+        // The client reads its clock at the call and, its line held behind the busy writer, right before it waits
+        // for the next event: past the checks of a cancel at the request's start. Then a cancel is recorded with
+        // no wake, and the end comes.
         let ending = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(300));
+            for _ in 0..2 {
+                readings
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("the client reads its clock twice");
+            }
             cancelled.store(1, Ordering::SeqCst);
             wake.send(Event::End).unwrap();
         });
@@ -969,13 +1090,139 @@ mod tests {
         assert!(client.take_end());
     }
 
-    /// The encoding takes a line of one byte under the bound, which its newline brings to the bound, and no more.
+    /// A line held behind an earlier write is not handed over once the latch shows the end, though the writer's
+    /// report of that write waits in the slot: the request answers as for an ended gateway, and the writer's queue
+    /// stays empty.
+    #[test]
+    fn a_held_line_is_not_handed_over_behind_the_latch() {
+        let (mut client, wake, queue) = bare_client(true);
+        wake.send(Event::Written).unwrap();
+        client.closed.store(true, Ordering::SeqCst);
+        let outcome = client.answer::<ReadAnswer>(
+            1,
+            "c7",
+            Duration::from_millis(200),
+            b"x\n".to_vec(),
+            Instant::now(),
+        );
+        assert!(matches!(outcome, Outcome::Ended));
+        assert!(queue.try_recv().is_err(), "no line was handed over");
+        assert!(client.take_end());
+    }
+
+    /// A line that waits in the writer's queue when the latch is set is not written.
+    #[test]
+    fn the_writer_writes_no_line_it_takes_behind_the_latch() {
+        let (lines, queue) = mpsc::sync_channel(1);
+        lines.send(b"x\n".to_vec()).unwrap();
+        drop(lines);
+        let (sender, events) = mpsc::sync_channel(4);
+        let mut written = Vec::new();
+        write_lines(
+            &mut written,
+            &queue,
+            &EndOnExit(sender, Arc::new(AtomicBool::new(true))),
+        );
+        assert!(written.is_empty(), "the line was not written");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
+    /// The reader that reaches the end of the output on a last line with no newline sets the latch before the line
+    /// waits on the full slot, so a request that starts then meets the end and hands nothing over.
+    #[test]
+    fn a_last_line_with_no_newline_shows_the_end_while_it_waits_on_the_full_slot() {
+        let (mut client, wake, queue) = bare_client(false);
+        wake.send(Event::Wake).unwrap();
+        let guard = EndOnExit(wake, Arc::clone(&client.closed));
+        let reader = thread::spawn(move || {
+            read_lines(&br#"{"request_id":"c1","outcome":"missing"}"#[..], &guard);
+        });
+        let waited = Instant::now();
+        while !client.closed.load(Ordering::SeqCst) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(5),
+                "the latch shows the end while the last line waits"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        let outcome = client.exchange::<ReadAnswer>(&read_request(5000), Duration::from_secs(5));
+        assert!(matches!(outcome, Outcome::Closed));
+        assert!(queue.try_recv().is_err(), "no line was handed over");
+        assert!(client.take_end());
+        reader.join().unwrap();
+    }
+
+    /// The latch is set early for a last line with no newline alone: a line with its newline, and the full prefix
+    /// of a longer line, leave it unset while the output stays open.
+    #[test]
+    fn a_line_with_its_newline_or_a_long_line_s_prefix_sets_no_latch() {
+        let (source, mut output) = std::io::pipe().unwrap();
+        let mut input = vec![b'x'; MAX_LINE_BYTES];
+        input.extend_from_slice(b"x\nshort\n");
+        // The writing thread keeps the output open until the test drops it, and writes past a pipe's buffer.
+        let writing = thread::spawn(move || {
+            output.write_all(&input).unwrap();
+            output
+        });
+        let (sender, events) = mpsc::sync_channel(4);
+        let closed = Arc::new(AtomicBool::new(false));
+        let guard = EndOnExit(sender, Arc::clone(&closed));
+        let reader = thread::spawn(move || read_lines(BufReader::new(source), &guard));
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(Event::Line(line)) if line == b"short\n"
+        ));
+        assert!(!closed.load(Ordering::SeqCst), "the output stays open");
+        drop(writing.join().unwrap());
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(Event::End)
+        ));
+        reader.join().unwrap();
+    }
+
+    /// The encoding takes a request whose line, with its newline, comes to the bound, and refuses one a byte longer.
+    /// Each `\u{1}` of a field takes six bytes of the line and each `x` one, and the keys are of one length, so
+    /// serde's lengths of the line tell how many of each bring it to the bound.
     #[test]
     fn the_encoding_stops_at_the_line_bound() {
-        let mut line = Bounded(Vec::new());
-        assert!(line.write_all(&vec![b'x'; MAX_LINE_BYTES - 1]).is_ok());
-        assert!(line.write(b"x").is_err());
-        assert_eq!(line.0.len(), MAX_LINE_BYTES - 1);
+        let find = |full: usize, escaped: usize, plain: usize| {
+            let candidates = (0..=full)
+                .map(|n| crate::Candidate {
+                    source: "memory".to_owned(),
+                    key: format!("k-{n:04}"),
+                    revision: 1,
+                    fields: vec![if n < full {
+                        "\u{1}".repeat(4000)
+                    } else {
+                        "\u{1}".repeat(escaped) + &"x".repeat(plain)
+                    }],
+                })
+                .collect();
+            Request::Find(FindRequest {
+                request_id: "c7".to_owned(),
+                handle: "h-1".to_owned(),
+                query: "alpha".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 3,
+                deadline_ms: 5000,
+                candidates: Some(candidates),
+            })
+        };
+        let length = |request: &Request| serde_json::to_vec(request).unwrap().len();
+        let base = length(&find(0, 0, 0));
+        let full = (MAX_LINE_BYTES - 1 - base) / (length(&find(1, 0, 0)) - base);
+        let left = MAX_LINE_BYTES - 1 - length(&find(full, 0, 0));
+        let (escaped, plain) = (left / 6, left % 6);
+        let line = encode(&find(full, escaped, plain)).expect("a line at the bound is encoded");
+        assert_eq!(line.len(), MAX_LINE_BYTES);
+        assert!(line.ends_with(b"\n"));
+        let over = find(full, escaped, plain + 1);
+        assert!(
+            over.in_range(),
+            "the longer request is refused for its line alone"
+        );
+        assert!(encode(&over).is_none());
     }
 
     thread_local! {

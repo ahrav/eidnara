@@ -4,26 +4,28 @@
 //! the `stale` cases alone go unserved.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaseResult, Needed, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
-    fixtures_dir, load_cases, run_dir,
+    CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement,
+    StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
-    ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
+    Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{Gateway, MEMORY_SOURCE, Received, SeedMemory, SeedStatement, Written};
+use portable_gateway::{
+    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
+};
 
-use super::{Daemon, admitted};
+use super::support::direct_host::FixtureProcess;
+use super::{Daemon, bind_request};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
 
 /// What the provider remembers of a workspace a case states.
-#[derive(Clone)]
 struct Workspace {
     directory: Option<String>,
     existing_project: bool,
@@ -38,16 +40,18 @@ struct Kept {
     lineage: String,
 }
 
-/// One case's store: a fixture daemon of its own, the directory its case directories stand in, and its gateways.
+/// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
+/// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
+/// the daemon admits five connections, and a case binds up to five gateways at once.
 struct Store {
-    daemon: Daemon,
-    _root: tempfile::TempDir,
+    fixture: FixtureProcess,
+    config: GatewayConfig,
+    _dirs: [tempfile::TempDir; 3],
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Workspace>,
     memories: HashMap<String, Kept>,
     scan_bound: Option<u32>,
     puts: usize,
-    bound: HashSet<String>,
     killed: bool,
 }
 
@@ -59,6 +63,27 @@ struct Library {
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
     ProviderError(format!("{what}: {error:?}"))
+}
+
+/// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
+/// connection for some milliseconds behind its close, so a seed sent right after another's end can be refused
+/// `daemon_unreachable` while nothing was sent. The tests' own resend helper checks the store's tip around a
+/// refused attempt through a client of its own; this form holds no connection, since a case binds up to five
+/// gateways at once and the daemon admits five connections.
+async fn admitted(
+    config: &GatewayConfig,
+    request: &BindRequest,
+    statement: &SeedStatement<'_>,
+) -> Result<Written, SeedError> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match seed(config, request, statement).await {
+            Err(SeedError::Refused(Refusal::DaemonUnreachable)) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            answer => return answer,
+        }
+    }
 }
 
 impl Library {
@@ -89,7 +114,7 @@ impl Library {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
                 }
-                drop(store.daemon);
+                drop(store.fixture);
             });
         }
     }
@@ -108,15 +133,10 @@ impl Store {
             ProviderError("a memory of a workspace no statement named".to_owned())
         })?;
         Ok(BindRequest {
-            request_id: "seed".to_owned(),
-            versions: vec![1],
-            workspace: workspace.to_owned(),
-            principal: SEEDER.0.to_owned(),
             host_session: SEEDER.1.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
             directory: stated.directory.clone(),
             existing_project: stated.existing_project,
+            ..bind_request("seed", &[1], workspace, SEEDER.0)
         })
     }
 
@@ -130,7 +150,7 @@ impl Store {
 
     /// The gateway `name`, started at its first call.
     fn gateway(&mut self, name: &str) -> &mut Gateway {
-        let config = self.daemon.config();
+        let config = self.config.clone();
         let scan_bound = self.scan_bound;
         self.gateways.entry(name.to_owned()).or_insert_with(|| {
             let gateway = Gateway::new(config);
@@ -150,17 +170,25 @@ impl Provider for Library {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.end_store();
         let daemon = self.runtime.block_on(Daemon::start());
+        let config = daemon.config();
+        let Daemon {
+            fixture,
+            client,
+            scratch,
+            _state: state,
+        } = daemon;
+        self.runtime.block_on(async move { drop(client) });
         let root = tempfile::tempdir().map_err(|error| failed("a root", error))?;
         let path = root.path().to_str().expect("a UTF-8 root").to_owned();
         self.store = Some(Store {
-            daemon,
-            _root: root,
+            fixture,
+            config,
+            _dirs: [scratch, state, root],
             gateways: HashMap::new(),
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             scan_bound,
             puts: 0,
-            bound: HashSet::new(),
             killed: false,
         });
         Ok(Opened { root: path })
@@ -168,7 +196,7 @@ impl Provider for Library {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let (runtime, store) = self.parts()?;
-        let config = store.daemon.config();
+        let config = store.config.clone();
         match statement {
             Statement::Workspace {
                 workspace,
@@ -267,8 +295,10 @@ impl Provider for Library {
         match state {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
-                store.daemon.fixture.kill();
-                store.killed = true;
+                if !store.killed {
+                    store.fixture.kill();
+                    store.killed = true;
+                }
                 Ok(())
             }
             StoreState::Behind { .. } => Err(ProviderError(
@@ -298,15 +328,24 @@ impl Provider for Library {
             }
         };
         let (runtime, store) = self.parts()?;
-        if !store.killed {
-            let held = 1 + store.bound.len() as u64;
-            runtime.block_on(store.daemon.await_live_connections(held));
-        }
-        let name = gateway;
-        let answer = runtime.block_on(store.gateway(name).bind(&request));
-        if matches!(answer.body, BindBody::Bound { .. }) {
-            store.bound.insert(name.to_owned());
-        }
+        // The daemon counts a closed connection for some milliseconds behind its close, so a Bind that follows a
+        // seed or a close can be refused `daemon_unreachable` while a connection is free; while the daemon runs,
+        // such a Bind is sent again.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let answer = loop {
+            let answer = runtime.block_on(store.gateway(gateway).bind(&request));
+            let unreachable = matches!(
+                answer.body,
+                BindBody::Refused {
+                    refusal: Refusal::DaemonUnreachable,
+                    ..
+                }
+            );
+            if !unreachable || store.killed || Instant::now() >= deadline {
+                break answer;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
         Ok(answer)
     }
 
@@ -315,7 +354,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Find(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -331,7 +372,7 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.find(&request, Received::now())))
+        Ok(runtime.block_on(gateway.find(&request, received)))
     }
 
     fn read(
@@ -339,7 +380,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Instant::now();
+        let request = match decode_request(&line) {
             Ok(Request::Read(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -355,12 +398,11 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.read(&request, Instant::now())))
+        Ok(runtime.block_on(gateway.read(&request, received)))
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         let (runtime, store) = self.parts()?;
-        store.bound.remove(gateway);
         if let Some(gateway) = store.gateways.remove(gateway) {
             runtime.block_on(gateway.close());
         }
@@ -402,8 +444,12 @@ fn every_case_file_runs_through_the_library() {
         "the stale cases need the derived source"
     );
     let mut library = Library::new();
-    let report = run_dir(&mut library, &fixtures_dir(), "gateway-library").expect("the cases run");
-    assert_eq!(report.cases.len(), cases.len());
+    let report = run(&mut library, &cases, "gateway-library");
+    let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
+    let ran: Vec<&str> = (report.cases.iter())
+        .map(|case| case.name.as_str())
+        .collect();
+    assert_eq!(ran, loaded, "each loaded case runs once, in order");
     let mismatched: Vec<String> = (report.cases.iter())
         .filter_map(|case| {
             let expected = if unserved.contains(&case.name) {
@@ -417,12 +463,95 @@ fn every_case_file_runs_through_the_library() {
         })
         .collect();
     assert!(mismatched.is_empty(), "{mismatched:#?}");
-    let reported: HashSet<String> = report
-        .not_served
-        .iter()
-        .map(|case| case.case.clone())
+    let not_served: Vec<NotServed> = (cases.iter())
+        .filter(|case| unserved.contains(&case.name))
+        .map(|case| NotServed {
+            case: case.name.clone(),
+            capability: stale.clone(),
+        })
         .collect();
-    assert_eq!(reported, unserved);
+    assert_eq!(report.not_served, not_served);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
+}
+
+/// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored
+/// memory's content, and behind each of them the same Read answers `unavailable` and a fresh Bind is refused with
+/// `daemon_unreachable`.
+#[test]
+fn a_store_stated_unavailable_twice_stays_unavailable() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let workspace = Statement::Workspace {
+        workspace: "w".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    library.seed(&workspace).expect("a workspace");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".to_owned(),
+            summary: "stored before the outage".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "w".to_owned(),
+        memory,
+    };
+    let stored = (library.seed(&put).expect("a put")).expect("a stored memory");
+    let sent = |request| Sent {
+        request,
+        extra: serde_json::Map::new(),
+    };
+    let bind = |library: &mut Library, gateway: &str| {
+        let request = bind_request("b-1", &[1], "w", "p-1");
+        (library.bind(gateway, &sent(request)).expect("a Bind")).body
+    };
+    let BindBody::Bound { handle, .. } = bind(&mut library, "g") else {
+        panic!("the first Bind is refused");
+    };
+    let read = |library: &mut Library| {
+        let request = ReadRequest {
+            request_id: "r-1".to_owned(),
+            handle: handle.clone(),
+            source: "memory".to_owned(),
+            key: stored.key.clone(),
+            revision: stored.revision,
+            deadline_ms: 5000,
+        };
+        let sent = Sent {
+            request,
+            extra: serde_json::Map::new(),
+        };
+        (library.read("g", &sent).expect("a Read")).body
+    };
+    let before = read(&mut library);
+    assert!(
+        matches!(before, ReadBody::Answered(ReadOutcome::Content { .. })),
+        "{before:?}"
+    );
+    for statement in ["the first statement", "the second statement"] {
+        (library.set_store(&StoreState::Unavailable)).expect(statement);
+        let after = read(&mut library);
+        assert_eq!(
+            after,
+            ReadBody::Answered(ReadOutcome::Unavailable),
+            "behind {statement}"
+        );
+        let refused = bind(&mut library, "h");
+        assert!(
+            matches!(
+                refused,
+                BindBody::Refused {
+                    refusal: Refusal::DaemonUnreachable,
+                    ..
+                }
+            ),
+            "behind {statement}: {refused:?}"
+        );
+    }
 }
