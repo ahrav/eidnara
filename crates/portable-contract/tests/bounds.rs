@@ -81,3 +81,53 @@ fn the_crate_depends_on_serde_and_serde_json_alone() {
         ]
     );
 }
+
+#[test]
+fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "-p",
+            "portable-contract",
+            "--edges",
+            "normal,build",
+            "--locked",
+            "--offline",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--target",
+            "all",
+            "--manifest-path",
+        ])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).unwrap();
+    let mut packages = tree.lines();
+    assert!(packages.next().unwrap().starts_with("portable-contract "));
+    let reached: Vec<&str> = packages.collect();
+    assert!(
+        reached
+            .iter()
+            .any(|package| package.starts_with("serde_json "))
+    );
+    for package in reached {
+        for (_, source) in package
+            .match_indices(" (")
+            .map(|(at, _)| package.split_at(at + 2))
+        {
+            let drive = matches!(source.as_bytes().get(1..3), Some(b":\\" | b":/"));
+            assert!(
+                !source.starts_with(['/', '\\']) && !drive,
+                "{package} resolves to a path"
+            );
+        }
+    }
+}

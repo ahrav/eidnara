@@ -308,6 +308,8 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
     ));
     refused_with_id(r#"{"write":{"request_id":"r-1"}}"#);
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
+    refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);
+    refused_without_id(r#"{"read":{"request_id":"r-1"},"read":{"request_id":"r-1"}}"#);
     for line in ["[]", "", "not json", "{}"] {
         refused_without_id(line);
     }
@@ -431,7 +433,7 @@ fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_
 }
 
 #[test]
-fn the_request_id_is_read_from_a_refused_line_whatever_else_it_holds() {
+fn the_request_id_is_read_past_an_unknown_deep_value_and_only_as_a_string() {
     let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
     refused_with_id(&READ.replace(r#""key":"k""#, &format!(r#""key":"k","x":{deep}"#)));
     refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":7"#));
@@ -524,7 +526,7 @@ fn the_request_id_of_each_operation_is_bounded_and_read_back() {
 
 #[test]
 fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands() {
-    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\n \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
+    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\t \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
     assert_eq!(
         decode_request(reordered.as_bytes()),
         decode_request(READ.as_bytes())
@@ -538,6 +540,15 @@ fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever
     refused_echoing(&escaped_bound, &"r".repeat(128));
     refused_without_id(&format!("{READ} {READ}"));
     refused_without_id(&format!("{READ}x"));
+    let split = READ.replace(r#""key":"k","#, "\"key\":\"k\",\n");
+    refused_without_id(&split);
+    refused_without_id(&format!("{split}\n"));
+    refused_without_id(&format!("{READ}\n{READ}"));
+    let escaped_line_feed = READ.replace(r#""key":"k""#, r#""key":"k\nl""#);
+    let Ok(Request::Read(read)) = decode_request(escaped_line_feed.as_bytes()) else {
+        panic!("{escaped_line_feed} is refused")
+    };
+    assert_eq!(read.key, "k\nl");
 }
 
 #[test]
