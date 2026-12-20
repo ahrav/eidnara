@@ -9,14 +9,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use portable_contract::{FindAnswer, FindRequest, ReadAnswer, ReadRequest};
+use portable_contract::{FindRequest, ReadAnswer, ReadRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedMemory,
-    SeedStatement, Unreachable, Wire, Written,
+    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Route, Rows, SeedMemory, SeedStatement,
+    Unreachable, Wire, Written,
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of, start};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start};
 
 /// The query every memory of these tests matches.
 const QUERY: &str = "release caution";
@@ -32,17 +32,6 @@ async fn put(config: &GatewayConfig, workspace: &str, name: &str, text: &str) ->
         writer: "agent:test",
     };
     seeded(config, workspace, &statement).await
-}
-
-/// Seeds `statement` in the unmapped workspace `workspace`.
-async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
-    admitted(
-        config,
-        &bind_request("s", &[1], workspace, "p-1"),
-        statement,
-    )
-    .await
-    .expect("seeded")
 }
 
 /// A disposition operation of `kernel.commit`; a dispute cites a repository file, the evidence it must carry.
@@ -105,25 +94,10 @@ fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
     }
 }
 
-/// The bytes of a Find's answer, received at [`start`], where the gateways' clock stands, so the fixture's own work,
-/// a dispute a seam makes among it, spends none of a request's budget.
-async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let received = Received {
-        at: start(),
-        ..Received::now()
-    };
-    let answer: FindAnswer = gateway.find(request, received).await;
-    serde_json::to_vec(&answer).unwrap()
-}
-
 /// The bytes of a Read's answer, received at [`start`].
 async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Vec<u8> {
     let answer: ReadAnswer = gateway.read(request, start()).await;
     serde_json::to_vec(&answer).unwrap()
-}
-
-fn decoded(answer: &[u8]) -> Value {
-    serde_json::from_slice(answer).unwrap()
 }
 
 /// A result of `written` with `label`, or with no label where it is `None`.

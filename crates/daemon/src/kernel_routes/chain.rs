@@ -12,6 +12,7 @@
 
 use std::time::{Duration, Instant};
 
+use context_core::redaction::reject_secret_text;
 use host_runtime::RouteHandle;
 use kernel::{
     Disposition, Envelope, KernelError, ObjectState, ScopeTermFilter, SupersessionPredecessors,
@@ -141,18 +142,24 @@ fn head_caution(
         return Ok(None);
     }
     let head_id = head.object.object_id.as_str();
-    let served = envelope
+    let Some(row) = envelope
         .served_rows_for(&[head_id], Some(scope))?
-        .get(head_id)
-        .map_or(SurfaceVisibility::Hidden, |row| {
-            row.visibility(Surface::ExplicitSearch)
-        });
-    if served != SurfaceVisibility::Labeled {
-        return Ok(None);
-    }
-    let disposition = envelope
-        .subject_admission(head_id)?
-        .map(|(own, _)| own.disposition);
+        .remove(head_id)
+    else {
+        return Ok(reject_secret_text(head_id)
+            .is_err()
+            .then_some(Caution::Disputed));
+    };
+    let served = row.visibility(Surface::ExplicitSearch);
+    let disposition = if served == SurfaceVisibility::Labeled {
+        match envelope.subject_admission(head_id) {
+            Ok(own) => own.map(|(own, _)| own.disposition),
+            Err(KernelError::AdmissionPolicy) => return Ok(Some(Caution::Disputed)),
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
     Ok(caution(served, disposition))
 }
 

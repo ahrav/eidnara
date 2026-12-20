@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of, insert_decision};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, seeded};
 
 /// A put as the memory tool writes one, by `agent:test`.
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
@@ -25,22 +25,6 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
         memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     }
-}
-
-/// Seeds `statement` in the unmapped workspace `workspace`, sent again while the daemon still ends the connection
-/// of the call before it.
-async fn seeded(
-    config: &portable_gateway::GatewayConfig,
-    workspace: &str,
-    statement: &SeedStatement<'_>,
-) -> Written {
-    admitted(
-        config,
-        &bind_request("s", &[1], workspace, "p-1"),
-        statement,
-    )
-    .await
-    .expect("seeded")
 }
 
 fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> ReadRequest {

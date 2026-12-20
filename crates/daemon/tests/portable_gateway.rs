@@ -28,9 +28,11 @@ use std::path::Path;
 use std::process::Command;
 
 use host_runtime::{Client, ClientRoute, RouteIdentity, RouteTarget, TargetKind};
-use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, FindAnswer, FindRequest, MAX_REVISION, Operation, Refusal,
+};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, SeedError, SeedMemory, SeedStatement, Written,
+    Denied, Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written,
     internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
@@ -248,6 +250,29 @@ async fn admitted(
             answer => return answer,
         }
     }
+}
+
+async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+    admitted(
+        config,
+        &bind_request("s", &[1], workspace, "p-1"),
+        statement,
+    )
+    .await
+    .expect("seeded")
+}
+
+async fn find<D: portable_gateway::Daemon>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
+    let received = Received {
+        at: start(),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(request, received).await;
+    serde_json::to_vec(&answer).unwrap()
+}
+
+fn decoded(answer: &[u8]) -> Value {
+    serde_json::from_slice(answer).unwrap()
 }
 
 fn bind_request(

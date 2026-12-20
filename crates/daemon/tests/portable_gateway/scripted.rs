@@ -400,23 +400,37 @@ fn chains(ids: &[&str]) -> Option<Value> {
         .map(|id| match *id {
             "absent" => json!({"state": "absent"}),
             "unresolved" => json!({"state": "unresolved"}),
-            id => {
-                let mut entry = json!({
-                    "state": "resolved",
-                    "first_id": first_id(id),
-                    "head_id": if id == "moved" { "moved-head" } else { id },
-                    "head_first_id": format!("head-first-{id}"),
-                    "head_revision": 1,
-                    "head_live": id != "dead",
-                });
-                if id != "dead" {
-                    entry["caution"] = json!("inferred");
-                }
-                entry
-            }
+            id => resolved_entry(
+                &first_id(id),
+                if id == "moved" { "moved-head" } else { id },
+                &format!("head-first-{id}"),
+                1,
+                id != "dead",
+            ),
         })
         .collect();
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
+}
+
+fn resolved_entry(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    live: bool,
+) -> Value {
+    let mut entry = json!({
+        "state": "resolved",
+        "first_id": first_id,
+        "head_id": head_id,
+        "head_first_id": head_first_id,
+        "head_revision": revision,
+        "head_live": live,
+    });
+    if live {
+        entry["caution"] = json!("inferred");
+    }
+    entry
 }
 
 /// `step`, a lookup, with the caution of its entry at `position` set to `caution`, or taken out where it is `None`.
@@ -534,13 +548,13 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
                 false,
             ),
         ),
-        lookup(100, &ranked),
+        with_caution(lookup(100, &ranked), 3, None),
         served,
     ]);
     let found = fixture
         .find(&find_request(&handle, "alpha beta", 4, 1000))
         .await;
-    let last = json!({"source": "memory", "key": "first-m-60", "revision": MAX_REVISION, "label": "inferred"});
+    let last = json!({"source": "memory", "key": "first-m-60", "revision": MAX_REVISION});
     let results = vec![result("m-80"), result("m-72"), result("x-64"), last];
     assert_eq!(found, answer(results, complete()));
     assert_eq!(
@@ -870,14 +884,13 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(busy(), false)),
         chain(0, chains(&["unresolved", "m-3"])),
-        lookup(0, &["busy"]),
+        with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
         heads(0, &["busy", "m-3"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(
-        found,
-        answer(vec![result("busy"), result("m-3")], complete())
-    );
+    let mut retried = result("busy");
+    retried["label"] = json!("outdated");
+    assert_eq!(found, answer(vec![retried, result("m-3")], complete()));
     fixture.calls();
 
     // A second lookup the daemon fails leaves out the rows it asked for alone.
@@ -1249,16 +1262,21 @@ async fn heads_past_one_answer_are_read_again() {
         ]
     };
     let ids = ["m-3", "m-2", "m-1"];
+    let mut worded = with_caution(lookup(0, &ids), 0, Some("disputed"));
+    worded = with_caution(worded, 1, Some("outdated"));
     fixture.script(vec![
         read(0, page(rows(), false)),
-        lookup(0, &ids),
+        worded,
         heads_page(&["m-1"], true),
         heads_page(&["m-3"], true),
         heads_page(&["m-2"], false),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
     let results: Vec<Value> = ids.iter().map(|id| result(id)).collect();
-    assert_eq!(found, answer(results.clone(), complete()));
+    let mut labeled = results.clone();
+    labeled[0]["label"] = json!("disputed");
+    labeled[1]["label"] = json!("outdated");
+    assert_eq!(found, answer(labeled, complete()));
     let calls = fixture.calls();
     assert_eq!(calls[2], Call::Heads(head_ids(&ids), None, limit_ms(1000)));
     assert_eq!(
@@ -1422,18 +1440,10 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
 /// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`; a live
 /// head's caution is `inferred`, and a head that is not live has none, as the route answers it.
 fn chain_to(head_id: &str, key: &str, live: bool) -> Option<Value> {
-    let mut entry = json!({
-        "state": "resolved",
-        "first_id": "asked",
-        "head_id": head_id,
-        "head_first_id": key,
-        "head_revision": 7,
-        "head_live": live,
-    });
-    if live {
-        entry["caution"] = json!("inferred");
-    }
-    Some(json!({"chains": [entry], "state": {"kind": "available"}}))
+    Some(json!({
+        "chains": [resolved_entry("asked", head_id, key, 7, live)],
+        "state": {"kind": "available"},
+    }))
 }
 
 /// One `kernel.chain` entry in the state `state`, such as `absent`, `unresolved` or a word the gateway does not know.
@@ -1657,7 +1667,6 @@ async fn a_read_compares_only_after_the_head_is_read() {
     let mut at_bound = head("h-1", 3);
     at_bound["object"]["source_kind"] = json!("k".repeat(4096));
     at_bound["object"]["source_id"] = json!("l".repeat(4096));
-    at_bound["labeled"] = json!(false);
     at_bound["decision"]["payload"]["summary"] = json!("t".repeat(512 * 1024));
     fixture.script(vec![
         with_caution(chain(0, chain_to("h-1", "current", true)), 0, None),

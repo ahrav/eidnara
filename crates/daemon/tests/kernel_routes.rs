@@ -8198,3 +8198,103 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// `explicit_search` serves heads with policy revision 0; the kernel's prior
+/// loader refuses their admission rows.
+#[tokio::test]
+async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    for index in [1, 2] {
+        let created = daemon
+            .commit(
+                &format!("create-{index}"),
+                vec![insert_decision(index)],
+                vec![],
+            )
+            .await;
+        assert_state(&created, "available", None);
+    }
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["labeled"] == true),
+        "{read}"
+    );
+    let mut refused = resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
+    );
+    refused["caution"] = json!("disputed");
+    let chains = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            refused,
+            candidate(
+                "decision-object-2",
+                "decision-object-2",
+                "decision-object-2",
+                2,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_hidden_live_head_resolves_with_no_caution() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let mut secret = decision_spec(1);
+    secret["sensitivity"] = json!("secret");
+    let created = daemon
+        .commit(
+            "create",
+            vec![json!({"op": "insert_decision", "spec": secret})],
+            vec![],
+        )
+        .await;
+    assert_state(&created, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
+    assert!(object_ids(&daemon.read("explicit_search", None).await).is_empty());
+    let hidden = daemon.chain(&["decision-object-1"]).await;
+    assert_eq!(
+        hidden["chains"],
+        json!([resolved(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+            true,
+        )])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
