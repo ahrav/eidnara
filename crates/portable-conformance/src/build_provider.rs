@@ -21,7 +21,8 @@
 //! a gateway's output has ended, `unavailable`, and a later Bind starts a new gateway.
 //!
 //! Seeding writes the marker file into the managed directory under the data root once, and runs the seeding mode
-//! with the statement in its arguments, each of at most 131,071 bytes, the Linux bound of one argument. A memory's
+//! with the statement in its arguments, each part of at most 131,071 bytes, the Linux bound of one argument, behind
+//! a `--seed` flag of its own. A memory's
 //! key is the object id of its first write, and the provider keeps its latest head for corrections. A seed refused
 //! as unreachable wrote nothing and is sent again; one whose outcome is unknown is sent again under the same key,
 //! which replays it or commits it once, and the same unknown word on two sends in a row fails the case.
@@ -309,8 +310,10 @@ impl BuildProvider {
             self.marked = true;
         }
         let text = statement.to_string();
-        let mut args = vec!["gateway", "--seed"];
-        args.extend(arguments(&text));
+        let mut args = vec!["gateway"];
+        for part in arguments(&text) {
+            args.extend(["--seed", part]);
+        }
         let deadline = Instant::now() + RESEND_WINDOW;
         let mut unknown: Option<String> = None;
         for _ in 0..MAX_SEED_SENDS {
@@ -379,7 +382,7 @@ impl BuildProvider {
     }
 }
 
-/// `text` cut into arguments of at most [`MAX_ARGUMENT_BYTES`], each at a character boundary; the seeding mode
+/// `text` cut into parts of at most [`MAX_ARGUMENT_BYTES`], each at a character boundary; the seeding mode
 /// joins them.
 fn arguments(mut text: &str) -> Vec<&str> {
     let mut parts = Vec::new();

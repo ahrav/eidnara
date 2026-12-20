@@ -248,6 +248,29 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
 }
 
+/// A statement longer than one process argument is seeded in parts, each behind its own `--seed` flag, and cut at
+/// character boundaries: a memory whose rationale holds 70,000 three-byte characters, 210,000 bytes, is found and
+/// read back whole.
+#[test]
+fn a_statement_longer_than_one_argument_is_seeded_in_parts() {
+    let rationale = "\u{20ac}".repeat(70_000);
+    let case = serde_json::json!({"name": "long", "steps": [
+        {"workspace": {"name": "a"}},
+        {"put": {"memory": "long", "workspace": "a", "category": "DECISION", "summary": "golf",
+            "rationale": rationale, "writer": "assistant", "lineage": "long"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"find": {"gateway": "g", "query": "golf", "sources": ["memory"], "limit": 5, "deadline_ms": 5000,
+            "expect": {"count": 1, "includes": ["long"]}}},
+        {"read": {"gateway": "g", "source": "memory", "key": {"latest": "long"}, "deadline_ms": 5000,
+            "expect": {"outcome": "content", "memory": "long"}}}
+    ]});
+    let case = serde_json::from_value(case).expect("a case");
+    let build = Build::new();
+    let report = run(&mut build.provider(), &[case], HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects two.
 const UNMET: &str = r#"{"name": "unmet", "capability": {"source": "memory", "operation": "find"}, "steps": [
     {"workspace": {"name": "a"}},
