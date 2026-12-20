@@ -166,7 +166,9 @@ fn complete() -> Value {
 /// that rank first and that the explicit-search surface hides, by the class `secret` and by a rejection, and a row
 /// whose revision passes 2^53-1, which is not served. The workspace's own `sensitive` memory is found with its
 /// label as any other. The answer's keys are the rows' first ids, and it holds the results and one report alone.
-/// The other workspace's own Find reads its pages and stops at a scan bound of one row with `scan_bound`.
+/// The other workspace's own Find at limit 32 stops at a scan bound of one row with `scan_bound` after its first
+/// page, which holds fewer rows that match every term than the limit, with two more on the page it did not read;
+/// each row the page read is a result, though the results' heads pass one answer's byte budget.
 #[tokio::test]
 async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let daemon = Daemon::start().await;
@@ -265,8 +267,14 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
             .bind(&bind_request("b-2", &[1], "ws-beta", "p-1"))
             .await,
     );
-    let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 1)).await);
-    assert_eq!(answer["results"].as_array().unwrap().len(), 1, "{answer}");
+    let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 32)).await);
+    let results = answer["results"].as_array().unwrap();
+    let keys: std::collections::BTreeSet<&str> = results
+        .iter()
+        .map(|result| result["key"].as_str().unwrap())
+        .collect();
+    assert!((9..LARGE_ROWS).contains(&keys.len()), "{}", keys.len());
+    assert_eq!(keys.len(), results.len(), "each result once");
     assert_eq!(
         answer["sources"],
         json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
@@ -363,6 +371,12 @@ impl Seam for Between<'_> {
 async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
+    seeded(
+        &config,
+        "ws-alpha",
+        &put("bottom", "alpha beta, below the cut"),
+    )
+    .await;
     let oldest = seeded(
         &config,
         "ws-alpha",
@@ -426,26 +440,29 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     assert_eq!(pages.load(Ordering::SeqCst), 2, "the scan read two pages");
 
     // PC5 over the wire: with one millisecond left, the first page's call gets that millisecond as its limit and
-    // ends unanswered, where a page that ignored the limit would arrive and answer `partial`.
-    let late = Received {
-        at: Instant::now() - Duration::from_millis(4_999),
-        ..Received::now()
-    };
-    let answer: FindAnswer = gateway
-        .find(&find_request(&handle, "alpha beta", 4), late)
-        .await;
-    assert_eq!(
-        pages.load(Ordering::SeqCst),
-        3,
-        "the first page's call was sent"
+    // ends unanswered, where a page that ignored the limit would arrive and answer `partial`. A Find whose budget
+    // ended before the call was sent proves nothing, so the case runs until one call is sent.
+    let unavailable = found(
+        vec![],
+        json!({"source": "memory", "outcome": "unavailable"}),
     );
-    assert_eq!(
-        serde_json::to_value(&answer).unwrap(),
-        found(
-            vec![],
-            json!({"source": "memory", "outcome": "unavailable"})
-        )
-    );
+    let mut sent = false;
+    for _ in 0..20 {
+        let before = pages.load(Ordering::SeqCst);
+        let late = Received {
+            at: Instant::now() - Duration::from_millis(4_999),
+            ..Received::now()
+        };
+        let answer: FindAnswer = gateway
+            .find(&find_request(&handle, "alpha beta", 4), late)
+            .await;
+        assert_eq!(serde_json::to_value(&answer).unwrap(), unavailable);
+        if pages.load(Ordering::SeqCst) > before {
+            sent = true;
+            break;
+        }
+    }
+    assert!(sent, "no late Find sent its first page");
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.

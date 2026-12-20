@@ -11,8 +11,8 @@
 //! the same bounds; they check again only the fields that decide the workspace's identity.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find
-//! the pages of `kernel.read`, one `kernel.chain` and a `kernel.read` of the results' heads. [`Wire`] is the seam
-//! over the internal client.
+//! the pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads. [`Wire`] is the seam over
+//! the internal client.
 //!
 //! # Identity
 //!
@@ -333,11 +333,11 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions whose stored revision is at most 2^53-1 and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each
-    /// result's key from one chain lookup, and leaves out a result whose head a read at the tip does not serve, so
-    /// no record hidden since the scan read it is returned. The whole Find has one budget, `deadline_ms` from
-    /// `received`, and each call to the daemon gets what is left of it as its time limit. Find writes nothing and keeps no row beyond
-    /// its answer, which holds no store position, score or count of rows read.
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
+    /// key from one chain lookup, and leaves out a result whose head no read at the tip serves, so no record hidden
+    /// before the read of its head is returned. The whole Find has one budget, `deadline_ms` from `received`, and
+    /// each call to the daemon gets what is left of it as its time limit. Find writes nothing and keeps no row
+    /// beyond its answer, which holds no store position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());

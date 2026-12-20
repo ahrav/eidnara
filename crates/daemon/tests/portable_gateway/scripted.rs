@@ -338,9 +338,8 @@ fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
 }
 
 /// A chain answer that names each id's own first id `first-<id>`, its head `head-<id>` and its head's first id
-/// `head-first-<id>`; the
-/// ids `absent` and `unresolved` answer those states, `no-key` and `long-key` a first id of 0 and 513 bytes, and
-/// `dead` a head that is not live.
+/// `head-first-<id>`; the ids `absent` and `unresolved` answer those states, `no-key` and `long-key` a first id
+/// of 0 and 513 bytes, and `dead` a head that is not live.
 fn chains(ids: &[&str]) -> Option<Value> {
     let chains: Vec<Value> = ids
         .iter()
@@ -922,11 +921,13 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 500)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
+    assert_eq!(fixture.calls().len(), 3);
 }
 
 /// A read of the heads whose answer passes the daemon's byte budget comes back truncated: the heads it left out
-/// are read again, and only heads no read serves are left out; a truncated answer that serves no head ends the
-/// reads.
+/// are read again, by id and in whatever order the answers serve them, as long as the answers need, and only heads
+/// no read serves are left out; a truncated answer that serves no new head ends the reads, and a read that fails
+/// leaves out every result.
 #[tokio::test]
 async fn heads_past_one_answer_are_read_again() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -942,18 +943,44 @@ async fn heads_past_one_answer_are_read_again() {
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&ids)),
+        heads_page(&["m-1"], true),
         heads_page(&["m-3"], true),
-        heads_page(&["m-2", "m-1"], false),
+        heads_page(&["m-2"], false),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
-    let results = ids.iter().map(|id| result(id)).collect();
-    assert_eq!(found, answer(results, complete()));
+    let results: Vec<Value> = ids.iter().map(|id| result(id)).collect();
+    assert_eq!(found, answer(results.clone(), complete()));
     let calls = fixture.calls();
     assert_eq!(calls[2], Call::Heads(head_ids(&ids), limit_ms(1000)));
     assert_eq!(
         calls[3],
-        Call::Heads(head_ids(&["m-2", "m-1"]), limit_ms(1000))
+        Call::Heads(head_ids(&["m-3", "m-2"]), limit_ms(1000))
     );
+    assert_eq!(calls[4], Call::Heads(head_ids(&["m-2"]), limit_ms(1000)));
+    // Small heads take one read.
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&ids)),
+        heads(0, &ids),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(found, answer(results, complete()));
+    assert_eq!(fixture.calls().len(), 3);
+
+    let failed = Step {
+        kind: Kind::Heads,
+        took: Duration::ZERO,
+        body: None,
+    };
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&ids)),
+        heads_page(&["m-3"], true),
+        failed,
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+    fixture.calls();
 
     fixture.script(vec![
         read(0, page(rows(), false)),
