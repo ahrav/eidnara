@@ -4783,9 +4783,11 @@ mod tests {
     /// place of the command's live record, through `supersede_decision`, so
     /// a command's lineage is one supersession chain that grows by a link
     /// for each failed run, 64 a session and without a bound across
-    /// sessions. `kernel.chain` walks at most `MAX_CHAIN_HOPS` links back
-    /// from a head to its first id. The record of a command that failed
-    /// `MAX_CHAIN_HOPS + 2` times is live, is one row on explicit search, and
+    /// sessions. When this test was written `kernel.chain` walked at most
+    /// 1,024 links back from a head to its first id (`MAX_CHAIN_HOPS`), and
+    /// the test keeps that count as its own figure, so it stays this case
+    /// whatever the route's bound becomes. The record of a command that failed
+    /// 1,026 times is live, is one row on explicit search, and
     /// answers `unresolved` from then on, since its chain only grows: no key
     /// can name it, so the contract's Find reports a `read_interrupted` gap
     /// each time it ranks the record and a Read of its key answers
@@ -4804,6 +4806,10 @@ mod tests {
             Bounds, ChainEntry, MAX_CHAIN_HOPS, MAX_CHAIN_REPLY_BYTES, MAX_CHAIN_ROWS,
             chain_entries,
         };
+
+        /// The links of the longest chain the route resolved when the fault
+        /// was found.
+        const LINKS_FOUND: usize = 1_024;
         use crate::kernel_routes::project::ScopeFilter;
 
         let (directory, checkout) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -4880,18 +4886,18 @@ mod tests {
         };
 
         let first = fail(0);
-        // `MAX_CHAIN_HOPS` links: the last chain the bound holds.
+        // 1,024 links: the last chain the bound held.
         let mut newest = first.clone();
-        for run in 1..=MAX_CHAIN_HOPS {
+        for run in 1..=LINKS_FOUND {
             newest = fail(run);
         }
-        let at_bound = MAX_CHAIN_HOPS as i64 + 1;
+        let at_bound = LINKS_FOUND as i64 + 1;
         assert_eq!(live(), (newest.clone(), at_bound));
         assert_eq!(chain(&newest), resolved(&first, &newest, at_bound));
         assert_eq!(chain(&first), resolved(&first, &newest, at_bound));
 
         // One failed run more, in the seventeenth session of the project.
-        let newest = fail(MAX_CHAIN_HOPS + 1);
+        let newest = fail(LINKS_FOUND + 1);
         assert_eq!(live(), (newest.clone(), at_bound + 1));
         // The record is a row that a read of explicit search serves, labeled.
         let served = kernel
@@ -4911,7 +4917,7 @@ mod tests {
             [chain(&newest), chain(&first)],
             [current.clone(), current],
             "the live and the first record of a command that failed {} times",
-            MAX_CHAIN_HOPS + 2
+            LINKS_FOUND + 2
         );
     }
 }
