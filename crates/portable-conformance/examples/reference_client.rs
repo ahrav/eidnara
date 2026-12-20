@@ -1,10 +1,14 @@
 //! The reference client of the portable contract: it binds a workspace, finds with a query and reads the first
 //! result through the contract crate's client transport, and needs no harness, host system or model.
 //!
-//! `reference_client <workspace> <query> <gateway program> [<gateway argument>...]` starts the gateway and prints
-//! each answer that arrives as one JSON line, as the client decoded it. It exits with 0 when Bind was accepted, Find
-//! returned a result and Read answered with content, and with 1 otherwise, every answer it can encode again printed.
+//! `reference_client <workspace> <query> <gateway program> [<gateway argument>...]` starts the gateway. The client
+//! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
+//! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
+//! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
+//! write succeeds. It exits with 2 for a usage error and 1 otherwise.
 
+use std::ffi::OsString;
+use std::io::Write;
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
@@ -18,9 +22,14 @@ use serde::Serialize;
 const NAME: &str = "reference-client";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let usage = "usage: reference_client <workspace> <query> <gateway program> [<argument>...]";
     let [workspace, query, program, gateway_args @ ..] = args.as_slice() else {
-        eprintln!("usage: reference_client <workspace> <query> <gateway program> [<argument>...]");
+        eprintln!("{usage}");
+        return ExitCode::from(2);
+    };
+    let (Some(workspace), Some(query)) = (workspace.to_str(), query.to_str()) else {
+        eprintln!("{usage}, with the workspace and the query in UTF-8");
         return ExitCode::from(2);
     };
     let completed = Client::spawn(Command::new(program).args(gateway_args))
@@ -33,14 +42,14 @@ fn main() -> ExitCode {
     }
 }
 
-/// Prints an answer as one JSON line; false for one that holds a word this client cannot encode again.
+/// A serialization error lets the round trip continue; a standard output write error stops it.
 fn printed(answer: &impl Serialize) -> bool {
-    serde_json::to_string(answer)
-        .map(|line| println!("{line}"))
-        .map_err(|_| {
-            eprintln!("reference_client: an answer holds a word this client does not know")
-        })
-        .is_ok()
+    let Ok(line) = serde_json::to_string(answer) else {
+        let said = "reference_client: an answer holds a word this client does not know";
+        let _ = writeln!(std::io::stderr(), "{said}");
+        return true;
+    };
+    writeln!(std::io::stdout(), "{line}").is_ok()
 }
 
 /// Binds, finds and reads; true when all three answered as the module documentation states.
@@ -80,7 +89,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     let Some(first) = results.into_iter().next() else {
         return false;
     };
-    let read = ReadRequest {
+    let mut read = ReadRequest {
         request_id: String::new(),
         handle,
         source: first.source,
@@ -88,8 +97,17 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         revision: first.revision,
         deadline_ms: 5000,
     };
-    let Reply::Answer(read) = client.read(read) else {
-        return false;
-    };
-    printed(&read) && matches!(read.body, ReadBody::Answered(ReadOutcome::Content { .. }))
+    for _ in 0..=3 {
+        let Reply::Answer(answer) = client.read(read.clone()) else {
+            return false;
+        };
+        match (printed(&answer), answer.body) {
+            (true, ReadBody::Answered(ReadOutcome::Content { .. })) => return true,
+            (true, ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
+                (read.key, read.revision) = (key, revision);
+            }
+            _ => return false,
+        }
+    }
+    false
 }

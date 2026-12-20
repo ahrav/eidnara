@@ -288,6 +288,33 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         Some(1),
         "a refusal word it does not know: {output:?}"
     );
+    // On `changed`, the client retries Read with the key and revision from the reply.
+    let handle = "a".repeat(64);
+    let (first, moved) = (
+        "mem_".to_owned() + &"1".repeat(32),
+        "mem_".to_owned() + &"2".repeat(32),
+    );
+    let changed = format!(
+        r#"read -r l; echo '{{"request_id":"c1","version":1,"handle":"{handle}","capabilities":[{{"source":"memory","operations":["find","read"]}}],"scope":{{"workspace":"{workspace}","principal":"reference-client"}}}}'
+read -r l; echo '{{"request_id":"c2","results":[{{"source":"memory","key":"{first}","revision":1}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}'
+read -r l; echo '{{"request_id":"c3","outcome":"changed","key":"{moved}","revision":2}}'
+read -r l; case "$l" in *'"{moved}"'*) echo '{{"request_id":"c4","outcome":"content","revision":2,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"workspace"}}}}' ;; *) echo '{{"request_id":"c4","outcome":"missing"}}' ;; esac
+read -r l"#
+    );
+    let output = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", &changed])
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "a followed `changed`: {output:?}"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().count(),
+        4,
+        "{output:?}"
+    );
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
@@ -628,7 +655,7 @@ case "$1" in
       fail) echo '{"ok":false,"state":"running","reason":"shutdown_timeout"}'; exit 1 ;;
       *) echo '{"ok":true,"state":"stopped"}' ;;
     esac ;;
-  search) echo '{"state":{"reason":"ready"}}' ;;
+  search) echo '{"kind":"status"}' ;;
   gateway)
     if [ "$2" != --seed ]; then
       [ "$GATEWAY" = deaf ] && sleep 30
