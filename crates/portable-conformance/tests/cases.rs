@@ -199,12 +199,17 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_suite_links_the_contract_crate_and_serde_alone() {
+fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
-        ["portable-contract", "serde", "serde_json"]
+        [
+            "getrandom 0.2.17",
+            "portable-contract",
+            "serde",
+            "serde_json"
+        ]
     );
 }
 

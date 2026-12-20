@@ -5,10 +5,14 @@
 use std::collections::HashSet;
 
 use portable_conformance::{
-    BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Needed, Provider, ReadWord, Report,
-    ScriptedProvider, Step, fixtures_dir, load_cases, run_dir,
+    BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Memory, Needed, Provider, ReadWord,
+    Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases, run_dir,
 };
-use portable_contract::{Coverage, Freshness, Gap, Operation, Refusal, query_terms};
+use portable_contract::{
+    BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness, Gap,
+    MemoryContent, Operation, ReadAnswer, ReadRequest, Refusal, query_terms,
+};
+use serde_json::Map;
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -159,4 +163,159 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     ];
     let refusals = named(refusals.iter().map(|word| format!("{word:?}")).collect());
     assert_eq!(expected.bind_refusals, refusals);
+}
+
+fn sent<T>(request: T) -> Sent<T> {
+    Sent {
+        request,
+        extra: Map::new(),
+    }
+}
+
+fn opened() -> ScriptedProvider {
+    let mut provider = ScriptedProvider::new();
+    provider.open(None).expect("a store opens");
+    for workspace in ["a", "b"] {
+        let statement = Statement::Workspace {
+            workspace: workspace.into(),
+            directory: None,
+            existing_project: false,
+            resolves: true,
+        };
+        provider.seed(&statement).expect("the workspace applies");
+    }
+    provider
+}
+
+fn put(provider: &mut ScriptedProvider, workspace: &str, summary: &str) -> Stored {
+    let content = MemoryContent {
+        category: "DECISION".into(),
+        summary: summary.into(),
+        rationale: "a memory the test puts".into(),
+    };
+    let memory = Memory {
+        content,
+        writer: "assistant".into(),
+        lineage: "test".into(),
+    };
+    seed(
+        provider,
+        Statement::Put {
+            workspace: workspace.into(),
+            memory,
+        },
+    )
+}
+
+fn seed(provider: &mut ScriptedProvider, statement: Statement) -> Stored {
+    (provider.seed(&statement).expect("the statement applies")).expect("the memory is stored")
+}
+
+fn bind(provider: &mut ScriptedProvider, gateway: &str, operations: &[&str]) -> BindBody {
+    let request = BindRequest {
+        request_id: format!("bind-{gateway}"),
+        versions: vec![1],
+        workspace: "a".into(),
+        principal: "p".into(),
+        host_session: "s".into(),
+        sources: vec!["memory".into()],
+        operations: operations
+            .iter()
+            .map(|&operation| operation.into())
+            .collect(),
+        directory: None,
+        existing_project: false,
+    };
+    (provider
+        .bind(gateway, &sent(request))
+        .expect("the call completes"))
+    .body
+}
+
+fn handle(provider: &mut ScriptedProvider) -> String {
+    match bind(provider, "g", &["find", "read"]) {
+        BindBody::Bound { handle, .. } => handle,
+        refused => panic!("{refused:?}"),
+    }
+}
+
+fn find(provider: &mut ScriptedProvider, handle: &str, query: &str, limit: u32) -> FindAnswer {
+    let request = FindRequest {
+        request_id: format!("find-{limit}"),
+        handle: handle.into(),
+        query: query.into(),
+        sources: vec!["memory".into()],
+        limit,
+        deadline_ms: 1000,
+        candidates: None,
+    };
+    (provider.find("g", &sent(request))).expect("the call completes")
+}
+
+fn read(provider: &mut ScriptedProvider, handle: &str, key: &str, revision: u64) -> ReadAnswer {
+    let request = ReadRequest {
+        request_id: "read".into(),
+        handle: handle.into(),
+        source: "memory".into(),
+        key: key.into(),
+        revision,
+        deadline_ms: 1000,
+    };
+    (provider.read("g", &sent(request))).expect("the call completes")
+}
+
+#[test]
+fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
+    let answers = |others_write: bool| {
+        let mut provider = opened();
+        if others_write {
+            let theirs = put(&mut provider, "b", "kilo");
+            let hidden = put(&mut provider, "a", "kilo");
+            let retire = Statement::Retire {
+                key: hidden.key,
+                revision: hidden.revision,
+            };
+            provider.seed(&retire).expect("the retirement applies");
+            seed(&mut provider, correct(&theirs));
+        }
+        let first = put(&mut provider, "a", "kilo");
+        if others_write {
+            let theirs = put(&mut provider, "b", "kilo");
+            seed(&mut provider, correct(&theirs));
+        }
+        let corrected = seed(&mut provider, correct(&first));
+        if others_write {
+            put(&mut provider, "b", "kilo");
+        }
+        let handle = handle(&mut provider);
+        let mut found = find(&mut provider, &handle, "kilo", 5);
+        match &mut found.body {
+            FindBody::Found { results, .. } => {
+                for result in results {
+                    assert_eq!(result.key, corrected.key);
+                    result.key.clear();
+                }
+            }
+            refused => panic!("{refused:?}"),
+        }
+        let read = read(&mut provider, &handle, &corrected.key, corrected.revision);
+        let answers = (first.revision, corrected.revision, found, read);
+        (corrected.key, answers)
+    };
+    let (key, quiet) = answers(false);
+    assert_eq!(answers(true).1, quiet);
+    assert_ne!(
+        answers(false).0,
+        key,
+        "two stores of one history draw different keys"
+    );
+}
+
+fn correct(stored: &Stored) -> Statement {
+    Statement::Correct {
+        key: stored.key.clone(),
+        revision: stored.revision,
+        summary: "kilo".into(),
+        rationale: "the corrected memory".into(),
+    }
 }
