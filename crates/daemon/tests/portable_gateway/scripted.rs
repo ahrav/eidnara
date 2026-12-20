@@ -11,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
@@ -1811,6 +1811,76 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             assert_eq!(log, b"{\"event\":\"daemon_lost\"}\n");
         }
     }
+}
+
+/// A reader that runs `before` ahead of its first read, as a host whose next line follows an event.
+struct Before<F, R>(Option<F>, R);
+
+impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(before) = self.0.take() {
+            before();
+        }
+        self.1.read(buffer)
+    }
+}
+
+/// The wall time as `serve` reads it, in milliseconds.
+fn wall_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    u64::try_from(now.as_millis()).unwrap()
+}
+
+/// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
+/// expired. Of two equal Find lines, the first finds a rejected approach that expires in an hour. The second line's
+/// page holds one that expires behind the first line's receipt and ahead of the second's, since the reader scripts
+/// it just before it hands the second line over: that line finds nothing and sends its page's read alone. A `serve`
+/// that judged the second line at the wall time of its start, or of the first line, would find the row and send a
+/// chain lookup the script does not hold.
+#[tokio::test]
+async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let scan = |expires_ms| {
+        read(
+            0,
+            page(vec![rejected(9, "x-9", "alpha", expires_ms)], false),
+        )
+    };
+    fixture.script(vec![
+        scan(wall_ms() + 3_600_000),
+        lookup(0, &["x-9"]),
+        heads(0, &["x-9"]),
+    ]);
+    let find = Request::Find(find_request(&handle, "alpha", 2, 1000));
+    let line = serde_json::to_string(&find).unwrap() + "\n";
+    let double = fixture.double.clone();
+    let expiring = move || {
+        let expires_ms = wall_ms() + 1;
+        std::thread::sleep(Duration::from_millis(2));
+        let mut script = double.script.lock().unwrap();
+        script.steps.push_back(scan(expires_ms));
+    };
+    let later = Before(Some(expiring), line.as_bytes());
+    let input = std::io::BufReader::new(std::io::Read::chain(line.as_bytes(), later));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let answers: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            answer(vec![result("x-9")], complete()),
+            answer(vec![], complete()),
+        ]
+    );
+    assert_eq!(fixture.calls().len(), 4);
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`.
