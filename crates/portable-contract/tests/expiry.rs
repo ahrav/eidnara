@@ -2,6 +2,9 @@
 
 use portable_contract::{REJECTED_APPROACH, expired};
 
+/// The category the plugins store a rejected approach under, written out here, not taken from the crate.
+const CATEGORY: &str = "REJECTED_APPROACH";
+
 const REQUIRED: &str =
     "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\n";
 
@@ -10,7 +13,19 @@ fn with_expiry(value: &str) -> String {
 }
 
 fn expired_at(text: &str, now_ms: u64) -> bool {
-    expired(REJECTED_APPROACH, text, now_ms)
+    expired(CATEGORY, text, now_ms)
+}
+
+#[test]
+fn the_category_constant_is_the_plugins_word() {
+    assert_eq!(REJECTED_APPROACH, CATEGORY);
+}
+
+#[test]
+fn an_expiry_line_among_the_others_and_a_summary_with_no_final_line_feed_parse() {
+    let text = "Trigger: deploy\nExpires at: 1000\nRejected strategy: force push\nRejection reason: loses history";
+    assert!(expired_at(text, 1000));
+    assert!(!expired_at(text, 999));
 }
 
 #[test]

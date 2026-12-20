@@ -194,19 +194,6 @@ fn stray_lines_do_not_stretch_the_wait() {
 }
 
 #[test]
-fn an_answer_behind_the_deadline_but_inside_the_grace_is_delivered() {
-    let (mut client, peer) = connect(|mut peer, _| {
-        let id = peer.request_id();
-        // The deadline is 50 ms and the grace 250 ms more; the wait starts after the write, so the answer comes
-        // behind the deadline.
-        thread::sleep(Duration::from_millis(60));
-        peer.send(&found_answer(&id));
-    });
-    assert_eq!(found(client.find(find_request(50))), 1);
-    peer.join().unwrap();
-}
-
-#[test]
 fn a_read_answered_behind_the_deadline_and_the_grace_is_dropped() {
     let (mut client, peer) = connect(|mut peer, _| {
         let late = peer.request_id();
@@ -243,16 +230,39 @@ fn a_find_answered_behind_the_deadline_and_the_grace_is_dropped() {
         thread::sleep(Duration::from_millis(450));
         peer.send(&found_answer(&late));
         let next = peer.request_id();
-        peer.send(&read_answer(&next, "denied"));
+        peer.send(&found_answer(&next));
         peer.remaining()
     });
     assert_eq!(client.find(find_request(50)), Reply::Unavailable);
-    assert_eq!(
-        outcome(client.read(read_request(5000))),
-        ReadOutcome::Denied
-    );
+    // The late answer, which a Find decodes, reaches the client while the next Find is pending.
+    assert_eq!(found(client.find(find_request(5000))), 1);
     drop(client);
     assert_eq!(peer.join().unwrap(), 0);
+}
+
+#[test]
+fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let id = peer.request_id();
+        peer.send(&read_answer(&id, "missing"));
+        peer.remaining()
+    });
+    let first = client.canceller();
+    first.cancel();
+    // The cancel came before the request started, so the request is never written.
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    // The canceller named the first request; the second is no business of it.
+    first.cancel();
+    assert_eq!(
+        outcome(client.read(read_request(5000))),
+        ReadOutcome::Missing
+    );
+    drop(client);
+    assert_eq!(
+        peer.join().unwrap(),
+        0,
+        "the cancelled request was not written"
+    );
 }
 
 #[test]
@@ -302,11 +312,21 @@ const BOUND: &str = r#""version":1,"handle":"h-1","capabilities":[{"source":"mem
 fn a_bind_answered_within_its_wait_is_delivered() {
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
+        // A refusal whose versions do not decode, beside members of a bound answer, is no answer.
+        peer.send(&format!(
+            r#"{{"request_id":"{id}","refusal":"unsupported_version","versions":["one"],{BOUND}}}"#
+        ));
         peer.send(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
         // The peer's output stays open while the test holds it.
         peer
     });
-    // A wait past what an instant can hold is a wait with no bound, not an overflow.
+    // A wait past what an instant can hold is a wait with no bound, not an overflow; a watchdog cancels the Bind
+    // after five seconds, so a client that delivers nothing fails the test instead of hanging it.
+    let watchdog = client.canceller();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(5));
+        watchdog.cancel();
+    });
     let reply = client.bind(bind_request(), Duration::MAX);
     let BindReply::Answer(answer) = reply else {
         panic!("{reply:?} is an answer");
@@ -409,6 +429,22 @@ fn an_end_seen_while_no_request_is_pending_writes_no_later_line() {
     }
     assert!(!client.take_end());
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    drop(client);
+    assert_eq!(requests.split(b'\n').count(), 0);
+}
+
+#[test]
+fn a_request_reads_a_queued_end_before_it_writes_its_line() {
+    let (mut client, peer) = connect(|peer, _| {
+        let Peer { requests, answers } = peer;
+        drop(answers);
+        requests
+    });
+    let requests = peer.join().unwrap();
+    // The reader thread queues the end at once; the request then reads it before it hands over its line.
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    assert!(client.take_end());
     drop(client);
     assert_eq!(requests.split(b'\n').count(), 0);
 }

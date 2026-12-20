@@ -95,6 +95,15 @@ fn a_term_is_at_least_two_utf16_units() {
 }
 
 #[test]
+fn lowering_follows_the_full_unicode_rules_as_javascript_does() {
+    // A capital sigma at the end of a word lowers to the final sigma U+03C2, as ECMAScript's `toLowerCase` does.
+    assert_eq!(query_terms("ΟΔΟΣ"), ["οδο\u{3c2}"]);
+    assert_eq!(rank("ΟΔΟΣ", 5, &[entry("μια οδο\u{3c2}", 1, "a")]), [0]);
+    // U+0130 lowers to `i` and U+0307, a mark that is not alphanumeric, so the dot splits the term off.
+    assert_eq!(query_terms("\u{130}STANBUL"), ["stanbul"]);
+}
+
+#[test]
 fn a_letter_with_a_diacritic_matches_in_both_cases() {
     let entries = [entry("une école", 1, "a"), entry("UNE ÉCOLE", 2, "b")];
     assert_eq!(query_terms("ÉCOLE"), ["école"]);

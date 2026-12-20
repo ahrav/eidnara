@@ -1,6 +1,6 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
-//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
 //! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
 //! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:

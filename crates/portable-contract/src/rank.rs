@@ -21,7 +21,10 @@ pub struct RankEntry<'a> {
 /// The two classes differ on the code points that carry the Alphabetic property and are neither a letter nor a
 /// number, vowel signs and other dependent marks for the most part: a word written with such marks stays whole
 /// here, where the plugins split it and may find no term. Most viramas, nuktas, tone marks and combining accents
-/// carry no such property and split a word in both.
+/// carry no such property and split a word in both. A letter or a number that is not Alphabetic or Numeric would
+/// split a word here and not there; Unicode defines every letter as Alphabetic and every number as Numeric, so
+/// none does. [`rank`] differs from the plugins in one more place: it breaks a tie of ids by bytes, not by
+/// locale.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
@@ -50,8 +53,9 @@ pub fn query_terms(query: &str) -> Vec<String> {
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
 /// `limit` never gives its place away; the positions then index the entries it ranked. The work grows with the
-/// count of terms times the lowered bytes of every entry, and a query of 4,096 bytes holds over a thousand terms,
-/// so a provider sizes its scan bound for that case.
+/// count of terms times the lowered bytes of every entry, and a query of 4,096 bytes holds over a thousand terms.
+/// No setting of a provider bounds the terms, so a provider bounds that work by the entries it passes: by its scan
+/// bound on rows, and by the deadline it checks between pages.
 #[must_use]
 pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> {
     let terms = query_terms(query);
@@ -74,6 +78,9 @@ pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> 
         let entry = &entries[position];
         (Reverse(count), Reverse(entry.recency), entry.id)
     });
-    matched.truncate(limit);
-    matched.into_iter().map(|(position, _)| position).collect()
+    matched
+        .iter()
+        .take(limit)
+        .map(|&(position, _)| position)
+        .collect()
 }
