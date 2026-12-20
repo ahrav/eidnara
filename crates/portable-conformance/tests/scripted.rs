@@ -16,7 +16,8 @@ use portable_conformance::{
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest,
     FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, query_terms,
+    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    SourceReport, query_terms,
 };
 use serde_json::Map;
 
@@ -109,6 +110,8 @@ struct Expected {
     find_refused: bool,
     read_words: HashSet<String>,
     read_refused: bool,
+    /// Each member beyond the request's own that a refused Find or Read names, as `find project`.
+    refused_members: HashSet<String>,
 }
 
 fn expected(cases: &[Case]) -> Expected {
@@ -128,6 +131,10 @@ fn expected(cases: &[Case]) -> Expected {
                     ..
                 } = &find.expect;
                 expected.find_refused |= *refused == Some(Refusal::MalformedRequest);
+                if *refused == Some(Refusal::MalformedRequest) {
+                    let members = find.extra.keys().map(|member| format!("find {member}"));
+                    expected.refused_members.extend(members);
+                }
                 let reports = sources.iter().flatten();
                 expected.no_match |= *count == Some(0)
                     && !query_terms(&find.query).is_empty()
@@ -140,6 +147,10 @@ fn expected(cases: &[Case]) -> Expected {
             }
             Step::Read(read) => {
                 expected.read_refused |= read.expect.refused == Some(Refusal::MalformedRequest);
+                if read.expect.refused == Some(Refusal::MalformedRequest) {
+                    let members = read.extra.keys().map(|member| format!("read {member}"));
+                    expected.refused_members.extend(members);
+                }
                 if let Some(word) = read.expect.outcome {
                     expected.read_words.insert(format!("{word:?}"));
                 }
@@ -176,6 +187,14 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     );
     assert!(expected.no_match, "a case expects no match");
     assert!(expected.find_refused && expected.read_refused);
+    for member in ["project", "user", "harness"] {
+        for call in ["find", "read"] {
+            let named = expected
+                .refused_members
+                .contains(&format!("{call} {member}"));
+            assert!(named, "a case refuses a {call} that names a {member}");
+        }
+    }
     let words = [
         ReadWord::Content,
         ReadWord::Changed,
@@ -205,7 +224,11 @@ fn sent<T>(request: T) -> Sent<T> {
 }
 
 fn opened() -> ScriptedProvider {
-    let mut provider = ScriptedProvider::new();
+    reopened(ScriptedProvider::new())
+}
+
+/// Opens a store on the provider and states the workspaces `a` and `b`, with no directory.
+fn reopened(mut provider: ScriptedProvider) -> ScriptedProvider {
     provider.open(None).expect("a store opens");
     for workspace in ["a", "b"] {
         let statement = Statement::Workspace {
@@ -495,6 +518,46 @@ fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
     };
     let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
     assert_eq!(answer.body, ReadBody::Answered(changed));
+}
+
+#[test]
+fn the_handle_of_a_closed_binding_is_denied_and_the_next_bind_gives_another() {
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "kilo");
+    let closed = handle(&mut provider);
+    provider.close("g").expect("the gateway closes");
+    let denied = |provider: &mut ScriptedProvider| {
+        let report = SourceReport {
+            source: "memory".into(),
+            coverage: Coverage::Denied,
+        };
+        let none = FindBody::Found {
+            results: Vec::new(),
+            sources: vec![report],
+        };
+        assert_eq!(find(provider, &closed, "kilo", 5).body, none);
+        let answer = read(provider, &closed, &stored.key, stored.revision);
+        assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Denied));
+    };
+    denied(&mut provider);
+    let bound = handle(&mut provider);
+    assert_ne!(bound, closed, "the next binding has a handle of its own");
+    denied(&mut provider);
+    assert_eq!(results(&mut provider, &bound, 5).len(), 1);
+}
+
+#[test]
+fn a_store_opened_again_holds_no_memory_and_no_binding_of_the_store_before() {
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "kilo");
+    let before = handle(&mut provider);
+    assert_eq!(results(&mut provider, &before, 5).len(), 1);
+    // The same workspace is stated again, so a memory kept across the open would be the binding's own.
+    let mut provider = reopened(provider);
+    let bound = handle(&mut provider);
+    assert!(results(&mut provider, &bound, 5).is_empty());
+    let answer = read(&mut provider, &bound, &stored.key, stored.revision);
+    assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Missing));
 }
 
 #[test]
