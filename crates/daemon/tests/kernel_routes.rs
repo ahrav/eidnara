@@ -9240,7 +9240,9 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
 
 /// The own admission is read for a labeled head alone: a hidden head and a head served with no label resolve with
 /// no caution, also once the kernel's loader refuses the own admission rows of each. A route that read the own
-/// admission of every served head, or of every head, would answer `disputed` for one of them.
+/// admission of every served head, or of every head, would answer `disputed` for one of them. Nor do the entries
+/// change once those own rows hold text that is not UTF-8, a store error for the loader: a route that read the own
+/// admission ahead of the surface's verdict and handed on every error but the policy's would fail the lookup.
 #[tokio::test]
 async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     let daemon = Daemon::start().await;
@@ -9309,6 +9311,16 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
         )
         .unwrap();
     assert!(refused >= 2, "{refused} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let unreadable = core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
+            [],
+        )
+        .unwrap();
+    assert!(unreadable >= 2, "{unreadable} own admission rows");
     unlabeled(&daemon.read("explicit_search", None).await);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
     daemon.handler.shutdown().await.unwrap();
