@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { disposeAll } from "../src/harness-primitives";
+import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -26,18 +27,6 @@ const AFTER = {
 
 function words(text: string): Set<string> {
     return new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? []);
-}
-
-function createdId(resultText: string): string {
-    const id = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1];
-    if (!id) throw new Error(`memory create returned no object: ${resultText}`);
-    return id;
-}
-
-function rowFor(result: string, objectId: string): { header: string; body: string } | null {
-    const lines = result.split("\n");
-    const at = lines.findIndex((line) => line.includes(` id=${objectId} `));
-    return at < 0 ? null : { header: lines[at] ?? "", body: lines[at + 1] ?? "" };
 }
 
 function expectDenseOnly(result: string, objectId: string, content: string): void {

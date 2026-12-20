@@ -8,13 +8,15 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcessWithoutNullStreams, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { disposeAll } from "../src/harness-primitives";
+import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { waitForChildExit } from "../src/process-exit";
 import { RustTestHarness } from "../src/rust-harness";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV, PayloadHost } from "../src/rust-runner/payload-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -32,23 +34,11 @@ const QUERY = "lighthouse";
 const OC_MEMORY = "The lighthouse deploy checklist lives in the release folder.";
 const PI_MEMORY = "The lighthouse dashboard lists the flaky suites every Monday.";
 
-function createdId(resultText: string): string {
-    const id = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1];
-    if (!id) throw new Error(`memory create returned no object: ${resultText}`);
-    return id;
-}
-
-/** Whether a plugin's search answer holds the row of `objectId`. */
-function holdsRow(result: string, objectId: string): boolean {
-    return result.includes(` id=${objectId} `);
-}
-
-type Answer = Record<string, unknown>;
+type Json = Record<string, unknown>;
 
 /** One gateway process, driven by the request lines this file writes on its standard input. */
 class GatewaySession {
     private readonly lines: AsyncIterator<string>;
-    private readonly exit: Promise<number | null>;
     private stderr = "";
 
     constructor(private readonly child: ChildProcessWithoutNullStreams) {
@@ -56,26 +46,18 @@ class GatewaySession {
         child.stderr.on("data", (chunk: Buffer) => {
             this.stderr += chunk.toString();
         });
-        this.exit = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
+        // A gateway that exited early fails the next answer with its standard error, not with a pipe error.
+        child.stdin.on("error", () => undefined);
     }
 
-    /** Writes `request` as one line and returns the answer line the gateway writes for it. */
-    async exchange(request: Answer): Promise<Answer> {
-        this.child.stdin.write(`${JSON.stringify(request)}\n`);
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(
-                () => reject(new Error(`no answer line; standard error: ${this.stderr}`)),
-                ANSWER_TIMEOUT_MS,
-            );
-        });
-        try {
-            const next = await Promise.race([this.lines.next(), timeout]);
-            if (next.done) throw new Error(`the gateway ended; standard error: ${this.stderr}`);
-            return JSON.parse(next.value) as Answer;
-        } finally {
-            clearTimeout(timer);
-        }
+    /** Writes `{ [operation]: body }` as one line and returns the answer, which must carry the body's request id. */
+    async exchange(operation: string, body: Json): Promise<Json> {
+        this.child.stdin.write(`${JSON.stringify({ [operation]: body })}\n`);
+        const answer = await this.nextLine(ANSWER_TIMEOUT_MS);
+        if (answer === null) throw new Error(`the gateway ended; standard error: ${this.stderr}`);
+        const parsed = JSON.parse(answer) as Json;
+        expect(parsed.request_id).toBe(body.request_id);
+        return parsed;
     }
 
     /**
@@ -85,11 +67,9 @@ class GatewaySession {
      * sent again, each time with a request id of its own. The resend stands in for the gateway's own connect retry,
      * which the Bind retry ticket (#1363) adds; the merge that brings that change removes it.
      */
-    async bind(request: Answer): Promise<string> {
+    async bind(request: Json): Promise<string> {
         for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
-            const answer = await this.exchange({
-                bind: { request_id: `b-${attempt}`, ...request },
-            });
+            const answer = await this.exchange("bind", { request_id: `b-${attempt}`, ...request });
             if (typeof answer.handle === "string") return answer.handle;
             if (answer.refusal !== "daemon_unreachable") {
                 throw new Error(`Bind was refused: ${JSON.stringify(answer)}`);
@@ -99,11 +79,42 @@ class GatewaySession {
         throw new Error(`Bind stayed daemon_unreachable; standard error: ${this.stderr}`);
     }
 
-    /** Closes the input and returns the exit code. */
+    /** Closes the input and returns the exit code once the gateway has exited with no answer line left unread. */
     async finish(): Promise<number | null> {
         this.child.stdin.end();
-        return this.exit;
+        expect(await this.nextLine(ANSWER_TIMEOUT_MS)).toBeNull();
+        expect(await waitForChildExit(this.child, ANSWER_TIMEOUT_MS)).toBe(true);
+        return this.child.exitCode;
     }
+
+    /** Ends a gateway the test left running, as after a failed step, and kills it once the bound passes. */
+    async dispose(): Promise<void> {
+        this.child.stdin.end();
+        if (!(await waitForChildExit(this.child, ANSWER_TIMEOUT_MS))) this.child.kill("SIGKILL");
+    }
+
+    /** The next answer line, or `null` once standard output has ended. */
+    private async nextLine(timeoutMs: number): Promise<string | null> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(
+                () => reject(new Error(`no answer line; standard error: ${this.stderr}`)),
+                timeoutMs,
+            );
+        });
+        try {
+            const next = await Promise.race([this.lines.next(), timeout]);
+            return next.done ? null : next.value;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+}
+
+/** The bytes of a file and the identity of the inode that holds them, so a rewrite with equal bytes still differs. */
+function snapshot(path: string): { bytes: Buffer; ino: bigint; mtimeNs: bigint } {
+    const { ino, mtimeNs } = statSync(path, { bigint: true });
+    return { bytes: readFileSync(path), ino, mtimeNs };
 }
 
 describe.skipIf(!PAYLOAD_DIR)(
@@ -112,6 +123,7 @@ describe.skipIf(!PAYLOAD_DIR)(
         let oc: RustTestHarness<PayloadHost>;
         let pi: PiTestHarness;
         let piBase: string | undefined;
+        let gateway: GatewaySession | undefined;
 
         beforeAll(async () => {
             const payload = PAYLOAD_DIR as string;
@@ -134,7 +146,7 @@ describe.skipIf(!PAYLOAD_DIR)(
 
         afterAll(async () => {
             try {
-                await disposeAll([pi, oc]);
+                await disposeAll([gateway, pi, oc]);
             } finally {
                 if (piBase) rmSync(piBase, { recursive: true, force: true });
             }
@@ -150,15 +162,20 @@ describe.skipIf(!PAYLOAD_DIR)(
                     category: "PROJECT_RULES",
                 });
                 const search = { query: QUERY, sources: ["memory"] };
-                const ocSearch = async () =>
-                    (
-                        await runScriptedToolCall(oc, ocSession, {
-                            tool: "eidnara_search",
-                            input: search,
-                            prompt: "Search project memory.",
-                        })
-                    ).resultText;
-                const piSearch = () => runScriptedPiToolCall(pi, "eidnara_search", search);
+                const ocFinds = async (objectId: string) =>
+                    rowFor(
+                        (
+                            await runScriptedToolCall(oc, ocSession, {
+                                tool: "eidnara_search",
+                                input: search,
+                                prompt: "Search project memory.",
+                            })
+                        ).resultText,
+                        objectId,
+                    ) !== null;
+                const piFinds = async (objectId: string) =>
+                    rowFor(await runScriptedPiToolCall(pi, "eidnara_search", search), objectId) !==
+                    null;
 
                 const ocId = createdId(
                     (
@@ -172,8 +189,8 @@ describe.skipIf(!PAYLOAD_DIR)(
                 const piId = createdId(
                     await runScriptedPiToolCall(pi, "eidnara_memory", memory(PI_MEMORY)),
                 );
-                expect(holdsRow(await ocSearch(), ocId)).toBe(true);
-                expect(holdsRow(await piSearch(), piId)).toBe(true);
+                expect(await ocFinds(ocId)).toBe(true);
+                expect(await piFinds(piId)).toBe(true);
 
                 // The daemon was first started with no harness, so its selection names neither.
                 const selectionFile = join(
@@ -181,14 +198,14 @@ describe.skipIf(!PAYLOAD_DIR)(
                     "harness-closures",
                     "active-selection.json",
                 );
-                const selection = readFileSync(selectionFile);
-                const selected = JSON.parse(selection.toString()) as Answer;
+                const selection = snapshot(selectionFile);
+                const selected = JSON.parse(selection.bytes.toString()) as Json;
                 expect(Object.keys(selected)).not.toContain("opencode");
                 expect(Object.keys(selected)).not.toContain("pi");
                 // The connection file's record holds the daemon id.
-                const connection = readFileSync(oc.host.connectionFile);
+                const connection = snapshot(oc.host.connectionFile);
 
-                const gateway = new GatewaySession(oc.host.gateway());
+                gateway = new GatewaySession(oc.host.gateway());
                 const handle = await gateway.bind({
                     versions: [1],
                     workspace: "ws-gateway",
@@ -199,15 +216,13 @@ describe.skipIf(!PAYLOAD_DIR)(
                     directory: pi.env.workdir,
                     existing_project: true,
                 });
-                const found = await gateway.exchange({
-                    find: {
-                        request_id: "f-1",
-                        handle,
-                        query: QUERY,
-                        sources: ["memory"],
-                        limit: 8,
-                        deadline_ms: 5_000,
-                    },
+                const found = await gateway.exchange("find", {
+                    request_id: "f-1",
+                    handle,
+                    query: QUERY,
+                    sources: ["memory"],
+                    limit: 8,
+                    deadline_ms: 5_000,
                 });
                 expect(found.sources).toEqual([
                     { source: "memory", outcome: "complete", freshness: "current" },
@@ -219,25 +234,23 @@ describe.skipIf(!PAYLOAD_DIR)(
                     [piId, PI_MEMORY],
                 ]);
                 for (const [index, result] of results.entries()) {
-                    const read = await gateway.exchange({
-                        read: {
-                            request_id: `r-${index + 1}`,
-                            handle,
-                            source: "memory",
-                            key: result.key,
-                            revision: result.revision,
-                            deadline_ms: 5_000,
-                        },
+                    const read = await gateway.exchange("read", {
+                        request_id: `r-${index + 1}`,
+                        handle,
+                        source: "memory",
+                        key: result.key,
+                        revision: result.revision,
+                        deadline_ms: 5_000,
                     });
                     expect(read.outcome).toBe("content");
-                    expect((read.content as Answer).summary).toBe(written.get(result.key));
+                    expect((read.content as Json).summary).toBe(written.get(result.key));
                 }
                 expect(await gateway.finish()).toBe(0);
 
-                expect(readFileSync(selectionFile)).toEqual(selection);
-                expect(readFileSync(oc.host.connectionFile)).toEqual(connection);
-                expect(holdsRow(await ocSearch(), ocId)).toBe(true);
-                expect(holdsRow(await piSearch(), piId)).toBe(true);
+                expect(snapshot(selectionFile)).toEqual(selection);
+                expect(snapshot(oc.host.connectionFile)).toEqual(connection);
+                expect(await ocFinds(ocId)).toBe(true);
+                expect(await piFinds(piId)).toBe(true);
             },
             SUITE_TIMEOUT_MS,
         );
