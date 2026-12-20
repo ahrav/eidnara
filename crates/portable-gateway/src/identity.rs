@@ -101,6 +101,11 @@ impl<'a> Identity<'a> {
         )
     }
 
+    /// Whether the workspace has an identity of its own, under the reserved path.
+    pub(crate) fn unmapped(&self) -> bool {
+        matches!(self.statement, Statement::Unmapped(_))
+    }
+
     /// Refuses an unmapped identity while anything stands at the configured probe.
     pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
         match self.statement {
@@ -162,7 +167,7 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
 
 /// Whether anything stands at `probe`, a link whose target is absent among it. A probe that fails for another
 /// reason than absence counts as present, so an unreadable parent refuses the Bind rather than admitting it.
-fn reserved_path_present(probe: &Path) -> bool {
+pub(crate) fn reserved_path_present(probe: &Path) -> bool {
     !matches!(std::fs::symlink_metadata(probe), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
 

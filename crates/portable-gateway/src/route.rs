@@ -34,6 +34,16 @@ const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
 
+/// Why a bound gateway's route did not open again for a request ([`Daemon::reopen`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reopen {
+    /// A running daemon authenticated the connect and gave it no connection (the internal client's
+    /// `setup_failed`): as a rule every connection of the daemon is in use, so a later attempt may pass.
+    Busy,
+    /// Every other failure: no daemon answered at the connection file, or it did not open the route.
+    Down,
+}
+
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
 /// needs to know: `Answered` where it stands, `Unanswered` where it ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +159,31 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// Opens again the route of a binding that returned its connection, at the root and with the session its
+    /// Bind resolved. A seam that does not tell a busy daemon from a lost one answers [`Reopen::Down`].
+    fn reopen(
+        &self,
+        root: &Path,
+        session: &str,
+    ) -> impl Future<Output = Result<Self::Route, Reopen>> + Send {
+        async move {
+            self.open(root, session)
+                .await
+                .map_err(|Unreachable| Reopen::Down)
+        }
+    }
+
+    /// Ends `route` and returns its connection to the daemon. A seam with nothing to end drops the route.
+    fn close(&self, route: Self::Route) -> impl Future<Output = ()> + Send {
+        async move { drop(route) }
+    }
+
+    /// The id of the daemon that authenticated `route`'s connection, which a binding pins at Bind and holds every
+    /// later route to. A seam that stands for one daemon answers no bytes.
+    fn instance(&self, _route: &Self::Route) -> Vec<u8> {
+        Vec::new()
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -173,13 +208,18 @@ impl Wire {
     }
 }
 
-impl Daemon for Wire {
-    type Route = Route;
-
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+impl Wire {
+    /// The connect and the route's open behind [`Daemon::open`] and [`Daemon::reopen`].
+    async fn connect(&self, root: &Path, session: &str) -> Result<Route, Reopen> {
         let client = Client::connect(&self.connection_file)
             .await
-            .map_err(|_| Unreachable)?;
+            .map_err(|error| {
+                if error.code() == "setup_failed" {
+                    Reopen::Busy
+                } else {
+                    Reopen::Down
+                }
+            })?;
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
@@ -203,9 +243,29 @@ impl Daemon for Wire {
             }),
             Err(_) => {
                 let _ = client.close().await;
-                Err(Unreachable)
+                Err(Reopen::Down)
             }
         }
+    }
+}
+
+impl Daemon for Wire {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.connect(root, session).await.map_err(|_| Unreachable)
+    }
+
+    async fn reopen(&self, root: &Path, session: &str) -> Result<Route, Reopen> {
+        self.connect(root, session).await
+    }
+
+    async fn close(&self, route: Route) {
+        route.close().await;
+    }
+
+    fn instance(&self, route: &Route) -> Vec<u8> {
+        route.client.daemon_id().to_vec()
     }
 
     async fn read(

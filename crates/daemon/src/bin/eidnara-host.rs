@@ -322,8 +322,15 @@ enum Command {
 
 /// The two modes of `gateway`.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows. With `release_idle`, the gateway
+    /// returns its daemon connection once its input was silent that long, and after each answer where it is zero
+    /// (prototype of the outside seat h20).
+    Serve {
+        scan_bound: usize,
+        release_idle: Option<Duration>,
+        /// How long a request waits for a connection of a daemon that has none to give.
+        reopen_wait: Option<Duration>,
+    },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -490,7 +497,11 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// runtime does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`.
-fn gateway_serve(scan_bound: usize) -> i32 {
+fn gateway_serve(
+    scan_bound: usize,
+    release_idle: Option<Duration>,
+    reopen_wait: Option<Duration>,
+) -> i32 {
     let connection_file = publication_path().unwrap_or_else(|_| {
         gateway_error("no data directory, so Bind answers daemon_unreachable");
         PathBuf::new()
@@ -503,10 +514,33 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         }
     };
     let config = portable_gateway::GatewayConfig::new(connection_file);
-    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let hold = match release_idle {
+        None => portable_gateway::Hold::Bound,
+        Some(Duration::ZERO) => portable_gateway::Hold::Request,
+        Some(_) => portable_gateway::Hold::Burst,
+    };
+    let mut gateway = portable_gateway::Gateway::new(config)
+        .with_scan_bound(scan_bound)
+        .with_hold(hold)
+        .with_reopen_wait(reopen_wait.unwrap_or(portable_gateway::DEFAULT_REOPEN_WAIT));
+    let releaser = gateway.releaser();
+    let tasks = runtime.handle().clone();
     let served = runtime.block_on(async move {
-        let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
-        let served = portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await;
+        let output = std::io::stdout().lock();
+        let served = match release_idle.filter(|idle| !idle.is_zero()) {
+            None => {
+                let input = std::io::stdin().lock();
+                portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await
+            }
+            Some(idle) => {
+                let releaser = std::sync::Arc::new(releaser);
+                let input = IdleInput::new(idle, move || {
+                    let releaser = std::sync::Arc::clone(&releaser);
+                    tasks.spawn(async move { releaser.release().await });
+                });
+                portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await
+            }
+        };
         gateway.close().await;
         served
     });
@@ -518,6 +552,89 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             gateway_error(&error.kind().to_string());
             3
         }
+    }
+}
+
+/// Standard input read on a thread of its own, so that the serving loop, which reads its next line only behind
+/// its last answer, can tell that no byte came for `idle` and run `on_idle` once before it waits on.
+struct IdleInput<F: FnMut()> {
+    chunks: std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>,
+    chunk: Vec<u8>,
+    read: usize,
+    idle: Duration,
+    on_idle: F,
+    ended: bool,
+}
+
+impl<F: FnMut()> IdleInput<F> {
+    fn new(idle: Duration, on_idle: F) -> Self {
+        let (sender, chunks) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let mut input = std::io::stdin().lock();
+            loop {
+                let mut chunk = vec![0u8; 64 * 1024];
+                let read = std::io::Read::read(&mut input, &mut chunk);
+                let ended = matches!(read, Ok(0) | Err(_));
+                let sent = sender.send(read.map(|read| {
+                    chunk.truncate(read);
+                    chunk
+                }));
+                if ended || sent.is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            chunks,
+            chunk: Vec::new(),
+            read: 0,
+            idle,
+            on_idle,
+            ended: false,
+        }
+    }
+}
+
+impl<F: FnMut()> std::io::Read for IdleInput<F> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let held = std::io::BufRead::fill_buf(self)?;
+        let taken = held.len().min(buffer.len());
+        buffer[..taken].copy_from_slice(&held[..taken]);
+        std::io::BufRead::consume(self, taken);
+        Ok(taken)
+    }
+}
+
+impl<F: FnMut()> std::io::BufRead for IdleInput<F> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        use std::sync::mpsc::RecvTimeoutError;
+        if self.read >= self.chunk.len() && !self.ended {
+            let next = match self.chunks.recv_timeout(self.idle) {
+                Err(RecvTimeoutError::Timeout) => {
+                    (self.on_idle)();
+                    self.chunks.recv().ok()
+                }
+                next => next.ok(),
+            };
+            self.read = 0;
+            match next {
+                Some(Ok(chunk)) if !chunk.is_empty() => self.chunk = chunk,
+                Some(Err(error)) => {
+                    self.ended = true;
+                    self.chunk.clear();
+                    return Err(error);
+                }
+                _ => {
+                    self.ended = true;
+                    self.chunk.clear();
+                }
+            }
+        }
+        Ok(&self.chunk[self.read..])
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.read = (self.read + amount).min(self.chunk.len());
     }
 }
 
@@ -569,14 +686,36 @@ const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    let serving = args.len().is_multiple_of(2)
+        && args.chunks(2).all(|pair| {
+            matches!(
+                pair[0],
+                "--scan-bound" | "--release-idle-ms" | "--reopen-wait-ms"
+            )
+        });
+    if serving {
+        let mut scan_bound = portable_gateway::DEFAULT_SCAN_BOUND;
+        let (mut release_idle, mut reopen_wait) = (None, None);
+        for pair in args.chunks(2) {
+            match (pair[0], pair[1].parse::<u64>()) {
+                ("--scan-bound", Ok(rows)) if rows > 0 => {
+                    scan_bound = usize::try_from(rows).unwrap_or(usize::MAX);
+                }
+                ("--scan-bound", _) => {
+                    return Err("--scan-bound requires a positive number of rows".to_owned());
+                }
+                ("--release-idle-ms", Ok(ms)) => release_idle = Some(Duration::from_millis(ms)),
+                ("--reopen-wait-ms", Ok(ms)) => reopen_wait = Some(Duration::from_millis(ms)),
+                _ => return Err("the flag requires a number of milliseconds".to_owned()),
+            }
+        }
+        return Ok(GatewayMode::Serve {
+            scan_bound,
+            release_idle,
+            reopen_wait,
+        });
+    }
     match args {
-        [] => Ok(GatewayMode::Serve {
-            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
-        }),
-        ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
-            _ => Err("--scan-bound requires a positive number of rows".to_owned()),
-        },
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
         {
@@ -2220,7 +2359,11 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve {
+            scan_bound,
+            release_idle,
+            reopen_wait,
+        }) => gateway_serve(scan_bound, release_idle, reopen_wait),
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(

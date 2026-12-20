@@ -116,9 +116,11 @@ mod seed;
 mod serve;
 
 use std::fmt;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -131,7 +133,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{CallFailed, Daemon, NextPage, Reopen, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 
@@ -238,6 +240,29 @@ impl GatewayConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Denied;
 
+/// How long a bound gateway keeps the connection of the daemon that its Bind took. Prototype of the outside seat
+/// h20: the daemon admits five connections for all its clients, so a gateway that keeps one while it has no
+/// request holds a fifth of them idle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Hold {
+    /// Until the gateway closes, or until a [`Releaser`] returns it. The default, and the build's rule today.
+    #[default]
+    Bound,
+    /// Until the answer of the request it served: Bind, each Find and each Read end their route, and the next
+    /// Find or Read opens it again.
+    Request,
+    /// Bind ends its route; a Find or a Read keeps the one it opened until a [`Releaser`] returns it, as a serving
+    /// loop does once its input was silent for a time, so the requests of one burst share one connection.
+    Burst,
+}
+
+/// The pause between two attempts to open a binding's route again while the daemon has no connection to give.
+const REOPEN_PAUSE: Duration = Duration::from_millis(5);
+
+/// How long a request waits for a connection of a daemon that has none to give, unless the gateway is given
+/// another wait: the window the busy-daemon change (#1363) gives Bind. The request's own deadline bounds it too.
+pub const DEFAULT_REOPEN_WAIT: Duration = Duration::from_millis(60);
+
 /// The binding a Bind grants: one workspace, as one principal, served what both the host and the build allow.
 pub struct Binding<D: Daemon = Wire> {
     handle: String,
@@ -246,7 +271,30 @@ pub struct Binding<D: Daemon = Wire> {
     /// The operations of [`MEMORY_SOURCE`] the host allowed and the build serves.
     served: Vec<Operation>,
     project_root: PathBuf,
-    route: D::Route,
+    /// The internal session Bind derived, which every route of the binding is opened with.
+    session: String,
+    /// Whether the workspace's root lies under the reserved path, which is probed around each open.
+    unmapped: bool,
+    /// The id of the daemon that Bind's route reached; a route opened again must reach the same one.
+    instance: Vec<u8>,
+    daemon: PhantomData<fn() -> D>,
+}
+
+/// Returns a bound gateway's connection to the daemon while the gateway has no request, as a serving loop does
+/// once its input was silent for a time. The next Find or Read opens the route again.
+pub struct Releaser {
+    route: Arc<Mutex<Option<Route>>>,
+}
+
+impl Releaser {
+    /// Ends the route the gateway holds, where it holds one. Call it between two requests only: a request in
+    /// work has taken its route out of the gateway's hold, and returns it there afterwards.
+    pub async fn release(&self) {
+        let held = self.route.lock().ok().and_then(|mut held| held.take());
+        if let Some(route) = held {
+            route.close().await;
+        }
+    }
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -308,6 +356,10 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
+    /// The binding's route while the gateway holds a connection of the daemon; a request takes it out for its work.
+    route: Arc<Mutex<Option<D::Route>>>,
+    hold: Hold,
+    reopen_wait: Duration,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
 }
@@ -334,8 +386,15 @@ impl Gateway {
     ///
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
-        if let Some(binding) = self.binding {
-            binding.route.close().await;
+        if let Some(route) = self.held() {
+            route.close().await;
+        }
+    }
+
+    /// A handle that returns the gateway's connection while it has no request.
+    pub fn releaser(&self) -> Releaser {
+        Releaser {
+            route: Arc::clone(&self.route),
         }
     }
 }
@@ -348,7 +407,101 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+            route: Arc::new(Mutex::new(None)),
+            hold: Hold::Bound,
+            reopen_wait: DEFAULT_REOPEN_WAIT,
             lost: AtomicBool::new(false),
+        }
+    }
+
+    /// The same gateway keeping its daemon connection as `hold` states.
+    pub fn with_hold(self, hold: Hold) -> Self {
+        Self { hold, ..self }
+    }
+
+    /// The same gateway whose request waits at most `wait`, and no longer than its own deadline, for a connection
+    /// of a daemon that has none to give.
+    pub fn with_reopen_wait(self, wait: Duration) -> Self {
+        Self {
+            reopen_wait: wait,
+            ..self
+        }
+    }
+
+    /// The route the gateway holds, taken out of its hold.
+    fn held(&self) -> Option<D::Route> {
+        self.route.lock().ok().and_then(|mut held| held.take())
+    }
+
+    /// The binding's route for one request: the one the gateway holds, or a route opened again at the root and
+    /// with the session Bind resolved, on the daemon Bind reached. `None` answers the request `unavailable`: the
+    /// workspace's identity no longer stands as Bind resolved it; no daemon answers at the connection file, or
+    /// another daemon than Bind's does, which both mark the gateway lost; or the daemon had no connection to give
+    /// until the gateway's wait or the request's budget ended, which leaves the gateway serving.
+    async fn checkout(
+        &self,
+        binding: &Binding<D>,
+        received: Instant,
+        deadline_ms: u32,
+    ) -> Option<D::Route> {
+        if let Some(route) = self.held() {
+            return Some(route);
+        }
+        let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
+        let deadline = deadline.min(received.checked_add(self.reopen_wait)?);
+        // The binding's identity as it stood at Bind: nothing at the reserved path for an unmapped root, and a
+        // mapped root that still resolves to itself, checked before the open and again behind it, as Bind does.
+        let stands = || {
+            if binding.unmapped {
+                !identity::reserved_path_present(self.config.reserved_probe())
+            } else {
+                std::fs::canonicalize(&binding.project_root)
+                    .is_ok_and(|real| real.as_os_str() == binding.project_root.as_os_str())
+            }
+        };
+        loop {
+            if !stands() {
+                return None;
+            }
+            match self
+                .daemon
+                .reopen(&binding.project_root, &binding.session)
+                .await
+            {
+                Ok(route) if self.daemon.instance(&route) != binding.instance => {
+                    self.daemon.close(route).await;
+                    self.lost.store(true, Ordering::Relaxed);
+                    return None;
+                }
+                Ok(route) if stands() => return Some(route),
+                Ok(route) => {
+                    self.daemon.close(route).await;
+                    return None;
+                }
+                Err(Reopen::Down) => {
+                    self.lost.store(true, Ordering::Relaxed);
+                    return None;
+                }
+                Err(Reopen::Busy) => {}
+            }
+            if deadline.saturating_duration_since((self.clock)()) <= REOPEN_PAUSE {
+                return None;
+            }
+            tokio::time::sleep(REOPEN_PAUSE).await;
+        }
+    }
+
+    /// Takes back the route of a request that is answered: kept for the next request, or ended where the gateway
+    /// holds no connection between requests or the daemon is lost.
+    async fn checkin(&self, route: D::Route) {
+        self.keep(route, self.hold != Hold::Request).await;
+    }
+
+    async fn keep(&self, route: D::Route, kept: bool) {
+        if !kept || self.lost() {
+            self.daemon.close(route).await;
+        } else if let Ok(mut held) = self.route.lock() {
+            *held = Some(route);
         }
     }
 
@@ -441,8 +594,12 @@ impl<D: Daemon> Gateway<D> {
             scope: scope.clone(),
             served,
             project_root,
-            route,
+            session: identity.session(),
+            unmapped: identity.unmapped(),
+            instance: self.daemon.instance(&route),
+            daemon: PhantomData,
         });
+        self.keep(route, self.hold == Hold::Bound).await;
         BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Bound {
@@ -500,17 +657,35 @@ impl<D: Daemon> Gateway<D> {
             .ok()
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
         let (results, coverage) = match binding {
+            // A query with no ranking term reads no row, so it takes no connection either.
+            Some(_)
+                if request.sources.iter().any(|source| source == MEMORY_SOURCE)
+                    && portable_contract::query_terms(&request.query).is_empty() =>
+            {
+                let current = portable_contract::Freshness::Current;
+                (Vec::new(), Coverage::Complete { freshness: current })
+            }
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
-                find::search(
-                    &self.daemon,
-                    &binding.route,
-                    &self.clock,
-                    &self.lost,
-                    request,
-                    received,
-                    self.scan_bound,
-                )
-                .await
+                match self
+                    .checkout(binding, received.at, request.deadline_ms)
+                    .await
+                {
+                    Some(route) => {
+                        let found = find::search(
+                            &self.daemon,
+                            &route,
+                            &self.clock,
+                            &self.lost,
+                            request,
+                            received,
+                            self.scan_bound,
+                        )
+                        .await;
+                        self.checkin(route).await;
+                        found
+                    }
+                    None => (Vec::new(), Coverage::Unavailable),
+                }
             }
             _ => (Vec::new(), Coverage::Denied),
         };
@@ -557,17 +732,22 @@ impl<D: Daemon> Gateway<D> {
             .ok()
             .filter(|binding| binding.allows(&request.source, Operation::Read));
         let outcome = match binding {
-            Some(binding) => {
-                read::read(
-                    &self.daemon,
-                    &binding.route,
-                    &self.clock,
-                    &self.lost,
-                    request,
-                    received,
-                )
-                .await
-            }
+            Some(binding) => match self.checkout(binding, received, request.deadline_ms).await {
+                Some(route) => {
+                    let outcome = read::read(
+                        &self.daemon,
+                        &route,
+                        &self.clock,
+                        &self.lost,
+                        request,
+                        received,
+                    )
+                    .await;
+                    self.checkin(route).await;
+                    outcome
+                }
+                None => ReadOutcome::Unavailable,
+            },
             None => ReadOutcome::Denied,
         };
         ReadAnswer {

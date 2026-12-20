@@ -22,3 +22,5 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 getrandom = { workspace = true }
 subtle = { workspace = true }
+# The pause between two attempts to open a binding's route again (prototype of the outside seat h20).
+tokio = { workspace = true }
