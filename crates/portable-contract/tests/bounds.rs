@@ -1,5 +1,5 @@
-//! The crate's constants hold the values the document states, and the crate depends on `serde` and
-//! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
+//! The crate's constants hold the values the document states, the document's refusal tables hold the crate's words,
+//! and the crate depends on `serde` and `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
 #[test]
 fn each_bound_holds_the_documents_value() {
@@ -179,6 +179,59 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ),
     ] {
         assert!(document.contains(&phrase), "the document holds {phrase:?}");
+    }
+}
+
+/// The cells of each row of the document's table whose header row is `header`.
+fn table<'a>(document: &'a str, header: &str) -> Vec<Vec<&'a str>> {
+    let rows = document.lines().skip_while(|line| *line != header).skip(2);
+    rows.take_while(|line| line.starts_with('|'))
+        .map(|line| {
+            let cells = line.trim_matches('|').split('|');
+            cells.map(str::trim).collect()
+        })
+        .collect()
+}
+
+/// Bind's refusal table holds the seven words in the order Bind checks them, `daemon_busy` last, each a word the
+/// crate decodes, and the callers' table calls a word's action retryable in the rows of `daemon_unreachable` and
+/// `daemon_busy` and in no other row of the table, as `retryable` has it. A table that loses a word's row, and a row
+/// that loses or gains the mark, fail here; the words, their order and the two marked rows are written out from
+/// the document's own rule, not read from the crate.
+#[test]
+fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
+    use portable_contract::Refusal;
+    let document = include_str!("../../../docs/portable-contract.md");
+    let words = [
+        "`malformed_request`",
+        "`already_bound`",
+        "`unsupported_version`",
+        "`directory_unresolved`",
+        "`reserved_path_present`",
+        "`daemon_unreachable`",
+        "`daemon_busy`",
+    ];
+    let refusals = table(document, "| Refusal | When |");
+    let named: Vec<&str> = refusals.iter().map(|row| row[0]).collect();
+    assert_eq!(named, words, "the rows of Bind's refusal table");
+    let actions = table(document, "| Word | Where | What the caller does |");
+    // The rows of the whole table, in its order, whose action calls its word retryable in any case of letters; "not
+    // retryable" is no such mark.
+    let marked: Vec<&str> = actions
+        .iter()
+        .filter(|row| {
+            let action = row.last().unwrap().to_lowercase();
+            action.replace("not retryable", "").contains("retryable")
+        })
+        .map(|row| row[0])
+        .collect();
+    assert_eq!(marked, ["`daemon_unreachable`", "`daemon_busy`"]);
+    for word in words {
+        let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
+        assert_ne!(refusal, Refusal::Unrecognized, "{word}");
+        let rows = actions.iter().filter(|row| row[0] == word).count();
+        assert_eq!(rows, 1, "the callers' table's rows for {word}");
+        assert_eq!(refusal.retryable(), marked.contains(&word), "{word}");
     }
 }
 
