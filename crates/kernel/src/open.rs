@@ -603,6 +603,10 @@ impl KernelStore {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
+        // Behind the wait for the reader: a read whose caller is gone reads nothing.
+        if read_interrupted() {
+            return Err(KernelError::Deadline);
+        }
         Ok(reader)
     }
 
@@ -700,6 +704,9 @@ impl KernelStore {
         let mut reader = self.readers[index]
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        if read_interrupted() {
+            return Err(KernelError::Deadline);
+        }
         // After its first read, the transaction keeps one snapshot for the
         // closure. Several reads therefore observe one consistent state.
         let tx = reader.transaction().map_err(|_| KernelError::Io)?;
@@ -707,6 +714,33 @@ impl KernelStore {
         tx.commit().map_err(|_| KernelError::Io)?;
         Ok(value)
     }
+}
+
+thread_local! {
+    /// The question an unbudgeted read on this thread asks once it holds a pooled reader: whether its caller is gone.
+    static READ_INTERRUPT: std::cell::RefCell<Option<Box<dyn Fn() -> bool>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A prototype of the outside seat h10, not the repair's form: while the returned guard lives, every unbudgeted
+/// read on this thread asks `gone` behind its wait for a pooled reader and answers [`KernelError::Deadline`]
+/// where it holds. The repair passes the caller's limit to the wait itself, as the budgeted reads do.
+pub fn interrupt_reads_while(gone: impl Fn() -> bool + 'static) -> ReadInterrupt {
+    READ_INTERRUPT.with(|slot| *slot.borrow_mut() = Some(Box::new(gone)));
+    ReadInterrupt(())
+}
+
+/// Ends [`interrupt_reads_while`] for its thread when dropped.
+pub struct ReadInterrupt(());
+
+impl Drop for ReadInterrupt {
+    fn drop(&mut self) {
+        READ_INTERRUPT.with(|slot| *slot.borrow_mut() = None);
+    }
+}
+
+fn read_interrupted() -> bool {
+    READ_INTERRUPT.with(|slot| slot.borrow().as_ref().is_some_and(|gone| gone()))
 }
 
 enum HeaderState {

@@ -725,11 +725,8 @@ impl HandlerCore {
         let before = parsed.before;
         let gated = parsed.gated;
         let result = blocking(move || {
-            // A read whose request was cancelled while it waited for a blocking thread or for a pooled reader has no caller left, so it reads no page. The tip is one cheap statement that waits its turn on a reader as the page read would.
-            store.tip()?;
-            if cancelled.is_cancelled() {
-                return Err(KernelError::Deadline);
-            }
+            // A read whose request was cancelled has no caller left. Each reader this read takes, for the tip, for a chunk and for the decisions, is taken behind a look at the request, so the read stops at the next of them.
+            let _interrupt = kernel::interrupt_reads_while(move || cancelled.is_cancelled());
             // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
             let page = match object_ids.as_deref() {
                 Some(ids) => {
