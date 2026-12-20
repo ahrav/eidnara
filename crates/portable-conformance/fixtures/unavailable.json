@@ -6,13 +6,11 @@
     {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "victor", "rationale": "a memory read before the store goes down", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
-    {"bind": {"gateway": "k", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "f", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "n", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["elsewhere"], "operations": ["find"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "r", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
     {"workspace": {"name": "d", "directory": "absent", "existing_project": true, "unresolved": true}},
     {"store": "unavailable"},
-    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
     {"find": {"gateway": "f", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "unavailable"}]
@@ -46,6 +44,12 @@
       "count": 0,
       "sources": [{"source": "memory", "outcome": "denied"}]
     }}},
+    {"read": {"gateway": "n", "source": "elsewhere", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"find": {"gateway": "g", "handle_of": "n", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "denied"}]
+    }}},
+    {"read": {"gateway": "r", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
     {"bind": {"gateway": "g", "workspace": "d", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
     {"find": {"gateway": "g", "query": "victor", "sources": ["elsewhere", "memory", "other"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,

@@ -4,6 +4,10 @@
 //! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
+//!
+//! A case holds at most four gateways bound at once, so that a real build runs it: the daemon serves five
+//! connections, each bound gateway holds one and each seeded statement opens one for its commit. A case that needs
+//! more gateways closes one before it binds the next. The loader does not check this bound yet.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
