@@ -1098,14 +1098,17 @@ fn status_paths_are_percent_encoded_for_the_summary() {
     );
 }
 
-/// A task still queued when a test drops its handler owns the store's lease; the restart helper's wait between two tries lets the one runtime thread poll that task, so the next try opens the store.
+/// A task still queued when a test drops its handler owns the store's lease and releases it after a timer of its own; the restart helper's wait between two tries lets the one runtime thread drive that task, so the next try opens the store.
 #[tokio::test(flavor = "current_thread")]
 async fn the_store_reopen_yields_to_a_queued_task_that_holds_the_lease() {
     let (handler, store, dir, _project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let owner = tokio::spawn({
         let store = Arc::clone(&store);
-        async move { drop(store) }
+        async move {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            drop(store)
+        }
     });
     drop((handler, store));
     let data_home = dir.path().join("data");
