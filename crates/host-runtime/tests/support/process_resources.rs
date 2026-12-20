@@ -73,8 +73,10 @@ pub fn observe(pid: u32) -> Result<ResourceCounts, ObserveError> {
 
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(25);
 
-/// Short-lived threads a crash cycle can hold at once: the victim's and the probe's host endpoints
-/// and the probe's client bridge, and one spare for a thread a failed connect attempt leaves exiting.
+/// As many short-lived threads as one cycle of a test on this runtime can hold at once. For the
+/// crash cycle: the victim's and the probe's host endpoints, the probe's client bridge, and one
+/// spare for a thread a failed connect attempt leaves exiting. A later test whose cycle holds more
+/// finds out when its envelope fails once, with mapped regions above the baseline and threads equal.
 const CYCLE_THREADS: usize = 4;
 
 /// Task completion can wake a serial caller before its blocking worker becomes idle.
