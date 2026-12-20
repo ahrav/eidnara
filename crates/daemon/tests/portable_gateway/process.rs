@@ -3,10 +3,9 @@
 //! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
 //! and the crates that depend on the internal client.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::Write as _;
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Output, Stdio};
-use std::sync::mpsc;
+use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -14,95 +13,11 @@ use portable_contract::MAX_LINE_BYTES;
 use serde_json::{Value, json};
 
 use super::Daemon;
+use crate::support::gateway_process::{
+    GatewayProcess as Process, WAIT, bind, find, gateway_command, handle_of, put, read, text,
+};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
-
-/// The longest a test waits for one answer or for an exit.
-const WAIT: Duration = Duration::from_secs(60);
-
-/// One `eidnara-host gateway` process under the fixture daemon's data root.
-struct Process {
-    child: Child,
-    input: Option<ChildStdin>,
-    answers: mpsc::Receiver<String>,
-    stderr: tempfile::NamedTempFile,
-}
-
-impl Process {
-    fn start(daemon: &Daemon, args: &[&str]) -> Self {
-        let stderr = tempfile::NamedTempFile::new().expect("a file for standard error");
-        let mut child = gateway_command(daemon.fixture.root(), args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(stderr.reopen().expect("standard error's file"))
-            .spawn()
-            .expect("eidnara-host gateway starts");
-        let output = child.stdout.take().expect("standard output");
-        let (sender, answers) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let input = child.stdin.take();
-        Self {
-            child,
-            input,
-            answers,
-            stderr,
-        }
-    }
-
-    fn send(&mut self, line: &[u8]) {
-        let input = self.input.as_mut().expect("the input is open");
-        input.write_all(line).expect("a request line is written");
-        input.write_all(b"\n").expect("a line feed is written");
-        input.flush().expect("the input is flushed");
-    }
-
-    fn answer(&self) -> Value {
-        let line = self
-            .answers
-            .recv_timeout(WAIT)
-            .expect("an answer line arrives");
-        serde_json::from_str(&line).expect("an answer line is JSON")
-    }
-
-    fn exchange(&mut self, request: &Value) -> Value {
-        self.send(request.to_string().as_bytes());
-        self.answer()
-    }
-
-    /// Closes the input and waits for the exit: the status, the answer lines no call took, and standard error.
-    fn finish(mut self) -> (i32, Vec<String>, String) {
-        drop(self.input.take());
-        let deadline = Instant::now() + WAIT;
-        let status = loop {
-            if let Some(status) = self.child.try_wait().expect("the process's status") {
-                break status;
-            }
-            assert!(Instant::now() < deadline, "the process never exited");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let left: Vec<String> = self.answers.iter().collect();
-        let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
-        (status.code().expect("an exit code"), left, stderr)
-    }
-}
-
-/// `eidnara-host gateway` with `args` under `data_root`, in an environment that holds nothing else.
-fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(BIN);
-    command
-        .arg("gateway")
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", data_root);
-    command
-}
 
 /// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
 fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
@@ -127,17 +42,6 @@ fn place_marker(daemon: &Daemon) {
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
 }
 
-/// A put of `summary` under `name` in `workspace`, as the memory tool writes one.
-fn put(workspace: &str, name: &str, summary: &str) -> String {
-    json!({"workspace": workspace, "write": {"put": {"name": name, "memory": text(summary)}}})
-        .to_string()
-}
-
-fn text(summary: &str) -> Value {
-    json!({"category": "FACT", "summary": summary, "rationale": "", "source_kind": "assistant",
-        "lineage": "eidnara_memory"})
-}
-
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
 async fn seeded(daemon: &Daemon, statement: &str) -> Value {
@@ -154,31 +58,7 @@ async fn seeded(daemon: &Daemon, statement: &str) -> Value {
 /// A gateway process on `daemon`, started once only the test's own connection is held.
 async fn started(daemon: &Daemon, args: &[&str]) -> Process {
     daemon.await_live_connections(1).await;
-    Process::start(daemon, args)
-}
-
-fn bind(request_id: &str, workspace: &str) -> Value {
-    json!({"bind": {"request_id": request_id, "versions": [1], "workspace": workspace, "principal": "p-1",
-        "host_session": "s-1", "sources": ["memory"], "operations": ["find", "read"]}})
-}
-
-fn find(request_id: &str, handle: &str, query: &str) -> Value {
-    json!({"find": {"request_id": request_id, "handle": handle, "query": query, "sources": ["memory"],
-        "limit": 8, "deadline_ms": 5000}})
-}
-
-fn read(request_id: &str, handle: &str, key: &str, revision: u64) -> Value {
-    json!({"read": {"request_id": request_id, "handle": handle, "source": "memory", "key": key,
-        "revision": revision, "deadline_ms": 5000}})
-}
-
-/// The handle of a bound answer to the request `request_id`.
-fn handle_of(answer: &Value, request_id: &str) -> String {
-    assert_eq!(answer["request_id"], request_id, "{answer}");
-    answer["handle"]
-        .as_str()
-        .unwrap_or_else(|| panic!("Bind was refused: {answer}"))
-        .to_owned()
+    Process::start(daemon.fixture.root(), args)
 }
 
 /// A Find's answer with nothing found and `report` for the memory source.
@@ -246,6 +126,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     assert_eq!(content["content"]["summary"], summary);
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
+    daemon.await_live_connections(1).await;
     assert_eq!(daemon.tip().await, tip, "the gateway's session committed");
 
     let notes: Vec<Value> = stderr
@@ -401,7 +282,7 @@ async fn a_handle_of_one_process_is_denied_by_another() {
     let daemon = Daemon::start().await;
     let mut first = started(&daemon, &[]).await;
     let first_handle = handle_of(&first.exchange(&bind("b-1", "ws-shared")), "b-1");
-    let mut second = Process::start(&daemon, &[]);
+    let mut second = Process::start(daemon.fixture.root(), &[]);
     let second_handle = handle_of(&second.exchange(&bind("b-1", "ws-shared")), "b-1");
     assert_ne!(first_handle, second_handle);
     assert_eq!(

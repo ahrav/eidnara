@@ -1784,77 +1784,32 @@ async fn wait_for_storage(data: &Path) {
     client.close().await.expect("client closes");
 }
 
-/// One `eidnara-host gateway` process under a data root, driven by lines on its standard input.
+/// A file's bytes and the identity of the inode that holds them, so a rewrite with equal bytes still differs.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-struct GatewaySession {
-    child: std::process::Child,
-    input: Option<std::process::ChildStdin>,
-    answers: std::sync::mpsc::Receiver<String>,
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-impl GatewaySession {
-    fn start(data: &Path) -> Self {
-        let mut child = Command::new(BIN)
-            .arg("gateway")
-            .env_clear()
-            .env("XDG_DATA_HOME", data)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("eidnara-host gateway starts");
-        let output = child.stdout.take().expect("standard output");
-        let (sender, answers) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            use std::io::BufRead as _;
-            for line in std::io::BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let input = child.stdin.take();
-        Self {
-            child,
-            input,
-            answers,
-        }
-    }
-
-    /// Writes `request` as one line and returns the answer line the gateway writes for it.
-    fn exchange(&mut self, request: &Value) -> Value {
-        let input = self.input.as_mut().expect("the input is open");
-        writeln!(input, "{request}").expect("a request line is written");
-        input.flush().expect("the input is flushed");
-        let line = self
-            .answers
-            .recv_timeout(BUDGET)
-            .expect("an answer line arrives");
-        serde_json::from_str(&line).expect("an answer line is JSON")
-    }
-
-    /// Closes the input and returns the exit code.
-    fn finish(mut self) -> i32 {
-        drop(self.input.take());
-        let deadline = Instant::now() + BUDGET;
-        loop {
-            if let Some(status) = self.child.try_wait().expect("the gateway's status") {
-                return status.code().expect("an exit code");
-            }
-            assert!(Instant::now() < deadline, "the gateway never exited");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
+fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = std::fs::symlink_metadata(path).expect("the file's metadata");
+    let bytes = std::fs::read(path).expect("the file's bytes");
+    (
+        bytes,
+        metadata.ino(),
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+    )
 }
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
-/// bytes of the active selection file and the daemon id as they were read before the session, and the daemon still
-/// answers `healthy`. One memory is seeded before the first read, so the Find finds it and the Read serves its text.
+/// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
+/// daemon still answers `healthy`. One memory is seeded before the first read, so the Find finds it and the Read
+/// serves its text. Once the daemon is stopped, a gateway under the same data root, where the staged payload a start
+/// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable` and starts nothing.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were() {
+    use support::gateway_process::{
+        GatewayProcess, bind, find, gateway_command, handle_of, put, read,
+    };
+
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
@@ -1875,51 +1830,38 @@ async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were()
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let statement = serde_json::json!({"workspace": workspace, "write": {"put": {"name": "ledger",
-        "memory": {"category": "FACT", "summary": summary, "rationale": "", "source_kind": "assistant",
-        "lineage": "eidnara_memory"}}}});
-    let seeded = run(&data, &["gateway", "--seed", &statement.to_string()]);
+    let seeded = run(
+        &data,
+        &["gateway", "--seed", &put(workspace, "ledger", summary)],
+    );
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
         .as_str()
         .expect("an object id")
         .to_owned();
+    let revision = written["revision"].as_u64().expect("a revision");
 
     let selection = selection_path(&data);
-    let selection_before =
-        std::fs::read(&selection).expect("the active selection before the session");
+    let selection_before = file_snapshot(&selection);
     let id_before = daemon_id(&data);
 
-    let mut session = GatewaySession::start(&data);
-    let bound = session.exchange(
-        &serde_json::json!({"bind": {"request_id": "b-1", "versions": [1],
-        "workspace": workspace, "principal": "p-1", "host_session": "s-1", "sources": ["memory"],
-        "operations": ["find", "read"]}}),
-    );
-    let handle = bound["handle"]
-        .as_str()
-        .unwrap_or_else(|| panic!("Bind was refused: {bound}"))
-        .to_owned();
-    let found = session.exchange(
-        &serde_json::json!({"find": {"request_id": "f-1", "handle": handle,
-        "query": "ledger window", "sources": ["memory"], "limit": 8, "deadline_ms": 5000}}),
-    );
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
     assert_eq!(
-        found["results"],
-        serde_json::json!([{"source": "memory", "key": key, "revision": written["revision"], "label": "inferred"}]),
-        "{found}"
+        session.exchange(&find("f-1", &handle, "ledger window")),
+        serde_json::json!({"request_id": "f-1", "results": [{"source": "memory", "key": key,
+            "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
+            "outcome": "complete", "freshness": "current"}]})
     );
-    let content = session.exchange(
-        &serde_json::json!({"read": {"request_id": "r-1", "handle": handle,
-        "source": "memory", "key": key, "revision": written["revision"], "deadline_ms": 5000}}),
-    );
+    let content = session.exchange(&read("r-1", &handle, &key, revision));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], summary);
-    assert_eq!(session.finish(), 0);
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
 
     assert_eq!(
-        std::fs::read(&selection).expect("the active selection after the session"),
+        file_snapshot(&selection),
         selection_before,
         "a gateway session changed the active selection"
     );
@@ -1940,4 +1882,19 @@ async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were()
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
+
+    let mut command = gateway_command(&data, &[]);
+    command
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+    let mut idle = GatewayProcess::spawn(command);
+    assert_eq!(
+        idle.exchange(&bind("b-2", workspace)),
+        serde_json::json!({"request_id": "b-2", "refusal": "daemon_unreachable"})
+    );
+    let (status, left, stderr) = idle.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    let out = run(&data, &["status"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
 }

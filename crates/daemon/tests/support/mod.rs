@@ -14,6 +14,8 @@ pub mod eval_reviewer_peer;
 #[cfg(all(unix, feature = "test-support"))]
 pub mod eval_surface;
 pub mod flock;
+#[cfg(unix)]
+pub mod gateway_process;
 pub mod git_repo;
 pub mod glibc;
 pub mod host_ingest;
