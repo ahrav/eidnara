@@ -1,12 +1,28 @@
 //! The crate's side of `fixtures/plugin-parity.json`: the vectors that the plugin's own functions run too, in
 //! `packages/opencode-plugin/src/tools/eidnara-search/portable-parity.test.ts`. A vector with one expected value
 //! holds the plugin and the crate together; a vector with `plugin` and `crate` holds a named difference in place.
+//! The plugin reads its own copy, in `__fixtures__` beside its test, and each side checks that the two copies are
+//! equal, so a change of one copy alone fails on the side whose checks the change runs.
 
 use portable_contract::{RankEntry, expired, query_terms, rank};
 use serde_json::Value;
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/plugin-parity.json")).expect("the fixture parses")
+}
+
+/// The plugin's copy of the vectors is the crate's, byte for byte.
+#[test]
+fn the_plugin_s_copy_of_the_vectors_is_the_crate_s() {
+    let plugin = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/tools/eidnara-search/__fixtures__/plugin-parity.json"
+    ))
+    .expect("the plugin's copy is read");
+    assert!(
+        plugin == include_bytes!("fixtures/plugin-parity.json"),
+        "the plugin's copy of the vectors differs from the crate's"
+    );
 }
 
 fn text<'a>(value: &'a Value, field: &str) -> &'a str {
