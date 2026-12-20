@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import fixture from "../../../../../crates/portable-contract/tests/fixtures/plugin-parity.json";
+import crateFixture from "../../../../../crates/portable-contract/tests/fixtures/plugin-parity.json";
 import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
 import type { ReadRow } from "../../shared/kernel-client/wire";
+import fixture from "./__fixtures__/plugin-parity.json";
 import { splitQueryOperands } from "./bounds";
 import { antiMemoryPayloadOfRow, searchKernelMemoryRows } from "./kernel-memory-search";
 
 /**
  * The plugin's side of the vectors that the contract crate runs in `crates/portable-contract/tests/plugin_parity.rs`.
  * A vector with one expected value holds the plugin and the crate together; a vector with `plugin` and `crate`
- * holds a named difference in place.
+ * holds a named difference in place. The plugin reads its own copy of the vectors, and each side checks that the
+ * two copies are equal, so a change of one copy alone fails on the side whose checks the change runs.
  */
 
 interface Difference {
@@ -59,6 +61,10 @@ function row(
 }
 
 describe("the contract crate's vectors", () => {
+    test("the plugin's copy of the vectors is the crate's", () => {
+        expect(fixture).toEqual(crateFixture);
+    });
+
     // The search's own expiry test is private; these are the two exported functions it is made of.
     for (const vector of fixture.expiry as Array<
         {
