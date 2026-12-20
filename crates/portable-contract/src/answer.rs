@@ -17,7 +17,12 @@ use crate::{MAX_LINE_BYTES, Operation};
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
-/// and object, a string where a number or a boolean is defined, and a number no JSON value holds read as `null`.
+/// and object, and a number outside the representable JSON range read as `null`. At a member defined as a number or a
+/// boolean, the decoder preserves a valid Unicode string, and typed decoding fails if the answer reads that member; a
+/// quoted value with a lone surrogate escape reads as `null`. Where the answer reads that member, `null` there fails
+/// the typed decode too. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
+/// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
+/// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -56,7 +61,7 @@ pub trait Sealed {
 }
 
 /// The members of an object that a decoder reads, each with its shape.
-type Fields = &'static [(&'static str, Shape)];
+pub(crate) type Fields = &'static [(&'static str, Shape)];
 
 /// `Scalar` covers JSON strings, numbers, booleans, and `null`; `Plain` is a scalar defined as a number or a
 /// boolean, where a string is no value whatever it holds.
@@ -140,7 +145,10 @@ impl Sealed for ReadAnswer {
 }
 
 /// Keeps the members that `members` names, each as its shape reads it; `None` where one appears twice.
-fn known_members(entries: Vec<(String, &RawValue)>, members: Fields) -> Option<Map<String, Value>> {
+pub(crate) fn known_members(
+    entries: Vec<(String, &RawValue)>,
+    members: Fields,
+) -> Option<Map<String, Value>> {
     let mut object = Map::new();
     for (name, value) in entries {
         let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
@@ -181,7 +189,7 @@ fn known_value(text: &str, shape: &Shape) -> Option<Value> {
     }
 }
 
-struct Members<'a>(Vec<(String, &'a RawValue)>);
+pub(crate) struct Members<'a>(pub(crate) Vec<(String, &'a RawValue)>);
 
 impl<'de> Deserialize<'de> for Members<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -216,6 +224,10 @@ pub enum Refusal {
     ReservedPathPresent,
     DaemonUnreachable,
     AlreadyBound,
+    /// A running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every
+    /// connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the
+    /// connection the daemon granted.
+    DaemonBusy,
     /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
     /// `malformed_request`; a client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
@@ -223,9 +235,8 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// Whether the same request may succeed when sent again later.
     pub fn retryable(self) -> bool {
-        self == Self::DaemonUnreachable
+        matches!(self, Self::DaemonUnreachable | Self::DaemonBusy)
     }
 }
 
@@ -397,8 +408,8 @@ pub enum Gap {
     /// The deadline ended the work after at least one page was read.
     Deadline,
     /// A record that was visible to the binding in the state searched and that the scan reached could not be
-    /// resolved, a result of that state was hidden or corrected when the answer was made, or a page after the
-    /// first failed while the store still answered.
+    /// resolved, a result of that state was left out under the rule of one state, or a page after the first failed,
+    /// while the store still answered, for another reason than the deadline.
     ReadInterrupted,
     /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]

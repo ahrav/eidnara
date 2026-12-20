@@ -897,6 +897,9 @@ dependencies = [
  "memmap2",
  "memory-store",
  "mimalloc",
+ "portable-conformance",
+ "portable-contract",
+ "portable-gateway",
  "proptest",
  "rayon",
  "rcgen",
@@ -3222,6 +3225,7 @@ dependencies = [
 name = "portable-conformance"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.2.17",
  "portable-contract",
  "serde",
  "serde_json",
@@ -3233,6 +3237,20 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "portable-gateway"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "host-runtime",
+ "portable-contract",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tokio",
 ]
 
 [[package]]

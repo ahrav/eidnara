@@ -2,8 +2,8 @@
 //!
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
-//! error rolls back the transaction. Snapshot reads use deferred transactions so
-//! the reported tip and rows come from one database snapshot.
+//! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
+//! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -1774,7 +1774,7 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    tx.commit().map_err(map_sqlite)?;
+    tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
     Ok(CommitReceipt {
         commit_seq,
@@ -2645,6 +2645,57 @@ fn operation_identity(intent: &RedactedIntent) -> String {
     format!("{:x}", hash.finalize())
 }
 
+/// The caller holds the writer while settling an `Io` COMMIT failure, such as a failed log sync
+/// or a full device. The returned mapper yields the refused COMMIT's own mapped error, whatever
+/// the fence check or the settling write did; an error outside the `Io` class wrote no commit
+/// frame and starts no settling transaction.
+///
+/// A COMMIT whose final log sync failed after its frames were written leaves those frames in the
+/// log file past the log's index; a COMMIT whose log header sync failed after a log reset returns
+/// before it writes any frame, and nothing of it can be recovered. From frames left past the
+/// index, a reopen can recover the refused commit and the operation receipt that
+/// `commit_prepared_with_writer` inserted in the refused transaction. The settling transaction
+/// sets `user_version` to the value it already holds. SQLite writes page 1 for that statement
+/// whatever the value, so the log gains one commit frame: within the same log generation it
+/// replaces the refused commit's first frame and breaks the checksum chain behind it, and where
+/// the settling transaction restarts the log, the rewritten header's new salts invalidate the
+/// refused frames. The settling transaction preserves all reader-visible row values. It checks the
+/// writer's fence first, and a fence that cannot be read or names another writer leaves the log
+/// as it is.
+///
+/// What a reopen recovers stays best effort. Where the settling sync also fails, recovery ends at
+/// the settling frame only while the page cache still holds that frame, as the test layer of
+/// `tests/kernel_refused_commit.rs` keeps it; after power loss, or once a cache drops a page whose
+/// write-back failed, nobody knows what the device holds. Within the same log generation, from the
+/// moment the next commit writes a first frame equal byte for byte to the refused first frame
+/// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
+/// refused commit. If the settling frame write fails, or the fence cannot be read, a process exit
+/// before the next successful sync may expose the refused commit on reopen; the store then replays
+/// the recovered receipt when the caller resends the operation. When a later sync passes, whether
+/// the device holds a page whose write-back failed at the refused commit's sync stays unknown.
+fn settle_refusal(
+    writer: &mut Connection,
+    lease_epoch: u64,
+) -> impl FnOnce(rusqlite::Error) -> KernelError {
+    move |error| {
+        let error = map_sqlite(error);
+        if matches!(error, KernelError::Io) {
+            let _ = rewrite_user_version(writer, lease_epoch);
+        }
+        error
+    }
+}
+
+fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
+    let tx = super::retention::begin_fenced_write(writer, lease_epoch)?;
+    let user_version: i64 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(map_sqlite)?;
+    tx.pragma_update(None, "user_version", user_version)
+        .map_err(map_sqlite)?;
+    tx.commit().map_err(map_sqlite)
+}
+
 impl KernelStore {
     /// [`Self::tip_within_budget`] on the limited reader: the statement's wait at a busy SQLite lock ends at the
     /// budget's deadline or interrupt too, with [`KernelError::Deadline`], where the plain reader's busy wait
@@ -2867,6 +2918,119 @@ mod tests {
                 !(outside >= "srcdesc:ab:" && outside < bound.as_str()),
                 "{outside}"
             );
+        }
+    }
+
+    fn refusal(code: std::ffi::c_int) -> rusqlite::Error {
+        rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None)
+    }
+
+    fn log_of(store: &crate::KernelStore) -> Vec<u8> {
+        let mut log = store.db_path.clone().into_os_string();
+        log.push("-wal");
+        std::fs::read(log).unwrap()
+    }
+
+    /// A superseded writer preserves the log after an `Io` refusal, and the fence's own writer
+    /// appends its settling frame; both return the refusal's `Io`.
+    #[test]
+    fn a_refusal_settles_the_log_only_under_the_writers_own_fence() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let failed_sync = || refusal(rusqlite::ffi::SQLITE_IOERR_FSYNC);
+        let mut writer = store.lock_writer().unwrap();
+        let successor = store.lease_epoch() + 1;
+        writer
+            .execute(
+                "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+                [i64::try_from(successor).unwrap()],
+            )
+            .unwrap();
+        let before = log_of(&store);
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(failed_sync());
+        assert!(matches!(stale, crate::KernelError::Io), "{stale:?}");
+        assert!(
+            log_of(&store) == before,
+            "a superseded writer preserves the log"
+        );
+        let current = super::settle_refusal(&mut writer, successor)(failed_sync());
+        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
+        let settled = log_of(&store);
+        assert!(
+            settled.len() > before.len() && settled.starts_with(&before),
+            "the fence's own writer appends its settling frame"
+        );
+    }
+
+    /// A successor stamps its epoch while the settling transaction waits for the write lock. The
+    /// fence is read behind that lock, so the superseded writer leaves the log as the successor's
+    /// commit left it.
+    #[test]
+    fn a_refusal_reads_the_fence_behind_the_write_lock() {
+        use std::cell::RefCell;
+        thread_local! {
+            static SUCCESSOR: RefCell<Option<rusqlite::Connection>> = const { RefCell::new(None) };
+            static STAMPED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        fn stamp(_: i32) -> bool {
+            let Some(successor) = SUCCESSOR.take() else {
+                return false;
+            };
+            successor.execute_batch("COMMIT").unwrap();
+            let log = format!("{}-wal", successor.path().unwrap());
+            STAMPED.set(std::fs::read(log).unwrap());
+            true
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        let successor = rusqlite::Connection::open(&store.db_path).unwrap();
+        successor
+            .execute_batch(
+                "BEGIN IMMEDIATE; UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+            )
+            .unwrap();
+        SUCCESSOR.set(Some(successor));
+        writer.busy_handler(Some(stamp)).unwrap();
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(
+            rusqlite::ffi::SQLITE_IOERR_FSYNC,
+        ));
+        assert_eq!(stale, crate::KernelError::Io);
+        let stamped = STAMPED.take();
+        assert!(!stamped.is_empty(), "the successor stamped its epoch");
+        assert!(
+            log_of(&store) == stamped,
+            "a writer superseded while it waits for the lock preserves the log"
+        );
+    }
+
+    /// The settling helper, handed a constructed error of the kernel's `Io` class (a failed sync,
+    /// a full device, an allocation failure), appends a settling frame to a healthy log; handed
+    /// one of another class, it leaves the log as it was. Each call returns the error's own class.
+    /// No COMMIT is refused and no device is full here.
+    #[test]
+    fn a_refusal_settles_the_log_for_the_io_class_alone() {
+        use crate::KernelError::{Busy, Conflict, Deadline, Io};
+        use rusqlite::ffi;
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        for (code, class, settles) in [
+            (ffi::SQLITE_IOERR_FSYNC, Io, true),
+            (ffi::SQLITE_FULL, Io, true),
+            (ffi::SQLITE_NOMEM, Io, true),
+            (ffi::SQLITE_BUSY, Busy, false),
+            (ffi::SQLITE_CONSTRAINT, Conflict, false),
+            (ffi::SQLITE_INTERRUPT, Deadline, false),
+        ] {
+            let before = log_of(&store);
+            let mapped = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(code));
+            assert_eq!(mapped, class, "{code}");
+            let after = log_of(&store);
+            assert!(after.starts_with(&before), "{code}");
+            assert_eq!(after.len() > before.len(), settles, "{code}");
         }
     }
 }

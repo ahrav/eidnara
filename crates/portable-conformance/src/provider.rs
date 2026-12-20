@@ -28,6 +28,14 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
 /// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
 /// decoded answer still fails the case.
+///
+/// A provider over a process bounds every wait: a Find or a Read by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
+/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns `ProviderError`. A call that
+/// returns `ProviderError` fails its case at that step (each call in turn, in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
+/// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
+/// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
+/// whose malformed Find or Read is answered.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
@@ -37,8 +45,9 @@ pub trait Provider {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
-    /// memory; a workspace and a retirement return `None`, and the suite fails a case whose put or correction
-    /// returns `None`.
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace and a retirement return
+    /// `None`, and the suite fails a case whose put or correction returns `None` or a pair out of those bounds
+    /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`).
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -65,7 +74,8 @@ pub trait Provider {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError>;
 
-    /// Ends the gateway and the binding it holds.
+    /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
+    /// and no close ended.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 }
 
@@ -73,7 +83,9 @@ pub trait Provider {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
     /// An absolute directory under which the case's directory names stand: the suite gives a directory `d` the
-    /// path `<root>/d`, the same path for every workspace that names `d`.
+    /// path `<root>/d`, the same path for every workspace that names `d`. It holds at most [`MAX_ROOT_BYTES`] and no
+    /// NUL byte, or the case fails before its first step
+    /// (`a_provider_root_out_of_bounds_fails_every_case_before_any_step`).
     pub root: String,
 }
 
@@ -91,7 +103,11 @@ pub enum Statement {
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },
-    /// A correction of the memory stored under this pair: it keeps its category and takes new text.
+    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer
+    /// and lineage, takes new text and gives the memory a revision it never held, and `seed` returns that key with
+    /// that revision. `changed.json` fails on a stub that gives it another key, and on one that keeps its revision
+    /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`), and reads the corrected text with the put's
+    /// category, writer and lineage.
     Correct {
         key: String,
         revision: u64,
@@ -107,8 +123,9 @@ pub enum Statement {
 pub struct Memory {
     /// The text a Read of the memory answers.
     pub content: MemoryContent,
-    /// Who wrote the memory, as the writer names itself, such as an integration's actor. A Read's provenance
-    /// answers it as the memory's source kind.
+    /// The kind of writer that recorded the memory, as the writer named it, which a Read's provenance answers as the
+    /// memory's source kind. The release case files name source kinds the product stores: `assistant` for a memory
+    /// tool's write, `user` for a user's mark.
     pub writer: String,
     /// The lineage name the writer chose, which a Read's provenance answers as it stands.
     pub lineage: String,
@@ -125,9 +142,15 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`.
+    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`, a Bind that
+    /// passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
+    /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
-    /// The derived state that serves this source is behind its records.
+    /// The derived state that serves this source is behind its records: from here on the source answers from a
+    /// copy of the records as they stood, and a copied record that the binding may no longer see is no result.
+    /// Freshness is a comparison made at each Find that reads a record: the answer says `stale` where the
+    /// binding's own visible records differ from the copy at that Find, and `current` where they are equal. A
+    /// Find with no term reads no record and answers `current`.
     Behind { source: String },
 }
 
@@ -172,6 +195,11 @@ pub(crate) const READ_FIELDS: [&str; 6] = [
 
 impl Sent<BindRequest> {
     /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
     pub fn line(&self) -> Vec<u8> {
         line(
             &Request::Bind(self.request.clone()),
@@ -183,6 +211,11 @@ impl Sent<BindRequest> {
 
 impl Sent<FindRequest> {
     /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
     pub fn line(&self) -> Vec<u8> {
         line(
             &Request::Find(self.request.clone()),
@@ -194,6 +227,11 @@ impl Sent<FindRequest> {
 
 impl Sent<ReadRequest> {
     /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
     pub fn line(&self) -> Vec<u8> {
         line(
             &Request::Read(self.request.clone()),
@@ -203,6 +241,7 @@ impl Sent<ReadRequest> {
     }
 }
 
+#[track_caller]
 fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8> {
     if let Some(member) = extra.keys().find(|member| names.contains(&member.as_str())) {
         panic!("the extra member {member:?} names a field of the request");

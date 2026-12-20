@@ -1,0 +1,73 @@
+{
+  "name": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+  "capability": {"source": "derived", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "theirs-two", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "a second memory of the other workspace that the derived state copies", "writer": "assistant", "lineage": "theirs-two"}},
+    {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory that the derived state also copies", "writer": "assistant", "lineage": "theirs"}},
+    {"put": {"memory": "early", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory the derived state copies", "writer": "assistant", "lineage": "early"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["early"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory", "derived"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [
+        {"source": "memory", "outcome": "complete", "freshness": "current"},
+        {"source": "derived", "outcome": "complete", "freshness": "current"}
+      ]
+    }}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"put": {"memory": "theirs-late", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory written after the derived state fell behind", "writer": "assistant", "lineage": "theirs-late"}},
+    {"correct": {"memory": "theirs-two", "summary": "quebec", "rationale": "another workspace's copied memory corrected while the copy is behind"}},
+    {"retire": {"memory": "theirs"}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"put": {"memory": "outsized", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory of the binding's own whose lineage is past the bound, so the binding may not see it", "writer": "assistant", "lineage": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"put": {"memory": "hidden", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory of the binding's own that is written and retired while the copy is behind", "writer": "assistant", "lineage": "hidden"}},
+    {"retire": {"memory": "hidden"}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory written after the derived state fell behind", "writer": "assistant", "lineage": "late"}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "includes": ["early", "late"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory", "derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "includes": ["early", "late"],
+      "excludes": ["theirs", "theirs-two", "theirs-late"],
+      "sources": [
+        {"source": "memory", "outcome": "complete", "freshness": "current"},
+        {"source": "derived", "outcome": "complete", "freshness": "stale"}
+      ]
+    }}},
+    {"find": {"gateway": "g", "query": "workspace", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": " ? ! ", "sources": ["derived", "memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

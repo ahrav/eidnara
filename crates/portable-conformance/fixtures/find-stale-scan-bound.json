@@ -1,0 +1,22 @@
+{
+  "name": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+  "capability": {"source": "derived", "operation": "find"},
+  "scan_bound": 2,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory inside the bound that holds the term", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a second memory inside the bound that holds the term", "writer": "user", "lineage": "two"}},
+    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory beyond the bound that holds the term", "writer": "assistant", "lineage": "three"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "tango", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "sources": [{"source": "derived", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
+    }}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory written after the derived state fell behind", "writer": "assistant", "lineage": "late"}},
+    {"find": {"gateway": "g", "query": "tango", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "sources": [{"source": "derived", "outcome": "partial", "gap": "scan_bound", "freshness": "stale"}]
+    }}}
+  ]
+}

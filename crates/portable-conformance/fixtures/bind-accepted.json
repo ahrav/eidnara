@@ -1,0 +1,14 @@
+{
+  "name": "bind answers a version both sides serve, and the binding serves the capabilities it lists",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "alpha bravo", "rationale": "a memory the binding finds", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9, 1, 4], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

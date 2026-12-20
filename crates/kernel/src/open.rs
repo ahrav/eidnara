@@ -1889,6 +1889,10 @@ impl KernelStore {
         std::thread::sleep(duration);
         drop(guard);
     }
+
+    pub fn db_path_for_test(&self) -> &Path {
+        &self.db_path
+    }
 }
 
 #[cfg(test)]

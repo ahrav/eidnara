@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
+use serde::de::{Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -17,9 +17,10 @@ use crate::{
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
-/// these types checks field names and JSON types but no range, and it also reads a struct from a JSON array, so a
-/// provider decodes request lines through `decode_request`. The derived `Debug` of a request and of a candidate
-/// prints the handle, the query, the workspace id and the fields it holds, so a provider keeps it out of its log.
+/// these types checks field names, JSON types and that no list the contract bounds holds more entries than its
+/// bound, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
+/// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
+/// workspace id and the fields it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -34,15 +35,18 @@ pub enum Request {
 pub struct BindRequest {
     pub request_id: String,
     /// The contract versions the host supports.
+    #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub versions: Vec<u32>,
     /// The host's stable id for the workspace.
     pub workspace: String,
     pub principal: String,
     pub host_session: String,
     /// The sources the host allows this binding.
+    #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub sources: Vec<String>,
     /// The operations the host allows this binding: words of the source-name form. A word the build does not
     /// know is allowed here and served nowhere, so a host that knows a later build's words can bind to any build.
+    #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub operations: Vec<String>,
     /// Where the host's session runs. Without `existing_project` it identifies nothing and nothing of it reaches
     /// the daemon; with it, it names the existing project the binding reaches, so a host sets both from its own
@@ -91,14 +95,18 @@ pub struct FindRequest {
     pub request_id: String,
     pub handle: String,
     pub query: String,
+    #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub sources: Vec<String>,
     pub limit: u32,
     pub deadline_ms: u32,
-    /// Records of a source the host owns, ranked against the query and kept nowhere.
+    /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
+    /// no candidates. A provider refuses a present member, an empty list among them, with `malformed_request` where
+    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is
+    /// listed so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
+        deserialize_with = "present_bounded::<MAX_CANDIDATES, _, _>"
     )]
     pub candidates: Option<Vec<Candidate>>,
 }
@@ -111,6 +119,7 @@ pub struct Candidate {
     pub key: String,
     pub revision: u64,
     /// The text the query is matched against.
+    #[serde(deserialize_with = "bounded::<MAX_CANDIDATE_FIELDS, _, _>")]
     pub fields: Vec<String>,
 }
 
@@ -138,8 +147,10 @@ pub struct Malformed {
 /// A line of [`MAX_LINE_BYTES`] bytes or more before its line feed, one that holds a line feed within it, or one
 /// that is not UTF-8, is refused unread, so its refusal carries no request id. Every other line is refused when it
 /// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
-/// type, when a number is not an integer, or when a value is out of range. The provider then refuses `candidates`
-/// for a source it does not list with `candidates: true`, before it weighs the handle.
+/// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
+/// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
+/// refuses a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
+/// `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
@@ -178,7 +189,7 @@ impl Request {
         }
     }
 
-    fn in_range(&self) -> bool {
+    pub(crate) fn in_range(&self) -> bool {
         bytes_within(self.request_id(), REQUEST_ID_BYTES)
             && match self {
                 Self::Bind(bind) => bind.in_range(),
@@ -252,6 +263,45 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
+}
+
+/// The decoder consumes the first excess entry as [`IgnoredAny`] and rejects the list, limiting `T` deserialization
+/// to `MOST` entries.
+fn bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Vec<T>, D::Error> {
+    struct Entries<const MOST: usize, T>(std::marker::PhantomData<T>);
+
+    impl<'de, const MOST: usize, T: Deserialize<'de>> Visitor<'de> for Entries<MOST, T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(formatter, "a list of at most {MOST} entries")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<T>, A::Error> {
+            let mut entries = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MOST));
+            while entries.len() < MOST {
+                match seq.next_element()? {
+                    Some(entry) => entries.push(entry),
+                    None => return Ok(entries),
+                }
+            }
+            match seq.next_element::<IgnoredAny>()? {
+                Some(_) => Err(A::Error::custom("a list past its bound")),
+                None => Ok(entries),
+            }
+        }
+    }
+
+    deserializer.deserialize_seq(Entries::<MOST, T>(std::marker::PhantomData))
+}
+
+/// [`bounded`] for an optional member that [`present`] decodes.
+fn present_bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    bounded::<MOST, D, T>(deserializer).map(Some)
 }
 
 fn bytes_within(text: &str, (fewest, most): (usize, usize)) -> bool {
