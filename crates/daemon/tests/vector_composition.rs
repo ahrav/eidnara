@@ -2117,7 +2117,7 @@ fn a_new_base_publishes_only_under_a_live_activation_and_a_delta_on_the_selected
     );
 }
 
-/// With the selector naming the newest of eight compositions and the members of the seven newest failing verification, recovery rejects each of the seven and returns the oldest, and reports the selector, which names the newest, as stale.
+/// With the selector naming the newest of eight compositions and the members of the seven newest failing verification, recovery rejects each of the seven and returns the oldest, and reports the selector, which names the newest, as stale. A bound of six fallbacks, one short of the walk, lists the selector and the six next and examines those seven alone, so recovery that dropped the seven during discovery, before member verification, would list the oldest within that bound and return it.
 #[test]
 fn recovery_walks_past_seven_newer_compositions_that_fail_verification_to_the_oldest() {
     let fixture = Fixture::new();
@@ -2138,5 +2138,9 @@ fn recovery_walks_past_seven_newer_compositions_that_fail_verification_to_the_ol
             compositions[0].clone(),
             SelectorState::Stale(compositions[7].clone())
         )
+    );
+    assert_eq!(
+        fixture.recover_within(NonZeroUsize::new(6).unwrap()),
+        Err(Unavailable::NoCompatibleTarget { examined: 7 })
     );
 }
