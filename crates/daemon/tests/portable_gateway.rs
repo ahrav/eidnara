@@ -189,29 +189,35 @@ impl Daemon {
             )
             .expect("the object is registered")
     }
+
+    /// `seed`, sent again while the daemon still ends the connection of the call before it, which the crate's
+    /// note on connections says a call sent right after another's end can meet. A refused attempt wrote nothing:
+    /// the store's tip stands where it stood before it, so no answer of a later attempt hides a first commit.
+    async fn admitted(
+        &self,
+        config: &GatewayConfig,
+        request: &BindRequest,
+        statement: &SeedStatement<'_>,
+    ) -> Result<Written, SeedError> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let tip = self.tip().await;
+            match seed(config, request, statement).await {
+                Err(SeedError::Refused(Refusal::DaemonUnreachable))
+                    if Instant::now() < deadline =>
+                {
+                    assert_eq!(self.tip().await, tip, "a refused seed wrote nothing");
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                answer => return answer,
+            }
+        }
+    }
 }
 
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
 fn scope_of(path: &Path) -> String {
     format!("project:{}", sha256_hex(path.as_os_str().as_bytes()))
-}
-
-/// `seed`, sent again while the daemon still ends the connection of the call before it, which the crate's note on
-/// connections says a call sent right after another's end can meet.
-async fn admitted(
-    config: &GatewayConfig,
-    request: &BindRequest,
-    statement: &SeedStatement<'_>,
-) -> Result<Written, SeedError> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match seed(config, request, statement).await {
-            Err(SeedError::Refused(Refusal::DaemonUnreachable)) if Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            answer => return answer,
-        }
-    }
 }
 
 fn bind_request(
@@ -438,25 +444,30 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let config = daemon.config();
     let put = |name| put(name, "kept in one workspace");
     let seeded = |workspace, principal| bind_request("s", &[1], workspace, principal);
-    let alpha = admitted(&config, &seeded("ws-alpha", "p-1"), &put("m"))
+    // The first seed follows no call whose connection the daemon still ends, so it is sent once.
+    let alpha = seed(&config, &seeded("ws-alpha", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-alpha");
     assert!(daemon.tip().await > tip, "a seed writes");
-    let again = admitted(&config, &with_directory, &put("m"))
+    let again = daemon
+        .admitted(&config, &with_directory, &put("m"))
         .await
         .expect("replayed");
     assert_eq!(again, alpha);
-    let other_principal = admitted(&config, &seeded("ws-alpha", "p-2"), &put("m"))
+    let other_principal = daemon
+        .admitted(&config, &seeded("ws-alpha", "p-2"), &put("m"))
         .await
         .expect("seeded by a second principal");
     let other_session = BindRequest {
         host_session: "s-2".to_owned(),
         ..seeded("ws-alpha", "p-1")
     };
-    let other_session = admitted(&config, &other_session, &put("m"))
+    let other_session = daemon
+        .admitted(&config, &other_session, &put("m"))
         .await
         .expect("seeded in a second host session");
-    let beta = admitted(&config, &seeded("ws-beta", "p-1"), &put("m"))
+    let beta = daemon
+        .admitted(&config, &seeded("ws-beta", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-beta");
     assert_ne!(other_principal.object_id, alpha.object_id);
@@ -772,13 +783,14 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
 
         let plugin_id = format!("plugin-{case}");
         daemon.plugin_put(&root, &plugin_id).await;
-        let seeded = admitted(
-            &daemon.config(),
-            &mapped("s", &workspace, &directory),
-            &statement,
-        )
-        .await
-        .expect("seeded");
+        let seeded = daemon
+            .admitted(
+                &daemon.config(),
+                &mapped("s", &workspace, &directory),
+                &statement,
+            )
+            .await
+            .expect("seeded");
         let plugin_row = daemon.row(&root, &plugin_id).await.expect("plugin row");
         let seeded_row = daemon
             .row(&root, &seeded.object_id)
@@ -799,21 +811,23 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     );
 
     let config = daemon.config();
-    let mapped_seed = admitted(
-        &config,
-        &mapped("s", "ws-dir", &dir_repo.join("a/b")),
-        &statement,
-    )
-    .await
-    .expect("the mapped statement replays");
+    let mapped_seed = daemon
+        .admitted(
+            &config,
+            &mapped("s", "ws-dir", &dir_repo.join("a/b")),
+            &statement,
+        )
+        .await
+        .expect("the mapped statement replays");
     assert_eq!(mapped_seed.object_id, seeded_ids["dir"]);
-    let unmapped_seed = admitted(
-        &config,
-        &bind_request("s", &[1], "ws-dir", "p-1"),
-        &statement,
-    )
-    .await
-    .expect("the same names under another root write another memory");
+    let unmapped_seed = daemon
+        .admitted(
+            &config,
+            &bind_request("s", &[1], "ws-dir", "p-1"),
+            &statement,
+        )
+        .await
+        .expect("the same names under another root write another memory");
     assert_ne!(mapped_seed.object_id, unmapped_seed.object_id);
 
     // A starting directory whose real path is not UTF-8 is refused, in Bind and in a seed, which writes nothing:
@@ -1012,10 +1026,13 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         writer,
     };
     let put = style("tabs, not spaces", "agent:seeder");
-    let first = admitted(&config, &request, &put).await.expect("put");
+    let first = daemon.admitted(&config, &request, &put).await.expect("put");
     assert_eq!(first.revision, 1);
     assert_eq!(
-        admitted(&config, &request, &put).await.expect("replay"),
+        daemon
+            .admitted(&config, &request, &put)
+            .await
+            .expect("replay"),
         first
     );
     assert!(
@@ -1026,9 +1043,15 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         "invalid: operation_key_reused".to_owned(),
     ));
     let other_text = style("a reused name with other text", "agent:seeder");
-    assert_eq!(admitted(&config, &request, &other_text).await, reused);
+    assert_eq!(
+        daemon.admitted(&config, &request, &other_text).await,
+        reused
+    );
     let other_writer = style("tabs, not spaces", "agent:other");
-    assert_eq!(admitted(&config, &request, &other_writer).await, reused);
+    assert_eq!(
+        daemon.admitted(&config, &request, &other_writer).await,
+        reused
+    );
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
@@ -1051,15 +1074,17 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         text,
         writer,
     };
-    let second = admitted(
-        &config,
-        &request,
-        &correct(&first, "spaces, after all", "agent:corrector"),
-    )
-    .await
-    .expect("correct");
+    let second = daemon
+        .admitted(
+            &config,
+            &request,
+            &correct(&first, "spaces, after all", "agent:corrector"),
+        )
+        .await
+        .expect("correct");
     let again = correct(&second, "tabs again", "agent:corrector");
-    let third = admitted(&config, &request, &again)
+    let third = daemon
+        .admitted(&config, &request, &again)
         .await
         .expect("a second correct");
     assert_eq!([second.revision, third.revision], [2, 3]);
@@ -1088,7 +1113,8 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         writer,
     };
     assert_eq!(
-        admitted(&config, &request, &retire("agent:retirer"))
+        daemon
+            .admitted(&config, &request, &retire("agent:retirer"))
             .await
             .expect("retire"),
         third
@@ -1098,17 +1124,27 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     // Each statement replays as it was sent, writes nothing more, and is rejected under another writer; the first
     // Put replays although its memory has since been corrected and retired.
     let tip = daemon.tip().await;
-    assert_eq!(admitted(&config, &request, &again).await, Ok(third.clone()));
     assert_eq!(
-        admitted(&config, &request, &retire("agent:retirer")).await,
+        daemon.admitted(&config, &request, &again).await,
         Ok(third.clone())
     );
-    assert_eq!(admitted(&config, &request, &put).await, Ok(first.clone()));
+    assert_eq!(
+        daemon
+            .admitted(&config, &request, &retire("agent:retirer"))
+            .await,
+        Ok(third.clone())
+    );
+    assert_eq!(
+        daemon.admitted(&config, &request, &put).await,
+        Ok(first.clone())
+    );
     assert_eq!(daemon.tip().await, tip, "replays write nothing");
     let other = correct(&second, "tabs again", "agent:other");
-    assert_eq!(admitted(&config, &request, &other).await, reused);
+    assert_eq!(daemon.admitted(&config, &request, &other).await, reused);
     assert_eq!(
-        admitted(&config, &request, &retire("agent:other")).await,
+        daemon
+            .admitted(&config, &request, &retire("agent:other"))
+            .await,
         reused
     );
 }
