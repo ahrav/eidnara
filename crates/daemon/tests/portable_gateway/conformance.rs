@@ -7,12 +7,12 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaseResult, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement, StoreState,
-    Stored, fixtures_dir, load_cases, run,
+    CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement,
+    StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
-    ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
+    Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -475,14 +475,83 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
+/// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored
+/// memory's content, and behind each of them the same Read answers `unavailable` and a fresh Bind is refused with
+/// `daemon_unreachable`.
 #[test]
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    library
-        .set_store(&StoreState::Unavailable)
-        .expect("the first statement");
-    library
-        .set_store(&StoreState::Unavailable)
-        .expect("the second statement");
+    let workspace = Statement::Workspace {
+        workspace: "w".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    library.seed(&workspace).expect("a workspace");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".to_owned(),
+            summary: "stored before the outage".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "w".to_owned(),
+        memory,
+    };
+    let stored = (library.seed(&put).expect("a put")).expect("a stored memory");
+    let sent = |request| Sent {
+        request,
+        extra: serde_json::Map::new(),
+    };
+    let bind = |library: &mut Library, gateway: &str| {
+        let request = bind_request("b-1", &[1], "w", "p-1");
+        (library.bind(gateway, &sent(request)).expect("a Bind")).body
+    };
+    let BindBody::Bound { handle, .. } = bind(&mut library, "g") else {
+        panic!("the first Bind is refused");
+    };
+    let read = |library: &mut Library| {
+        let request = ReadRequest {
+            request_id: "r-1".to_owned(),
+            handle: handle.clone(),
+            source: "memory".to_owned(),
+            key: stored.key.clone(),
+            revision: stored.revision,
+            deadline_ms: 5000,
+        };
+        let sent = Sent {
+            request,
+            extra: serde_json::Map::new(),
+        };
+        (library.read("g", &sent).expect("a Read")).body
+    };
+    let before = read(&mut library);
+    assert!(
+        matches!(before, ReadBody::Answered(ReadOutcome::Content { .. })),
+        "{before:?}"
+    );
+    for statement in ["the first statement", "the second statement"] {
+        (library.set_store(&StoreState::Unavailable)).expect(statement);
+        let after = read(&mut library);
+        assert_eq!(
+            after,
+            ReadBody::Answered(ReadOutcome::Unavailable),
+            "behind {statement}"
+        );
+        let refused = bind(&mut library, "h");
+        assert!(
+            matches!(
+                refused,
+                BindBody::Refused {
+                    refusal: Refusal::DaemonUnreachable,
+                    ..
+                }
+            ),
+            "behind {statement}: {refused:?}"
+        );
+    }
 }

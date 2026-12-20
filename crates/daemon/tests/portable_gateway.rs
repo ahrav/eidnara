@@ -1131,6 +1131,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
+    let tip = daemon.tip().await;
     let other_text = style("a reused name with other text", "agent:seeder");
     assert_eq!(
         daemon.admitted(&config, &request, &other_text).await,
@@ -1154,6 +1155,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         reused,
         "a reused name with another source kind is no replay"
     );
+    assert_eq!(daemon.tip().await, tip, "a rejected put writes nothing");
     // A second name is a second memory, also with the first one's category, text and writer.
     let named_apart = SeedStatement::Put {
         name: "layout",
@@ -1259,6 +1261,11 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
             .admitted(&config, &request, &retire("agent:other"))
             .await,
         reused
+    );
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a rejected correction or retirement writes nothing"
     );
 
     let mark = SeedMemory {
