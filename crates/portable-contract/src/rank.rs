@@ -112,9 +112,9 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// costs less than reading it once through the automaton's table, which takes a load for every byte.
 const AUTOMATON_TERMS: usize = 32;
 
-/// The most entries of an automaton's table, which then takes 16 MiB: sixteen times what the terms of a query
-/// of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII take. Terms that would need more are searched for one
-/// by one.
+/// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
+/// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII
+/// take. Terms that would need more are searched for one by one.
 const MOST_TABLE_ENTRIES: usize = 1 << 22;
 
 /// No term ends at a state.
@@ -131,8 +131,9 @@ const INLINE_WORDS: usize = 22;
 ///
 /// [`TermMatcher::matched`] answers what [`matched_terms`] answers for the query's terms, for every text. From
 /// 32 terms up it counts them in one pass over the text, so the work of one text grows with its bytes and no
-/// longer with the count of terms; with fewer terms it searches as [`matched_terms`] does. A provider that ranks
-/// page by page builds the matcher once for a Find and counts each entry with it.
+/// longer with the count of terms; with fewer terms, or with terms whose table would pass its bound, it searches
+/// as [`matched_terms`] does. A provider that ranks page by page builds the matcher once for a Find and counts
+/// each entry with it.
 #[derive(Debug, Clone)]
 pub struct TermMatcher {
     terms: Vec<String>,
@@ -315,12 +316,15 @@ impl Automaton {
                 // A state that ends no term of its own names no word of the set.
                 if let Some(word) = met.get_mut(index / 64) {
                     let bit = 1u64 << (index % 64);
-                    if *word & bit == 0 {
-                        *word |= bit;
-                        found += 1;
-                        if found == self.terms {
-                            return found;
-                        }
+                    if *word & bit != 0 {
+                        // The walk that met this term went on to every shorter one, so the steps of all
+                        // walks together stay within the bytes read and the terms.
+                        break;
+                    }
+                    *word |= bit;
+                    found += 1;
+                    if found == self.terms {
+                        return found;
                     }
                 }
                 ending = self.shorter[ending] as usize;
