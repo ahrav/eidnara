@@ -4,6 +4,7 @@
 mod support;
 
 use serde_json::json;
+use storage::log_sync_fault::{fail_log_syncs, install_log_sync_faults};
 use support::kernel_daemon::{
     KernelDaemon, insert_decision, object_ids, retire_decision, state_kind, state_reason,
 };
@@ -119,4 +120,54 @@ async fn a_read_answers_a_batch_of_object_ids_in_one_call() {
     let whole = daemon.read("explicit_search", None, None).await;
     assert_eq!(object_ids(&whole).len(), 3);
     daemon.shutdown().await;
+}
+
+/// A `kernel.commit` refused because the kernel store's log failed its sync is absent after the
+/// daemon starts again over the same data, and the same request sent again is a first write.
+/// The daemon ends by its shutdown in this process, which keeps the store's log for the next start
+/// to recover from, as the test checks; a daemon killed after the refusal is not run here.
+#[tokio::test]
+async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
+    install_log_sync_faults();
+    let daemon = KernelDaemon::start().await;
+    let first = daemon.commit("create-a", vec![insert_decision(1)]).await;
+    assert_eq!(state_kind(&first), "available");
+    let before = daemon.read_text("explicit_search").await;
+
+    let kernel = daemon.kernel_directory();
+    let fault = fail_log_syncs(&kernel, 1);
+    let refused = daemon.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&refused), "unavailable", "{refused}");
+    assert_eq!(state_reason(&refused), Some("store_unavailable"));
+    assert_eq!(fault.failed(), 1, "the refused commit's sync failed");
+    drop(fault);
+    let log_length = || {
+        std::fs::metadata(kernel.join("kernel.sqlite-wal"))
+            .unwrap()
+            .len()
+    };
+    let log = log_length();
+    assert_eq!(daemon.read_text("explicit_search").await, before);
+    let data = daemon.shutdown_keeping_data().await;
+    assert_eq!(
+        log_length(),
+        log,
+        "the log the restart recovers from is whole"
+    );
+
+    let restarted = KernelDaemon::start_in(data, None).await;
+    assert_eq!(
+        restarted.read_text("explicit_search").await,
+        before,
+        "the read after the restart is the read before the refused commit"
+    );
+    let resent = restarted.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&resent), "available", "{resent}");
+    assert_eq!(resent["receipt"]["replayed"], false);
+    let read = restarted.read("explicit_search", None, None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    restarted.shutdown().await;
 }

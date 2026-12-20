@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_routes::KernelState;
+use daemon::kernel_routes::{KERNEL_DIRECTORY, KernelState};
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
     BindOutcome, CompositeComponent, HostInit, PrimaryComponent, RouteHandle, RouteIdentity,
 };
 use serde_json::{Value, json};
-use storage::StorageDescriptor;
+use storage::{StorageBackend, StorageDescriptor};
 
 pub const SESSION: &str = "stage1-session";
 pub const DOMAIN: &str = "stage1-domain";
@@ -346,6 +346,28 @@ impl KernelDaemon {
     pub async fn shutdown_keeping_data(self) -> tempfile::TempDir {
         self.handler.shutdown().await.unwrap();
         self._data
+    }
+
+    /// The bytes of a `kernel.read` of `surface` at the tip, as text, so two reads compare byte for
+    /// byte and an unequal pair prints legibly.
+    pub async fn read_text(&self, surface: &str) -> String {
+        let request = read_request(&self.project, surface, None);
+        let PreparedOutcome::Response(output) = self.outcome(request).await else {
+            panic!("kernel.read answered no response");
+        };
+        let mut bytes = Vec::new();
+        output.measure().unwrap().write_to(&mut bytes).unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    /// The kernel store's directory: the kernel root beside the cache store file the descriptor
+    /// names.
+    pub fn kernel_directory(&self) -> PathBuf {
+        let descriptor = dev_descriptor_at(self._data.path().to_str().unwrap());
+        let StorageBackend::Sqlite { path } = descriptor.backend else {
+            panic!("the test descriptor names a sqlite file");
+        };
+        Path::new(&path).parent().unwrap().join(KERNEL_DIRECTORY)
     }
 }
 
