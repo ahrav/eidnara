@@ -180,4 +180,4 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 [memo-head]: ../../../../../crates/daemon/src/config.rs#L567-L685
 [identity-head]: ../../../../../crates/daemon/src/config.rs#L508-L565
 [eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L805-L922
-[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L3770-L4158
+[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L3979-L4367
