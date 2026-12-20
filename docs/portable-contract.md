@@ -158,8 +158,11 @@ operations `find` and `read`.
 - `directory` without `existing_project` tells where the host's session runs and identifies nothing: no build
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
 - `existing_project: true` states that the workspace is the existing project at `directory`. This statement alone
-  maps a workspace to an existing project, and with it the directory names which one: the project that the
-  product's own integrations bind when given that same spelling of the directory. A host that maps a session it
+  maps a workspace to an existing project, and with it the directory names which one: the project that the Bind
+  algorithm below selects, the nearest directory at or above it that holds a `.git` entry, which is the project
+  that the product's explicit memory tools use for a session started there under that same spelling of the
+  directory. Memory that an integration captured under another root, as one integration's capture does for a
+  session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
@@ -353,7 +356,7 @@ makes the line undecodable.
 
 | `outcome` | Further fields | Meaning |
 | --- | --- | --- |
-| `complete` | `freshness` | the source's results are those, the same entries in the same order, that the coverage rule below defines, and no record of the source that they should hold is left out |
+| `complete` | `freshness` | the source's results are those, the same source, key and revision in the same order, that the coverage rule below defines, and no record of the source that they should hold is left out |
 | `partial` | `gap`, `freshness` | the provider does not vouch that its results equal a full read's, for the one reason `gap` names, so more records may match |
 | `denied` | none | a source that Bind's `sources` does not list, that the build does not serve, or that the build serves for another operation than Find |
 | `unavailable` | none | the source could not be searched; no cause is given |
@@ -362,15 +365,17 @@ The gaps:
 
 | `gap` | Meaning |
 | --- | --- |
-| `scan_bound` | the provider reached its scan bound and cannot vouch that its results equal a full read's |
+| `scan_bound` | the provider reached its scan bound and cannot vouch that its results equal a full read's, and no earlier cause set the source's gap |
 | `deadline` | the deadline ended the work after at least one page was read |
-| `read_interrupted` | a record the scan reached could not be resolved, a result of the state searched was hidden or corrected when the answer was made, or a page after the first failed, while the store still answered, for another reason than the deadline |
+| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was hidden or corrected when the answer was made; or a page after the first failed, while the store still answered, for another reason than the deadline |
 
 Where two causes apply, the gap names the first cause the provider met.
 
-`freshness` is `current` when the state searched is not behind the source's records: the records themselves, the
-supplied candidates, or derived state that has caught up. It is `stale` when the derived state searched is behind
-the source's records; `stale` depends on the binding's own records alone. Release 1 defines
+`freshness` is `current` when the state searched is not behind the source's records that are visible to the
+binding: the records themselves, the supplied candidates, or derived state that has caught up. It is `stale` when
+the derived state searched is behind them. The word is defined against the records visible to the binding alone:
+a change confined to records that are hidden from the binding in both states changes no word, and a record that
+becomes visible to the binding or stops being visible counts as lag. Release 1 defines
 `stale` and no build of it reaches it.
 
 `label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution.
@@ -398,18 +403,19 @@ source.
 - **Ranking.** Scoring is the provider's and may change between builds. The contract makes two guarantees alone.
   First, the results are at most `limit` entries, ranked contiguously from the top less any result that the rule
   of one state leaves out, and within one build equal records ranked, query and limit, with the same memories
-  expired and the same results left out, give equal results in equal order; a `partial` answer may rank fewer
-  records than a `complete` one. Second, a record that matches no term of the query never
+  expired and the same results left out, give equal results in equal order: the same source, key and revision at
+  each place. A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
+  answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
   precedes one that matches. Whether such a record is a result at all is the provider's; the section on what a
   build of release 1 serves says what that build does.
 - **No term.** Which parts of a query count as terms is the provider's. For a query in which the provider finds no
   term, such as the empty query, the provider reads no record, and each searched source reports `complete` and
   `current` with no results, unless the deadline rules apply.
 - **Coverage.** For a Find of one source, `complete` is answered only when the results for the source are those, the
-  same entries in the same order, that the provider's own ranking of every record of the source that it serves and
+  same source, key and revision in the same order, that the provider's own ranking of every record of the source that it serves and
   that is visible to the binding in that state would give at the request's limit, with the expiry rule applied before
   the cut. A Find over several sources is ranked and cut once over the whole answer, and `complete` for each of them
-  says that the source's results, the same entries in the same order, are those that a ranking of every record of the
+  says that the source's results, the same source, key and revision in the same order, are those that a ranking of every record of the
   source that the provider serves and that is visible to the binding in that state, beside the other sources' records
   as the provider ranked them, gives within the request's limit, with the expiry rule applied before the cut,
   whatever the other sources' own reports. So `complete` for a source of such a Find says that no record of that
@@ -441,8 +447,9 @@ source.
   counts only records the binding may see. The bound's value is the provider's launch setting and no promise
   about time; a provider that reaches its scan bound and cannot vouch for its results answers `partial` with
   `scan_bound`, unless an earlier cause already set the source's gap.
-- **Deadline.** Work stops at the deadline with exactly one answer. A source decided before the deadline keeps its
-  report, a denied source among them. A source that needs no page, for a query with no term or for candidates, is
+- **Deadline.** Work stops at the deadline with exactly one answer. The deadline alone changes no report of a
+  source that was decided before it, a denied source among them; the check when the answer is made still can,
+  under the rule of one state. A source that needs no page, for a query with no term or for candidates, is
   decided once the provider has its result: it reports `complete` where that is before the deadline, and
   `unavailable` where the budget is spent first. A source still searched at the deadline reports `partial` with the
   `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page.
@@ -519,7 +526,8 @@ such a record is no result of Find and reads `missing`.
 If a record moves while Read works, the answer is from the state before the move, from the state after it, or
 `unavailable`; `missing` is among the states after. When the read of the record the key leads to returns no
 row, the provider looks the key up once more: a record that moved is answered from its new state, and the same
-record reads `missing`.
+record reads `missing`. A Read whose record moves at each of its lookups may answer `unavailable`, which the
+section on what no answer reveals names among its exceptions.
 
 ## Keys and revisions
 
@@ -533,7 +541,8 @@ host, the gateway and the daemon within one store. A store restored from a backu
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
 out and its source reports `partial` with `read_interrupted`, unless an earlier cause already set the source's
-gap, Read of its key answers `unavailable`, and resending changes neither. Past the
+gap, Read of its key answers `unavailable`, and resending changes neither. Only a record that was visible to the
+binding in the state searched sets that gap, and a provider must know that apart from the walk that failed. Past the
 bound a provider never reaches the head, so a key of the binding's memory answers `unavailable` whatever its
 head's visibility; a key of memory the binding does not reach and a key never written still answer `missing`.
 
@@ -558,11 +567,11 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. |
-| `deadline` | gap | Resend with a longer deadline, or accept the partial results. |
+| `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
-| `current` | freshness | Rely on the results as of the state the provider searched: that state was not behind the source's records. |
-| `stale` | freshness | The source is behind its records: confirm with Read before relying on a result. |
+| `current` | freshness | Rely on the results as of the state the provider searched: that state was not behind the source's records that the binding may see. |
+| `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
 | `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
@@ -696,19 +705,22 @@ corrections, and the cause is the caller's own records.
 What a caller may not see is every record outside the binding and every record the store hides from the binding
 inside it, in the state a request searches or reads. No such record shapes a byte of an answer that the provider
 gives before the deadline ends its work. Such a record is never returned, counted or hinted at, and it never
-displaces a visible record from the results: the scan bound counts only records the binding may see, and `stale`
-depends on the binding's own records alone. A record or a key that the binding may not see never produces
+displaces a visible record from the results: the scan bound counts only records the binding may see, and
+freshness is defined against the records visible to the binding alone, so a change confined to records that are
+hidden from it in both states changes no word. A record or a key that the binding may not see never produces
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are three exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
+are four exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
 record in its place, and its source reports `partial` with
 `read_interrupted` unless an earlier cause already set the source's gap, as the rule of one state under what Find
 promises says. The third is the bound on corrections under keys and revisions: past it, a key of the binding's
 memory answers `unavailable` whatever its head's visibility, since the provider never reaches the head; a key of
-memory the binding does not reach and a key never written still answer `missing`.
+memory the binding does not reach and a key never written still answer `missing`. The fourth is a Read whose
+record moves at each of its lookups: it may answer `unavailable` whatever the record's visibility, since a
+provider reads visibility at a head, and the head moved.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -751,11 +763,14 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a ranking by the reference function of release 1, under which a record that matches no term of the query is no
   result at all. A query that is a record's key finds the record only where the record's text holds it; the way
   from a key to its record is Read;
-- a scan that reads every visible record up to its scan bound: it answers `complete` where it read them all and
-  left no result out when the answer was made, and `partial` with `scan_bound` past the bound, unless an earlier
-  cause already set the source's gap;
+- a scan that reads every visible record up to its scan bound and stops there. The report follows the coverage
+  rule and the rule of the first cause under what Find promises, which the build applies after it has resolved
+  the results' keys and checked their visibility for the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
+- a Find that its deadline ends, in the scan or in the lookup of keys behind the last page, answers `partial`
+  with no results, since the build names no key before that lookup; its gap is `deadline` unless an earlier
+  cause set it. Such an answer is no answer of no match;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the mark of
   a row's visibility, and the class adds none. A record of the class `secret` and a record the store marks
@@ -770,13 +785,14 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a bound on corrections: the build follows at most 65,000 corrections from a record's first version to the head
   it leads to, merges on the way included. The count is of that way, and not of one record's own corrections,
   since a record merged into another is reached through both. Past the bound Find leaves the record out and Read
-  of its key answers `unavailable`, as the rule under keys and revisions gives;
-- a daemon that is lost during a Find answers no results and `unavailable` for each searched source, since the
-  build names a result's key by a lookup it
+  of its key answers `unavailable`, as the rule under keys and revisions gives; the build knows that the record
+  was visible to the binding from the row it scanned, apart from the walk that failed;
+- a daemon that is lost during a Find is a store lost under the coverage rule, which gives the answer for each
+  source, since the build names a result's key by a lookup it
   makes after the last page; a later page that the daemon fails while it still answers gives `partial` with
   `read_interrupted`;
-- a gateway that exits once its daemon is lost during a Find or a Read, after it answers that request
-  `unavailable`, so the client starts a new gateway.
+- a gateway that exits once its daemon is lost during a Find or a Read, after it answers that request as a lost
+  store answers, so the client starts a new gateway.
 
 ## Deployment
 
@@ -784,9 +800,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   the release's install text holds it.
 - The gateway connects to a daemon that already runs. It never starts a daemon and sends no start request, and
   it binds the daemon's routes as a command-line client that takes no part in background work.
-- Its memory is the daemon's: a workspace mapped to an existing project reaches the memory the product's own
-  integrations wrote there, under that project's identity, for the same spelling of the directory, as the
-  section on Bind states.
+- Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that
+  Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
+  session started in that directory. Memory that an integration captured under another root is not reached, as
+  the section on Bind states.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
 - A data root is accepted only when every directory on the way to it is owned by the running user or by root and

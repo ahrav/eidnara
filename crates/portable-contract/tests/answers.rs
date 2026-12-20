@@ -1293,7 +1293,9 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
         r#""capabilities":[{"source":"a","source":"b","operations":[]}]"#,
         r#""scope":{"workspace\ud800":"ws"}"#,
         r#""results":[{"key":"\udc00"}],"results":[]"#,
+        r#""results":[{"key\ud800":"k"}]"#,
         r#""content":{"summary":"s","summary":"t"}"#,
+        r#""content":{"summary\ud800":"s"}"#,
         r#""outcome":"missing\ud800""#,
     ];
     for fragment in passed_over {
@@ -1337,7 +1339,8 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
 
 #[test]
 fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds() {
-    for text in ["x", r"\ud800"] {
+    // A string that spells a number or a boolean is no more a value than any other.
+    for text in ["x", "1", "true", r"\ud800"] {
         let refused: BindAnswer = decoded(&format!(
             r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"{text}"]}}"#
         ));
@@ -1345,6 +1348,21 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
             refused,
             BindAnswer {
                 request_id: Some("b-1".to_owned()),
+                body: BindBody::Refused {
+                    refusal: Refusal::UnsupportedVersion,
+                    versions: None
+                }
+            },
+            "{text}"
+        );
+        // The same holds of a refusal that yielded no request id.
+        let anonymous: BindAnswer = decoded(&format!(
+            r#"{{"refusal":"unsupported_version","versions":["{text}"]}}"#
+        ));
+        assert_eq!(
+            anonymous,
+            BindAnswer {
+                request_id: None,
                 body: BindBody::Refused {
                     refusal: Refusal::UnsupportedVersion,
                     versions: None

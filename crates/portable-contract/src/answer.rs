@@ -35,10 +35,7 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     }
     if refused {
         // Versions that do not decode are no value.
-        let versions = known.get("versions");
-        if versions.is_some_and(|versions| Vec::<u32>::deserialize(versions).is_err()) {
-            known.remove("versions");
-        }
+        known.retain(|name, value| name != "versions" || Vec::<u32>::deserialize(&*value).is_ok());
     } else if !known.contains_key("request_id") {
         return None;
     }
@@ -367,9 +364,10 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The source's entries, in their order, are those a ranking of all its served records visible to the
-    /// binding in the state searched, beside the other sources' records as the provider ranked those, gives
-    /// within the request's limit, with the expiry rule applied before the cut.
+    /// The source's entries, by source, key and revision in their order, are those a ranking of all its served
+    /// records visible to the binding in the state searched, beside the other sources' records as the provider
+    /// ranked those, gives within the request's limit, with the expiry rule applied before the cut. A label is
+    /// taken when the answer is made and is no part of that comparison.
     Complete {
         #[serde(deserialize_with = "word")]
         freshness: Freshness,
@@ -398,8 +396,9 @@ pub enum Gap {
     ScanBound,
     /// The deadline ended the work after at least one page was read.
     Deadline,
-    /// A record the scan reached could not be resolved, a result of the state searched was hidden or corrected
-    /// when the answer was made, or a page after the first failed while the store still answered.
+    /// A record that was visible to the binding in the state searched and that the scan reached could not be
+    /// resolved, a result of that state was hidden or corrected when the answer was made, or a page after the
+    /// first failed while the store still answered.
     ReadInterrupted,
     /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]
