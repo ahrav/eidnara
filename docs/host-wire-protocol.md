@@ -922,8 +922,11 @@ must remain available for retry. Limits are 1,024 pending sources per project
 and 8,192 overall.
 
 A connected harness requests work with the common envelope and
-`method: "memory.capture.next"`; optional `model` supplies the current native model when no history-summarizer model chain is configured.
-Pi omits `model` when the session's model is a Pi virtual model, so with no chain the host issues no extraction lease to that session. The host reserves
+`method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
+identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
+reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
+issues no lease, and a call that finds a source waiting answers `pending`.
+Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
 Each call reads two windows of the pair's ripe sources, oldest first: at
@@ -932,7 +935,7 @@ bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
 extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
-extraction window is issued when the call holds the reservation, a model is
+extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
 window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
 
@@ -1209,8 +1212,8 @@ host's own model execution, as a background run of the daemon. The run
 belongs to the daemon: it goes on after the calling harness exits, and
 daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
-first entry of the configured model chain, or else the call's `model`; a call
-with no model known starts none. Each model call asks about up to 40 of the
+first entry of the configured model chain; a call on a route with an empty
+chain starts none. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a
