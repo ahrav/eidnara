@@ -102,7 +102,12 @@ enum Direction {
     Forward,
     /// While exactly one object was superseded into the current one by the
     /// commit that created it. That count is fixed once the creating commit
-    /// closes, so a first id never changes.
+    /// closes, so a first id never changes. The step reads, and the row total
+    /// counts, every row whose link names the current object, whatever its
+    /// scope: on a store the daemon wrote these are the bound project's rows,
+    /// because the commit route admits a supersession only between objects
+    /// that pass the same project's scope test. A writer that links objects of
+    /// two projects would let another project's rows spend this total.
     Backward,
 }
 
