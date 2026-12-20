@@ -519,7 +519,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// from the request's cancel signal and kept for the request's length. The host joins the unit at cancel, route
 /// close and shutdown; a cancel, or the drop of the handler the host aborts before it joins, raises the kernel
 /// interrupt of the budget `work` reads with, which each wait for a pooled reader polls, as do the statements of
-/// the reads on the kernel's limited reader (a page's chunks, a read by ids, scope terms and the lookup). A unit that
+/// the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids, scope terms and the lookup). A unit that
 /// does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before the unit
 /// starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that
 /// wait's next check once the bridge raises the interrupt. A host answers a cancelled request with its own

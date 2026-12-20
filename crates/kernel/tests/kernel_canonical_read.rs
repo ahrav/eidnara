@@ -1042,80 +1042,20 @@ fn a_batch_of_commits_reports_the_time_each_was_recorded() {
     );
 }
 
-/// What a connection outside the pool holds while it recovers the WAL index: the index's write, checkpoint and
-/// recovery locks, taken through the file's own lock method as SQLite's recovery takes them, over an index whose
-/// header needs recovery. While it is held a reader's first statement answers `SQLITE_BUSY`; once it goes, the
-/// next reader recovers the header itself and reads on.
 #[cfg(unix)]
-struct WalRecoveryLock {
-    holder: Connection,
-}
-
+#[path = "support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
 #[cfg(unix)]
-impl WalRecoveryLock {
-    /// The write, checkpoint and recovery locks are the index's first three.
-    const HELD: std::ffi::c_int = 3;
-
-    fn shm_lock(&self, flags: std::ffi::c_int) -> std::ffi::c_int {
-        use rusqlite::ffi;
-        let mut file: *mut ffi::sqlite3_file = std::ptr::null_mut();
-        // SAFETY: `holder` is an open connection whose main database is in WAL mode and has read through its
-        // index, so the file-pointer control yields its live `sqlite3_file`, whose method table carries
-        // `xShmLock`; the call names locks inside the index's eight.
-        unsafe {
-            let rc = ffi::sqlite3_file_control(
-                self.holder.handle(),
-                c"main".as_ptr(),
-                ffi::SQLITE_FCNTL_FILE_POINTER,
-                (&raw mut file).cast(),
-            );
-            assert_eq!(rc, ffi::SQLITE_OK);
-            let lock = (*(*file).pMethods)
-                .xShmLock
-                .expect("a WAL database's file locks its index");
-            lock(file, 0, Self::HELD, flags | ffi::SQLITE_SHM_EXCLUSIVE)
-        }
-    }
-
-    fn hold(root: &std::path::Path) -> Self {
-        use std::os::unix::fs::FileExt;
-        let holder = Connection::open(root.join("kernel.sqlite")).unwrap();
-        holder
-            .query_row("SELECT COUNT(*) FROM commit_log", [], |row| {
-                row.get::<_, i64>(0)
-            })
-            .unwrap();
-        let lock = Self { holder };
-        assert_eq!(
-            lock.shm_lock(rusqlite::ffi::SQLITE_SHM_LOCK),
-            rusqlite::ffi::SQLITE_OK
-        );
-        // The header's second copy no longer equals its first, as a writer that died between the two leaves it,
-        // so a reader must recover the index before it reads. The store is this process's alone.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(root.join("kernel.sqlite-shm"))
-            .unwrap()
-            .write_all_at(&[0; 48], 48)
-            .unwrap();
-        lock
-    }
-
-    fn release(self) {
-        assert_eq!(
-            self.shm_lock(rusqlite::ffi::SQLITE_SHM_UNLOCK),
-            rusqlite::ffi::SQLITE_OK
-        );
-    }
-}
+use wal_recovery_lock::WalRecoveryLock;
 
 /// R4: a live read on the limited reader is not refused at a transient SQLite lock. The limited reader's busy
 /// timeout is zero, so its snapshot's first statement, the one that takes the read lock, is tried again under the
-/// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot and the budgeted
-/// outbox lag each answer what they answer alone once the lock goes; a read whose budget is raised while the lock
-/// stands answers `Deadline`; and a lock that outlasts the reader's own busy timeout of five seconds answers
-/// `Busy`, as a plain read's busy wait does. A limited read that ran its first statement once answered `Busy` at
-/// the lock's first instant.
+/// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot, the budgeted
+/// outbox lag and the snapshot's tip each answer what they answer alone once the lock goes; each, with its budget
+/// raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy timeout of five
+/// seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first statement once
+/// answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its raised budget when
+/// the busy timeout ends.
 #[cfg(unix)]
 #[test]
 fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budget() {
@@ -1178,6 +1118,11 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             .outbox_lag_excluding_within_budget(1, &[], budget)
             .map(|lag| vec![format!("{lag:?}")])
     };
+    let newest = |budget: &EvalBudget| {
+        store
+            .snapshot_tip_within_budget(budget)
+            .map(|tip| vec![tip.to_string()])
+    };
     let plain_chunk = store
         .visible_chunk_as_of_in_scope(surface, tip, None, ROWS, u64::MAX, None, None, None)
         .unwrap();
@@ -1191,11 +1136,12 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
     let plain_lag = store.outbox_lag_excluding(1, &[]).unwrap();
     assert_eq!(plain_lag.consumer_count, 1);
     type Read<'a> = &'a dyn Fn(&EvalBudget) -> Result<Vec<String>, KernelError>;
-    let reads: [(&str, Read<'_>, Vec<String>); 4] = [
+    let reads: [(&str, Read<'_>, Vec<String>); 5] = [
         ("chunk", &chunk, object_ids(visible_rows(&plain_chunk.rows))),
         ("by ids", &by_ids, object_ids(plain_by_ids.rows)),
         ("lookup", &lookup, plain_lookup),
         ("lag", &lag, vec![format!("{plain_lag:?}")]),
+        ("tip", &newest, vec![tip.to_string()]),
     ];
     for (name, _, alone) in &reads[..3] {
         assert_eq!(alone.len(), ROWS, "{name}");
@@ -1230,24 +1176,27 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
         assert!(waited >= HELD, "{name}: answered after {waited:?}");
     }
 
-    // A budget raised while the lock stands ends the wait with the deadline's word, well inside the busy timeout.
+    // A budget raised while the lock stands ends each read's wait with the deadline's word, well inside the busy
+    // timeout.
     let lock = WalRecoveryLock::hold(root);
-    let budget = EvalBudget::unbounded();
-    let raised = budget.clone();
-    let started = Instant::now();
-    let stopped = std::thread::scope(|scope| {
-        scope.spawn(move || {
-            std::thread::sleep(HELD);
-            raised.cancel();
+    for (name, read, _) in &reads {
+        let budget = EvalBudget::unbounded();
+        let raised = budget.clone();
+        let started = Instant::now();
+        let stopped = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(HELD);
+                raised.cancel();
+            });
+            read(&budget)
         });
-        chunk(&budget)
-    });
-    let waited = started.elapsed();
-    assert_eq!(stopped, Err(KernelError::Deadline));
-    assert!(
-        waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
-        "stopped after {waited:?}"
-    );
+        let waited = started.elapsed();
+        assert_eq!(stopped, Err(KernelError::Deadline), "{name}");
+        assert!(
+            waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
+            "{name}: stopped after {waited:?}"
+        );
+    }
 
     // The lock still stands: a live read waits the reader's own busy timeout and no longer. Its budget's deadline
     // lies behind that timeout, so a read that tried on past it would answer `Deadline`.

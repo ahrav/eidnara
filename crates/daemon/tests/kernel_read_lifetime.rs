@@ -106,12 +106,27 @@ async fn counting_host(
 /// at the terminal show whether the work had ended. A wait that ended at a time bound in place of the signal (the
 /// lookup's former 5 s) misses the second.
 async fn cancelled_while_it_waits(body_of: impl Fn(&KernelDaemon) -> Value) {
+    cancelled_behind(body_of, |daemon| {
+        let (release, holder) = hold_readers(daemon.store());
+        Box::new(move || {
+            release.send(()).unwrap();
+            holder.join().unwrap();
+        })
+    })
+    .await;
+}
+
+/// [`cancelled_while_it_waits`] behind what `hold` puts in the read's way; `hold` returns its release.
+async fn cancelled_behind(
+    body_of: impl Fn(&KernelDaemon) -> Value,
+    hold: impl FnOnce(&KernelDaemon) -> Box<dyn FnOnce()>,
+) {
     let daemon = seeded_daemon().await;
     let store = daemon.store();
     let weak = Arc::downgrade(&store);
     let (host, terminals) = counting_host(&daemon, weak.clone()).await;
     let body = serde_json::to_vec(&body_of(&daemon)).unwrap();
-    let (release, holder) = hold_readers(Arc::clone(&store));
+    let release = hold(&daemon);
     drop(store);
     let idle = weak.strong_count();
     let mut response = watchdog(host.client.request_stream(
@@ -151,8 +166,7 @@ async fn cancelled_while_it_waits(body_of: impl Fn(&KernelDaemon) -> Value) {
         settled < Duration::from_secs(1),
         "the read left its wait {settled:?} after the cancel"
     );
-    release.send(()).unwrap();
-    holder.join().unwrap();
+    release();
     // A terminal published behind the cancelled one, as by a handler whose answer the host did not drop, lands here.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(
@@ -496,4 +510,35 @@ async fn page_reads_given_up_at_a_millisecond_leave_another_projects_read_on_tim
     drop(reading);
     drop(flooding);
     fixture.shutdown();
+}
+
+#[path = "../../kernel/tests/support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+
+/// With both readers free, a read with no `as_of` is cancelled while its first statement, the tip's, waits at a WAL
+/// recovery lock. As in [`cancelled_while_it_waits`] it ends within a second of the cancel, while the lock still
+/// stands, and its one terminal follows the end of its work. A tip read on the plain reader waits in SQLite's busy
+/// handler, which asks no budget, and ends five seconds in.
+async fn cancelled_at_a_recovery_lock(body_of: impl Fn(&KernelDaemon) -> Value) {
+    cancelled_behind(body_of, |daemon| {
+        let root = daemon.data_home().join("eidnara/context/kernel");
+        let lock = wal_recovery_lock::WalRecoveryLock::hold(&root);
+        Box::new(move || lock.release())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_page_read_cancelled_while_its_tip_waits_at_a_busy_lock_ends_before_its_terminal() {
+    cancelled_at_a_recovery_lock(page_read).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_read_by_ids_cancelled_while_its_tip_waits_at_a_busy_lock_ends_before_its_terminal() {
+    cancelled_at_a_recovery_lock(ids_read).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_gated_read_cancelled_while_its_gate_waits_at_a_busy_lock_ends_before_its_terminal() {
+    cancelled_at_a_recovery_lock(gated_page_read).await;
 }

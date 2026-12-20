@@ -155,10 +155,10 @@ unit through [`read_unit`][read-unit] on the [unit runner][unit-runner] the
 dispatcher hands it, under a request budget whose cancel and drop raise the
 kernel interrupt. Each of the work's waits for a pooled reader polls that
 interrupt, and so do the statements of the reads on the kernel's limited reader:
-a page's chunks, a read by ids, scope terms, the gate's outbox lag and the
-lookup. The tip, decision and payload-size reads check the budget only while
+the tip, a page's chunks, a read by ids, scope terms, the gate's outbox lag and
+the lookup. The decision and payload-size reads check the budget only while
 they wait for a pooled reader; once one holds a reader, it runs its statements
-to their end, and the decision and payload-size reads can start a row query
+to their end, and both can start a row query
 after their tip check. The daemon's
 [`kernel_routes::blocking`][daemon-blocking] is a bare `spawn_blocking` whose
 `JoinError` maps to an unavailable store; it enters neither ledger and raises

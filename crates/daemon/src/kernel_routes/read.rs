@@ -298,7 +298,7 @@ fn newest_page(
 ) -> Result<Page, KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
-        None => store.tip_within_budget(budget)?,
+        None => store.snapshot_tip_within_budget(budget)?,
     };
     // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
     // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
@@ -488,7 +488,7 @@ pub(crate) fn read_visible_page(
 ) -> Result<ReadResponse, KernelError> {
     let requested = match (as_of, budget) {
         (Some(as_of), _) => as_of,
-        (None, Some(budget)) => store.tip_within_budget(budget)?,
+        (None, Some(budget)) => store.snapshot_tip_within_budget(budget)?,
         (None, None) => store.tip()?,
     };
     // The kernel keeps rows whose scope names another project out of the
@@ -766,7 +766,7 @@ impl HandlerCore {
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
             if let Some((now_ms, unserved)) = gate {
-                let lag = store.tip_within_budget(budget).and_then(|tip| {
+                let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
                     store
                         .outbox_lag_excluding_within_budget(now_ms, unserved, budget)
                         .map(|lag| (tip, lag))

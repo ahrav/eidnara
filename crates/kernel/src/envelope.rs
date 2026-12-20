@@ -2645,6 +2645,19 @@ fn operation_identity(intent: &RedactedIntent) -> String {
     format!("{:x}", hash.finalize())
 }
 
+impl KernelStore {
+    /// [`Self::tip_within_budget`] on the limited reader: the statement's wait at a busy SQLite lock ends at the
+    /// budget's deadline or interrupt too, with [`KernelError::Deadline`], where the plain reader's busy wait
+    /// runs its five seconds out. A lock that outlasts the reader's own busy timeout answers [`KernelError::Busy`].
+    pub fn snapshot_tip_within_budget(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<i64, KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |_, _| Ok(()))
+            .map(|(tip, ())| tip)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CommitIntent, PreparedIntent, commit_intent_with_writer, recorded_receipt};

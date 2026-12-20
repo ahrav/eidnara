@@ -98,7 +98,7 @@ decoding is a quiet compatibility boundary, not a proven safe omission.
 | [`live_work_after_both_close_windows_defers_route_gone_until_it_stops`][t-fatal-work] | Paused time and an observed dispatch abort establish both close windows; a retained completion token keeps the route closing with the fatal latch clear, and releasing it yields one `cancelled` terminal, an empty pending map, and a released channel. | unaudited |
 | [`post_abort_completion_settles_once_without_wall_clock_sleeps`][t-late-work] | An abort-drop signal precedes token release; fallback emits exactly one cancelled terminal. | unaudited |
 | [`a_blocking_work_panic_settles_as_one_internal_error`][t-panic-work] | A panic inside `run_blocking` settles as one `internal_error` terminal and releases the held charge once. | unaudited |
-| [`cancelled_while_it_waits`][k-read-cancel] | With every pooled kernel reader held, a `kernel.read` (a page, a page at the tip, a read by ids, one at the tip, a gated read) and a `kernel.chain` are each cancelled in their wait for a reader; each ends within a second, and its one terminal, an error, is published after its work has let go of the store. | unaudited |
+| [`cancelled_while_it_waits`][k-read-cancel] | With every pooled kernel reader held, a `kernel.read` (a page, a page at the tip, a read by ids, one at the tip, a gated read) and a `kernel.chain` are each cancelled in their wait for a reader; each ends within a second, and its one terminal, an error, is published after its work has let go of the store. With the readers free, a `kernel.read` with no `as_of` (a page, a read by ids, a gated read) cancelled while its tip statement waits at a WAL recovery lock ends the same way. | unaudited |
 | [`each_read_route_runs_its_work_as_one_unit_of_its_request`][k-read-unit] | A page, a read by ids, a lookup and a gated read each submit one unit to their request's runner; a served gated read runs its gate and its page as that one unit. | unaudited |
 | [`blocking_work_panic_payload_is_redacted_from_process_stderr`][t-stderr-work] | A child process panicking inside `run_blocking` writes the fixed diagnostic and not the payload to stderr. | unaudited |
 | [Physical-work shutdown ownership][t-host-work] | Held blocking work prevents handler shutdown/drop and successor admission after fatal close; release permits deferred cleanup. | unaudited |
@@ -275,7 +275,7 @@ that every duration, fault, or recovery path has been tested.
 [u-panic]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L465
 [u-child]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L496
 [k-read-cancel]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L108
-[k-read-unit]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L203
+[k-read-unit]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L217
 [u-failure]: ../../../crates/daemon/src/transform_unit/tests.rs#L917
 [u-meter]: ../../../crates/daemon/src/metered_decode.rs#L1488
 [u-meter-spent]: ../../../crates/daemon/src/metered_decode.rs#L1531
