@@ -63,6 +63,8 @@ pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
     identity: String,
+    /// Whether `identity` is the launcher's own digest, which each start checks again.
+    direct: bool,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -106,13 +108,20 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
-    /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here.
+    /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
+    /// again. Both constructors fail where the data root, the temporary directory or a directory above either breaks
+    /// the product's ownership and mode rule, and where the data root holds a managed directory.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
+        if !std::fs::metadata(&launch.launcher).is_ok_and(|meta| meta.is_file()) {
+            return Err(error("the launcher is not a regular file"));
+        }
         let scratch = Scratch::new()?;
         let identity = sha256(&launch.launcher)?;
-        Self::with(launch, data_root, identity, scratch)
+        let mut provider = Self::with(launch, data_root, identity, scratch)?;
+        provider.direct = true;
+        Ok(provider)
     }
 
     /// A provider over a release's build file, the base32 text of a `tar.xz`. It decodes the file with `base32 -d`,
@@ -237,6 +246,7 @@ impl BuildProvider {
             launch,
             data_root,
             identity,
+            direct: false,
             scratch,
             running: false,
             ready: false,
@@ -305,6 +315,9 @@ impl BuildProvider {
     /// Starts the daemon and waits for its store. A daemon that was running already is not the provider's: the start
     /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind.
     fn start(&mut self) -> Result<(), ProviderError> {
+        if self.direct && sha256(&self.launch.launcher)? != self.identity {
+            return Err(error("the launcher changed after it was hashed"));
+        }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
         let owned = std::mem::replace(&mut self.running, true);
         let mut args = vec![OsString::from("start")];

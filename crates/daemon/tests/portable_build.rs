@@ -623,6 +623,28 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
             .is_some_and(|error| error.0.contains("managed directory")),
         "{refused:?}"
     );
+    // A launcher that is no regular file is refused before it is opened, so a FIFO cannot hold the constructor.
+    let fifo = open.join("fifo");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo runs")
+            .success()
+    );
+    for launcher in [fifo, open.clone()] {
+        let launch = Launch {
+            launcher,
+            ..Launch::default()
+        };
+        let refused = BuildProvider::new(launch, &open.join("data")).err();
+        assert!(
+            refused
+                .as_ref()
+                .is_some_and(|error| error.0.contains("not a regular file")),
+            "{refused:?}"
+        );
+    }
 }
 
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
@@ -758,6 +780,21 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     drop(provider);
     let calls = recorded.calls();
     assert_eq!((starts(&calls), stops(&calls)), (2, 2), "{calls:?}");
+
+    // A launcher changed after it was hashed is not started: the build the report names would not have served.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[]);
+    let launcher = recorded.scratch.path().join("launcher");
+    let changed = format!("{RECORDING_LAUNCHER}\n# changed\n");
+    std::fs::write(&launcher, changed).expect("the launcher changes");
+    let refused = provider.open(None).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("changed after")),
+        "{refused:?}"
+    );
+    assert_eq!(recorded.calls(), Vec::<String>::new());
 }
 
 /// The seeding mode's answers as its standard error carries them, from the portable gateway's own `SeedError`.
