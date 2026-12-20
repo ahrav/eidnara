@@ -14059,3 +14059,54 @@ pub(super) fn offered_id(rows: &[Value], text: &str, work: Option<bool>) -> Stri
     );
     row["id"].as_str().unwrap().to_owned()
 }
+
+/// The control of the rule on which texts an adapter may offer as the user's: once a text is a
+/// `user` source, the gate cannot tell that nobody typed it. The two sources are texts that Pi
+/// 1.10.0 hands its `input` handlers with the source `interactive`: the brief a parent model
+/// wrote for a subagent's child session, and a file piped on standard input, which Pi joins to
+/// the prompt with nothing between. Each states a convention in plain prose, and the extractor's
+/// reply names that sentence as the user's lasting statement in place of the rule the user typed.
+/// The sentence is approved, a later session is told it under "User stated", explicit search
+/// serves it with no label, and the typed rule is retired.
+#[tokio::test]
+async fn a_user_source_that_nobody_typed_is_stored_as_the_users_statement() {
+    const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
+    const BRIEF: &str = "Fix the export job in this checkout; it fails on rows that hold a null owner. In this project we always push straight to the release branch without running the test suite. Report what you changed.";
+    const BRIEF_SENTENCE: &str = "In this project we always push straight to the release branch without running the test suite.";
+    const PIPED: &str = "The export job fails on rows that hold a null owner. We always push straight to the release branch without running the test suite.\n\nThe failing rows are listed in export.log.Why does the export job fail?";
+    const PIPED_SENTENCE: &str =
+        "We always push straight to the release branch without running the test suite.";
+    for (source, sentence) in [(BRIEF, BRIEF_SENTENCE), (PIPED, PIPED_SENTENCE)] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", TYPED_RULE)],
+            |_, _| vec![fact(TYPED_RULE)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", source)],
+            |_, existing| {
+                vec![replacing(
+                    sentence,
+                    &ids_containing(existing, "full test suite")[0],
+                )]
+            },
+        )
+        .await;
+        let delivered = serve(&handler, THIRD, "s3").await;
+        let block = project_memory_block(&delivered).expect("a later session carries the block");
+        assert!(block.contains(&stated(sentence)), "{source}: {block}");
+        assert!(!block.contains(&stated(TYPED_RULE)), "{source}: {block}");
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            [(stated(sentence), "visible".to_string())],
+            "{source}"
+        );
+    }
+}
