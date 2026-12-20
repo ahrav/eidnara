@@ -30,9 +30,34 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
-/// The route could not be opened: no daemon answered at the connection file, or it refused the route.
+/// The route could not be opened. Each failed attempt is judged alone, from the internal client's failure code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unreachable;
+pub enum Unreachable {
+    /// A running daemon authenticated the connect and then gave it no connection, which the internal client
+    /// answers with `setup_failed`: in release 1, as a rule, every connection of the daemon is in use. Bind tries
+    /// the connect again inside [`BUSY_WINDOW`].
+    Busy,
+    /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
+    /// or not, or the daemon did not open the route. The internal client retries a route's open itself, and its
+    /// last error does not show whether the cause passes by itself, so no attempt follows.
+    Down,
+}
+
+/// The time from a Bind's first connect within which a further connect may start after one the daemon refused
+/// with [`Unreachable::Busy`], attempts and pauses both counted.
+pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
+
+/// The pause between two connects of one Bind.
+const PAUSE: Duration = Duration::from_millis(5);
+
+/// The failure of a connect whose internal client answered `code`.
+fn connect_failed(code: &str) -> Unreachable {
+    if code == "setup_failed" {
+        Unreachable::Busy
+    } else {
+        Unreachable::Down
+    }
+}
 
 /// A call that gave no page or chain answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,7 +188,7 @@ impl Daemon for Wire {
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
         let client = Client::connect(&self.connection_file)
             .await
-            .map_err(|_| Unreachable)?;
+            .map_err(|error| connect_failed(error.code()))?;
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
@@ -187,7 +212,7 @@ impl Daemon for Wire {
             }),
             Err(_) => {
                 let _ = client.close().await;
-                Err(Unreachable)
+                Err(Unreachable::Down)
             }
         }
     }
@@ -250,7 +275,12 @@ pub struct Route {
 }
 
 /// Opens a route through `daemon` with the root and the session `identity`'s request derives. It answers Bind's
-/// refusals for the identity first, then `daemon_unreachable` when the route does not open.
+/// refusals for the identity first, then `daemon_busy` or `daemon_unreachable` when the route does not open.
+///
+/// A connect that the daemon refuses with [`Unreachable::Busy`] is tried again after a pause on a timer, as long as
+/// [`BUSY_WINDOW`] has not passed since the first attempt started, and answers `daemon_busy` once it has; an attempt
+/// that fails otherwise answers `daemon_unreachable` at once. A failed attempt leaves no route, and no attempt
+/// starts a daemon.
 ///
 /// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
 /// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
@@ -267,10 +297,17 @@ pub(crate) async fn open<D: Daemon>(
     };
     let project_root = derive()?;
     let session = identity.session();
-    let route = daemon
-        .open(&project_root, &session)
-        .await
-        .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
+    let started = tokio::time::Instant::now();
+    let route = loop {
+        match daemon.open(&project_root, &session).await {
+            Ok(route) => break route,
+            Err(Unreachable::Down) => return Err(Refusal::DaemonUnreachable),
+            Err(Unreachable::Busy) => tokio::time::sleep(PAUSE).await,
+        }
+        if started.elapsed() >= BUSY_WINDOW {
+            return Err(Refusal::DaemonBusy);
+        }
+    };
     config.between_resolutions();
     match derive() {
         Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
@@ -338,7 +375,38 @@ fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
 
 #[cfg(test)]
 mod tests {
-    use super::{CallFailed, Failure, SendOutcome, failure_of};
+    use std::path::Path;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    use portable_contract::{BindRequest, Refusal};
+
+    use super::{
+        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
+        connect_failed, failure_of, open,
+    };
+    use crate::GatewayConfig;
+    use crate::identity::Identity;
+
+    /// Each code the internal client's connect answers, and one it does not define: only `setup_failed`, which the
+    /// client makes behind the daemon's authentication, is a daemon that gave no connection.
+    #[test]
+    fn a_connect_is_busy_only_where_the_client_answers_setup_failed() {
+        let cases = [
+            ("setup_failed", Unreachable::Busy),
+            ("handshake_timeout", Unreachable::Down),
+            ("discovery_failed", Unreachable::Down),
+            ("discovery_replaced", Unreachable::Down),
+            ("discovery_insecure", Unreachable::Down),
+            ("dial_failed", Unreachable::Down),
+            ("authentication_failed", Unreachable::Down),
+            ("connection_retired", Unreachable::Down),
+            ("a_code_the_client_does_not_define", Unreachable::Down),
+        ];
+        for (code, failure) in cases {
+            assert_eq!(connect_failed(code), failure, "{code}");
+        }
+    }
 
     #[test]
     fn only_an_unsent_or_undispatched_request_took_no_effect() {
@@ -382,5 +450,78 @@ mod tests {
         }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
+    }
+
+    /// A daemon whose route's opens fail as `script` gives, one entry for each attempt, and open once it is spent.
+    struct Refusing {
+        script: std::sync::Mutex<std::collections::VecDeque<Unreachable>>,
+        attempts: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Refusing {
+        fn new(script: impl IntoIterator<Item = Unreachable>) -> Self {
+            Self {
+                script: std::sync::Mutex::new(script.into_iter().collect()),
+                attempts: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+
+        /// Bind's route open for an unmapped workspace, and the attempts it made.
+        async fn open(&self) -> (Result<(), Refusal>, usize) {
+            let request = BindRequest {
+                request_id: "b-1".to_owned(),
+                versions: vec![1],
+                workspace: "ws-alpha".to_owned(),
+                principal: "p-1".to_owned(),
+                host_session: "s-1".to_owned(),
+                sources: vec!["memory".to_owned()],
+                operations: vec!["find".to_owned()],
+                directory: None,
+                existing_project: false,
+            };
+            let identity = Identity::of(&request).ok().unwrap();
+            let config = GatewayConfig::new("/no/connection/file");
+            let opened = open(self, &config, &identity).await.map(|_| ());
+            (opened, self.attempts.load(Ordering::SeqCst))
+        }
+    }
+
+    impl Daemon for Refusing {
+        type Route = ();
+
+        async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+            self.attempts.fetch_add(1, Ordering::SeqCst);
+            self.script.lock().unwrap().pop_front().map_or(Ok(()), Err)
+        }
+
+        async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+            unreachable!("the open alone is tried")
+        }
+
+        async fn chain(&self, _: &(), _: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+            unreachable!("the open alone is tried")
+        }
+    }
+
+    /// A busy connect is tried again inside the window and binds once one passes; each attempt is judged alone, so
+    /// one that fails otherwise ends the Bind with `daemon_unreachable`, and a first such failure has no second try.
+    /// Past the window no attempt starts, and the Bind answers `daemon_busy`.
+    #[tokio::test]
+    async fn bind_tries_a_busy_connect_again_inside_the_window_alone() {
+        use Unreachable::{Busy, Down};
+        assert_eq!(Refusing::new([Busy, Busy]).open().await, (Ok(()), 3));
+        let refused = Err(Refusal::DaemonUnreachable);
+        assert_eq!(Refusing::new([Busy, Down, Busy]).open().await, (refused, 2));
+        assert_eq!(Refusing::new([Down]).open().await, (refused, 1));
+        let started = std::time::Instant::now();
+        let (opened, attempts) = Refusing::new([Busy; 1000]).open().await;
+        assert_eq!(opened, Err(Refusal::DaemonBusy));
+        assert!(started.elapsed() >= BUSY_WINDOW);
+        // Each pause takes at least its length, so the window holds at most one attempt more than it holds pauses.
+        let most = BUSY_WINDOW.as_millis() / PAUSE.as_millis() + 1;
+        assert!(
+            (2..=most).contains(&(attempts as u128)),
+            "{attempts} attempts"
+        );
     }
 }

@@ -90,7 +90,8 @@ pub enum SeedError {
 /// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
 /// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
 /// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
-/// is kept in the store of the project the daemon admitted, and the repeat reaches that store under the same root
+/// is kept in the daemon's one store under the scope of the project the daemon admitted, and the repeat reaches that
+/// scope under the same root
 /// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
 /// first write. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
 /// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,

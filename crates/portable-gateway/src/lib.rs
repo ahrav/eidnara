@@ -31,9 +31,11 @@
 //! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
 //! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
 //! can then leave the daemon's connection taken. The daemon
-//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
-//! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
-//! `daemon_unreachable`.
+//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
+//! or a seed whose connect the daemon authenticates and then refuses, as it does while they are all taken, tries
+//! the connect again after a pause, until [`BUSY_WINDOW`] has passed since its first attempt, and is then refused
+//! with `daemon_busy`; so one sent right after another's close binds once the daemon has released that connection
+//! within the window. Every other failed connect is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
 //!
@@ -97,7 +99,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
 use find::Clock;
@@ -337,7 +339,7 @@ impl<D: Daemon> Gateway<D> {
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
     /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
-    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
+    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
     /// serving, and an unbound gateway stays open to another Bind.
