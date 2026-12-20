@@ -4776,4 +4776,142 @@ mod tests {
         );
         assert!(!memo.sessions.contains_key("s1"));
     }
+
+    /// Outside seat h05 (attack, review), on `kernel.chain` (#1328).
+    ///
+    /// The recorder writes each later failed run of one command line in
+    /// place of the command's live record, through `supersede_decision`, so
+    /// a command's lineage is one supersession chain that grows by a link
+    /// for each failed run, 64 a session and without a bound across
+    /// sessions. `kernel.chain` walks at most `MAX_CHAIN_HOPS` links back
+    /// from a head to its first id. The record of a command that failed
+    /// `MAX_CHAIN_HOPS + 2` times is live, is one row on explicit search, and
+    /// answers `unresolved` from then on, since its chain only grows: no key
+    /// can name it, so the contract's Find reports a `read_interrupted` gap
+    /// each time it ranks the record and a Read of its key answers
+    /// `unavailable`, where the contract tells the caller to resend later.
+    ///
+    /// The wrong implementation this rejects: a hop bound on the first-id
+    /// walk that a product writer's own chain passes. The expected values
+    /// are worked by hand from the recorder's rule: the first record's id is
+    /// the chain's first id, and the live record's revision is the count of
+    /// failed runs.
+    #[test]
+    fn the_record_of_a_command_that_failed_past_the_hop_bound_still_resolves_to_its_first_id() {
+        use std::time::Duration;
+
+        use crate::kernel_routes::chain::{
+            Bounds, ChainEntry, MAX_CHAIN_HOPS, MAX_CHAIN_REPLY_BYTES, MAX_CHAIN_ROWS,
+            chain_entries,
+        };
+        use crate::kernel_routes::project::ScopeFilter;
+
+        let (directory, checkout) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let kernel = kernel::KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(checkout.path());
+        let history = kernel.capture_commit_read_target().unwrap().incarnation;
+        let budget = EvalBudget::new(None, Arc::new(AtomicBool::new(false)));
+        let command = || command_named(project.digest(), "cargo test").unwrap().0;
+        let lineage = format!("{FAILURE_SOURCE_ID}:{}", command().digest);
+        // One failed run of `cargo test`, the `run`th of the project, in the
+        // session that holds it: a session writes at most
+        // `MAX_RECORDS_PER_SESSION` records.
+        let fail = |run: usize| {
+            let session = format!("session-{}", run / MAX_RECORDS_PER_SESSION);
+            let writer = Writer {
+                kernel: &kernel,
+                project: &project,
+                scope: project.digest(),
+                session: &session,
+                before_commit: None,
+            };
+            let unit = Observed {
+                entry: format!("entry-{run}"),
+                call: format!("call-{run}"),
+                tool: "bash".into(),
+                command: command(),
+                at_ms: 1_000 + run as i64,
+                outcome: Outcome::Failed(failure(Some(101), Excerpt::Kept(Vec::new()))),
+            };
+            assert_eq!(
+                writer.judge(&unit, history, &budget).unwrap(),
+                Judged::Wrote,
+                "run {run}"
+            );
+            record_id(project.digest(), &session, &unit.entry, &unit.call)
+        };
+        // The command's one live record, with its revision.
+        let live = || {
+            let (_, newest) = kernel
+                .newest_decisions_on_lineage_within_budget(&budget, CAPTURE_SOURCE_KIND, &lineage)
+                .unwrap();
+            let live: Vec<(String, i64)> = newest
+                .iter()
+                .filter(|row| row.invalidated_commit_seq.is_none())
+                .map(|row| (row.object_id.clone(), row.source_revision))
+                .collect();
+            assert_eq!(live.len(), 1, "one row is live per command line");
+            live[0].clone()
+        };
+        // What the route answers for `id`: its handler's own read, under the
+        // route's bounds.
+        let chain = |id: &str| {
+            let mut filter = ScopeFilter::new(&project);
+            let bounds = Bounds {
+                max_hops: MAX_CHAIN_HOPS,
+                rows: MAX_CHAIN_ROWS,
+                reply_bytes: MAX_CHAIN_REPLY_BYTES,
+            };
+            let ids = [id.to_owned()];
+            kernel
+                .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                    chain_entries(preview, &mut filter, &ids, bounds)
+                })
+                .unwrap()
+                .1
+                .remove(0)
+        };
+        let resolved = |first: &str, head: &str, revision: i64| ChainEntry::Resolved {
+            first_id: first.to_owned(),
+            head_id: head.to_owned(),
+            head_first_id: first.to_owned(),
+            head_revision: revision,
+            head_live: true,
+        };
+
+        let first = fail(0);
+        // `MAX_CHAIN_HOPS` links: the last chain the bound holds.
+        let mut newest = first.clone();
+        for run in 1..=MAX_CHAIN_HOPS {
+            newest = fail(run);
+        }
+        let at_bound = MAX_CHAIN_HOPS as i64 + 1;
+        assert_eq!(live(), (newest.clone(), at_bound));
+        assert_eq!(chain(&newest), resolved(&first, &newest, at_bound));
+        assert_eq!(chain(&first), resolved(&first, &newest, at_bound));
+
+        // One failed run more, in the seventeenth session of the project.
+        let newest = fail(MAX_CHAIN_HOPS + 1);
+        assert_eq!(live(), (newest.clone(), at_bound + 1));
+        // The record is a row that a read of explicit search serves, labeled.
+        let served = kernel
+            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                preview.served_rows_for(&[newest.as_str()], Some(project.scope_term()))
+            })
+            .unwrap()
+            .1;
+        assert_eq!(
+            served[&newest].visibility(kernel::Surface::ExplicitSearch),
+            kernel::SurfaceVisibility::Labeled
+        );
+        // The live record, and the first record, whose id is the key a host
+        // stored while the chain was short.
+        let current = resolved(&first, &newest, at_bound + 1);
+        assert_eq!(
+            [chain(&newest), chain(&first)],
+            [current.clone(), current],
+            "the live and the first record of a command that failed {} times",
+            MAX_CHAIN_HOPS + 2
+        );
+    }
 }
