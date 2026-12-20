@@ -137,7 +137,8 @@ pub struct Client {
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
     /// end it sends, by the reader when it reads a last line with no newline, ahead of that line, and by the client
     /// when it ends the gateway. The client reads it before it hands a line to the writer, the writer before each
-    /// write, and the reader's discard of a long line before its reads.
+    /// write, the reader before each line it starts to read, and the reader's discard of a long line before its
+    /// reads.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -574,9 +575,13 @@ impl Drop for EndOnExit {
 /// Sends each line of `reader` that holds at most [`MAX_LINE_BYTES`] with its newline, and a last line that holds
 /// no newline under the same bound, until the end of the output or a read error; the latch is set before that last
 /// line is sent. The rest of a longer line is discarded unkept, and the discard stops when the client has ended.
+/// Each new line's read starts only while the latch shows no end.
 fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     loop {
+        if events.1.load(Ordering::SeqCst) {
+            return;
+        }
         let mut line = Vec::new();
         match reader.by_ref().take(bound).read_until(b'\n', &mut line) {
             Ok(0) | Err(_) => return,
@@ -741,6 +746,22 @@ mod tests {
                 b"next\n".to_vec(),
             ]
             .into(),
+            served: 0,
+            closed: Arc::clone(&closed),
+            behind_latch: 0,
+        };
+        let (sender, events) = mpsc::sync_channel(4);
+        read_lines(&mut source, &EndOnExit(sender, closed));
+        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
+    /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
+    #[test]
+    fn the_reader_starts_no_line_behind_the_latch() {
+        let closed = Arc::new(AtomicBool::new(true));
+        let mut source = LatchOnLineEnd {
+            chunks: [b"next\n".to_vec()].into(),
             served: 0,
             closed: Arc::clone(&closed),
             behind_latch: 0,

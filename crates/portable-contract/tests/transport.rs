@@ -37,6 +37,19 @@ impl Peer {
         self.answers.flush().unwrap();
     }
 
+    /// Sends a line behind the client's end of the gateway. The client's reader reads the latch ahead of each new
+    /// line, so it may have left and closed the pipe, and the write then meets a broken pipe, lawfully.
+    fn send_behind_the_end(&mut self, line: &str) {
+        let written = self.answers.write_all(format!("{line}\n").as_bytes());
+        assert!(
+            written.as_ref().map_or_else(
+                |error| error.kind() == std::io::ErrorKind::BrokenPipe,
+                |()| true
+            ),
+            "{written:?}"
+        );
+    }
+
     /// Closes the peer's output and counts the request lines that follow until the client's side closes.
     fn remaining(self) -> usize {
         let Self { requests, answers } = self;
@@ -525,7 +538,7 @@ fn holding_peer(
             canceller.cancel();
         }
         released.recv().unwrap();
-        peer.send(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
+        peer.send_behind_the_end(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
         let Peer { requests, answers } = peer;
         (requests.split(b'\n').count(), answers)
     });
@@ -565,7 +578,7 @@ fn a_bind_answered_behind_its_wait_has_no_grace() {
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
         thread::sleep(Duration::from_millis(200));
-        peer.send(&BOUND_ANSWER.replace("ID", &id));
+        peer.send_behind_the_end(&BOUND_ANSWER.replace("ID", &id));
         peer
     });
     assert_eq!(
