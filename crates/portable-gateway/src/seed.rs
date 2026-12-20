@@ -600,6 +600,8 @@ const SEED_SESSION: &str = "portable-seed";
 /// The word of a statement refused for want of the marker file.
 const NO_MARKER: &str = "seeding_marker_absent";
 
+/// The word of a statement refused for the publication of the marked root: one that names another directory's setup
+/// socket, and one that cannot be read, since the latch refuses what it cannot check.
 const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
 const SETUP_SOCKET: &str = "setup.sock";
@@ -617,10 +619,12 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
             .is_ok_and(|metadata| metadata.is_file())
 }
 
+/// Whether the publication in `managed_dir`'s runtime directory is not that directory's own: it names another
+/// directory's setup socket, or it cannot be read.
 fn foreign(managed_dir: &Path) -> bool {
     let runtime_dir = managed_dir.join(host_runtime::RUNTIME_DIR_NAME);
-    host_runtime::read_connection_file(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME))
-        .is_ok_and(|info| Path::new(&info.setup_socket) != runtime_dir.join(SETUP_SOCKET))
+    !host_runtime::read_connection_file(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME))
+        .is_ok_and(|info| Path::new(&info.setup_socket) == runtime_dir.join(SETUP_SOCKET))
 }
 
 /// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
@@ -700,7 +704,9 @@ impl SeedLine {
     /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
     /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
     /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
-    /// the statement is rejected with `seeding_marker_absent`.
+    /// the statement is rejected with `seeding_marker_absent`. Behind the marker, nothing is sent either where the
+    /// publication in that runtime directory cannot be read or names another directory's setup socket, and the
+    /// statement is rejected with `seeding_publication_foreign`.
     pub async fn seed(
         &self,
         config: &GatewayConfig,

@@ -473,6 +473,13 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         .join("eidnara")
         .join("portable-seeding.marker");
     std::fs::write(other_marker, b"").expect("the other root's marker");
+    let foreign = |output: &Output| {
+        String::from_utf8_lossy(&output.stderr).contains("seeding_publication_foreign")
+    };
+    let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
+    assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
+    assert!(foreign(&unpublished), "{unpublished:?}");
     let copied = runtime.join("connection.json");
     std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
@@ -480,8 +487,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
-    let stderr = String::from_utf8_lossy(&misplaced.stderr);
-    assert!(stderr.contains("seeding_publication_foreign"), "{stderr}");
+    assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
+    assert!(foreign(&misplaced), "{misplaced:?}");
     assert_eq!(
         daemon.tip().await,
         tip,
@@ -694,19 +701,21 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
 /// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
-/// above the managed directory, does not count.
+/// above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
+/// an absent one and one that does not decode, and one that names another directory's setup socket.
 #[tokio::test]
 async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let managed = root.path().join("eidnara");
-    std::fs::create_dir(&managed).unwrap();
+    let runtime = managed.join(host_runtime::RUNTIME_DIR_NAME);
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&runtime)
+        .unwrap();
     for directory in [&managed, root.path(), other.path()] {
         std::fs::write(directory.join("portable-seeding.marker"), b"").unwrap();
     }
-    let connection_file = managed
-        .join(host_runtime::RUNTIME_DIR_NAME)
-        .join(host_runtime::CONNECTION_FILE_NAME);
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let connection_file = runtime.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = portable_gateway::GatewayConfig::new(&connection_file);
     let statement = portable_gateway::SeedLine::parse(&put("ws-gate", "n", "s")).unwrap();
     for unpaired in [other.path(), root.path()] {
         assert_eq!(
@@ -716,7 +725,35 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             ))
         );
     }
-    // The paired directory passes the gate and meets no daemon there.
+    let foreign = Err(portable_gateway::SeedError::Rejected(
+        "seeding_publication_foreign".to_owned(),
+    ));
+    let publish = |bytes: &[u8]| {
+        std::fs::write(&connection_file, bytes).unwrap();
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+        std::fs::set_permissions(&connection_file, owner_only).unwrap();
+    };
+    let naming = |setup_socket: &Path| {
+        let info = host_runtime::ConnectionInfo {
+            setup_socket: setup_socket.to_str().unwrap().to_owned(),
+            key: vec![7; host_runtime::KEY_LEN],
+            daemon_id: [7; host_runtime::DAEMON_ID_LEN],
+            pid: std::process::id(),
+            daemon_ver: "eidnara-host/0.0.0".to_owned(),
+        };
+        publish(&serde_json::to_vec(&info).unwrap());
+    };
+    assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
+    publish(b"{");
+    assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
+    naming(&other.path().join("setup.sock"));
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        foreign,
+        "another socket"
+    );
+    // The paired directory with a publication of its own passes the gate and meets no daemon there.
+    naming(&runtime.join("setup.sock"));
     assert_eq!(
         statement.seed(&config, &managed).await,
         Err(portable_gateway::SeedError::Refused(
