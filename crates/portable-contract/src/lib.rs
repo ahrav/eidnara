@@ -10,13 +10,15 @@
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
 //! within one version. A release of this crate that adds a public field raises its minor version.
 
+#![forbid(unsafe_code)]
+
 mod answer;
 mod request;
 
 pub use answer::{
-    BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody, FindResult,
-    Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Scope, SourceReport, decode_answer,
+    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
+    ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,

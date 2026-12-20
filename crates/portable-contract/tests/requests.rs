@@ -217,6 +217,7 @@ fn handles_and_source_names_are_bounded_in_find_and_in_read() {
         "[]".to_owned(),
         r#"["memory","memory"]"#.to_owned(),
         r#"["Memory"]"#.to_owned(),
+        r#"["m\u00e9moire"]"#.to_owned(),
         format!(r#"["{}"]"#, "s".repeat(65)),
         format!("[{}]", seventeen.join(",")),
     ] {
@@ -229,7 +230,16 @@ fn handles_and_source_names_are_bounded_in_find_and_in_read() {
     ] {
         decoded(&sources(&list));
     }
-    for source in ["", "Memory", "mem-ory", &"s".repeat(65)] {
+    for source in [
+        "",
+        "Memory",
+        "mem-ory",
+        &"s".repeat(65),
+        "m\u{e9}moire",
+        "memory\u{663}",
+        "mem ory",
+        "mem.ory",
+    ] {
         refused_with_id(&READ.replace(r#""source":"memory""#, &format!(r#""source":"{source}""#)));
     }
     decoded(&READ.replace(
@@ -296,13 +306,9 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
         r#""request_id":"r-1","#,
         r#""request_id":"r-1","request_id":"r-2","#,
     ));
-    for line in [
-        r#"{"write":{"request_id":"r-1"}}"#,
-        "[]",
-        "",
-        "not json",
-        "{}",
-    ] {
+    refused_with_id(r#"{"write":{"request_id":"r-1"}}"#);
+    refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
+    for line in ["[]", "", "not json", "{}"] {
         refused_without_id(line);
     }
     // A request object is a JSON object; the same values in an array are refused and yield no request id.
@@ -359,6 +365,8 @@ fn bind_refuses_what_its_fields_do_not_allow() {
         bind_with(r#"["find","read"]"#, "[]"),
         bind_with(r#"["find","read"]"#, r#"["find","find"]"#),
         bind_with(r#"["find","read"]"#, r#"["Find"]"#),
+        bind_with(r#"["find","read"]"#, r#"["f\u00efnd"]"#),
+        bind_with(r#"["memory"]"#, r#"["m\u00e9moire"]"#),
         bind_with(r#"["find","read"]"#, r#"["find",""]"#),
         bind_with(r#""s-3""#, r#""s-3","existing_project":true"#),
         bind_with(
@@ -452,13 +460,13 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
     };
     decoded(&with(&many(1024)));
     refused_with_id(&with(&many(1025)));
-    refused_with_id(&with(""));
+    decoded(&with(""));
     refused_with_id(&with(&format!(
         "{},{}",
         entry("n-1", "0", r#"["f"]"#),
         entry("n-1", "1", r#"["g"]"#)
     )));
-    refused_with_id(&with(&entry("n-1", "0", "[]")));
+    decoded(&with(&entry("n-1", "0", "[]")));
     refused_with_id(&with(
         &entry("n-1", "0", r#"["f"]"#).replace(r#""source":"notes""#, r#""source":"memory""#),
     ));
@@ -500,4 +508,50 @@ fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unre
         decode_request(format!("{}\n", padded(bound)).as_bytes()),
         Err(Malformed { request_id: None })
     );
+}
+
+#[test]
+fn the_request_id_of_each_operation_is_bounded_and_read_back() {
+    let find = find_with("1", "10", "q");
+    for line in [BIND.replace("b-1", "r-1"), find] {
+        for request_id in [String::new(), "r".repeat(129)] {
+            refused_without_id(&line.replace("r-1", &request_id));
+        }
+        for request_id in ["r".to_owned(), "r".repeat(128)] {
+            assert_eq!(
+                decoded(&line.replace("r-1", &request_id)).request_id(),
+                request_id
+            );
+        }
+    }
+}
+
+#[test]
+fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands() {
+    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\n \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
+    assert_eq!(
+        decode_request(reordered.as_bytes()),
+        decode_request(READ.as_bytes())
+    );
+    let unknown_first = r#"{"read":{"x":1,"handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10,"request_id":"r\u002d1"}}"#;
+    refused_echoing(unknown_first, "r-1");
+    let escaped_bound = format!(
+        r#"{{"read":{{"x":1,"handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10,"request_id":"{}"}}}}"#,
+        "\\u0072".repeat(128)
+    );
+    refused_echoing(&escaped_bound, &"r".repeat(128));
+    refused_without_id(&format!("{READ} {READ}"));
+    refused_without_id(&format!("{READ}x"));
+}
+
+#[test]
+fn candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes() {
+    let fields = format!(r#"["{}"]"#, "f".repeat(4096));
+    let line = find(&format!(
+        r#""query":"q","sources":["notes","tickets"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"k","revision":0,"fields":{fields}}},{{"source":"tickets","key":"k","revision":0,"fields":{fields}}}]"#
+    ));
+    let Request::Find(find) = decoded(&line) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.candidates.map(|candidates| candidates.len()), Some(2));
 }

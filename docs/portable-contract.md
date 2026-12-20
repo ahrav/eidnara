@@ -78,9 +78,10 @@ A failure of the shape or the ranges is refused with `malformed_request`. A fail
 answers `denied`, decided before any record is read; this includes a Find or Read that arrives before a Bind.
 Bind's own refusals follow its shape and ranges in the order the section on Bind gives.
 
-The refusal echoes the request id when the line yielded one: the line is one object with one operation member,
-and that member's value is an object that holds `request_id` once, as a string of 1 to 128 bytes. Otherwise the
-refusal carries no request id, and no client can pair it:
+The refusal echoes the request id when the line yielded one: the line is one object with one member, whatever its
+name, and that member's value is an object that holds `request_id` once, as a string of 1 to 128 bytes. A line of
+an operation a later version defines thus yields its request id. Otherwise the refusal carries no request id, and
+no client can pair it:
 
 ```json
 {"request_id":"r-7","refusal":"malformed_request"}
@@ -238,7 +239,7 @@ one report for each source.
 | `sources` | list of strings | 1 to 16 distinct source names | yes |
 | `limit` | integer | 1 to 32 | yes |
 | `deadline_ms` | integer | 1 to 5,000 | yes |
-| `candidates` | list of objects | 1 to 1,024 entries, below | no |
+| `candidates` | list of objects | 0 to 1,024 entries, below | no |
 
 Find holds no field for a project, a user or a harness. A body that holds one, or any other field the table does
 not list, is refused with `malformed_request`.
@@ -252,11 +253,12 @@ For a source the host owns, Find carries the records themselves in `candidates`.
 | `source` | string | one of the request's `sources` | yes |
 | `key` | string | 1 to 512 bytes | yes |
 | `revision` | integer | 0 to 2^53-1 | yes |
-| `fields` | list of strings | 1 to 16 entries of at most 4,096 bytes together | yes |
+| `fields` | list of strings | 0 to 16 entries of at most 4,096 bytes together | yes |
 
 No two entries share a source and a key. The provider ranks those entries against the query by their `fields`
 and keeps nothing: no candidate, field or result enters a log, a file or a store. The results, their count and
-their positions come from the request alone, and that source's report is `complete` and `current`.
+their positions come from the request alone, and that source's report is `complete` and `current`. A source that
+takes candidates and has no entry in the list answers no results.
 
 A source takes candidates only where Bind's capabilities list `candidates: true` for it. A request that carries
 `candidates` for any other source is refused with `malformed_request` at the ranges step, before its handle is
@@ -501,7 +503,13 @@ Requests are closed and answers are open.
   word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
   `null` among them, is no word: where the answer needs that word, the line is undecodable and the client
-  discards it.
+  discards it. A refusal word of Bind's other than `malformed_request` on a Find or Read answer is an unknown
+  refusal there.
+- **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
+  answer field a later build adds never makes the line undecodable. An object or a list where the contract
+  defines another JSON type is no value of its field, as `null` is: a capability entry of another type is
+  dropped, and elsewhere the line is undecodable where the answer needs the field. An answer object that holds a
+  member the contract defines twice is undecodable. A line that holds `refusal` reads as a refusal.
 
 So a later build adds within one version: an answer field, an answer word with a fallback above, a capability,
 a source, an operation with a capability of its own, and an optional request field that a capability gates. A
