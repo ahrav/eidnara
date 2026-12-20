@@ -1,11 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
+import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import type { CatalogEntry } from "../host-client";
 import type { PlatformReaders } from "./bootstrap";
 import { parseDaemonResult } from "./contract";
+import * as hostLifecycle from "./index";
 import { buildManagedCredentialEnvelope, managedStartupDefaults } from "./managed-policy";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
@@ -13,6 +16,7 @@ import {
     HostLifecyclePolicy,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
+    type StorageReadiness,
     type WaiterDetachedError,
 } from "./policy";
 
@@ -1880,6 +1884,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             expect(expectations).toEqual([new Uint8Array([7])]);
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
             expect(invocations(invocationLog)).toEqual(["start"]);
         } finally {
@@ -2516,6 +2521,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -2542,6 +2548,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             );
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -2567,7 +2574,43 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
         } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("only a daemon-reported unavailable store reaches onStorageUnavailable", async () => {
+        const root = tempDir("eidnara-policy-storage-reported-");
+        const { binary } = fakeBinary(root);
+        let probe: () => Promise<StorageReadiness> = async () => {
+            throw new Error("host.status did not answer");
+        };
+        const policy = policyFor({
+            env: { XDG_DATA_HOME: root },
+            launchTarget: { kind: "test-binary", path: binary },
+            storageProbe: () => probe(),
+        });
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy,
+        );
+        const reported: string[] = [];
+        try {
+            const start = createLazyManagedDemandStart({
+                declaringModuleUrl: pathToFileURL(path.join(root, "dist", "index.js")).href,
+                parentPackageName: "@eidnara/opencode",
+                onStorageUnavailable: () => reported.push("storage_unavailable"),
+            });
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            expect((await start(demand)).storage).toBe("unavailable");
+            expect(reported).toEqual([]);
+
+            probe = async () => "unavailable";
+            expect((await start(demand)).storage).toBe("unavailable");
+            expect(reported).toEqual(["storage_unavailable"]);
+        } finally {
+            factory.mockRestore();
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
@@ -2600,6 +2643,62 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
+    }, 20_000);
+
+    test("a storage probe that rejects after its waiter detached raises no unhandled rejection", async () => {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        process.on("unhandledRejection", onUnhandled);
+        const root = tempDir("eidnara-policy-storage-late-reject-");
+        const { binary } = fakeBinary(root);
+        const laterRejection = () =>
+            new Promise<never>((_resolve, reject) => {
+                setTimeout(() => reject(new Error("host.status did not answer")), 20);
+            });
+        try {
+            const controller = new AbortController();
+            const aborted = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    controller.abort();
+                    return laterRejection();
+                },
+            });
+            await expect(
+                aborted.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    signal: controller.signal,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "aborted" });
+
+            const expired = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    const until = performance.now() + 1_200;
+                    while (performance.now() < until) {
+                        // spin
+                    }
+                    return laterRejection();
+                },
+            });
+            await expect(
+                expired.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    deadlineMs: 1_000,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "deadline" });
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        } finally {
+            process.off("unhandledRejection", onUnhandled);
+            rmSync(root, { recursive: true, force: true });
+        }
+        expect(unhandled).toEqual([]);
     }, 20_000);
 
     test("a storage probe that answers after the caller deadline still detaches", async () => {

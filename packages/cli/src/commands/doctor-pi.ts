@@ -37,6 +37,12 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import {
+    type DaemonStorageCheck,
+    type DaemonStorageObservation,
+    harnessStorageCheck,
+    observeDaemonStorage,
+} from "./daemon";
 import { writePiSettingsPackage } from "./setup-pi";
 
 type CheckStatus = "pass" | "warn" | "fail" | "info";
@@ -78,6 +84,7 @@ export interface RunDoctorOptions {
     cwd?: string;
     prompts?: PromptIO;
     deps?: Partial<DoctorDeps>;
+    daemonStorage?: DaemonStorageObservation;
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -105,7 +112,9 @@ function selfVersion(): string {
         try {
             const pkg = req(relPath) as { version?: unknown };
             if (typeof pkg.version === "string") return pkg.version;
-        } catch {}
+        } catch {
+            // `req` throws for a candidate path with no readable package.json.
+        }
     }
     return "unknown";
 }
@@ -171,6 +180,7 @@ async function runHealthChecks(options: {
     prompts: PromptIO;
     deps: DoctorDeps;
     quiet?: boolean;
+    storage?: DaemonStorageCheck;
 }): Promise<HealthReport> {
     const results: CheckResult[] = [];
     const repairPlan: RepairPlan = {
@@ -376,6 +386,9 @@ async function runHealthChecks(options: {
     )) {
         add(results, line.status, line.message);
     }
+
+    if (options.storage !== undefined)
+        add(results, options.storage.status, options.storage.message);
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);
@@ -607,7 +620,11 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     }
 
     prompts.intro("Eidnara for Pi Doctor");
-    const first = await runHealthChecks({ cwd, prompts, deps });
+    const storage = await harnessStorageCheck(
+        options.daemonStorage ?? observeDaemonStorage(),
+        loadPiConfig({ cwd }).config.host?.connection_file,
+    );
+    const first = await runHealthChecks({ cwd, prompts, deps, storage });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
 
@@ -619,7 +636,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
                 ? `Repair attempted; ${repaired.fixed} item(s) changed, ${repaired.failed} item(s) failed. Re-running health checks.`
                 : `Repair attempted; ${repaired.fixed} item(s) changed. Re-running health checks.`,
         );
-        const second = await runHealthChecks({ cwd, prompts, deps });
+        const second = await runHealthChecks({ cwd, prompts, deps, storage });
         console.log("");
         prompts.log.message(
             `Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`,
