@@ -1,0 +1,1375 @@
+//! The two providers of the conformance crate's interface against each other: a prototype of an outside seat
+//! of the campaign, no check of the repository's.
+//!
+//! A case file compares one provider with expectations written by hand. Here a generator writes the steps, in
+//! the vocabulary of the case format, and each step goes to the scripted provider and to the gateway library
+//! over the fixture daemon; what the two answer is compared after the values the contract leaves to a provider
+//! (handles, keys, revision numbers) are replaced by the case's own names. A sequence stops at its first
+//! difference, which is printed with its seed.
+//!
+//! Both tests are ignored: they start one fixture daemon for each sequence. Run them by name:
+//!
+//! ```text
+//! H14_SEEDS=0..400 H14_THREADS=8 cargo test --locked -p daemon --test portable_gateway -- \
+//!     --ignored --nocapture differential::generated_sequences
+//! H14_SEEDS=17..18 cargo test --locked -p daemon --test portable_gateway -- \
+//!     --ignored --nocapture differential::generated_sequences
+//! ```
+//!
+//! One seed prints its steps as the `steps` of a case file, without expectations, and both providers' answers
+//! step by step. `H14_MASK` takes generator features to leave out, separated by commas, so that a known
+//! difference does not end every sequence that reaches it: `free_writer`, `scan_bound`, `lineage_reuse`,
+//! `expiry`, `mapped`, `unavailable`, `narrow_bind`, `long_text`, `big_text`, `odd_text`, `odd_query`; and `label`, which leaves the labels
+//! out of the comparison and counts them.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use portable_conformance::{
+    CaseResult, Memory, NO_BINDING, Provider, ProviderError, ScriptedProvider, Sent, Statement,
+    StoreState, Stored, UNWRITTEN_KEY, fixtures_dir, load_cases, run,
+};
+use portable_contract::{
+    BindBody, BindRequest, FindBody, FindRequest, MAX_REVISION, MemoryContent, ReadBody,
+    ReadOutcome, ReadRequest,
+};
+use serde_json::{Map, Value, json};
+
+use super::conformance::Library;
+
+/// SplitMix64: a generator with one word of state, so a seed names its whole sequence.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound as u64) as usize
+    }
+
+    fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+
+    fn pick<'a, T: ?Sized>(&mut self, items: &[&'a T]) -> &'a T {
+        items[self.below(items.len())]
+    }
+}
+
+/// The pair a Read sends, in the case format's words.
+#[derive(Debug, Clone)]
+enum Key {
+    First(String),
+    Latest(String),
+    Ahead(String),
+    Unwritten,
+}
+
+/// One step of a generated sequence, in the case format's vocabulary.
+#[derive(Debug, Clone)]
+enum Step {
+    Workspace {
+        name: String,
+        directory: Option<String>,
+        existing_project: bool,
+        unresolved: bool,
+    },
+    Put {
+        memory: String,
+        workspace: String,
+        category: String,
+        summary: String,
+        rationale: String,
+        writer: String,
+        lineage: String,
+    },
+    Correct {
+        memory: String,
+        summary: String,
+        rationale: String,
+    },
+    Retire {
+        memory: String,
+    },
+    StoreUnavailable,
+    Bind {
+        gateway: String,
+        workspace: String,
+        principal: String,
+        host_session: String,
+        versions: Vec<u32>,
+        sources: Vec<String>,
+        operations: Vec<String>,
+    },
+    Find {
+        gateway: String,
+        handle_of: Option<String>,
+        query: String,
+        sources: Vec<String>,
+        limit: u32,
+    },
+    Read {
+        gateway: String,
+        handle_of: Option<String>,
+        source: String,
+        key: Key,
+    },
+    Close {
+        gateway: String,
+    },
+}
+
+/// The deadline every generated Find and Read carries: long beside the fixture's work, so no answer here is the
+/// deadline's.
+const DEADLINE_MS: u32 = 5000;
+
+impl Step {
+    /// The step as a case file writes it, without the expectation a case's call carries.
+    fn case_json(&self) -> Value {
+        let handle = |call: &mut Value, handle_of: &Option<String>| {
+            if let Some(other) = handle_of {
+                call["handle_of"] = json!(other);
+            }
+        };
+        match self {
+            Self::Workspace {
+                name,
+                directory,
+                existing_project,
+                unresolved,
+            } => {
+                let mut workspace = json!({"name": name});
+                if let Some(directory) = directory {
+                    workspace["directory"] = json!(directory);
+                }
+                if *existing_project {
+                    workspace["existing_project"] = json!(true);
+                }
+                if *unresolved {
+                    workspace["unresolved"] = json!(true);
+                }
+                json!({"workspace": workspace})
+            }
+            Self::Put {
+                memory,
+                workspace,
+                category,
+                summary,
+                rationale,
+                writer,
+                lineage,
+            } => json!({"put": {"memory": memory, "workspace": workspace, "category": category,
+                "summary": summary, "rationale": rationale, "writer": writer, "lineage": lineage}}),
+            Self::Correct {
+                memory,
+                summary,
+                rationale,
+            } => json!({"correct": {"memory": memory, "summary": summary, "rationale": rationale}}),
+            Self::Retire { memory } => json!({"retire": {"memory": memory}}),
+            Self::StoreUnavailable => json!({"store": "unavailable"}),
+            Self::Bind {
+                gateway,
+                workspace,
+                principal,
+                host_session,
+                versions,
+                sources,
+                operations,
+            } => {
+                json!({"bind": {"gateway": gateway, "workspace": workspace, "principal": principal,
+                "host_session": host_session, "versions": versions, "sources": sources,
+                "operations": operations}})
+            }
+            Self::Find {
+                gateway,
+                handle_of,
+                query,
+                sources,
+                limit,
+            } => {
+                let mut find = json!({"gateway": gateway, "query": query, "sources": sources,
+                    "limit": limit, "deadline_ms": DEADLINE_MS});
+                handle(&mut find, handle_of);
+                json!({"find": find})
+            }
+            Self::Read {
+                gateway,
+                handle_of,
+                source,
+                key,
+            } => {
+                let key = match key {
+                    Key::First(memory) => json!({"first": memory}),
+                    Key::Latest(memory) => json!({"latest": memory}),
+                    Key::Ahead(memory) => json!({"ahead": memory}),
+                    Key::Unwritten => json!("unwritten"),
+                };
+                let mut read = json!({"gateway": gateway, "source": source, "key": key,
+                    "deadline_ms": DEADLINE_MS});
+                handle(&mut read, handle_of);
+                json!({"read": read})
+            }
+            Self::Close { gateway } => json!({"close": {"gateway": gateway}}),
+        }
+    }
+}
+
+/// The generator features a run leaves out, as `H14_MASK` names them.
+#[derive(Debug, Clone, Default)]
+struct Mask(HashSet<String>);
+
+impl Mask {
+    fn from_env() -> Self {
+        let names = std::env::var("H14_MASK").unwrap_or_default();
+        Self(
+            names
+                .split(',')
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    fn on(&self, feature: &str) -> bool {
+        !self.0.contains(feature)
+    }
+}
+
+/// A generated sequence: the scan bound its store opens with, and its steps.
+struct Sequence {
+    scan_bound: Option<u32>,
+    steps: Vec<Step>,
+}
+
+const WORDS: [&str; 8] = [
+    "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+];
+
+/// An instant long past and the contract's last instant, as an `Expires at` line counts them, and a value that is
+/// no count.
+const EXPIRIES: [&str; 3] = ["1000000000000", "9007199254740991", "soon"];
+
+fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
+    let count = fewest + rng.below(most - fewest + 1);
+    let chosen: Vec<&str> = (0..count).map(|_| rng.pick(&WORDS)).collect();
+    chosen.join(" ")
+}
+
+/// What the generator remembers of a memory it put.
+struct Put {
+    name: String,
+    workspace: String,
+    lineage: String,
+    live: bool,
+}
+
+/// Categories and summaries a writer may choose that the release's case files do not hold: white space at the
+/// ends, a carriage return and a tab, a letter composed and decomposed, a character outside the basic plane,
+/// control characters, no text at all, text shaped like a credential, and categories outside the three the case
+/// files name.
+const ODD_TEXTS: [(&str, &str); 11] = [
+    ("DECISION", "  alpha bravo  "),
+    ("DECISION", "alpha\r\nbravo\tcharlie"),
+    ("DECISION", "caf\u{e9} cafe\u{301} alpha"),
+    ("DECISION", "alpha \u{1F600} bravo"),
+    ("DECISION", "alpha \u{1} bravo"),
+    ("DECISION", "alpha\u{0}bravo"),
+    ("DECISION", ""),
+    ("DECISION", "alpha AKIAIOSFODNN7EXAMPLE bravo"),
+    ("DECISION", "alpha -----BEGIN RSA PRIVATE KEY----- bravo"),
+    ("NOTE", "alpha bravo"),
+    ("decision", "alpha bravo"),
+];
+
+fn text(rng: &mut Rng, mask: &Mask, big: bool) -> (String, String, String) {
+    let rationale = words(rng, 0, 2);
+    if big && rng.chance(50) {
+        // 300 KiB behind the words, so that a handful of such memories pass the bytes of one page of a scan.
+        let summary = format!("{} {}", words(rng, 1, 3), "y".repeat(300 * 1024));
+        return ("DECISION".to_owned(), summary, rationale);
+    }
+    if mask.on("odd_text") && rng.chance(8) {
+        let (category, summary) = ODD_TEXTS[rng.below(ODD_TEXTS.len())];
+        return (category.to_owned(), summary.to_owned(), rationale);
+    }
+    if mask.on("long_text") && rng.chance(3) {
+        // One byte over the contract's bound on a text field.
+        return ("DECISION".to_owned(), "x".repeat(512 * 1024 + 1), rationale);
+    }
+    if mask.on("expiry") && rng.chance(20) {
+        let reason = if rng.chance(85) {
+            "\nRejection reason: it loops"
+        } else {
+            ""
+        };
+        let summary = format!(
+            "Trigger: {}\nRejected strategy: retry the step{reason}\nExpires at: {}",
+            words(rng, 1, 2),
+            rng.pick(&EXPIRIES)
+        );
+        let category = if rng.chance(85) {
+            "REJECTED_APPROACH"
+        } else {
+            "DECISION"
+        };
+        return (category.to_owned(), summary, rationale);
+    }
+    let category = if rng.chance(85) {
+        "DECISION"
+    } else {
+        "PATTERN"
+    };
+    (category.to_owned(), words(rng, 1, 3), rationale)
+}
+
+fn query(rng: &mut Rng, mask: &Mask) -> String {
+    if mask.on("odd_query") && rng.chance(20) {
+        let word = rng.pick(&WORDS);
+        return match rng.below(7) {
+            0 => String::new(),
+            1 => "?! --".to_owned(),
+            2 => "zulu".to_owned(),
+            3 => word.to_uppercase(),
+            4 => format!("{word},{}", rng.pick(&WORDS)),
+            5 => word[..3].to_owned(),
+            _ => format!("{word} {word} trigger"),
+        };
+    }
+    words(rng, 1, 3)
+}
+
+fn list(items: &[&str]) -> Vec<String> {
+    items.iter().map(|&item| item.to_owned()).collect()
+}
+
+/// The sequence of `seed`: two unmapped workspaces and at times a third, in half of the sequences two workspaces
+/// mapped to existing projects and at times one whose directory does not resolve, then 14 to 31 steps drawn by
+/// fixed weights from puts, corrections, retirements, Binds, Finds, Reads and closes on two gateways, and at most
+/// one statement that the store is unavailable, with no write behind it. Two gateways and the seeding function's
+/// connection stay under the five connections a daemon serves.
+fn generate(seed: u64, mask: &Mask) -> Sequence {
+    let mut rng = Rng(seed);
+    let mut steps = Vec::new();
+    let workspace =
+        |name: &str, directory: Option<&str>, existing_project: bool, unresolved| Step::Workspace {
+            name: name.to_owned(),
+            directory: directory.map(str::to_owned),
+            existing_project,
+            unresolved,
+        };
+    let mut writable = vec!["a", "b"];
+    let mut bindable = vec!["a", "b"];
+    steps.push(workspace("a", None, false, false));
+    steps.push(workspace("b", rng.chance(50).then_some("d1"), false, false));
+    if rng.chance(30) {
+        // A workspace whose id differs from another's by a letter's case alone.
+        steps.push(workspace("A", None, false, false));
+        writable.push("A");
+        bindable.push("A");
+    }
+    if mask.on("mapped") && rng.chance(50) {
+        steps.push(workspace("m", Some("d1"), true, false));
+        let directory = if rng.chance(50) { "d1" } else { "d2" };
+        steps.push(workspace("n", Some(directory), true, false));
+        writable.extend(["m", "n"]);
+        bindable.extend(["m", "n"]);
+        if rng.chance(30) {
+            steps.push(workspace("x", Some("d3"), true, true));
+            bindable.push("x");
+        }
+    }
+    let scan_bound = (mask.on("scan_bound") && rng.chance(20)).then(|| 1 + rng.below(4) as u32);
+    let big = mask.on("big_text") && rng.chance(10);
+    let unavailable_at = (mask.on("unavailable") && rng.chance(15)).then(|| 60 + rng.below(40));
+    let mut unavailable = false;
+    let mut puts: Vec<Put> = Vec::new();
+    let mut started: Vec<&str> = Vec::new();
+    // The workspace of each gateway's latest Bind, which the generator takes as its binding's, right or not.
+    let mut bound: HashMap<&str, String> = HashMap::new();
+    let length = 14 + rng.below(18);
+    for position in 0..length {
+        if !unavailable && unavailable_at.is_some_and(|at| position * 100 / length >= at) {
+            unavailable = true;
+            steps.push(Step::StoreUnavailable);
+            continue;
+        }
+        let mut gateway = rng.pick(&["g1", "g2"]);
+        let mut other = if gateway == "g1" { "g2" } else { "g1" };
+        // Three calls in four go to a gateway that holds a binding, where one does.
+        if !bound.contains_key(gateway) && bound.contains_key(other) && rng.chance(75) {
+            std::mem::swap(&mut gateway, &mut other);
+        }
+        let reached = bound.get(gateway).cloned();
+        let handle_of = rng.chance(5).then(|| other.to_owned());
+        let live: Vec<usize> = (0..puts.len()).filter(|&at| puts[at].live).collect();
+        let roll = rng.below(100);
+        let early = position * 3 < length;
+        let both_bound = bound.contains_key(gateway) && bound.contains_key(other);
+        let step = match roll {
+            _ if !unavailable && (roll < 22 || (early && roll < 40)) => {
+                let name = format!("m{}", puts.len() + 1);
+                // Half of the puts go to a workspace a gateway is bound to, where one is.
+                let workspace = match &reached {
+                    Some(workspace) if workspace != "x" && rng.chance(50) => workspace.clone(),
+                    _ => rng.pick(&writable).to_owned(),
+                };
+                let (category, summary, rationale) = text(&mut rng, mask, big);
+                let earlier: Vec<&Put> = (puts.iter())
+                    .filter(|put| put.workspace == workspace)
+                    .collect();
+                let lineage = if mask.on("lineage_reuse") && !earlier.is_empty() && rng.chance(10) {
+                    earlier[rng.below(earlier.len())].lineage.clone()
+                } else {
+                    format!("l-{name}")
+                };
+                let writer = match rng.below(100) {
+                    0..5 if mask.on("free_writer") => "agent:pi",
+                    5..9 => "model",
+                    0..30 => "user",
+                    _ => "assistant",
+                };
+                puts.push(Put {
+                    name: name.clone(),
+                    workspace: workspace.clone(),
+                    lineage: lineage.clone(),
+                    live: true,
+                });
+                Step::Put {
+                    memory: name,
+                    workspace,
+                    category,
+                    summary,
+                    rationale,
+                    writer: writer.to_owned(),
+                    lineage,
+                }
+            }
+            _ if !unavailable && roll < 40 && !live.is_empty() => {
+                let at = live[rng.below(live.len())];
+                if rng.chance(65) {
+                    Step::Correct {
+                        memory: puts[at].name.clone(),
+                        summary: words(&mut rng, 1, 3),
+                        rationale: words(&mut rng, 0, 2),
+                    }
+                } else {
+                    puts[at].live = false;
+                    Step::Retire {
+                        memory: puts[at].name.clone(),
+                    }
+                }
+            }
+            _ if (40..52).contains(&roll) && (!both_bound || rng.chance(25))
+                || (position >= 3 && bound.is_empty()) =>
+            {
+                // A Bind goes to a gateway with no binding, where one has none, but for one in ten.
+                let free = if bound.contains_key(gateway) && rng.chance(90) {
+                    other
+                } else {
+                    gateway
+                };
+                let step = bind(&mut rng, mask, free, &bindable);
+                if let Step::Bind { workspace, .. } = &step {
+                    bound.entry(free).or_insert_with(|| workspace.clone());
+                }
+                step
+            }
+            _ if (52..56).contains(&roll) && !started.is_empty() => {
+                let at = rng.below(started.len());
+                let closed = started.remove(at);
+                bound.remove(closed);
+                Step::Close {
+                    gateway: closed.to_owned(),
+                }
+            }
+            _ if roll < 80 || puts.is_empty() => Step::Find {
+                gateway: gateway.to_owned(),
+                handle_of,
+                query: query(&mut rng, mask),
+                sources: list(match rng.below(20) {
+                    0 => &["memory", "other"],
+                    1 => &["derived"],
+                    2 => &["derived", "memory"],
+                    _ => &["memory"],
+                }),
+                limit: if rng.chance(10) {
+                    32
+                } else {
+                    1 + rng.below(5) as u32
+                },
+            },
+            _ => {
+                // Two Reads in three ask for a memory of the workspace the gateway is bound to, where it holds one.
+                let near: Vec<usize> = (0..puts.len())
+                    .filter(|&at| reached.as_ref() == Some(&puts[at].workspace))
+                    .collect();
+                let at = if !near.is_empty() && rng.chance(67) {
+                    near[rng.below(near.len())]
+                } else {
+                    rng.below(puts.len())
+                };
+                let memory = puts[at].name.clone();
+                Step::Read {
+                    gateway: gateway.to_owned(),
+                    handle_of,
+                    source: (if rng.chance(8) { "derived" } else { "memory" }).to_owned(),
+                    key: match rng.below(10) {
+                        0 => Key::Unwritten,
+                        1 | 2 => Key::First(memory),
+                        3 => Key::Ahead(memory),
+                        _ => Key::Latest(memory),
+                    },
+                }
+            }
+        };
+        if let Step::Bind { gateway, .. }
+        | Step::Find { gateway, .. }
+        | Step::Read { gateway, .. } = &step
+        {
+            let name = if gateway == "g1" { "g1" } else { "g2" };
+            if !started.contains(&name) {
+                started.push(name);
+            }
+        }
+        steps.push(step);
+    }
+    Sequence { scan_bound, steps }
+}
+
+fn bind(rng: &mut Rng, mask: &Mask, gateway: &str, bindable: &[&str]) -> Step {
+    let narrow = mask.on("narrow_bind");
+    Step::Bind {
+        gateway: gateway.to_owned(),
+        workspace: rng.pick(bindable).to_owned(),
+        principal: rng.pick(&["p1", "p2"]).to_owned(),
+        host_session: rng.pick(&["s1", "s2"]).to_owned(),
+        versions: match rng.below(40) {
+            0 if narrow => vec![2],
+            1 if narrow => vec![3, 2],
+            2 | 3 => vec![2, 1],
+            _ => vec![1],
+        },
+        sources: list(match rng.below(40) {
+            0 if narrow => &["derived"],
+            1 if narrow => &["other"],
+            2 | 3 => &["memory", "derived"],
+            _ => &["memory"],
+        }),
+        operations: list(match rng.below(40) {
+            0 | 1 if narrow => &["find"],
+            2 | 3 if narrow => &["read"],
+            4 if narrow => &["write"],
+            5 | 6 => &["find", "read", "write"],
+            _ => &["find", "read"],
+        }),
+    }
+}
+
+/// One provider as a sequence drives it: the provider, and what it gave for the case's names.
+struct Side<'a> {
+    provider: &'a mut dyn Provider,
+    root: String,
+    workspaces: HashMap<String, (Option<String>, bool)>,
+    /// The pairs the provider returned for each memory, the put's first.
+    pairs: HashMap<String, Vec<Stored>>,
+    /// The memory each key names.
+    names: HashMap<String, String>,
+    handles: HashMap<String, String>,
+    requests: u64,
+    /// The provider's own words for each call it failed, by step.
+    errors: BTreeMap<usize, String>,
+    /// Whether an answer's labels are compared. Without it they are counted in `labels` and left out.
+    compare_labels: bool,
+    /// How many Find results and Read contents carried each label word, `none` for those with no label.
+    labels: BTreeMap<String, usize>,
+}
+
+impl<'a> Side<'a> {
+    fn open(provider: &'a mut dyn Provider, scan_bound: Option<u32>, compare_labels: bool) -> Self {
+        let root = provider.open(scan_bound).expect("a store opens").root;
+        Self {
+            provider,
+            root,
+            workspaces: HashMap::new(),
+            pairs: HashMap::new(),
+            names: HashMap::new(),
+            handles: HashMap::new(),
+            requests: 0,
+            errors: BTreeMap::new(),
+            compare_labels,
+            labels: BTreeMap::new(),
+        }
+    }
+
+    /// Counts the label of one Find result or Read content, and answers it where labels are compared.
+    fn label(&mut self, call: &str, label: Option<portable_contract::Label>) -> Value {
+        let label = json!(label);
+        let word = label.as_str().unwrap_or("none");
+        *self.labels.entry(format!("{call} {word}")).or_default() += 1;
+        if self.compare_labels {
+            label
+        } else {
+            Value::Null
+        }
+    }
+
+    fn request_id(&mut self) -> String {
+        self.requests += 1;
+        format!("r{}", self.requests)
+    }
+
+    fn handle(&self, gateway: &str) -> String {
+        (self.handles.get(gateway)).map_or_else(|| NO_BINDING.to_owned(), Clone::clone)
+    }
+
+    /// The pair the memory's latest put or correction returned, or none where the provider failed its put.
+    fn latest(&self, memory: &str) -> Option<Stored> {
+        self.pairs
+            .get(memory)
+            .and_then(|pairs| pairs.last())
+            .cloned()
+    }
+
+    /// The place of `revision` among the pairs the provider returned for `memory`: 0 for the put's.
+    fn version(&self, memory: &str, revision: u64) -> Value {
+        (self.pairs.get(memory))
+            .and_then(|pairs| pairs.iter().position(|pair| pair.revision == revision))
+            .map_or_else(
+                || json!("a revision the provider never returned"),
+                |at| json!(at),
+            )
+    }
+
+    fn memory(&self, key: &str) -> Value {
+        (self.names.get(key)).map_or_else(
+            || json!("a key the provider never returned"),
+            |name| json!(name),
+        )
+    }
+
+    fn failed(&mut self, at: usize, error: ProviderError) -> Value {
+        self.errors.insert(at, error.0);
+        json!({"provider_error": true})
+    }
+
+    fn stored(&mut self, at: usize, memory: &str, statement: &Statement) -> Value {
+        match self.provider.seed(statement) {
+            Ok(Some(stored)) => {
+                let pairs = self.pairs.entry(memory.to_owned()).or_default();
+                let same_key = pairs.first().is_none_or(|first| first.key == stored.key);
+                let fresh = pairs.iter().all(|pair| pair.revision != stored.revision);
+                pairs.push(stored.clone());
+                self.names.insert(stored.key, memory.to_owned());
+                json!({"stored": {"same_key": same_key, "fresh_revision": fresh}})
+            }
+            Ok(None) => json!({"stored": null}),
+            Err(error) => self.failed(at, error),
+        }
+    }
+
+    /// Sends `step` and answers what the provider gave, with the case's names in place of the provider's values.
+    fn step(&mut self, at: usize, step: &Step) -> Value {
+        match step {
+            Step::Workspace {
+                name,
+                directory,
+                existing_project,
+                unresolved,
+            } => {
+                let directory = directory
+                    .as_ref()
+                    .map(|name| format!("{}/{name}", self.root));
+                (self.workspaces).insert(name.clone(), (directory.clone(), *existing_project));
+                let statement = Statement::Workspace {
+                    workspace: name.clone(),
+                    directory,
+                    existing_project: *existing_project,
+                    resolves: !unresolved,
+                };
+                match self.provider.seed(&statement) {
+                    Ok(_) => json!({"stored": null}),
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::Put {
+                memory,
+                workspace,
+                category,
+                summary,
+                rationale,
+                writer,
+                lineage,
+            } => {
+                let content = MemoryContent {
+                    category: category.clone(),
+                    summary: summary.clone(),
+                    rationale: rationale.clone(),
+                };
+                let statement = Statement::Put {
+                    workspace: workspace.clone(),
+                    memory: Memory {
+                        content,
+                        writer: writer.clone(),
+                        lineage: lineage.clone(),
+                    },
+                };
+                self.stored(at, memory, &statement)
+            }
+            Step::Correct {
+                memory,
+                summary,
+                rationale,
+            } => {
+                let Some(Stored { key, revision }) = self.latest(memory) else {
+                    return json!({"skipped": "the memory has no pair"});
+                };
+                let statement = Statement::Correct {
+                    key,
+                    revision,
+                    summary: summary.clone(),
+                    rationale: rationale.clone(),
+                };
+                self.stored(at, memory, &statement)
+            }
+            Step::Retire { memory } => {
+                let Some(Stored { key, revision }) = self.latest(memory) else {
+                    return json!({"skipped": "the memory has no pair"});
+                };
+                match self.provider.seed(&Statement::Retire { key, revision }) {
+                    Ok(_) => json!({"stored": null}),
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::StoreUnavailable => match self.provider.set_store(&StoreState::Unavailable) {
+                Ok(()) => json!({"stored": null}),
+                Err(error) => self.failed(at, error),
+            },
+            Step::Bind {
+                gateway,
+                workspace,
+                principal,
+                host_session,
+                versions,
+                sources,
+                operations,
+            } => {
+                let (directory, existing_project) = self.workspaces[workspace].clone();
+                let request = BindRequest {
+                    request_id: self.request_id(),
+                    versions: versions.clone(),
+                    workspace: workspace.clone(),
+                    principal: principal.clone(),
+                    host_session: host_session.clone(),
+                    sources: sources.clone(),
+                    operations: operations.clone(),
+                    directory,
+                    existing_project,
+                };
+                let sent = Sent {
+                    request,
+                    extra: Map::new(),
+                };
+                match self.provider.bind(gateway, &sent) {
+                    Ok(answer) => match answer.body {
+                        BindBody::Bound {
+                            version,
+                            handle,
+                            capabilities,
+                            scope,
+                        } => {
+                            self.handles.insert(gateway.clone(), handle);
+                            json!({"bound": {"version": version, "capabilities": capabilities,
+                                "scope": scope}})
+                        }
+                        BindBody::Refused { refusal, versions } => {
+                            json!({"refused": refusal, "versions": versions})
+                        }
+                    },
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::Find {
+                gateway,
+                handle_of,
+                query,
+                sources,
+                limit,
+            } => {
+                let request = FindRequest {
+                    request_id: self.request_id(),
+                    handle: self.handle(handle_of.as_ref().unwrap_or(gateway)),
+                    query: query.clone(),
+                    sources: sources.clone(),
+                    limit: *limit,
+                    deadline_ms: DEADLINE_MS,
+                    candidates: None,
+                };
+                let sent = Sent {
+                    request,
+                    extra: Map::new(),
+                };
+                match self.provider.find(gateway, &sent) {
+                    Ok(answer) => match answer.body {
+                        FindBody::Refused { refusal } => json!({"refused": refusal}),
+                        FindBody::Found { results, sources } => {
+                            let results: Vec<Value> = (results.iter())
+                                .map(|result| {
+                                    let memory = self.memory(&result.key);
+                                    let version = (memory.as_str()).map_or(Value::Null, |name| {
+                                        self.version(name, result.revision)
+                                    });
+                                    let label = self.label("find", result.label);
+                                    json!({"source": result.source, "memory": memory,
+                                        "version": version, "label": label})
+                                })
+                                .collect();
+                            json!({"results": results, "sources": sources})
+                        }
+                    },
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::Read {
+                gateway,
+                handle_of,
+                source,
+                key,
+            } => {
+                let pair = match key {
+                    Key::Unwritten => Some((UNWRITTEN_KEY.to_owned(), 0)),
+                    Key::First(memory) => (self.pairs.get(memory))
+                        .and_then(|pairs| pairs.first())
+                        .map(|pair| (pair.key.clone(), pair.revision)),
+                    Key::Latest(memory) => {
+                        (self.latest(memory)).map(|pair| (pair.key, pair.revision))
+                    }
+                    Key::Ahead(memory) => self.latest(memory).map(|pair| {
+                        let ahead = if pair.revision == MAX_REVISION {
+                            MAX_REVISION - 1
+                        } else {
+                            pair.revision + 1
+                        };
+                        (pair.key, ahead)
+                    }),
+                };
+                let Some((key, revision)) = pair else {
+                    return json!({"skipped": "the memory has no pair"});
+                };
+                let asked = self.names.get(&key).cloned();
+                let request = ReadRequest {
+                    request_id: self.request_id(),
+                    handle: self.handle(handle_of.as_ref().unwrap_or(gateway)),
+                    source: source.clone(),
+                    key,
+                    revision,
+                    deadline_ms: DEADLINE_MS,
+                };
+                let sent = Sent {
+                    request,
+                    extra: Map::new(),
+                };
+                match self.provider.read(gateway, &sent) {
+                    Ok(answer) => match answer.body {
+                        ReadBody::Refused { refusal } => json!({"refused": refusal}),
+                        ReadBody::Answered(ReadOutcome::Content {
+                            revision,
+                            content,
+                            provenance,
+                        }) => {
+                            let version = (asked.as_deref())
+                                .map_or(Value::Null, |name| self.version(name, revision));
+                            let label = self.label("read", provenance.label);
+                            json!({"outcome": "content", "version": version, "content": content,
+                                "provenance": {"source_kind": provenance.source_kind,
+                                    "lineage": provenance.lineage, "label": label,
+                                    "scope": provenance.scope}})
+                        }
+                        ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
+                            let memory = self.memory(&key);
+                            let version = (memory.as_str())
+                                .map_or(Value::Null, |name| self.version(name, revision));
+                            json!({"outcome": "changed", "memory": memory, "version": version})
+                        }
+                        ReadBody::Answered(outcome) => json!(outcome),
+                    },
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::Close { gateway } => {
+                self.handles.remove(gateway);
+                match self.provider.close(gateway) {
+                    Ok(()) => json!({"closed": true}),
+                    Err(error) => self.failed(at, error),
+                }
+            }
+        }
+    }
+}
+
+/// Where two providers first answered a sequence's step differently.
+#[derive(Debug, Clone)]
+struct Difference {
+    seed: u64,
+    at: usize,
+    class: String,
+    scripted: Value,
+    library: Value,
+    /// The providers' own words where one failed the call.
+    errors: [Option<String>; 2],
+}
+
+/// What a sequence gave: how many steps both providers answered alike, and the first they did not.
+struct Outcome {
+    alike: usize,
+    difference: Option<Difference>,
+    /// The label counts of the scripted provider and of the library.
+    labels: [BTreeMap<String, usize>; 2],
+    /// How many steps both providers answered alike, by the step's kind and the answer's words.
+    answers: BTreeMap<String, usize>,
+}
+
+/// The kind of a step and the words of an answer both providers gave to it.
+fn answer_words(step: &Step, answer: &Value) -> String {
+    let case = step.case_json();
+    let kind = (case.as_object())
+        .and_then(|step| step.keys().next())
+        .map_or("step", String::as_str);
+    if let Some(results) = answer["results"].as_array() {
+        let found = if results.is_empty() {
+            "no result"
+        } else {
+            "results"
+        };
+        return format!("{kind} {} with {found}", reports(answer));
+    }
+    format!("{kind} {}", word(answer))
+}
+
+/// A word for a provider's answer to a step, for the class of a difference.
+fn word(answer: &Value) -> String {
+    if answer["provider_error"] == json!(true) {
+        return "the provider fails the call".to_owned();
+    }
+    for member in ["refused", "outcome"] {
+        if let Some(word) = answer[member].as_str() {
+            return word.to_owned();
+        }
+    }
+    if answer["bound"].is_object() {
+        return "bound".to_owned();
+    }
+    if answer["stored"].is_object() {
+        return format!("stored {}", answer["stored"]);
+    }
+    "answered".to_owned()
+}
+
+/// The outcome words of a Find's reports, as `complete/current` or `partial/scan_bound/current`.
+fn reports(answer: &Value) -> String {
+    let reports = answer["sources"].as_array().cloned().unwrap_or_default();
+    let words: Vec<String> = (reports.iter())
+        .map(|report| {
+            let parts = ["outcome", "gap", "freshness"];
+            let said: Vec<&str> = (parts.iter())
+                .filter_map(|part| report[part].as_str())
+                .collect();
+            said.join("/")
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// The class of a difference: the step's kind, and what each provider answered in the contract's words.
+fn class(step: &Step, scripted: &Value, library: &Value) -> String {
+    let case = step.case_json();
+    let kind = (case.as_object())
+        .and_then(|step| step.keys().next())
+        .map_or("step", String::as_str);
+    let both = |member: &str| !scripted[member].is_null() && !library[member].is_null();
+    if both("results") {
+        if scripted["sources"] != library["sources"] {
+            return format!(
+                "find: the reports differ, {} against {}",
+                reports(scripted),
+                reports(library)
+            );
+        }
+        let named = |answer: &Value| -> Vec<String> {
+            let results = answer["results"].as_array().cloned().unwrap_or_default();
+            (results.iter())
+                .map(|result| result["memory"].to_string())
+                .collect()
+        };
+        let (first, second) = (named(scripted), named(library));
+        let (mut sorted_first, mut sorted_second) = (first.clone(), second.clone());
+        sorted_first.sort();
+        sorted_second.sort();
+        let what = if sorted_first != sorted_second {
+            "the results name other memories"
+        } else if first != second {
+            "the same memories stand in another order"
+        } else {
+            "a result's version or label differs"
+        };
+        return format!("find: {what}, under {}", reports(scripted));
+    }
+    if both("bound") {
+        return "bind: both bind, and the answers differ".to_owned();
+    }
+    if scripted["outcome"] == library["outcome"] && both("outcome") {
+        return format!(
+            "read: both answer {}, and the answers differ",
+            word(scripted)
+        );
+    }
+    format!("{kind}: {} against {}", word(scripted), word(library))
+}
+
+/// Runs the sequence of `seed` on both providers, each on a fresh store, up to its first difference.
+fn run_sequence(
+    seed: u64,
+    mask: &Mask,
+    scripted: &mut ScriptedProvider,
+    library: &mut Library,
+    trace: bool,
+) -> Outcome {
+    let sequence = generate(seed, mask);
+    if trace {
+        let steps: Vec<Value> = sequence.steps.iter().map(Step::case_json).collect();
+        let case = json!({"name": format!("generated sequence {seed}"),
+            "scan_bound": sequence.scan_bound, "steps": steps});
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&case).expect("a case encodes")
+        );
+    }
+    let compare_labels = mask.on("label");
+    let mut first = Side::open(scripted, sequence.scan_bound, compare_labels);
+    let mut second = Side::open(library, sequence.scan_bound, compare_labels);
+    let mut answers: BTreeMap<String, usize> = BTreeMap::new();
+    for (at, step) in sequence.steps.iter().enumerate() {
+        let (scripted, library) = (first.step(at, step), second.step(at, step));
+        if trace {
+            println!("step {at}: {}", step.case_json());
+            println!("  scripted: {scripted}\n  library:  {library}");
+        }
+        if scripted != library {
+            let difference = Difference {
+                seed,
+                at,
+                class: class(step, &scripted, &library),
+                scripted,
+                library,
+                errors: [first.errors.remove(&at), second.errors.remove(&at)],
+            };
+            return Outcome {
+                alike: at,
+                difference: Some(difference),
+                labels: [first.labels, second.labels],
+                answers,
+            };
+        }
+        *answers.entry(answer_words(step, &scripted)).or_default() += 1;
+    }
+    Outcome {
+        alike: sequence.steps.len(),
+        difference: None,
+        labels: [first.labels, second.labels],
+        answers,
+    }
+}
+
+/// The seeds `H14_SEEDS` names as `from..to`, or the first 24.
+fn seeds() -> (u64, u64) {
+    let range = std::env::var("H14_SEEDS").unwrap_or_else(|_| "0..24".to_owned());
+    let (from, to) = range.split_once("..").expect("H14_SEEDS is from..to");
+    (
+        from.parse().expect("a first seed"),
+        to.parse().expect("a last seed"),
+    )
+}
+
+/// A provider's words for a failed call, shortened and without the ids that differ from run to run.
+fn failure_words(error: &str) -> String {
+    let plain: String = (error.chars())
+        .filter(|letter| !letter.is_ascii_digit())
+        .take(90)
+        .collect();
+    plain.replace('\n', " ")
+}
+
+/// Runs the sequences of `H14_SEEDS` on `H14_THREADS` threads, each with a scripted provider and a library of
+/// its own, and prints how many ran alike to their end and each class of first difference with its seeds. With
+/// one seed it prints the sequence and both providers' answers. It asserts nothing about the differences: it is
+/// a measurement, and `H14_REPORT` names a file that takes each difference as one JSON line.
+#[test]
+#[ignore = "an outside seat's prototype: it starts one fixture daemon for each generated sequence"]
+fn generated_sequences() {
+    let (from, to) = seeds();
+    let threads: u64 =
+        std::env::var("H14_THREADS").map_or(4, |count| count.parse().expect("a count"));
+    let mask = Mask::from_env();
+    let trace = to - from == 1;
+    if std::env::var("H14_PRINT_ONLY").is_ok() {
+        // The sequences alone, one line each, with no provider started.
+        for seed in from..to {
+            let sequence = generate(seed, &mask);
+            let steps: Vec<Value> = sequence.steps.iter().map(Step::case_json).collect();
+            println!(
+                "{}",
+                json!({"seed": seed, "scan_bound": sequence.scan_bound, "steps": steps})
+            );
+        }
+        return;
+    }
+    let next = Arc::new(AtomicU64::new(from));
+    let outcomes: Arc<Mutex<Vec<(u64, Outcome)>>> = Arc::new(Mutex::new(Vec::new()));
+    let workers: Vec<_> = (0..threads.min(to - from))
+        .map(|_| {
+            let (next, outcomes, mask) = (Arc::clone(&next), Arc::clone(&outcomes), mask.clone());
+            std::thread::spawn(move || {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed >= to {
+                        break;
+                    }
+                    // Fresh providers for each sequence, so a panic of the fixture's helpers costs one sequence.
+                    let ran = std::panic::catch_unwind(|| {
+                        let mut scripted = ScriptedProvider::without_derived_source();
+                        let mut library = Library::new();
+                        run_sequence(seed, &mask, &mut scripted, &mut library, trace)
+                    });
+                    let outcome = ran.unwrap_or_else(|_| Outcome {
+                        labels: Default::default(),
+                        answers: BTreeMap::new(),
+                        alike: 0,
+                        difference: Some(Difference {
+                            seed,
+                            at: 0,
+                            class: "harness: a helper of the fixture panicked".to_owned(),
+                            scripted: Value::Null,
+                            library: Value::Null,
+                            errors: [None, None],
+                        }),
+                    });
+                    outcomes.lock().expect("the outcomes").push((seed, outcome));
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.join().expect("a worker ends");
+    }
+    let mut outcomes = std::mem::take(&mut *outcomes.lock().expect("the outcomes"));
+    outcomes.sort_by_key(|(seed, _)| *seed);
+    let alike_steps: usize = outcomes.iter().map(|(_, outcome)| outcome.alike).sum();
+    let mut classes: BTreeMap<String, Vec<&Difference>> = BTreeMap::new();
+    for (_, outcome) in &outcomes {
+        if let Some(difference) = &outcome.difference {
+            let mut class = difference.class.clone();
+            if let Some(error) = difference.errors.iter().flatten().next() {
+                class = format!("{class} ({})", failure_words(error));
+            }
+            classes.entry(class).or_default().push(difference);
+        }
+    }
+    let differing: usize = classes.values().map(Vec::len).sum();
+    println!(
+        "sequences {from}..{to} with mask {:?}: {} ran, {} alike to their end, {} differed; {} steps alike",
+        mask.0,
+        outcomes.len(),
+        outcomes.len() - differing,
+        differing,
+        alike_steps
+    );
+    for (class, differences) in &classes {
+        let seeds: Vec<String> = (differences.iter().take(12))
+            .map(|difference| difference.seed.to_string())
+            .collect();
+        println!(
+            "{:5}  {class}  seeds {}",
+            differences.len(),
+            seeds.join(" ")
+        );
+    }
+    let mut answers: BTreeMap<&str, usize> = BTreeMap::new();
+    for (_, outcome) in &outcomes {
+        for (words, count) in &outcome.answers {
+            *answers.entry(words).or_default() += count;
+        }
+    }
+    println!("steps both providers answered alike, by kind and answer:");
+    for (words, count) in &answers {
+        println!("{count:7}  {words}");
+    }
+    for (side, name) in ["scripted", "library"].iter().enumerate() {
+        let mut labels: BTreeMap<&str, usize> = BTreeMap::new();
+        for (_, outcome) in &outcomes {
+            for (word, count) in &outcome.labels[side] {
+                *labels.entry(word).or_default() += count;
+            }
+        }
+        println!("labels the {name} provider answered: {labels:?}");
+    }
+    if let Ok(path) = std::env::var("H14_REPORT") {
+        let lines: Vec<String> = (classes.iter())
+            .flat_map(|(class, differences)| {
+                let mask = &mask;
+                differences.iter().map(move |difference| {
+                    let sequence = generate(difference.seed, mask);
+                    let steps: Vec<Value> = (sequence.steps.iter())
+                        .take(difference.at + 1)
+                        .map(Step::case_json)
+                        .collect();
+                    json!({"seed": difference.seed, "step_index": difference.at, "class": class,
+                        "scan_bound": sequence.scan_bound, "steps": steps,
+                        "scripted": difference.scripted, "library": difference.library,
+                        "errors": difference.errors})
+                    .to_string()
+                })
+            })
+            .collect();
+        std::fs::write(path, lines.join("\n") + "\n").expect("the report is written");
+    }
+}
+
+/// Runs every case file of the conformance crate through the gateway library and prints each case's result. It
+/// asserts nothing: it shows which case files of one branch the library of another passes.
+#[test]
+#[ignore = "an outside seat's prototype: it starts one fixture daemon for each case file"]
+fn the_case_files_through_the_library() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let mut library = Library::new();
+    let report = run(&mut library, &cases, "outside-h14");
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for case in &report.cases {
+        let word = match &case.result {
+            CaseResult::Pass => "pass",
+            CaseResult::Fail { .. } => "fail",
+            CaseResult::NotServed { .. } => "not served",
+        };
+        *counts.entry(word).or_default() += 1;
+        println!("{word}: {}", case.name);
+        if let CaseResult::Fail { step, reason } = &case.result {
+            println!("    at step {step:?}: {reason}");
+        }
+    }
+    println!("{counts:?}");
+}
+
+/// Puts a summary of each size of `H14_SIZES` (bytes, separated by commas) through both providers, with a writer
+/// of `H14_WRITER` (`assistant` unless set), and prints what each answered: the sizes and writers a store takes.
+#[test]
+#[ignore = "an outside seat's prototype: it starts a fixture daemon"]
+fn a_put_of_each_size_through_both_providers() {
+    let sizes = std::env::var("H14_SIZES").unwrap_or_else(|_| "1024,524288,524289".to_owned());
+    let writer = std::env::var("H14_WRITER").unwrap_or_else(|_| "assistant".to_owned());
+    let mut scripted = ScriptedProvider::without_derived_source();
+    let mut library = Library::new();
+    let mut sides = [
+        Side::open(&mut scripted, None, true),
+        Side::open(&mut library, None, true),
+    ];
+    let workspace = Step::Workspace {
+        name: "a".to_owned(),
+        directory: None,
+        existing_project: false,
+        unresolved: false,
+    };
+    for side in &mut sides {
+        side.step(0, &workspace);
+    }
+    for (at, size) in sizes.split(',').enumerate() {
+        let bytes: usize = size.parse().expect("a size in bytes");
+        let put = Step::Put {
+            memory: format!("m{at}"),
+            workspace: "a".to_owned(),
+            category: "DECISION".to_owned(),
+            summary: "x".repeat(bytes),
+            rationale: String::new(),
+            writer: writer.clone(),
+            lineage: format!("l{at}"),
+        };
+        let answers: Vec<String> = (sides.iter_mut())
+            .map(|side| {
+                let answer = side.step(at + 1, &put);
+                let error = side.errors.remove(&(at + 1)).unwrap_or_default();
+                format!("{} {error}", word(&answer))
+            })
+            .collect();
+        println!(
+            "{bytes} bytes by {writer}: scripted: {} | library: {}",
+            answers[0], answers[1]
+        );
+    }
+}
+
+/// Binds `H14_GATEWAYS` gateways (6 unless set) of one workspace one after another on both providers, with a put
+/// ahead of each Bind where `H14_PUT_BETWEEN` is set, and prints each answer: how many bindings one store serves
+/// at once.
+#[test]
+#[ignore = "an outside seat's prototype: it starts a fixture daemon"]
+fn binds_in_a_row_through_both_providers() {
+    let gateways: usize =
+        std::env::var("H14_GATEWAYS").map_or(6, |count| count.parse().expect("a count"));
+    let put_between = std::env::var("H14_PUT_BETWEEN").is_ok();
+    let mut scripted = ScriptedProvider::without_derived_source();
+    let mut library = Library::new();
+    let mut sides = [
+        Side::open(&mut scripted, None, true),
+        Side::open(&mut library, None, true),
+    ];
+    let mut steps = vec![Step::Workspace {
+        name: "a".to_owned(),
+        directory: None,
+        existing_project: false,
+        unresolved: false,
+    }];
+    for number in 1..=gateways {
+        if put_between {
+            steps.push(Step::Put {
+                memory: format!("m{number}"),
+                workspace: "a".to_owned(),
+                category: "DECISION".to_owned(),
+                summary: "alpha".to_owned(),
+                rationale: String::new(),
+                writer: "assistant".to_owned(),
+                lineage: format!("l{number}"),
+            });
+        }
+        steps.push(Step::Bind {
+            gateway: format!("g{number}"),
+            workspace: "a".to_owned(),
+            principal: "p".to_owned(),
+            host_session: "s".to_owned(),
+            versions: vec![1],
+            sources: list(&["memory"]),
+            operations: list(&["find", "read"]),
+        });
+    }
+    for (at, step) in steps.iter().enumerate() {
+        let answers: Vec<String> = (sides.iter_mut())
+            .map(|side| {
+                let answer = side.step(at, step);
+                let error = side.errors.remove(&at).unwrap_or_default();
+                format!("{} {error}", word(&answer))
+            })
+            .collect();
+        let case = step.case_json();
+        let kind = case
+            .as_object()
+            .and_then(|step| step.keys().next())
+            .expect("a step's kind");
+        println!(
+            "step {at} {kind}: scripted: {} | library: {}",
+            answers[0], answers[1]
+        );
+    }
+}

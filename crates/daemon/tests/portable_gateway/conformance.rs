@@ -51,7 +51,7 @@ struct Store {
 }
 
 /// The provider over the gateway library.
-struct Library {
+pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
     store: Option<Store>,
 }
@@ -61,7 +61,7 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
 }
 
 impl Library {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()

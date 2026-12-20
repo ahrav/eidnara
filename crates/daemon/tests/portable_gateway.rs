@@ -11,6 +11,8 @@ mod support;
 
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/differential.rs"]
+mod differential;
 #[path = "portable_gateway/find.rs"]
 mod find;
 #[path = "portable_gateway/label.rs"]
