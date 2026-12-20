@@ -1181,13 +1181,48 @@ mod tests {
         reader.join().unwrap();
     }
 
-    /// The encoding takes a line of one byte under the bound, which its newline brings to the bound, and no more.
+    /// The encoding takes a request whose line, with its newline, comes to the bound, and refuses one a byte longer.
+    /// Each `\u{1}` of a field takes six bytes of the line and each `x` one, and the keys are of one length, so
+    /// serde's lengths of the line tell how many of each bring it to the bound.
     #[test]
     fn the_encoding_stops_at_the_line_bound() {
-        let mut line = Bounded(Vec::new());
-        assert!(line.write_all(&vec![b'x'; MAX_LINE_BYTES - 1]).is_ok());
-        assert!(line.write(b"x").is_err());
-        assert_eq!(line.0.len(), MAX_LINE_BYTES - 1);
+        let find = |full: usize, escaped: usize, plain: usize| {
+            let candidates = (0..=full)
+                .map(|n| crate::Candidate {
+                    source: "memory".to_owned(),
+                    key: format!("k-{n:04}"),
+                    revision: 1,
+                    fields: vec![if n < full {
+                        "\u{1}".repeat(4000)
+                    } else {
+                        "\u{1}".repeat(escaped) + &"x".repeat(plain)
+                    }],
+                })
+                .collect();
+            Request::Find(FindRequest {
+                request_id: "c7".to_owned(),
+                handle: "h-1".to_owned(),
+                query: "alpha".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 3,
+                deadline_ms: 5000,
+                candidates: Some(candidates),
+            })
+        };
+        let length = |request: &Request| serde_json::to_vec(request).unwrap().len();
+        let base = length(&find(0, 0, 0));
+        let full = (MAX_LINE_BYTES - 1 - base) / (length(&find(1, 0, 0)) - base);
+        let left = MAX_LINE_BYTES - 1 - length(&find(full, 0, 0));
+        let (escaped, plain) = (left / 6, left % 6);
+        let line = encode(&find(full, escaped, plain)).expect("a line at the bound is encoded");
+        assert_eq!(line.len(), MAX_LINE_BYTES);
+        assert!(line.ends_with(b"\n"));
+        let over = find(full, escaped, plain + 1);
+        assert!(
+            over.in_range(),
+            "the longer request is refused for its line alone"
+        );
+        assert!(encode(&over).is_none());
     }
 
     thread_local! {
