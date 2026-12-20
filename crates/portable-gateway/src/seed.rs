@@ -93,7 +93,9 @@ pub enum SeedError {
 /// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
 /// is kept in the store of the project the daemon admitted, and the repeat reaches that store under the same root
 /// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
-/// first write. A mapped directory is resolved again on every call, so under another root a repeated Put writes a
+/// first write. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
+/// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
+/// so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
 /// first root's project, is rejected. A statement that keeps its name but changes its content or its writer is
 /// rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
@@ -240,7 +242,9 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
-/// answers a commit and its replay. One that folded the predecessor into a live decision (`merged` not an empty
+/// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
+/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One that folded the
+/// predecessor into a live decision (`merged` not an empty
 /// array) kept that decision's content and not the statement's, so its outcome is unknown. A `conflict` or
 /// `invalid` state with its reason is a rejection, save `invalid: internal` and one that also carries a receipt. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
@@ -256,9 +260,10 @@ fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
         && answer["receipt"]["replayed"].is_boolean()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
-            tokens
-                .iter()
-                .all(|token| token["known_as_of"].as_u64() == sequence)
+            !tokens.is_empty()
+                && tokens
+                    .iter()
+                    .all(|token| token["known_as_of"].as_u64() == sequence)
         });
     let folded = match &answer["merged"] {
         Value::Null => false,
@@ -303,7 +308,10 @@ mod tests {
             outcome_of(Ok(committed(json!(false), touched.clone()))),
             Ok(())
         );
-        assert_eq!(outcome_of(Ok(committed(json!(true), json!([])))), Ok(()));
+        assert_eq!(
+            outcome_of(Ok(committed(json!(true), touched.clone()))),
+            Ok(())
+        );
         for (kind, reason) in [
             ("invalid", "operation_key_reused"),
             ("conflict", "superseded"),
@@ -330,6 +338,9 @@ mod tests {
             other_token,
             unparsed_seq,
             no_tokens,
+            // An answer with no token, fresh or replayed, is the daemon's for a receipt it cannot read.
+            committed(json!(false), json!([])),
+            committed(json!(true), json!([])),
             committed(Value::Null, touched.clone()),
             committed(json!("false"), touched.clone()),
             json!({"state": {"kind": "available"}}),
