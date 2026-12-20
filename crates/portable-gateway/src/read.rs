@@ -38,7 +38,8 @@ pub(crate) async fn read<D: Daemon>(
 /// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
 /// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
-/// head's row at another revision than the lookup it follows names, since one id has one stored revision.
+/// head's row at another revision than the lookup it follows names, since one id has one stored revision. So does a
+/// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -97,9 +98,13 @@ async fn head_row<D: Daemon>(
 }
 
 /// The outcome for the head `row` that a read served after a lookup named `head` at its `revision`: `None` where
-/// the row stands at another revision, which no state of the store gives, else what [`compare`] answers.
+/// the two reads saw two states, else what [`compare`] answers. They did where the row stands at another revision,
+/// which no state of the store gives, and where the contract serves the row and it carries the labeled mark while
+/// the lookup gave no caution: the lookup read the head hidden or served with no label, and no word for its label
+/// was read.
 fn at_revision(request: &ReadRequest, head: Head, row: Row) -> Option<ReadOutcome> {
-    (row.object.source_revision == head.revision).then(|| compare(request, head, row))
+    let unworded = head.caution.is_none() && row.labeled && row.ranks();
+    (row.object.source_revision == head.revision && !unworded).then(|| compare(request, head, row))
 }
 
 /// What one lookup of a key gives.

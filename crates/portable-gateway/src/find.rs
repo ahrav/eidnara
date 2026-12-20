@@ -485,8 +485,9 @@ fn decoded<T: DeserializeOwned>(
 /// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
 ///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length, whose head is another
-/// object or is not live, or whose head no read serves as the row the scan ranked, is left out with the gap
-/// `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that outlasts the budget leaves
+/// object or is not live, or whose head no read serves as the row the scan ranked and in the state the lookup read,
+/// is left out with the gap `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that
+/// outlasts the budget leaves
 /// out all of them, and a further lookup that does, or that a spent budget keeps unsent, leaves out the ids it would
 /// ask for, with `read_interrupted` or, where the budget ended, `deadline`; the first cause met stays. A call whose
 /// connection ends with time left is [`Lost`].
@@ -603,8 +604,8 @@ struct Keyed {
     memory: Memory,
     first_id: String,
     caution: Option<Label>,
-    /// A read by id determines whether the daemon serves the head as it was scanned; the mark that read serves it
-    /// with decides no label.
+    /// A read by id determines whether the daemon serves the head as it was scanned and as the lookup read it; the
+    /// mark that read serves it with decides no label.
     served: Option<bool>,
 }
 
@@ -612,7 +613,9 @@ struct Keyed {
 /// read fails. An answer of the heads counts only where it stands at a state no older than the scan's `snapshot`,
 /// or at the first answer's state for a later read, and serves each id at most once and no id it was not asked
 /// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
-/// and created by the same commit, since an object's creating commit and revision never change.
+/// and created by the same commit, since an object's creating commit and revision never change. A head the read
+/// serves with the labeled mark, where the lookup gave no caution, confirms none: the lookup read it hidden or
+/// served with no label, another state than the read's, and no word for its label was read.
 async fn served<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -657,7 +660,8 @@ async fn served<D: Daemon>(
             keyed.served = Some(
                 head.in_contract()
                     && revision == Ok(keyed.memory.revision)
-                    && head.object.created_commit_seq == keyed.memory.recency,
+                    && head.object.created_commit_seq == keyed.memory.recency
+                    && (keyed.caution.is_some() || !head.labeled),
             );
             progressed = true;
         }

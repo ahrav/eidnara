@@ -457,8 +457,10 @@ impl<D: Daemon> Gateway<D> {
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
-    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, so
-    /// no record hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from
+    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
+    /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
+    /// one budget, `deadline_ms` from
     /// `received`, and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call
     /// while the budget lasts answers the Find `unavailable`, and a Find whose budget has ended answers by the
     /// deadline's rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which
@@ -527,9 +529,10 @@ impl<D: Daemon> Gateway<D> {
     /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
-    /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
-    /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
-    /// nothing and keeps nothing beyond its answer.
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
+    /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the
+    /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
+    /// nothing beyond its answer.
     ///
     /// # Panics
     ///

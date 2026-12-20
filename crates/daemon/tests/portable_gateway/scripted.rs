@@ -2460,10 +2460,13 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The label is the word the chain lookup gave the head, whatever mark the scanned row or the head's read at the
-/// tip carries: a scanned and served row with the labeled mark whose lookup gives no caution has no label, and an
-/// unlabeled one is labeled `disputed` or `outdated` as its lookup says. A caution word the gateway does not know
-/// decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its content the same way. A
+/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
+/// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
+/// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
+/// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
+/// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
+/// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
+/// `unavailable`, whatever revision the request names, and sends no further call. A
 /// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
 /// head it leaves its result out.
 #[tokio::test]
@@ -2472,6 +2475,7 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     fixture.calls();
     let ids = ["m-4", "m-3", "m-2", "m-1"];
     let mut served = heads(0, &ids);
+    served.body.as_mut().unwrap()["rows"][0] = unlabeled(memory(SCANNED, "m-4", "the head"));
     served.body.as_mut().unwrap()["rows"][1] = unlabeled(memory(SCANNED, "m-3", "the head"));
     served.body.as_mut().unwrap()["rows"][2] = unlabeled(memory(SCANNED, "m-2", "the head"));
     let scanned = vec![
@@ -2496,16 +2500,23 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     ];
     assert_eq!(found, answer(results, complete()));
 
+    let ids = ["m-2", "m-1"];
+    let scanned = vec![memory(2, "m-2", "alpha"), memory(1, "m-1", "alpha")];
+    fixture.script(vec![
+        read(0, page(scanned, false)),
+        with_caution(lookup(0, &ids), 0, None),
+        heads(0, &ids),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-1")], partial("read_interrupted"))
+    );
+
     for (caution, label) in [(None, None), (Some("outdated"), Some("outdated"))] {
-        let mut served = head("h-1", 7);
-        served = if label.is_some() {
-            unlabeled(served)
-        } else {
-            served
-        };
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
-            head_rows(vec![served]),
+            head_rows(vec![unlabeled(head("h-1", 7))]),
         ]);
         let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
         assert_eq!(read["outcome"], "content", "{read}");
@@ -2514,6 +2525,16 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
             label,
             "{caution:?}"
         );
+    }
+    for revision in [7, 6] {
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+            head_rows(vec![head("h-1", 7)]),
+        ]);
+        let read = fixture
+            .read(&read_request(&handle, "k", revision, 1000))
+            .await;
+        assert_eq!(read["outcome"], "unavailable", "{read}");
     }
     fixture.calls();
 
