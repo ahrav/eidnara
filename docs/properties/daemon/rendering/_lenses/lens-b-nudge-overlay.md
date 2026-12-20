@@ -1022,8 +1022,8 @@ Open questions:
    Contract side: `assets/eidnara.schema.json:853` — "transform-time
    eidnara_search on each new user message"; `:858` — "when relevant memories,
    conversation, or commits are found". `packages/docs/src/content/docs/reference/configuration.md:119-120`
-   repeats both. `README.md:200` says it "run[s] a background `eidnara_search` each
-   turn".
+   repeats both. `README.md:200` (source-catalog line, not present at HEAD) says
+   it "run[s] a background `eidnara_search` each turn".
    Code side: `run_user_hint_lexical_search` (`transform.rs:8843-8961`) reads
    exactly one source, `store.load_history_segment_candidates` (`:8866`), and scores
    it with a local inverse-document-frequency sum (`:8898-8946`). No note table

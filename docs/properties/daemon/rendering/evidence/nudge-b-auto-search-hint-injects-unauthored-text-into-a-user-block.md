@@ -242,10 +242,12 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 
 - Sources examined: `assets/eidnara.schema.json:853` and `:858`;
   `packages/docs/src/content/docs/reference/configuration.md:119-120` (source-catalog path, not present at HEAD);
-  `README.md:200`; `transform.rs:8843-8961`; the comment at `:9111-9112`.
+  `README.md:200` (source-catalog line, not present at HEAD);
+  `transform.rs:8843-8961`; the comment at `:9111-9112`.
 - Findings: no. The schema says "transform-time eidnara_search" over "memories,
   conversation, or commits"; the code runs a local IDF scan over history_segments
-  only. `README.md:200` says it runs "a background `eidnara_search` each turn". The
+  only. `README.md:200` (source-catalog line) says it runs "a background
+  `eidnara_search` each turn". The
   comment at `:9111-9112` ("Native search returns memory and history_segment results
   only") describes a different search than the function performs.
 - Missing evidence: none.
