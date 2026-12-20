@@ -2347,8 +2347,8 @@ fn capture_retry_delay_ms(attempt: u32) -> i64 {
 }
 
 impl CaptureWork {
-    fn judge_drained(&self, primary: Option<&str>) {
-        let Some(model) = self.models.first().map(String::as_str).or(primary) else {
+    fn judge_drained(&self) {
+        let Some(model) = self.models.first().map(String::as_str) else {
             return;
         };
         if !valid_capture_model(model) {

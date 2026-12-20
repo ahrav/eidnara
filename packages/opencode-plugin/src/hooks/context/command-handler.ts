@@ -428,6 +428,7 @@ export function createEidnaraCommandHandler(deps: {
     compactionOff?: boolean;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
+    memoryNotice?: string;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -649,6 +650,7 @@ export function createEidnaraCommandHandler(deps: {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                if (deps.memoryNotice) lines.push("", `**Memory:** ${deps.memoryNotice}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }

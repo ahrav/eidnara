@@ -4,8 +4,10 @@ import {
     type CaptureMessage,
     captureFragments,
     createMemoryCaptureCheckpoint,
+    MEMORY_EXTRACTION_WAITS_NOTICE,
     markOpenCodeCommandParts,
     memoryAutoCaptureEnabled,
+    memoryExtractionNotice,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
@@ -27,6 +29,30 @@ describe("memory auto-capture gate", () => {
         expect(memoryAutoCaptureEnabled({ memory: { enabled: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_promote: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_capture: false } })).toBe(false);
+    });
+});
+
+describe("memory extraction notice", () => {
+    it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("summarizer model");
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("`eidnara setup`");
+        for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
+            expect(memoryExtractionNotice({ history_summarizer })).toBe(
+                MEMORY_EXTRACTION_WAITS_NOTICE,
+            );
+        }
+    });
+
+    it("is absent under a summarizer chain or with capture off", () => {
+        for (const history_summarizer of [
+            { model: "provider/summarizer" },
+            { module_model: "provider/summarizer" },
+            { fallback_models: ["provider/fallback"] },
+        ]) {
+            expect(memoryExtractionNotice({ history_summarizer })).toBeUndefined();
+        }
+        expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
+        expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
     });
 });
 

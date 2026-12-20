@@ -9,6 +9,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import {
@@ -16,6 +17,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
+import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
@@ -228,6 +230,36 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "memory.capture.next",
                 "memory.capture.next",
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["names the summarizer setup with no summarizer chain", undefined, true],
+        [
+            "clears the key under a summarizer chain",
+            { history_summarizer: { model: "provider/summarizer" } },
+            false,
+        ],
+    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, named) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers(userConfig);
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const ctx = {
+                ...captureContext({ setStatus }),
+                modelRegistry: { find: () => undefined },
+            };
+            for (const handler of registrations.allHandlers.get("session_start") ?? []) {
+                await (handler as SessionHandler)({ reason: "startup" }, ctx);
+            }
+            expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
+                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_NOTICE : undefined],
+            ]);
+            await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
         }

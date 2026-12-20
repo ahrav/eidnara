@@ -14,6 +14,7 @@ import {
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import * as logger from "../../shared/logger";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -2416,6 +2417,38 @@ describe("eidnara hook", () => {
                 }),
             }),
         );
+    });
+
+    it.each([
+        ["names the summarizer setup with no summarizer chain", {}, true],
+        ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],
+    ] as const)("/eidnara-status %s", async (_name, chain, named) => {
+        useTempDataHome("hook-status-memory-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const promptMock = mock((..._args: unknown[]) => undefined);
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client: createClientMock(promptMock),
+                    rustModeModuleClient: fake.client,
+                    config: { protected_tags: 3, cache_ttl: "5m", ...chain },
+                }),
+            ),
+        );
+
+        await expectSentinel(
+            hook["command.execute.before"](
+                { command: "eidnara-status", sessionID: "ses-status-memory", arguments: "" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+            "__CONTEXT_MANAGEMENT_EIDNARA-STATUS_HANDLED__",
+        );
+
+        expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
+        expect(promptMock).toHaveBeenCalledTimes(1);
+        const sent = JSON.stringify(promptMock.mock.calls[0]);
+        expect(sent).toContain("## Eidnara Status");
+        expect(sent.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
     });
 
     it("routes ctx commands by the session's own directory like the transform", async () => {

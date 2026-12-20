@@ -51,6 +51,7 @@ import {
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
+    memoryExtractionNotice,
     type PiTypedRecordData,
     piCaptureMessages,
     piMessageText,
@@ -711,11 +712,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
+                memoryNotice: memoryExtractionNotice(cfg),
             };
         },
     });
     info("registered /eidnara-status");
-    registerStatusLine(pi, { projectIdentity });
+    registerStatusLine(pi, {
+        projectIdentity,
+        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+    });
     pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
