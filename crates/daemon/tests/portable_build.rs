@@ -777,8 +777,9 @@ fn seed_said() -> Vec<(String, String)> {
 /// The resends of a seed: one refused as unreachable is sent again past eight refusals within the window; one whose
 /// outcome is unknown is sent again with the same arguments, also under a changing word or behind a refusal between
 /// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
-/// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the words the
-/// provider reads, which a run of the seeding mode with no daemon shows.
+/// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
+/// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
+/// publication of the marked root's own, shows.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
     let root = tempfile::tempdir().expect("a data root");
@@ -792,10 +793,10 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         .output()
         .expect("the seeding mode runs");
     let said = String::from_utf8_lossy(&output.stderr);
-    let refused = &seed_said()[0].1;
+    let foreign = portable_gateway::SeedError::Rejected("seeding_publication_foreign".to_owned());
     assert_eq!(
         said.trim(),
-        format!("eidnara-host gateway: seeding {refused}")
+        format!("eidnara-host gateway: seeding {foreign}")
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let rows: [(&str, Option<&str>, usize); 7] = [
