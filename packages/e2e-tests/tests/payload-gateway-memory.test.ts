@@ -7,8 +7,8 @@
  * directory under it, so both bind the repository's root, and Bind maps the workspace from Pi's own directory.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { type ChildProcessWithoutNullStreams, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { disposeAll } from "../src/harness-primitives";
@@ -22,6 +22,7 @@ import { missingPayloadFiles, PAYLOAD_DIR_ENV, PayloadHost } from "../src/rust-r
 import { rustPrereqs } from "../src/rust-scenario-support";
 import { runScriptedPiToolCall } from "../src/scripted-pi-tool-call";
 import { runScriptedToolCall } from "../src/scripted-tool-call";
+import { git } from "../src/source-corpus/materialize";
 
 const PAYLOAD_DIR = process.env[PAYLOAD_DIR_ENV];
 const SUITE_TIMEOUT_MS = 600_000;
@@ -160,7 +161,9 @@ describe.skipIf(!PAYLOAD_DIR)(
             expect(rustPrereqs.skipReason ?? "present").toBe("present");
             expect(detectPiPrereqs().skipReason ?? "present").toBe("present");
             oc = await RustTestHarness.createWithHost({}, async (env) => {
-                execFileSync("git", ["init", "-q", env.workdir]);
+                // Git with a cleared environment, so no variable of the runner's moves the repository elsewhere.
+                git(env.workdir, ["init", "-q"]);
+                expect(existsSync(join(env.workdir, ".git"))).toBe(true);
                 return PayloadHost.start(env.dataDir, payload);
             });
             const piEnv = createPiIsolatedEnv();
