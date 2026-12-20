@@ -82,12 +82,26 @@ impl Files {
     }
 }
 
-fn refuse_b(store: &KernelStore, root: &Path, files: &Files, count: usize) -> usize {
+const B: (&str, i64) = ("b", 2);
+const C: (&str, i64) = ("c", 3);
+
+fn refuse(
+    store: &KernelStore,
+    root: &Path,
+    files: &Files,
+    commits: &[(&str, i64)],
+    count: usize,
+) -> usize {
     let log_before = files.log_bytes();
     assert!(!log_before.is_empty(), "A stands in the log before B");
     let fault = fail_log_syncs(root, count);
-    let refused = insert_domain(store, "b", 2);
-    assert!(matches!(refused, Err(KernelError::Io)), "{refused:?}");
+    for &(key, index) in commits {
+        let refused = insert_domain(store, key, index);
+        assert!(
+            matches!(refused, Err(KernelError::Io)),
+            "{key}: {refused:?}"
+        );
+    }
     let log = files.log_bytes();
     assert!(
         log.len() > log_before.len() && log.starts_with(&log_before),
@@ -96,21 +110,25 @@ fn refuse_b(store: &KernelStore, root: &Path, files: &Files, count: usize) -> us
     fault.failed()
 }
 
-/// When both syncs fail, the store reopened from the retained log before the next commit matches
-/// the pre-refusal tip, commit record count, and canonical digest.
-#[test]
-fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
+/// When every sync fails, the store reopened from the retained log before the next commit matches
+/// the pre-refusal tip, commit record count, and canonical digest, and each refused commit sent
+/// again is a first write at the next sequence. A is committed under a fault armed for another
+/// directory.
+fn refused_commits_are_absent_after_a_reopen(commits: &[(&str, i64)]) {
     install_faults();
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let store = KernelStore::open(root).unwrap();
     let files = Files::of(&store);
-    insert_domain(&store, "a", 1).unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = fail_log_syncs(elsewhere.path(), usize::MAX);
+    insert_domain(&store, "a", 1).expect("a fault armed for another directory fails no sync here");
+    drop(other);
     let tip = store.tip().unwrap();
     let before = digest(root, Profile::SameRoot);
     let (records, fence) = files.records_and_fence();
 
-    let failed = refuse_b(&store, root, &files, usize::MAX);
+    let failed = refuse(&store, root, &files, commits, usize::MAX);
     let log = files.log_bytes();
     drop(store);
     assert!(
@@ -121,17 +139,36 @@ fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
     assert!(files.log_bytes() == log, "the read leaves the log whole");
 
     let store = KernelStore::open(root).unwrap();
-    assert_eq!(store.tip().unwrap(), tip, "the refused commit is absent");
+    assert_eq!(store.tip().unwrap(), tip, "each refused commit is absent");
     digest(root, Profile::SameRoot).assert_same(&before, "the store reopened after the refusal");
     assert_eq!(files.records_and_fence().0, records);
     assert_eq!(
-        failed, 2,
-        "the refused commit's sync and the settling write's sync both failed"
+        failed,
+        2 * commits.len(),
+        "each refused commit's sync and its settling write's sync failed"
     );
-    let resent = insert_domain(&store, "b", 2).unwrap();
-    assert!(!resent.replayed, "the resend is no replay");
-    assert_eq!(resent.commit_seq, tip + 1);
-    assert_eq!(files.records_and_fence().0, records + 1);
+    for (commit_seq, &(key, index)) in (tip + 1..).zip(commits) {
+        let resent = insert_domain(&store, key, index).unwrap();
+        assert!(!resent.replayed, "{key}: the resend is no replay");
+        assert_eq!(resent.commit_seq, commit_seq, "{key}");
+    }
+    assert_eq!(
+        files.records_and_fence().0,
+        records + i64::try_from(commits.len()).unwrap()
+    );
+}
+
+/// B's sync and its settling write's sync both fail.
+#[test]
+fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
+    refused_commits_are_absent_after_a_reopen(&[B]);
+}
+
+/// A second commit refused on the same writer is settled as the first was: B and then C are
+/// refused under one fault, and neither is recovered.
+#[test]
+fn two_commits_refused_in_a_row_while_every_log_sync_fails_are_absent_after_a_reopen() {
+    refused_commits_are_absent_after_a_reopen(&[B, C]);
 }
 
 /// A resend to the store that refused the commit is a new commit at the next sequence, with the
@@ -151,7 +188,7 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
         let (records, fence) = files.records_and_fence();
 
         assert_eq!(
-            refuse_b(&store, root, &files, count),
+            refuse(&store, root, &files, &[B], count),
             count.min(2),
             "{count}"
         );

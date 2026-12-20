@@ -2796,19 +2796,23 @@ mod tests {
         }
     }
 
+    fn refusal(code: std::ffi::c_int) -> rusqlite::Error {
+        rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None)
+    }
+
+    fn log_of(store: &crate::KernelStore) -> Vec<u8> {
+        let mut log = store.db_path.clone().into_os_string();
+        log.push("-wal");
+        std::fs::read(log).unwrap()
+    }
+
     /// A superseded writer preserves the log after an `Io` refusal, and the fence's own writer
     /// appends its settling frame; both return the refusal's `Io`.
     #[test]
     fn a_refusal_settles_the_log_only_under_the_writers_own_fence() {
         let directory = tempfile::tempdir().unwrap();
         let store = crate::KernelStore::open(directory.path()).unwrap();
-        let log = || std::fs::read(directory.path().join("kernel.sqlite-wal")).unwrap();
-        let refusal = || {
-            rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_IOERR_FSYNC),
-                None,
-            )
-        };
+        let failed_sync = || refusal(rusqlite::ffi::SQLITE_IOERR_FSYNC);
         let mut writer = store.lock_writer().unwrap();
         let successor = store.lease_epoch() + 1;
         writer
@@ -2817,16 +2821,89 @@ mod tests {
                 [i64::try_from(successor).unwrap()],
             )
             .unwrap();
-        let before = log();
+        let before = log_of(&store);
 
-        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal());
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(failed_sync());
         assert!(matches!(stale, crate::KernelError::Io), "{stale:?}");
-        assert!(log() == before, "a superseded writer preserves the log");
-        let current = super::settle_refusal(&mut writer, successor)(refusal());
-        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
         assert!(
-            log() != before,
+            log_of(&store) == before,
+            "a superseded writer preserves the log"
+        );
+        let current = super::settle_refusal(&mut writer, successor)(failed_sync());
+        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
+        let settled = log_of(&store);
+        assert!(
+            settled.len() > before.len() && settled.starts_with(&before),
             "the fence's own writer appends its settling frame"
         );
+    }
+
+    /// A successor stamps its epoch while the settling transaction waits for the write lock. The
+    /// fence is read behind that lock, so the superseded writer leaves the log as the successor's
+    /// commit left it.
+    #[test]
+    fn a_refusal_reads_the_fence_behind_the_write_lock() {
+        use std::cell::RefCell;
+        thread_local! {
+            static SUCCESSOR: RefCell<Option<rusqlite::Connection>> = const { RefCell::new(None) };
+            static STAMPED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        fn stamp(_: i32) -> bool {
+            let Some(successor) = SUCCESSOR.take() else {
+                return false;
+            };
+            successor.execute_batch("COMMIT").unwrap();
+            let log = format!("{}-wal", successor.path().unwrap());
+            STAMPED.set(std::fs::read(log).unwrap());
+            true
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        let successor = rusqlite::Connection::open(&store.db_path).unwrap();
+        successor
+            .execute_batch(
+                "BEGIN IMMEDIATE; UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+            )
+            .unwrap();
+        SUCCESSOR.set(Some(successor));
+        writer.busy_handler(Some(stamp)).unwrap();
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(
+            rusqlite::ffi::SQLITE_IOERR_FSYNC,
+        ));
+        assert_eq!(stale, crate::KernelError::Io);
+        let stamped = STAMPED.take();
+        assert!(!stamped.is_empty(), "the successor stamped its epoch");
+        assert!(
+            log_of(&store) == stamped,
+            "a writer superseded while it waits for the lock preserves the log"
+        );
+    }
+
+    /// A COMMIT refused in the `Io` class appends a settling frame, for a full device as for a
+    /// failed sync; one refused in another class leaves the log as it was. Each refusal returns
+    /// its own class.
+    #[test]
+    fn a_refusal_settles_the_log_for_the_io_class_alone() {
+        use crate::KernelError::{Busy, Conflict, Deadline, Io};
+        use rusqlite::ffi;
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        for (code, class, settles) in [
+            (ffi::SQLITE_IOERR_FSYNC, Io, true),
+            (ffi::SQLITE_FULL, Io, true),
+            (ffi::SQLITE_BUSY, Busy, false),
+            (ffi::SQLITE_CONSTRAINT, Conflict, false),
+            (ffi::SQLITE_INTERRUPT, Deadline, false),
+        ] {
+            let before = log_of(&store);
+            let mapped = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(code));
+            assert_eq!(mapped, class, "{code}");
+            let after = log_of(&store);
+            assert!(after.starts_with(&before), "{code}");
+            assert_eq!(after.len() > before.len(), settles, "{code}");
+        }
     }
 }
