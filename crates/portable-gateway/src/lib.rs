@@ -7,12 +7,33 @@
 //! no start request: it connects to the connection file its caller names, and every route it opens is on the
 //! module `context` with harness `cli`, which takes no part in the daemon's background work.
 //!
-//! Bind, Find and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code to
-//! the same bounds; they check again only the fields that decide the workspace's identity.
+//! Bind, Find and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code that
+//! it would accept; Bind and [`seed`] refuse a request built in code outside those rules with `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find
 //! the pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads. [`Wire`] is the seam over
 //! the internal client.
+//!
+//! # Runtime and connections
+//!
+//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
+//! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
+//! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
+//! gateway, need none. A successful Bind starts its client's tasks on the runtime that polled it, which must keep
+//! running until the binding is closed or dropped. Where it stops first, those tasks end with it and no request
+//! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
+//! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
+//! still answers.
+//!
+//! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
+//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
+//! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
+//! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
+//! can then leave the daemon's connection taken. The daemon
+//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
+//! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
+//! `daemon_unreachable`.
 //!
 //! # Identity
 //!
@@ -35,15 +56,27 @@
 //! The gateway resolves a root, and the daemon resolves it again when the route opens; between the two, which
 //! spans the connection's handshake and the route's open, a change of the filesystem moves the identity the
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
-//! parent of the project. For an unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which
-//! neither a lookup nor a `mkdir` can reach where `/proc` is the process file system. On a host where `/proc` is
-//! an ordinary directory, the gateway probes `/proc/eidnara-workspace` before the open and again behind it, so
-//! only a directory that comes and goes inside the window escapes; the same holds for every [`seed`] call. The
-//! probe speaks for the daemon only where both processes see one filesystem.
+//! parent of the project; the gateway resolves the directory again behind the open and refuses with
+//! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
+//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an
+//! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
+//! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
+//! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
+//! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
+//! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
+//! escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only where both processes see
+//! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
+//! identity it admitted, carried in the route's admission facts.
 
 #![forbid(unsafe_code)]
-// The library writes no log line: no print or debug macro passes the repository's clippy run.
-#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
+// The library writes no log line: no print or debug macro, and no call of a standard stream or of the host's log
+// writer (`clippy.toml`), passes the repository's clippy run.
+#![deny(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::dbg_macro,
+    clippy::disallowed_methods
+)]
 
 mod find;
 mod identity;
@@ -62,6 +95,8 @@ use subtle::ConstantTimeEq as _;
 
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+#[cfg(feature = "test-support")]
+pub use route::HARNESS;
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
@@ -71,15 +106,33 @@ use identity::Identity;
 /// The one source a build of release 1 serves: the workspace's memory.
 pub const MEMORY_SOURCE: &str = "memory";
 
+const MEMORY_DOMAIN: &str = "memory";
+
+const AVAILABLE: &str = "available";
+
 /// The operations the build serves on [`MEMORY_SOURCE`].
 const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// Where a gateway finds its daemon and the paths its identity rules read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
+    #[cfg(feature = "test-support")]
+    between_resolutions: Option<Hook>,
+}
+
+/// A test's step between the gateway's two resolutions of a workspace's identity.
+#[cfg(feature = "test-support")]
+#[derive(Clone)]
+struct Hook(std::sync::Arc<dyn Fn() + Send + Sync>);
+
+#[cfg(feature = "test-support")]
+impl fmt::Debug for Hook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Hook")
+    }
 }
 
 impl GatewayConfig {
@@ -90,6 +143,26 @@ impl GatewayConfig {
             connection_file: connection_file.into(),
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
+            #[cfg(feature = "test-support")]
+            between_resolutions: None,
+        }
+    }
+
+    /// The same configuration running `hook` once a route stands and before the identity is derived again, so a
+    /// test can change the file system between the gateway's two resolutions.
+    #[cfg(feature = "test-support")]
+    pub fn with_between_resolutions(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            between_resolutions: Some(Hook(std::sync::Arc::new(hook))),
+            ..self
+        }
+    }
+
+    /// Runs the test's step between the two resolutions, where one is set.
+    fn between_resolutions(&self) {
+        #[cfg(feature = "test-support")]
+        if let Some(Hook(hook)) = &self.between_resolutions {
+            hook();
         }
     }
 
@@ -161,8 +234,10 @@ impl<D: Daemon> Binding<D> {
         &self.scope
     }
 
-    /// The root the binding's route was opened with. The daemon's scope id for the binding's rows is `project:`
-    /// and the SHA-256 of this path's bytes.
+    /// The root the gateway resolved and sent when the binding's route opened. The daemon's scope id for the
+    /// binding's rows is `project:` followed by the SHA-256 of the root the daemon resolves from it, which is this
+    /// path's bytes while the daemon sees the file system as the gateway does; the crate's section on the resolution
+    /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
         &self.project_root
     }
@@ -208,6 +283,10 @@ impl Gateway {
     }
 
     /// Ends the binding's route and its daemon client.
+    ///
+    /// # Panics
+    ///
+    /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
         if let Some(binding) = self.binding {
             binding.route.close().await;
@@ -245,8 +324,9 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows, counted page by page: a scan that has read `rows` rows or
-    /// more and has more to read stops with the gap `scan_bound`, so it reads at most one page past the bound. The
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
+    /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
+    /// contract's bounds do not count. The
     /// bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -256,7 +336,7 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
-    /// `malformed_request` for the fields of the identity, `already_bound`, `unsupported_version`,
+    /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
@@ -264,23 +344,34 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// # Panics
     ///
-    /// Panics when the operating system's random source fails, since no handle can then be made.
+    /// Panics when the operating system's random source fails, since no handle can then be made, and where a Bind
+    /// that goes on to the connection, whether or not a daemon answers there, runs outside a Tokio runtime with its
+    /// I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
         };
-        if let Err(refusal) = Identity::of(request) {
-            return refused(refusal, None);
-        }
+        let identity = match Identity::of(request) {
+            Ok(identity) => identity,
+            Err(malformed) => {
+                return BindAnswer {
+                    request_id: malformed.request_id,
+                    body: BindBody::Refused {
+                        refusal: Refusal::MalformedRequest,
+                        versions: None,
+                    },
+                };
+            }
+        };
         if self.binding.is_some() {
             return refused(Refusal::AlreadyBound, None);
         }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let (route, project_root) = match route::open(&self.daemon, &self.config, request).await {
+        let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
             Err(refusal) => return refused(refusal, None),
         };
@@ -332,10 +423,11 @@ impl<D: Daemon> Gateway<D> {
     /// searched. Nothing is sent to the daemon before the search.
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
-    /// snapshot, keeps the memory decisions whose stored revision is at most 2^53-1 and that have not expired at
+    /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from one chain lookup, and leaves out a result whose head no read at the tip serves, so no record hidden
-    /// before the read of its head is returned. The whole Find has one budget, `deadline_ms` from `received`, and
+    /// key from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row
+    /// no read by id serves, so no record hidden
+    /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`, and
     /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
     /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
     /// score or count of rows read.
@@ -354,8 +446,8 @@ impl<D: Daemon> Gateway<D> {
             .binding(&request.handle)
             .ok()
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
-        let searched = match binding {
-            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => Some(
+        let (results, coverage) = match binding {
+            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
                     &self.daemon,
                     &binding.route,
@@ -364,11 +456,10 @@ impl<D: Daemon> Gateway<D> {
                     received,
                     self.scan_bound,
                 )
-                .await,
-            ),
-            _ => None,
+                .await
+            }
+            _ => (Vec::new(), Coverage::Denied),
         };
-        let (results, coverage) = searched.unwrap_or((Vec::new(), Coverage::Denied));
         let sources = request
             .sources
             .iter()

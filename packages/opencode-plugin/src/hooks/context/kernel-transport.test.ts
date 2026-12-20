@@ -166,6 +166,25 @@ describe("createKernelTransport candidates route", () => {
     });
 });
 
+describe("createKernelTransport chain route", () => {
+    test("kernel.chain passes the method guard and reaches the module transport", async () => {
+        const transport = createKernelTransport(managedTransport());
+        const sent = transport.call({
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            method: "kernel.chain",
+            body: {
+                method: "kernel.chain",
+                session_id: SESSION,
+                project_root: PROJECT,
+                ids: ["obj-decision"],
+            },
+        });
+        // A method outside the transport's set is refused with another message, before the dial.
+        await expect(sent).rejects.toThrow(/demand start must not run/);
+    });
+});
+
 describe("createKernelTransport store lifecycle translation", () => {
     function storageTransport(storage: "starting" | "unavailable"): HostModuleTransport {
         return new HostModuleTransport({
