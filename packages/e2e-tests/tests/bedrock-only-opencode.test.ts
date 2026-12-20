@@ -199,8 +199,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 message.info?.role === "user" &&
                 (message.parts ?? []).some((part) => part.text?.includes(COMMAND_SENTENCE)),
         );
-        const id = expanded?.info?.id;
-        if (!expanded || !id) throw new Error(`no stored command message\n${diagnostics()}`);
+        if (!expanded) throw new Error(`no stored command message\n${diagnostics()}`);
         // OpenCode kept the adapter's record on the part and handed it back.
         expect(
             (expanded.parts ?? [])
@@ -217,7 +216,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 });
         // The extraction prompt names each source by an alias of its own, so the typed line is
         // found by its role and text.
-        const offered = await waitFor(
+        await waitFor(
             "the command's typed line offered for capture",
             async () =>
                 offeredSources().find(
@@ -226,7 +225,6 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             120_000,
             () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
         );
-        expect(offered).toMatchObject({ role: "user", text: COMMAND_TYPED });
         // Every later checkpoint of the message has run once the queue holds nothing pending.
         await waitFor(
             "a drained capture queue",
