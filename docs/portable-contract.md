@@ -567,7 +567,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. |
-| `deadline` | gap | Resend with a longer deadline, or accept the partial results. |
+| `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
 | `current` | freshness | Rely on the results as of the state the provider searched: that state was not behind the source's records that the binding may see. |
@@ -768,6 +768,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   the results' keys and checked their visibility for the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
+- a Find that its deadline ends, in the scan or in the lookup of keys behind the last page, answers `partial`
+  with no results, since the build names no key before that lookup; its gap is `deadline` unless an earlier
+  cause set it. Such an answer is no answer of no match;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the mark of
   a row's visibility, and the class adds none. A record of the class `secret` and a record the store marks
