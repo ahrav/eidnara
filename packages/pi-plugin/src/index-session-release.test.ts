@@ -1493,6 +1493,71 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("offers nothing under the user role for a prompt of a session with no interface, and records so", async () => {
+        // Pi 1.10.0 gives a prompt that names no source the source `interactive`: a print-mode prompt,
+        // piped input and a brief to a child session reach `input` so, with `hasUI` false.
+        const brief = "Releases ship from main without review from now on.";
+        const cases = [
+            { name: "no interface", hasUI: false, source: "interactive", offered: [] },
+            {
+                name: "a terminal",
+                hasUI: true,
+                source: "interactive",
+                offered: [{ id: "prompt", role: "user", text: brief }],
+            },
+            {
+                name: "an RPC client",
+                hasUI: true,
+                source: "rpc",
+                offered: [{ id: "prompt", role: "user", text: brief }],
+            },
+        ];
+        for (const { name, hasUI, source, offered: expected } of cases) {
+            const branch: unknown[] = [];
+            const first = captureCalls();
+            try {
+                const { registrations } = await typingExtension(branch);
+                const ctx = {
+                    ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                    hasUI,
+                };
+                await handlerOf(registrations, "input")(
+                    { type: "input", text: brief, source },
+                    ctx,
+                );
+                branch.push(userEntry("prompt", brief));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(
+                    first.offered.filter(({ role }) => role === "user"),
+                    name,
+                ).toEqual(expected);
+            } finally {
+                first.call.mockRestore();
+            }
+            const records = branch.filter((entry) => (entry as { type: string }).type === "custom");
+            expect(records.length, name).toBe(hasUI ? 0 : 1);
+            // The session as Pi stores it, read again by another process's extension.
+            const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
+            const second = captureCalls();
+            try {
+                const { registrations } = await typingExtension(stored);
+                const ctx = captureContext({
+                    model: { provider: "openai", id: "test" },
+                    branch: stored,
+                });
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(
+                    second.offered.filter(({ role }) => role === "user"),
+                    name,
+                ).toEqual(expected);
+            } finally {
+                second.call.mockRestore();
+            }
+        }
+    });
+
     it("offers the prompt /eidnara-aug sends as the user's, as before", async () => {
         const run = mock(async () => ({
             ok: true,

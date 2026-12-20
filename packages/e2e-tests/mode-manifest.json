@@ -307,6 +307,14 @@
             ]
         },
         {
+            "path": "tests/untyped-prompt-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "capture offers only what a person typed (#1379): a print-mode run of the Pi process with the built extension yields no user capture source for its prompt, the brief a subagent runner passes on the command line, nor for a file piped on standard input beside the prompt; Pi hands both to its input handlers with the source interactive",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
             "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",

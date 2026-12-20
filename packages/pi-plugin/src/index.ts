@@ -938,9 +938,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
+            // Pi gives every prompt that names no source the source `interactive`, a print-mode prompt,
+            // piped input and a brief to a session with no interface among them; `hasUI` says only that
+            // a dialog can be answered, and no session without one counts as typed.
+            const source =
+                event.source === "interactive" || event.source === "rpc" || ownIndex >= 0;
             typing.waiting.push({
                 text: event.text,
-                typed: event.source === "interactive" || event.source === "rpc" || ownIndex >= 0,
+                typed: ctx.hasUI === true && source,
                 at: Date.now(),
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
