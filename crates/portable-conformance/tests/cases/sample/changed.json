@@ -10,6 +10,6 @@
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
     {"retire": {"memory": "kept"}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
-    {"find": {"gateway": "g", "query": "golf", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"excludes": ["kept"]}}}
+    {"find": {"gateway": "g", "query": "golf", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"excludes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
   ]
 }

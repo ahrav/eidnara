@@ -11,7 +11,10 @@
     {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "foxtrot foxtrot", "rationale": "the other workspace's memory", "writer": "agent:pi", "lineage": "one-name"}},
     {"find": {"gateway": "g", "query": "foxtrot", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "alone"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"equal_to": "never-written"}}},
-    {"find": {"gateway": "g", "query": "foxtrot", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"excludes": ["theirs"]}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+    {"find": {"gateway": "g", "query": "foxtrot", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"includes": ["mine"], "excludes": ["theirs"]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "h", "workspace": "b", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "foxtrot", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"includes": ["theirs"], "excludes": ["mine"]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "theirs"}}}
   ]
 }
