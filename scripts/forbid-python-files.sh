@@ -3,7 +3,9 @@
 #
 # The repository holds no Python. This refuses:
 #   - a tracked file whose name ends in `.py`, `.pyi`, `.pyw`, or `.ipynb`, or
-#     whose first line is a `#!` line that names `python`, in any letter case;
+#     whose first line is a `#!` line that starts a Python interpreter, in any
+#     letter case: `python` or `pypy`, with or without a path, `env`, a
+#     version, or arguments;
 #   - a line that starts a Python interpreter by name: a Rust or TypeScript
 #     process spawn whose program is `python` or `python3`, or a path that
 #     ends so, and a command with that word in a shell script, a tracked hook,
@@ -16,7 +18,8 @@
 set -euo pipefail
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
-SHEBANG='^#!.*python'
+ENV_WORD='(-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
+SHEBANG="^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+$ENV_WORD)*[[:space:]]+([^[:space:]]*/)?)?(python|pypy)[0-9.]*([[:space:]]|\$)"
 QUOTE="[\"'\`]"
 PROGRAM="([^[:space:]\"'\`]*/)?python3?"
 
@@ -47,7 +50,7 @@ if [ -n "$offenders" ]; then
   echo "forbidden Python in tracked files:" >&2
   printf '%s\n' "$offenders" | sort -u >&2
   echo "The repository holds no Python. Remove each file named above (its name ends in .py, .pyi," >&2
-  echo ".pyw, or .ipynb, or its first line is a #! line that names python) and each line that" >&2
-  echo "starts a Python interpreter." >&2
+  echo ".pyw, or .ipynb, or its first line is a #! line that starts a Python interpreter) and each" >&2
+  echo "line that starts one." >&2
   exit 1
 fi

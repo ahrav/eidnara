@@ -73,6 +73,10 @@ test.each([
     ["env and a version", `#!/usr/bin/env ${PY}3\n`],
     ["a bare interpreter path", "#!/usr/bin/python\n"],
     ["a dotted version and an argument", `#! /usr/local/bin/${PY}3.12 -u\n`],
+    ["env with an option", `#!/usr/bin/env -S ${PY}3 -u\n`],
+    ["no path", `#!${PY}\n`],
+    ["another interpreter of the language", "#!/usr/bin/env pypy3\n"],
+    ["upper case", `#!/USR/BIN/ENV ${PY.toUpperCase()}3\n`],
     // A reader that stops after the first line breaks the pipe of a blob larger
     // than a pipe buffer, and under `pipefail` that reads as no match.
     ["a blob larger than a pipe buffer", `#!/usr/bin/env ${PY}3\n${"filler\n".repeat(40_000)}`],
@@ -99,6 +103,10 @@ test("accepts files that only look close or only mention Python", () => {
     track("happy");
     track("docs/gen.py.md", `Run \`tools/gen.py\`, which starts with:\n\n#!/usr/bin/env ${PY}3\n`);
     track("run.sh", `#!/usr/bin/env bash\n# ${PY}3 is not started here\necho "${PY}3 is absent"\n`);
+    // First lines that hold the word and start another program, or none.
+    track("src/lib.rs", `#![doc = "Bindings that replace the ${PY} ones."]\n`);
+    track("bin/wrapped", `#!/opt/${PY}-tools/bin/bash\n`);
+    track("bin/node", `#!/usr/bin/env -S node --conditions=${PY}\n`);
     track("src/data.rs", `let seen = ["${PY}3", "${PY}3 scripts/migrate"];\nCommand::new("pythonic")\n`);
     track("src/tool.ts", `spawnSync("node", ["${PY}3"]);\nconst match = /x/.exec("${PY}3 tool");\n`);
     track(".github/workflows/ci.yml", `        python-version: "3.12"\n      - name: python tests\n`);
