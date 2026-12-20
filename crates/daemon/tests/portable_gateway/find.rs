@@ -9,6 +9,7 @@
 //! store of more than a page is built from rows of one large text field each, in commits of their own.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -539,4 +540,129 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     let lost = find(&gateway, &request).await;
     assert_eq!(decoded(&lost), found(vec![], unavailable()));
     gateway.close().await;
+}
+
+/// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
+/// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// Let the whole budget pass while the read of the heads, the Find's last call, is answered.
+    BudgetEndsAtTheHeads,
+    /// Take the `decision` member out of the first page's decision rows.
+    RowWithoutDecision,
+    /// Serve the heads with no labeled mark, as the tip would after the record was verified.
+    HeadsUnlabeled,
+}
+
+/// The fixture daemon's seam with one [`Shape`] laid on its answers, and the clock of the gateway it serves.
+struct Shaped {
+    wire: Wire,
+    shape: Shape,
+    elapsed_ms: Arc<AtomicU64>,
+}
+
+impl Shaped {
+    fn reshaped(&self, body: Vec<u8>, edit: impl Fn(&mut Value)) -> Vec<u8> {
+        let mut page: Value = serde_json::from_slice(&body).unwrap();
+        for row in page["rows"].as_array_mut().unwrap() {
+            edit(row);
+        }
+        serde_json::to_vec(&page).unwrap()
+    }
+}
+
+impl Seam for Shaped {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let heads = matches!(rows, Rows::Objects { .. });
+        let first = matches!(rows, Rows::Tip);
+        let body = self.wire.read(route, rows, limit).await?;
+        Ok(match self.shape {
+            Shape::BudgetEndsAtTheHeads if heads => {
+                self.elapsed_ms
+                    .fetch_add(u64::from(BUDGET_MS), Ordering::SeqCst);
+                body
+            }
+            Shape::RowWithoutDecision if first => self.reshaped(body, |row| {
+                if row["object"]["object_kind"] == "decision" {
+                    row.as_object_mut().unwrap().remove("decision");
+                }
+            }),
+            Shape::HeadsUnlabeled if heads => {
+                self.reshaped(body, |row| row["labeled"] = json!(false))
+            }
+            _ => body,
+        })
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// The answer of one Find for `alpha` at limit 1 over a store of one seeded memory, through a seam of `shape`, or
+/// of the plain wire where `shape` is `None`.
+async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
+    let elapsed_ms = Arc::new(AtomicU64::new(0));
+    let clock = Arc::clone(&elapsed_ms);
+    let seam = Shaped {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        shape: shape.unwrap_or(Shape::HeadsUnlabeled),
+        elapsed_ms,
+    };
+    let now = move || start() + Duration::from_millis(clock.load(Ordering::SeqCst));
+    let answer = if shape.is_some() {
+        let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(now);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        find(&gateway, &find_request(&handle, "alpha", 1)).await
+    } else {
+        let mut gateway = frozen(daemon);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        find(&gateway, &find_request(&handle, "alpha", 1)).await
+    };
+    decoded(&answer)
+}
+
+/// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
+/// budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
+/// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
+/// serves with no labeled mark gives a result with no label. The plain wire answers the seeded memory, labeled
+/// `inferred`, with `complete`.
+#[tokio::test]
+async fn the_answer_follows_the_budget_the_page_and_the_tip() {
+    let daemon = Daemon::start().await;
+    let memory = seeded(
+        &daemon.config(),
+        "ws-alpha",
+        &put("alpha", "alpha, the one memory"),
+    )
+    .await;
+    let plain = shaped_find(&daemon, None).await;
+    assert_eq!(plain, found(vec![result(&memory.object_id, 1)], complete()));
+
+    let late = shaped_find(&daemon, Some(Shape::BudgetEndsAtTheHeads)).await;
+    assert_eq!(late, found(vec![], partial("deadline")));
+
+    let broken = shaped_find(&daemon, Some(Shape::RowWithoutDecision)).await;
+    assert_eq!(broken, found(vec![], unavailable()));
+
+    let unlabeled = shaped_find(&daemon, Some(Shape::HeadsUnlabeled)).await;
+    let mut bare = result(&memory.object_id, 1);
+    bare.as_object_mut().unwrap().remove("label");
+    assert_eq!(unlabeled, found(vec![bare], complete()));
 }
