@@ -302,10 +302,6 @@ fn newest_page(
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
     let mut terms = stored_terms(store);
-    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
-    // reads by: the read by the scope's commits finds the scope's rows through its stored terms, so it would
-    // leave the rows of a damaged scope out and answer as if the project held none.
-    terms(&project.scope_id())?;
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     // Positions in `rows` of the decision objects whose chunk carried no payload the page can serve as stored.
     let mut unread: Vec<usize> = Vec::new();
@@ -366,6 +362,17 @@ fn newest_page(
         }
         chunk = read_chunk(position.as_ref(), rows.len(), payload_bytes, scope_commits)?;
     };
+    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
+    // reads by. The filter has loaded that scope's terms where a row of it was served; the read by the scope's
+    // commits finds the scope's rows through those stored terms, so a page that served none of them loads them
+    // here, and a damaged scope does not read as a project that holds no rows.
+    let own_scope = project.scope_id();
+    if !rows
+        .iter()
+        .any(|(row, _)| row.scope_id.as_deref() == Some(own_scope.as_str()))
+    {
+        terms(&own_scope)?;
+    }
     if !unread.is_empty() {
         // The page's payloads are within the byte budget, so the decisions read here are too.
         let ids: Vec<String> = unread
