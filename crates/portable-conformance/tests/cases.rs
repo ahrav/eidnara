@@ -748,6 +748,12 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
         (format!("{}{}", find("all", 5, complete), find("x", 2, r#"{"prefix_of": "all", "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]}"#)), CLASH),
         // The prefix equals a Find of limit 1 and so holds one result, where the longer answer's count gives it two.
         (format!("{all}{}{}", find("s", 1, "{}"), find("x", 2, r#"{"equal_to": "s", "prefix_of": "all"}"#)), CLASH),
+        // A later call joins the class of the longer Find, or of the prefix, with a count the prefix cannot meet.
+        (format!("{}{}{}", find("all", 5, "{}"), find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#), find("y", 5, r#"{"count": 1, "equal_to": "all"}"#)), CLASH),
+        (format!("{all}{}{}", find("x", 2, r#"{"prefix_of": "all"}"#), find("z", 2, r#"{"count": 1, "equal_to": "x"}"#)), CLASH),
+        // The longer answer holds the memory it includes, so its prefix holds a result.
+        (format!("{}{}", find("all", 5, r#"{"includes": ["kept"]}"#), find("x", 2, r#"{"count": 0, "prefix_of": "all"}"#)), CLASH),
+        (format!("{}{}", find("all", 5, "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), find("x", 2, r#"{"prefix_of": "all"}"#)), "a found answer"),
         (ahead(r#"{"outcome": "content", "memory": "kept"}"#), "latest pair"),
         (ahead(r#"{"outcome": "missing"}"#).replace("kept", "lost"), "\"lost\" is not declared"),
     ];
@@ -761,6 +767,11 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
             find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)
         ),
         ahead(r#"{"outcome": "changed", "memory": "kept"}"#),
+        format!(
+            "{}{}",
+            find("all", 5, r#"{"includes": ["kept"]}"#),
+            find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)
+        ),
         format!(
             "{all}{}{}",
             find("short", 3, r#"{"equal_to": "all"}"#),

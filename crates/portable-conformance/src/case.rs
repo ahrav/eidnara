@@ -432,6 +432,8 @@ struct Declared {
     /// Find's with the least limit among them, a Read's with the corrections of the memory it names.
     equal_finds: Equal<Class<FindExpect, FindCall>>,
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
+    /// Each Find that is a prefix, with its class and the name of the longer Find.
+    prefixes: Vec<(FindCall, usize, String)>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     /// The workspace each memory was put in.
@@ -737,8 +739,7 @@ impl Case {
                 }
                 compared(&mut declared.finds, equal_to)?;
                 if let Some(longer) = &find.expect.prefix_of {
-                    let of = declared.equal_finds.held(longer)?;
-                    class.expect.prefix(find, class.limit, of, longer)?;
+                    declared.equal_finds.held(longer)?;
                     compared(&mut declared.finds, Some(longer))?;
                 }
                 let empty = find.expect == FindExpect::default();
@@ -756,9 +757,20 @@ impl Case {
                     let used = find.sources.iter().filter(asked).collect();
                     declared.uses(grant, Operation::Find, used);
                 }
-                if find.name.is_some() || equal_to.is_some() {
+                let prefix = find.expect.prefix_of.as_ref();
+                if find.name.is_some() || equal_to.is_some() || prefix.is_some() {
                     let class = class.with(find, declared.snapshot());
-                    (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
+                    let own = (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
+                    let prefix = prefix.map(|longer| (find.clone(), own, longer.clone()));
+                    declared.prefixes.extend(prefix);
+                }
+                // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
+                for (call, own, longer) in &declared.prefixes {
+                    let (class, of) = (
+                        &declared.equal_finds.held[*own],
+                        declared.equal_finds.held(longer)?,
+                    );
+                    class.expect.prefix(call, class.limit, of, longer)?;
                 }
                 declared.gateways.insert(find.gateway.clone());
             }
@@ -1081,11 +1093,16 @@ impl FindExpect {
         if call.limit <= find.limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
-        if call.sources != find.sources || longer.refused.is_some() {
+        if call.sources != find.sources || longer.refused.is_some() || call.reply() == Some(true) {
             return Err("a prefix holds the reports of a found answer to the same sources".into());
         }
-        let count = longer.count.map(|count| count.min(find.limit as usize));
-        let over = count.is_some_and(|count| count > limit as usize);
+        let ranked = longer.before.iter().flat_map(|(a, b)| [a, b]);
+        let found: HashSet<&String> = longer.includes.iter().chain(ranked).collect();
+        let cut = |count: usize| count.min(find.limit as usize);
+        // The prefix holds the longer answer's count of results, or at least its memories, cut at its own limit.
+        let (count, fewest) = (longer.count.map(cut), cut(found.len()));
+        let over = count.unwrap_or(fewest) > limit as usize
+            || self.count.is_some_and(|count| count < fewest);
         if over || clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
             return Err("a prefix expects another answer than the Find it is a prefix of".into());
         }
@@ -1249,8 +1266,9 @@ impl<E> Equal<E> {
         Ok(&self.held[*class])
     }
 
-    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own.
-    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) {
+    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own. Returns the
+    /// class.
+    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) -> usize {
         let class = equal_to.map_or(self.held.len(), |earlier| self.class[earlier]);
         match self.held.get_mut(class) {
             Some(kept) => *kept = held,
@@ -1259,6 +1277,7 @@ impl<E> Equal<E> {
         if let Some(name) = name {
             self.class.insert(name.clone(), class);
         }
+        class
     }
 }
 
