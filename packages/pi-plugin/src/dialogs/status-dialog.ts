@@ -380,12 +380,13 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         )}`,
     );
     lines.push(
-        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok${
-            s.compressionBudget
-                ? ` · Budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`
-                : ""
-        }`,
+        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok`,
     );
+    if (s.compressionBudget) {
+        lines.push(
+            `History compression budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`,
+        );
+    }
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
 
@@ -512,11 +513,7 @@ export function buildPiStatusDetail(
     const historyBudgetPercentage = deps.historyBudgetPercentage ?? 0.15;
     const compressionBudget =
         contextLimit > 0
-            ? Math.floor(
-                  contextLimit *
-                      (Math.min(threshold.percentage, 80) / 100) *
-                      historyBudgetPercentage,
-              )
+            ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
 
     return {

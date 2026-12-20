@@ -652,3 +652,258 @@ async fn the_answer_follows_the_budget_the_page_and_the_tip() {
     bare.as_object_mut().unwrap().remove("label");
     assert_eq!(unlabeled, found(vec![bare], complete()));
 }
+
+/// What a test does once, ahead of one call of a Find.
+#[derive(Debug)]
+enum Act {
+    /// Write a memory that holds every term of the query, so it would rank first.
+    Put,
+    /// Reject the memory of this object id.
+    Reject(&'static str),
+    /// Give the call no time, so the internal client fails it while the connection stands.
+    Starve,
+    /// End the daemon.
+    Kill,
+}
+
+/// The call of a Find that an [`Act`] runs ahead of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Moment {
+    SecondPage,
+    Lookup,
+    /// A read of the heads behind the first, which a truncated answer of the heads brings.
+    SecondHeads,
+}
+
+/// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names.
+struct Staged {
+    wire: Wire,
+    config: GatewayConfig,
+    daemon: Arc<tokio::sync::Mutex<Daemon>>,
+    next: Arc<Mutex<Option<(Moment, Act)>>>,
+    put: Arc<Mutex<Vec<Written>>>,
+}
+
+impl Staged {
+    /// Does the act staged for `moment`, if one is; `true` where the act is to give the call no time.
+    async fn reached(&self, moment: Moment) -> bool {
+        let act = {
+            let mut next = self.next.lock().unwrap();
+            let due = next.as_ref().is_some_and(|(at, _)| *at == moment);
+            due.then(|| next.take()).flatten()
+        };
+        match act {
+            Some((_, Act::Put)) => {
+                let name = format!("during-{}", self.put.lock().unwrap().len());
+                let text = "alpha beta, written during a Find";
+                let written = seeded(&self.config, "ws-alpha", &put(&name, text)).await;
+                self.put.lock().unwrap().push(written);
+            }
+            Some((_, Act::Reject(object_id))) => {
+                let daemon = self.daemon.lock().await;
+                reject(&daemon, object_id).await;
+            }
+            Some((_, Act::Starve)) => return true,
+            Some((_, Act::Kill)) => self.daemon.lock().await.fixture.kill(),
+            None => {}
+        }
+        false
+    }
+}
+
+/// Rejects the memory `object_id` of the workspace `ws-alpha`, which hides it on every surface.
+async fn reject(daemon: &Daemon, object_id: &str) {
+    let reject = json!({"op": "disposition", "object_id": object_id, "event": "explicit_reject"});
+    let name = format!("reject-{object_id}");
+    let disposed = daemon
+        .commit(Path::new(ALPHA_ROOT), &name, vec![reject])
+        .await;
+    assert_eq!(
+        disposed["dispositions"][0]["disposition"], "rejected",
+        "{disposed}"
+    );
+}
+
+impl Seam for Staged {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let starved = match rows {
+            Rows::Next(_) => self.reached(Moment::SecondPage).await,
+            Rows::Objects { as_of: Some(_), .. } => self.reached(Moment::SecondHeads).await,
+            _ => false,
+        };
+        let limit = if starved { Duration::ZERO } else { limit };
+        self.wire.read(route, rows, limit).await
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let _ = self.reached(Moment::Lookup).await;
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// A gateway bound to `ws-alpha` through a [`Staged`] seam, the fixture daemon behind it, the place a test stages
+/// its next act, and the memories the acts wrote.
+struct Stage {
+    gateway: Gateway<Staged>,
+    handle: String,
+    daemon: Arc<tokio::sync::Mutex<Daemon>>,
+    next: Arc<Mutex<Option<(Moment, Act)>>>,
+    put: Arc<Mutex<Vec<Written>>>,
+}
+
+impl Stage {
+    async fn new(daemon: Daemon) -> Self {
+        let wire = Wire::at(&daemon.fixture.connection_file());
+        let (config, seam_config) = (daemon.config(), daemon.config());
+        let daemon = Arc::new(tokio::sync::Mutex::new(daemon));
+        let next = Arc::new(Mutex::new(None));
+        let put = Arc::new(Mutex::new(Vec::new()));
+        let seam = Staged {
+            wire,
+            config: seam_config,
+            daemon: Arc::clone(&daemon),
+            next: Arc::clone(&next),
+            put: Arc::clone(&put),
+        };
+        let mut gateway = Gateway::with_daemon(config, seam).with_clock(start);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        Self {
+            gateway,
+            handle,
+            daemon,
+            next,
+            put,
+        }
+    }
+
+    /// The answer of a Find for `alpha beta` at `limit`, with `act` done ahead of the call its moment names.
+    async fn find(&self, limit: u32, act: Option<(Moment, Act)>) -> Vec<u8> {
+        *self.next.lock().unwrap() = act;
+        let request = find_request(&self.handle, "alpha beta", limit);
+        let answer = find(&self.gateway, &request).await;
+        let left = self.next.lock().unwrap().take();
+        assert!(left.is_none(), "the Find reached no {left:?}");
+        answer
+    }
+}
+
+/// FD1, FD3, PC4: what is written while a Find runs does not reach its answer. A memory written between two pages,
+/// which would rank first, is not returned, and the answer is `complete`, since the later page reads the first
+/// page's state; a memory written between two reads of the heads leaves every result in its place, since the later
+/// read is pinned to the first one's state. A later page that the internal client fails while the connection
+/// stands answers the first page's results with `read_interrupted`, and a daemon that ends between two pages
+/// answers `unavailable`.
+#[tokio::test]
+async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let alpha = Path::new(ALPHA_ROOT);
+    let bottom = seeded(
+        &config,
+        "ws-alpha",
+        &put("bottom", "alpha beta, the oldest"),
+    )
+    .await;
+    let large = large_rows(&config, "ws-alpha", "alpha ", LARGE_ROWS).await;
+    let newest = seeded(
+        &config,
+        "ws-alpha",
+        &put("newest", "alpha beta, the newest"),
+    )
+    .await;
+    assert!(daemon.truncated(alpha, None).await);
+    let heads: Vec<&str> = large.iter().map(|row| row.object_id.as_str()).collect();
+    assert!(
+        daemon.truncated(alpha, Some(&heads)).await,
+        "the heads pass one answer"
+    );
+    let stage = Stage::new(daemon).await;
+
+    let between_pages = stage.find(2, Some((Moment::SecondPage, Act::Put))).await;
+    let pinned = vec![result(&newest.object_id, 1), result(&bottom.object_id, 1)];
+    assert_eq!(decoded(&between_pages), found(pinned.clone(), complete()));
+
+    let newer = stage.put.lock().unwrap()[0].clone();
+    let mut all = vec![result(&newer.object_id, 1)];
+    all.extend(pinned);
+    let newest_first = large.iter().rev();
+    all.extend(newest_first.map(|row| result(&row.object_id, row.revision)));
+    let between_heads = stage.find(32, Some((Moment::SecondHeads, Act::Put))).await;
+    assert_eq!(decoded(&between_heads), found(all, complete()));
+
+    let failed = stage.find(2, Some((Moment::SecondPage, Act::Starve))).await;
+    let written: Vec<Value> = {
+        let put = stage.put.lock().unwrap();
+        let newest_first = put.iter().rev();
+        newest_first.map(|row| result(&row.object_id, 1)).collect()
+    };
+    assert_eq!(written.len(), 2);
+    assert_eq!(
+        decoded(&failed),
+        found(written, partial("read_interrupted"))
+    );
+
+    let ended = stage.find(2, Some((Moment::SecondPage, Act::Kill))).await;
+    assert_eq!(decoded(&ended), found(vec![], unavailable()));
+}
+
+/// FD1, I2, at limit 1: where the record that would rank first is absent, or hidden throughout the Find, the answer
+/// is the next record with `complete`, the same bytes in both; where it is hidden after the cut and ahead of the
+/// read of the heads, the answer holds no result and is `partial` with `read_interrupted`, and the next record
+/// does not take its place.
+#[tokio::test]
+async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let alpha = Path::new(ALPHA_ROOT);
+    let lesser = seeded(
+        &config,
+        "ws-alpha",
+        &put("lesser", "alpha, the lesser match"),
+    )
+    .await;
+    let stage = Stage::new(daemon).await;
+    let absent = stage.find(1, None).await;
+    let only_lesser = found(vec![result(&lesser.object_id, 1)], complete());
+    assert_eq!(decoded(&absent), only_lesser);
+
+    let better = insert_decision("alpha-better", "alpha beta, the better match", json!({}));
+    let best = insert_decision("alpha-best", "alpha beta, the best match", json!({}));
+    {
+        let daemon = stage.daemon.lock().await;
+        daemon.commit(alpha, "better", vec![better]).await;
+        reject(&daemon, "alpha-better").await;
+    }
+    let hidden_throughout = stage.find(1, None).await;
+    assert_eq!(hidden_throughout, absent);
+
+    stage
+        .daemon
+        .lock()
+        .await
+        .commit(alpha, "best", vec![best])
+        .await;
+    let hide = Some((Moment::Lookup, Act::Reject("alpha-best")));
+    let hidden_after_the_cut = stage.find(1, hide).await;
+    assert_eq!(
+        decoded(&hidden_after_the_cut),
+        found(vec![], partial("read_interrupted"))
+    );
+    assert_eq!(stage.find(1, None).await, absent, "hidden throughout");
+}
