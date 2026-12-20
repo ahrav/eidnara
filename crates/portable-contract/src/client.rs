@@ -893,14 +893,38 @@ mod tests {
         answering.join().unwrap();
     }
 
+    thread_local! {
+        /// Where the reporting clock sends each of its readings.
+        static READINGS: std::cell::RefCell<Option<mpsc::Sender<()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// The real clock, which reports each reading on the thread that reads it.
+    fn reporting_clock() -> Instant {
+        READINGS.with(|readings| {
+            if let Some(readings) = readings.borrow().as_ref() {
+                let _ = readings.send(());
+            }
+        });
+        Instant::now()
+    }
+
     /// A cancel recorded for a request wins over an end the request meets, at the one place that decides.
     #[test]
     fn a_cancel_wins_over_an_end_and_the_end_is_kept() {
         let (mut client, wake, queue) = bare_client(true);
         let cancelled = Arc::clone(&client.cancelled);
-        // While the request waits, a cancel is recorded with no wake, and then the end comes.
+        let (report, readings) = mpsc::channel();
+        READINGS.with(|readings| *readings.borrow_mut() = Some(report));
+        client.now = reporting_clock;
+        // The client reads its clock at the call and, its line held behind the busy writer, right before it waits
+        // for the next event: past the checks of a cancel at the request's start. Then a cancel is recorded with
+        // no wake, and the end comes.
         let ending = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(300));
+            for _ in 0..2 {
+                readings
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("the client reads its clock twice");
+            }
             cancelled.store(1, Ordering::SeqCst);
             wake.send(Event::End).unwrap();
         });
