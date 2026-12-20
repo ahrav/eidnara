@@ -302,6 +302,10 @@ const SEED_SESSION: &str = "portable-seed";
 /// The word of a statement refused for want of the marker file.
 const NO_MARKER: &str = "seeding_marker_absent";
 
+const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
+
+const SETUP_SOCKET: &str = "setup.sock";
+
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
 /// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
 /// A link of that name does not count; a link among the directories above it reaches no daemon either, since the
@@ -313,6 +317,12 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
     config.connection_file() == connection_file
         && std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
             .is_ok_and(|metadata| metadata.is_file())
+}
+
+fn foreign(managed_dir: &Path) -> bool {
+    let runtime_dir = managed_dir.join(host_runtime::RUNTIME_DIR_NAME);
+    host_runtime::read_connection_file(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME))
+        .is_ok_and(|info| Path::new(&info.setup_socket) != runtime_dir.join(SETUP_SOCKET))
 }
 
 /// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
@@ -400,6 +410,9 @@ impl SeedLine {
     ) -> Result<Written, SeedError> {
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
+        }
+        if foreign(managed_dir) {
+            return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
         }
         let bind = BindRequest {
             request_id: SEED_SESSION.to_owned(),
