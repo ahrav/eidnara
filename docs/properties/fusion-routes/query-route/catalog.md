@@ -114,9 +114,11 @@ Reachability: test-only - the production caller of this route's
 `RequestBudget::derive` is `HandlerCore::handle_retrieval_query` in
 `crates/daemon/src/query_route.rs`, which derives a budget only after
 `Handler::set_query_route_limits` installs a limit set, and no production
-caller installs one at this head; `kernel_routes::read_unit`
-(`crates/daemon/src/kernel_routes/mod.rs:526`) derives the request budget of
-`kernel.read` and `kernel.chain` with no limit set, outside this route; the other callers are
+caller installs one at this head. The label describes this route and not the
+budget type: `RequestBudget` itself runs in a default production build, since
+`kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:527`)
+derives the request budget of `kernel.read` and `kernel.chain` with no limit
+set, outside this route. The other callers are
 `crates/daemon/src/request_budget/host_tests.rs` and
 `crates/daemon/tests/request_budget_reads.rs`.
 Status: active

@@ -32,7 +32,7 @@ lifecycle transitions.
   `not_found` before evaluation (`kernel_routes.rs:4508-4519`).
 - The route derives `denied` as `requested_disposition() != disposition`
   (`commit.rs:774-777`); `requested_disposition` reads the same
-  `event_effect` table (`admission.rs:4467-4469`).
+  `event_effect` table (`admission.rs:4843-4845`).
 - A denial still writes one `admission_decisions` row with
   `outcome = deny` (`kernel_routes.rs:4500-4503`).
 - Tests: route `:4398` (Active to each), `:4458` (Quarantined to Stale

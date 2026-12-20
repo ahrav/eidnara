@@ -453,9 +453,10 @@ a request handler awaits, the `always` check does not hold on that tree; see the
 question.
 Existing check: [Lifecycle checks](existing-checks.md#execution-lifecycle) cover
 settlement and cleanup cases; their status is unaudited. For `kernel.read` and
-`kernel.chain`, `crates/daemon/tests/kernel_read_lifetime.rs` cancels each read
-while every pooled reader is held and checks that its work ended before its one
-terminal, an error the host's cancel arm sends as `cancelled` (unaudited).
+`kernel.chain`, that table's two rows on `crates/daemon/tests/kernel_read_lifetime.rs`
+cancel each read while every pooled reader is held and check that its work ended
+before its one terminal, an error the host's cancel arm sends as `cancelled`, and
+that each route submits its work as one unit (unaudited).
 Impact: Cleanup can race live work or permit stale work to affect reused state.
 Open questions:
 

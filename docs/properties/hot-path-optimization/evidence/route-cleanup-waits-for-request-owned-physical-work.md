@@ -222,7 +222,7 @@ exclusion.
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
 [daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L504-L510
-[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L526-L551
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L527-L552
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
 [t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
@@ -296,7 +296,7 @@ commit. [The focused receipt][receipt] records execution with adequacy unaudited
   acceptance remains unresolved; #438 does not establish a global E1 guarantee.
 
 [unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L25-L51
-[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9737-L9884
+[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9748-L9895
 [host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L302-L429
 [unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L464-L529
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13

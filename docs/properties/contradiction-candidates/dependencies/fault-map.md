@@ -11,7 +11,7 @@ today, which records need it, and the cheapest valid oracle.
 | F2 large same-project domain (> 8192 decisions) | yes, slow | commit decisions in a fixture (`kernel_routes.rs:1958` does this for the daemon cap) |
 | F3 scope shapes: no term, non-exact operator, redacted term, redacted filter, NULL scope | yes | `insert_scope` with `ScopeTermSpec`; `SECRET` fixture for redaction (`kernel_scope.rs:235`) |
 | F4 corrupt payload in another domain | yes | raw SQL `UPDATE decisions SET decision_payload=...` (`kernel_canonical_read.rs:432`) |
-| F5 held reader pool | `test-support` only | `hold_readers_for_test` (`open.rs:614`) |
+| F5 held reader pool | `test-support` only | `hold_readers_for_test` (`open.rs:622`) |
 | F6 deadline crossing inside a statement | partial | `EvalBudget` with a near deadline plus a slow statement; no injection point found for `claim_facts` statements |
 | F7 parent interrupt on a linked budget | yes | `EvalBudget::linked` then `parent.cancel()` |
 | F8 busy publication slot | yes | hold `capture.slot.try_acquire_owned()` in the test (`source_capture.rs:1669`) |

@@ -21,9 +21,9 @@ resource boundaries, vacuity.
 - `admission.rs:3443-3465` `visible_selected_as_of`: `served_rows(..)?
   .into_iter().filter_map(..).collect()` into `Vec<VisibleRow>`, then
   `sort_unstable_by`. Every matching row is materialized.
-- `admission.rs:3667-3685` `served_rows`: `served_classes_selected(..)?
+- `admission.rs:3714-3730` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
-- `crates/kernel/src/open.rs:595-607` `lock_reader`: the plain reader lock
+- `crates/kernel/src/open.rs:600-615` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
 - Daemon: `read.rs:528-529`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
@@ -34,8 +34,8 @@ resource boundaries, vacuity.
   the canonical-memory delivery walk and returns every row that passes the
   scope filter, with no row cap.
 - `kernel.read` does not call this API. A request with `object_ids` reads
-  `visible_as_of_in_scope` (`read.rs:469-471`). A request with none reads
-  `visible_chunk_as_of_in_scope` (`read.rs:310-319`), which ends a chunk at
+  `visible_as_of_in_scope_within_budget` (`read.rs:506-512`). A request with none reads
+  `visible_chunk_as_of_in_scope_within_budget` (`read.rs:320-330`), which ends a chunk at
   the first commit boundary that holds `min_rows` rows or passes
   `payload_budget` bytes (`admission.rs:3277-3326`).
 - The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads

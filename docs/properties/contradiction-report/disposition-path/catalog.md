@@ -283,8 +283,8 @@ Read the restrictiveness table, `relaxes_disposition`, and both route and
 evaluator tests.
 Existing check: `kernel_routes.rs:4458`
 (`a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`),
-`admission.rs:5388` (`leaving_a_restricted_disposition_requires_authority`),
-`admission.rs:5587` (`relaxing_a_restrictive_disposition_requires_approval`).
+`admission.rs:5914` (`leaving_a_restricted_disposition_requires_authority`),
+`admission.rs:6113` (`relaxing_a_restrictive_disposition_requires_approval`).
 Status unaudited.
 Impact: a relaxation that landed without approval would let a plugin undo
 a quarantine; a tightening that required approval would block the P4
@@ -391,7 +391,7 @@ route refuses both rows before the write (`not_found`,
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
-(`schema.rs:250`, `open.rs:1035`), and `map_sqlite`.
+(`schema.rs:250`, `open.rs:1043`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
 query (`validate_trigger`, `admission.rs:2871`), a different path. Status

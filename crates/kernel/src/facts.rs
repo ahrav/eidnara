@@ -149,13 +149,17 @@ impl KernelStore {
         self.outbox_lag_with(None, now_ms, excluded)
     }
 
-    /// [`outbox_lag_excluding`](Self::outbox_lag_excluding) whose wait for a pooled reader ends at `budget`'s
-    /// deadline or interrupt with [`KernelError::Deadline`].
+    /// [`outbox_lag_excluding`](Self::outbox_lag_excluding) under `budget`, on the limited reader: the wait for a
+    /// pooled reader ends at the budget's deadline or interrupt, the reader's progress handler asks the budget
+    /// as the scans run, and the budget is checked once more behind the read, each with
+    /// [`KernelError::Deadline`]. The read takes its snapshot's tip first, one statement more than the plain read.
     ///
     /// # Errors
     ///
-    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding), and [`KernelError::Deadline`] for a budget that
-    /// runs out before a reader frees.
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding); [`KernelError::Deadline`] for a budget that runs
+    /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the
+    /// tip's statement at the snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's
+    /// busy timeout and [`KernelError::Io`] for another failure of that statement.
     pub fn outbox_lag_excluding_within_budget(
         &self,
         now_ms: i64,

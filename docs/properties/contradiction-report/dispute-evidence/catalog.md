@@ -552,7 +552,7 @@ field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
 Read `event_effect` (`admission.rs:4843-4844`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:5214`; `kernel_routes.rs:5723`, `:6146`,
+Existing check: `admission.rs:5214`; `kernel_routes.rs:5743`, `:6166`,
 `:6199`, `:6465`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:

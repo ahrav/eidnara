@@ -510,8 +510,9 @@ pub(crate) async fn blocking<T: Send + 'static>(
 }
 
 /// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their
-/// request budgets. A read of a live request ends when its work ends, its cancel signal is raised, or this one-hour
-/// deadline passes. The budget requires a deadline.
+/// request budgets. A read of a live request ends when its work ends or its cancel signal is raised; behind this
+/// one-hour deadline it stops at its next check of the budget (a wait for a reader, a limited statement's progress
+/// handler, the check behind a limited read). The budget requires a deadline.
 pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Runs a read route's blocking work as one unit of its request through `runner`, under a request budget derived

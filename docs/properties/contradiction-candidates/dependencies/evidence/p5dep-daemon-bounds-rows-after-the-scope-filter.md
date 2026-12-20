@@ -66,7 +66,7 @@ arguments. Lens: resource boundaries; C6.
     a chunk reports `exhausted`.
   - `:357-374` `decisions_for_objects_as_of` for the queued ids; a missing
     row is `CorruptCanonicalRow`.
-- `admission.rs:3275-3302` `visible_chunk_as_of_in_scope` and `:3706-3803`
+- `admission.rs:3275-3302` `visible_chunk_as_of_in_scope` and `:3762-3857`
   `served_chunk`: a chunk walks commits newest first from the cursor's
   commit and ends at the first commit boundary that holds `min_rows` rows or
   passes `payload_budget` bytes (`:3689-3698`). Each decision object carries

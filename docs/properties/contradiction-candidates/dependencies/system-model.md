@@ -64,10 +64,10 @@ retained ids (`:527-542`). `domain_decisions_in_serving_order`
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
 for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:334`).
 `kernel.read` does not use this API: a request
-with `object_ids` reads `visible_as_of_in_scope` through the same
-`read_visible_page` (`read.rs:469-471`), and a request with none reads, in
-`newest_page` (`read.rs:289-381`), `visible_chunk_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3275-3302`), which takes a row count and a
+with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
+`read_visible_page` (`read.rs:506-512`), and a request with none reads, in
+`newest_page` (`read.rs:291-410`), `visible_chunk_as_of_in_scope_within_budget`
+(`crates/kernel/src/admission.rs:3333-3356`), which takes a row count and a
 payload budget and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
@@ -195,7 +195,7 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:565-593`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:570-598`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
   timeout only when the limit has control (`:1693-1722`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still

@@ -261,7 +261,7 @@ Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain
 Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:7243-7259`. Status unaudited.
+in-module `admission.rs:7368-7384`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -343,7 +343,8 @@ decision ids before loading any payload and only then loads
 `decisions_for_objects_as_of` for the retained ids, and `newest_page` takes
 each payload size from its chunk row and loads `decisions_for_objects_as_of`
 only for the retained decisions whose stored payload it cannot serve as
-stored.
+stored; under `kernel.read` each of these is the read's `_within_budget`
+sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
 8192 || payload_cut)`, where the filtered set holds the rows that pass the
 selection, the cursor, and the scope filter; the retained set is a prefix of
@@ -516,13 +517,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1606-1615`).
+(`checkout.rs:162-168`, `open.rs:1614-1623`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:614`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:622`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:565-593`, `:1654-1664`,
-`:1693-1722`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:241`, `open.rs:570-598`, `:1669-1679`,
+`:1708-1737`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
