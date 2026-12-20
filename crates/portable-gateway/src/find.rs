@@ -1,5 +1,6 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, and one chain lookup that maps each result to its key.
+//! the reference ranking, the cut at the limit, one chain lookup that maps each result to its key, and a read of
+//! the results' heads at the tip that leaves out a record hidden since the scan read it.
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -114,7 +115,7 @@ const AVAILABLE: &str = "available";
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
     /// How many of the query's terms its summary, a line feed and its rationale contain.
-    terms: usize,
+    matched: usize,
     recency: u64,
     object_id: String,
     revision: u64,
@@ -136,9 +137,9 @@ impl Memory {
             return None;
         }
         let text = format!("{}\n{}", payload.summary, payload.rationale);
-        let terms = matched_terms(terms, &text);
-        (terms > 0).then(|| Self {
-            terms,
+        let matched = matched_terms(terms, &text);
+        (matched > 0).then(|| Self {
+            matched,
             recency: u64::try_from(row.object.created_commit_seq).unwrap_or(0),
             object_id: row.object.object_id,
             revision,
@@ -152,7 +153,7 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
     let counted: Vec<Counted<'_>> = memories
         .iter()
         .map(|memory| Counted {
-            terms: memory.terms,
+            matched: memory.matched,
             recency: memory.recency,
             id: memory.object_id.as_bytes(),
         })
@@ -210,8 +211,8 @@ impl Cursor {
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a first page that is not read answers `unavailable`. The budget is checked before each call and
-/// before each row is matched, so work stops at the deadline within the matching of one row. The rows a chain
-/// lookup leaves no key for are left out, and their places are not filled from below the limit.
+/// before each row is matched, so work stops at the deadline within the matching of one row, with no result. The
+/// rows [`keys`] leaves out are not replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -235,21 +236,9 @@ pub(crate) async fn search<D: Daemon>(
     let mut kept: Vec<Memory> = Vec::new();
     let mut rows_read = 0usize;
     let mut cursor: Option<Cursor> = None;
-    let gap = 'scan: loop {
-        let page = match budget.left() {
-            left if left.is_zero() => None,
-            left => daemon
-                .read(
-                    route,
-                    cursor.as_ref().map_or(Rows::Tip, Cursor::next_page),
-                    left,
-                )
-                .await
-                .ok()
-                .and_then(|body| serde_json::from_slice::<Page>(&body).ok())
-                .filter(|page| page.state.kind == AVAILABLE),
-        };
-        let Some(page) = page else {
+    let gap = loop {
+        let rows = cursor.as_ref().map_or(Rows::Tip, Cursor::next_page);
+        let Some(page) = page(daemon, route, &budget, rows).await else {
             if cursor.is_none() {
                 return (Vec::new(), Coverage::Unavailable);
             }
@@ -266,7 +255,14 @@ pub(crate) async fn search<D: Daemon>(
         });
         for row in page.rows {
             if budget.left().is_zero() {
-                break 'scan Some(Gap::Deadline);
+                let gap = Gap::Deadline;
+                return (
+                    Vec::new(),
+                    Coverage::Partial {
+                        gap,
+                        freshness: Freshness::Current,
+                    },
+                );
             }
             kept.extend(Memory::of(row, &terms, received.unix_ms));
         }
@@ -293,14 +289,34 @@ pub(crate) async fn search<D: Daemon>(
     (results, coverage)
 }
 
+/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call fails,
+/// or its answer holds no page.
+async fn page<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    rows: Rows<'_>,
+) -> Option<Page> {
+    let left = budget.left();
+    if left.is_zero() {
+        return None;
+    }
+    let body = daemon.read(route, rows, left).await.ok()?;
+    serde_json::from_slice::<Page>(&body)
+        .ok()
+        .filter(|page| page.state.kind == AVAILABLE)
+}
+
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
 /// label, as long as its record is still served.
 ///
-/// One chain lookup gives each memory's first id and its chain's head; one read at the tip of the heads by id, on
-/// the surface the scan read, tells which heads are served. A memory the lookup leaves no key for, whose first id
-/// is no key of the contract's length, whose head is not live or whose head the read does not serve is left out
-/// with the gap `read_interrupted`, and no memory below the cut takes its place; a call that fails leaves out all
-/// of them. A memory corrected since it was read keeps its own first id and the revision it was read at.
+/// One chain lookup gives each memory's first id and its chain's head; a read at the tip of the heads by id, on the
+/// surface the scan read, tells which heads are served. That read is one call unless the heads pass the byte
+/// budget of one answer: a truncated answer is followed by a read of the heads it left out, while it served one.
+/// A memory the lookup leaves no key for, whose first id is no key of the contract's length, whose head is not
+/// live or whose head no read serves is left out with the gap `read_interrupted`; a call that fails leaves out
+/// all of them, with that gap or `deadline`, after the first cause met. A memory corrected since it was read
+/// keeps its own first id and the revision it was read at.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -335,43 +351,63 @@ async fn keys<D: Daemon>(
                 head_id,
                 head_live: true,
             } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) => {
-                keyed.push((memory, first_id, head_id));
+                keyed.push(Keyed {
+                    memory,
+                    first_id,
+                    head_id,
+                    served: false,
+                });
             }
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
-    if keyed.is_empty() {
-        return (Vec::new(), gap);
-    }
-    let heads: Vec<&str> = keyed.iter().map(|(_, _, head)| head.as_str()).collect();
-    let served = match budget.left() {
-        left if left.is_zero() => None,
-        left => daemon
-            .read(route, Rows::Objects(&heads), left)
-            .await
-            .ok()
-            .and_then(|body| serde_json::from_slice::<Page>(&body).ok())
-            .filter(|page| page.state.kind == AVAILABLE),
-    };
-    let Some(served) = served else {
-        return (Vec::new(), Some(budget.gap()));
-    };
-    let mut results = Vec::with_capacity(keyed.len());
-    for (memory, first_id, head_id) in keyed {
-        if served
-            .rows
+    loop {
+        let unread: Vec<&str> = keyed
             .iter()
-            .any(|row| row.object.object_id == head_id)
-        {
+            .filter(|keyed| !keyed.served)
+            .map(|keyed| keyed.head_id.as_str())
+            .collect();
+        if unread.is_empty() {
+            break;
+        }
+        let Some(heads) = page(daemon, route, budget, Rows::Objects(&unread)).await else {
+            return (Vec::new(), gap.or(Some(budget.gap())));
+        };
+        let mut progressed = false;
+        for keyed in keyed.iter_mut().filter(|keyed| !keyed.served) {
+            if heads
+                .rows
+                .iter()
+                .any(|row| row.object.object_id == keyed.head_id)
+            {
+                keyed.served = true;
+                progressed = true;
+            }
+        }
+        if !heads.truncated || !progressed {
+            break;
+        }
+    }
+    let mut results = Vec::with_capacity(keyed.len());
+    for keyed in keyed {
+        if keyed.served {
             results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
-                key: first_id,
-                revision: memory.revision,
-                label: memory.labeled.then_some(Label::Inferred),
+                key: keyed.first_id,
+                revision: keyed.memory.revision,
+                label: keyed.memory.labeled.then_some(Label::Inferred),
             });
         } else {
             gap = Some(Gap::ReadInterrupted);
         }
     }
     (results, gap)
+}
+
+/// A memory the chain lookup gave a key and a live head, and whether a read at the tip served that head.
+struct Keyed {
+    memory: Memory,
+    first_id: String,
+    head_id: String,
+    served: bool,
 }

@@ -435,6 +435,11 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         .find(&find_request(&handle, "alpha beta", 4), late)
         .await;
     assert_eq!(
+        pages.load(Ordering::SeqCst),
+        3,
+        "the first page's call was sent"
+    );
+    assert_eq!(
         serde_json::to_value(&answer).unwrap(),
         found(
             vec![],
@@ -445,9 +450,8 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
 fn rejected_approach(expires_ms: u64) -> String {
-    format!(
-        "Trigger: deploy on friday\nRejected strategy: force push\nRejection reason: loses history\nExpires at: {expires_ms}\n"
-    )
+    let required = "Trigger: deploy on friday\nRejected strategy: force push\nRejection reason: loses history\n";
+    format!("{required}Expires at: {expires_ms}\n")
 }
 
 /// FD4, FD3, PC4: at limit 1 an expired rejected approach that would rank first is absent and an unexpired one

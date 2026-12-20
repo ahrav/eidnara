@@ -62,7 +62,7 @@ pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> 
     let counted: Vec<Counted<'_>> = entries
         .iter()
         .map(|entry| Counted {
-            terms: matched_terms(&terms, entry.text),
+            matched: matched_terms(&terms, entry.text),
             recency: entry.recency,
             id: entry.id,
         })
@@ -73,7 +73,7 @@ pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> 
 /// An entry of [`rank_counted`]: the count [`matched_terms`] gave for its text, its recency and its id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Counted<'a> {
-    pub terms: usize,
+    pub matched: usize,
     pub recency: u64,
     pub id: &'a [u8],
 }
@@ -97,11 +97,11 @@ pub fn matched_terms(terms: &[String], text: &str) -> usize {
 #[must_use]
 pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
     let mut matched: Vec<usize> = (0..entries.len())
-        .filter(|&position| entries[position].terms > 0)
+        .filter(|&position| entries[position].matched > 0)
         .collect();
     matched.sort_by_key(|&position| {
         let entry = &entries[position];
-        (Reverse(entry.terms), Reverse(entry.recency), entry.id)
+        (Reverse(entry.matched), Reverse(entry.recency), entry.id)
     });
     matched.truncate(limit);
     matched

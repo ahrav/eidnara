@@ -79,8 +79,8 @@ fn read(took_ms: u64, body: Option<Value>) -> Step {
     }
 }
 
-/// The read of the heads of `ids` as [`chains`] names them, which serves each head but those that lead to no key
-/// and those of the ids named `dead` or `hidden`.
+/// The read of the heads of `ids` as [`chains`] names them, `head-<id>`, which serves each head but those that lead
+/// to no key and those of the ids named `dead` or `hidden`.
 fn heads(took_ms: u64, ids: &[&str]) -> Step {
     let unserved = [
         "absent",
@@ -93,13 +93,32 @@ fn heads(took_ms: u64, ids: &[&str]) -> Step {
     let rows = ids
         .iter()
         .filter(|id| !unserved.contains(id))
-        .map(|id| memory(50, id, "the head"))
+        .map(|id| memory(50, &format!("head-{id}"), "the head"))
         .collect();
     Step {
         kind: Kind::Heads,
         took: Duration::from_millis(took_ms),
         body: page(rows, false),
     }
+}
+
+/// A read of heads that serves the heads of `ids` and is `truncated` as given.
+fn heads_page(ids: &[&str], truncated: bool) -> Step {
+    Step {
+        body: page(
+            heads(0, ids).body.unwrap()["rows"]
+                .as_array()
+                .unwrap()
+                .clone(),
+            truncated,
+        ),
+        ..heads(0, &[])
+    }
+}
+
+/// The ids `kernel.chain` names as the heads of `ids`.
+fn head_ids(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| format!("head-{id}")).collect()
 }
 
 fn chain(took_ms: u64, body: Option<Value>) -> Step {
@@ -318,7 +337,8 @@ fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     }))
 }
 
-/// A chain answer that names each id's own first id `first-<id>` and its head's first id `head-first-<id>`; the
+/// A chain answer that names each id's own first id `first-<id>`, its head `head-<id>` and its head's first id
+/// `head-first-<id>`; the
 /// ids `absent` and `unresolved` answer those states, `no-key` and `long-key` a first id of 0 and 513 bytes, and
 /// `dead` a head that is not live.
 fn chains(ids: &[&str]) -> Option<Value> {
@@ -334,7 +354,7 @@ fn chains(ids: &[&str]) -> Option<Value> {
                     "long-key" => "k".repeat(513),
                     id => format!("first-{id}"),
                 },
-                "head_id": id,
+                "head_id": format!("head-{id}"),
                 "head_first_id": format!("head-first-{id}"),
                 "head_revision": 1,
                 "head_live": id != "dead",
@@ -420,7 +440,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
             page(
                 vec![
                     with_rationale(memory(72, "m-72", "alpha"), "beta"),
-                    with_rationale(memory(71, "m-71", "the alp"), "ha"),
+                    with_rationale(memory(71, "m-71", "beta, the alp"), "ha"),
                     memory(70, "m-70", "alpha"),
                     rejected(65, "x-65", "alpha beta", NOW_MS),
                     rejected(64, "x-64", "alpha beta", NOW_MS + 1),
@@ -448,10 +468,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
                 ["m-80", "m-72", "x-64", "m-60"].map(str::to_owned).to_vec(),
                 limit_ms(800)
             ),
-            Call::Heads(
-                ["m-80", "m-72", "x-64", "m-60"].map(str::to_owned).to_vec(),
-                limit_ms(700)
-            ),
+            Call::Heads(head_ids(&["m-80", "m-72", "x-64", "m-60"]), limit_ms(700)),
         ]
     );
 }
@@ -867,7 +884,7 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
         answer(vec![result("m-3")], partial("read_interrupted"))
     );
     let calls = fixture.calls();
-    let asked = ["m-3", "hidden"].map(str::to_owned).to_vec();
+    let asked = head_ids(&["m-3", "hidden"]);
     assert_eq!(
         calls[2],
         Call::Heads(asked, limit_ms(1000)),
@@ -895,4 +912,63 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 1, 500)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
+    fixture.calls();
+
+    // The first cause met stays: a dead head before a read of the heads that outlasts the budget.
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(100, chains(&["dead", "m-3", "hidden"])),
+        heads(500, &["m-3", "hidden"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 500)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+}
+
+/// A read of the heads whose answer passes the daemon's byte budget comes back truncated: the heads it left out
+/// are read again, and only heads no read serves are left out; a truncated answer that serves no head ends the
+/// reads.
+#[tokio::test]
+async fn heads_past_one_answer_are_read_again() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let rows = || {
+        vec![
+            memory(3, "m-3", "alpha"),
+            memory(2, "m-2", "alpha"),
+            memory(1, "m-1", "alpha"),
+        ]
+    };
+    let ids = ["m-3", "m-2", "m-1"];
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&ids)),
+        heads_page(&["m-3"], true),
+        heads_page(&["m-2", "m-1"], false),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    let results = ids.iter().map(|id| result(id)).collect();
+    assert_eq!(found, answer(results, complete()));
+    let calls = fixture.calls();
+    assert_eq!(calls[2], Call::Heads(head_ids(&ids), limit_ms(1000)));
+    assert_eq!(
+        calls[3],
+        Call::Heads(head_ids(&["m-2", "m-1"]), limit_ms(1000))
+    );
+
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&ids)),
+        heads_page(&["m-3"], true),
+        heads_page(&[], true),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    assert_eq!(
+        fixture.calls().len(),
+        4,
+        "a read that serves no head is the last"
+    );
 }
