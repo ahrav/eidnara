@@ -13,10 +13,16 @@ use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
-use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
+use host_runtime::{
+    BindOutcome, CancellationToken, Client, ClientRoute, HealthReport, HostConfig, HostHandler,
+    HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity,
+    RouteTarget, TargetKind,
+};
 use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
 use portable_gateway::{
     Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, SeedError, SeedStatement, Written,
@@ -34,6 +40,8 @@ const ALPHA_SCOPE: &str =
 const BETA_ROOT: &str =
     "/proc/eidnara-workspace/./7e74d5c1a3cc041353e93dc2450eb6d378fcb7c7d7d0f8a1288a8bb1fbc81e33";
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
+/// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
+const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
 struct Daemon {
@@ -406,11 +414,21 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
     let mut unknown = handle.clone().into_bytes();
     unknown[63] = if unknown[63] == b'0' { b'1' } else { b'0' };
     let unknown = String::from_utf8(unknown).unwrap();
+    // A handle is its 64 characters and nothing near them: not a longer string that begins with it, not a
+    // shorter one it begins with, and not its upper-case spelling.
+    let near = [
+        format!("{handle}0"),
+        handle[..63].to_owned(),
+        handle.to_uppercase(),
+    ];
 
     let mut before = Gateway::new(daemon.config());
     daemon.fixture.kill();
     assert_eq!(before.binding(&handle).unwrap_err(), Denied);
     assert_eq!(gateway.binding(&unknown).unwrap_err(), Denied);
+    for near in near.iter().filter(|near| **near != handle) {
+        assert_eq!(gateway.binding(near).unwrap_err(), Denied, "{}", near.len());
+    }
     assert_eq!(gateway.binding("").unwrap_err(), Denied);
     let binding = gateway
         .binding(&handle)
@@ -954,10 +972,7 @@ async fn a_mapped_bind_is_refused_where_the_directory_does_not_resolve() {
 #[test]
 fn sessions_differ_by_workspace_principal_and_host_session() {
     let vectors = [
-        (
-            ("ws-alpha", "p-1", "s-1"),
-            "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001",
-        ),
+        (("ws-alpha", "p-1", "s-1"), ALPHA_SESSION),
         (
             ("ws-alpha", "p-2", "s-1"),
             "gw-f997faf1c9ef51cd63388062e97cf4ce615eeaee300aa2af36aba202f0774a0d",
@@ -990,8 +1005,8 @@ fn sessions_differ_by_workspace_principal_and_host_session() {
 }
 
 /// ID1: two gateways issue different handles for equal Bind requests, each 64 lower-case hexadecimal characters,
-/// and the gateway's debug form holds neither. The crate writes no log line at all; the gateway process's own
-/// standard error is checked with that process.
+/// and the gateway's debug form holds neither, nor the workspace id, the principal or the workspace's root. The
+/// crate writes no log line at all; the gateway process's own standard error is checked with that process.
 #[tokio::test]
 async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
     let daemon = Daemon::start().await;
@@ -1013,6 +1028,14 @@ async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
         for gateway in [&first, &second] {
             assert!(!format!("{gateway:?}").contains(handle.as_str()));
         }
+    }
+    let debug = format!("{first:?}");
+    assert!(
+        debug.contains("Binding"),
+        "the debug form shows a bound gateway"
+    );
+    for word in ["ws-alpha", "p-1", ALPHA_ROOT.rsplit('/').next().unwrap()] {
+        assert!(!debug.contains(word), "the debug form holds {word}");
     }
     first.close().await;
     second.close().await;
@@ -1069,6 +1092,19 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         daemon.admitted(&config, &request, &other_writer).await,
         reused
     );
+    // A second name is a second memory, also with the first one's category, text and writer.
+    let named_apart = SeedStatement::Put {
+        name: "layout",
+        category: "PROJECT_RULES",
+        text: "tabs, not spaces",
+        writer: "agent:seeder",
+    };
+    let apart = daemon
+        .admitted(&config, &request, &named_apart)
+        .await
+        .expect("a put under a second name");
+    assert_ne!(apart.object_id, first.object_id);
+    assert!(daemon.row(&root, &apart.object_id).await.is_some());
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
@@ -1440,4 +1476,417 @@ fn the_gateway_depends_on_no_logging_crate() {
         tree_packages(&["--package", "portable-gateway", "--depth", "1"]),
         expected
     );
+}
+
+/// What a scripted host is told to do at its admission boundary, and what it saw there.
+#[derive(Default)]
+struct Script {
+    /// The target and the identity of each route the host was asked to open.
+    opens: Mutex<Vec<(RouteTarget, RouteIdentity)>>,
+    /// A step the host runs while it holds a route's open, before it answers it.
+    before_answer: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// Whether the host refuses the opens it is asked for.
+    refuse: AtomicBool,
+    /// The routes the host admitted, and how many of them have ended.
+    admitted: Mutex<Vec<RouteHandle>>,
+    ended: AtomicUsize,
+    /// The body of each request, and the answer every request gets, as the bytes the host sends.
+    requests: Mutex<Vec<Value>>,
+    answer: Mutex<String>,
+    /// Whether the host takes requests yet.
+    active: AtomicBool,
+}
+
+/// The scripted host's handler: the module `context` as a tool provider, as the daemon publishes it.
+struct Scripted(Arc<Script>);
+
+impl HostHandler for Scripted {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        vec![ManifestSnapshot {
+            module_id: "context".to_owned(),
+            module_version: "0.0.0".to_owned(),
+            provides: vec![json!({
+                "role": "tool_provider",
+                "tools": [{"name": "scripted", "execution_mode": "pure", "schema": {"type": "object"}}],
+                "identity_scope": ["session", "project"],
+                "concurrency": "module_managed",
+                "emits_push": false,
+                "sub_supervises": false,
+            })],
+            control_ops: Vec::new(),
+        }]
+    }
+
+    async fn initialize(&self, _init: HostInit) -> Result<(), InitError> {
+        Ok(())
+    }
+
+    async fn activate(&self) -> Result<(), InitError> {
+        self.0.active.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> BindOutcome {
+        self.0.opens.lock().unwrap().push((target, identity));
+        if let Some(step) = self.0.before_answer.lock().unwrap().as_ref() {
+            step();
+        }
+        if self.0.refuse.load(Ordering::SeqCst) {
+            BindOutcome::Reject {
+                code: "scripted_refusal".to_owned(),
+                message: "the scripted host refuses this open".to_owned(),
+            }
+        } else {
+            self.0.admitted.lock().unwrap().push(route);
+            BindOutcome::Accept
+        }
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
+        self.0.requests.lock().unwrap().push(request);
+        let answer = self.0.answer.lock().unwrap().clone();
+        let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
+            return RequestOutcome::error("internal_error", "no output buffer");
+        };
+        body.extend_from_slice(answer.as_bytes())
+            .expect("the buffer holds the answer");
+        RequestOutcome::Response {
+            body,
+            binary: false,
+        }
+    }
+
+    async fn route_gone(&self, route: RouteHandle) {
+        if self.0.admitted.lock().unwrap().contains(&route) {
+            self.0.ended.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    async fn health(&self) -> HealthReport {
+        HealthReport::ok()
+    }
+
+    async fn shutdown(&self) {}
+}
+
+/// A host of the test's own in the daemon's place, run in this process on a runtime of its own: it records each
+/// route's open, can change the file system before it answers one, can refuse it, and answers every request as
+/// its script says. It shows what the gateway sends across the admission boundary and what it does with each
+/// answer the daemon can give there.
+struct ScriptedHost {
+    script: Arc<Script>,
+    connection_file: PathBuf,
+    scratch: tempfile::TempDir,
+    stop: CancellationToken,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ScriptedHost {
+    fn start() -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        let data_dir = scratch.path().join("host");
+        let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
+            .expect("runtime directory")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let script = Arc::new(Script::default());
+        let stop = CancellationToken::new();
+        let (handler, stopped) = (Scripted(Arc::clone(&script)), stop.clone());
+        let thread = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .expect("host runtime");
+            let config = HostConfig {
+                data_dir: Some(data_dir),
+                ..HostConfig::default()
+            };
+            let _ = runtime.block_on(host_runtime::run(handler, config, stopped));
+        });
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !(connection_file.exists() && script.active.load(Ordering::SeqCst)) {
+            assert!(Instant::now() < deadline, "the scripted host never served");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Self {
+            script,
+            connection_file,
+            scratch,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// A gateway configuration on this host, with no home directory and its probe at an absent path.
+    fn config(&self) -> GatewayConfig {
+        GatewayConfig::new(&self.connection_file)
+            .with_home(None)
+            .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
+    }
+
+    /// The opens the host has been asked for.
+    fn opens(&self) -> Vec<(RouteTarget, RouteIdentity)> {
+        self.script.opens.lock().unwrap().clone()
+    }
+
+    /// Sets the answer every later request gets: a JSON value, or text sent as it stands.
+    fn answer(&self, answer: impl ToString) {
+        *self.script.answer.lock().unwrap() = answer.to_string();
+    }
+
+    /// Waits until `count` admitted routes have ended.
+    async fn await_ended(&self, count: usize) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.script.ended.load(Ordering::SeqCst) < count {
+            assert!(Instant::now() < deadline, "the route never ended");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(self.script.ended.load(Ordering::SeqCst), count);
+    }
+}
+
+impl Drop for ScriptedHost {
+    fn drop(&mut self) {
+        self.stop.cancel();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Evaluates `$call` until its route's open reaches `$host`. A call sent right after another's end can find the
+/// host still ending that connection and is then refused with no open, as the crate's note on connections says.
+macro_rules! reached {
+    ($host:expr, $call:expr) => {{
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let seen = $host.opens().len();
+            let answer = $call;
+            if $host.opens().len() > seen {
+                break answer;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no open reached the scripted host"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }};
+}
+
+/// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.
+fn fresh_commit(objects: &[&str]) -> Value {
+    let tokens: Vec<Value> = objects
+        .iter()
+        .map(|object_id| json!({"object_id": object_id, "known_as_of": 7}))
+        .collect();
+    json!({
+        "state": {"kind": "available"},
+        "receipt": {"commit_seq": 7, "replayed": false},
+        "known_as_of": 7,
+        "tokens": tokens,
+        "merged": [],
+    })
+}
+
+/// K9, I6, ID3, CF3: what a route of the gateway carries across the daemon's admission boundary, as a scripted
+/// host reads it: the module `context` as a tool provider, the harness `cli`, the workspace's root in its own
+/// bytes, the session of the request's workspace, principal and host session, and no other claim. A seed opens
+/// the same route, and its commit is the memory tool's on that root and session. Its answer is judged as given:
+/// `unavailable`, and a fresh commit whose tokens do not name the statement's memory, leave the outcome unknown,
+/// and a fresh commit that names it returns the memory the commit sent.
+#[tokio::test]
+async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
+    let host = ScriptedHost::start();
+    let config = host.config();
+    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let carried = (
+        RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        },
+        route_identity(Path::new(ALPHA_ROOT), "cli", ALPHA_SESSION),
+    );
+    let mut gateway = Gateway::new(config.clone());
+    handle_of(&gateway.bind(&request).await);
+    let opens = host.opens();
+    assert_eq!(opens.len(), 1);
+    assert_eq!(opens[0].1.harness, "cli");
+    assert_eq!(opens[0].1.session, ALPHA_SESSION);
+    // `Path` equality skips a `.` component, so the root is compared by its bytes as well.
+    assert_eq!(opens[0].1.project_root.as_os_str(), ALPHA_ROOT);
+    assert!(opens[0] == carried, "the route carries no other claim");
+    gateway.close().await;
+
+    let unknown = |word: &str| Err(SeedError::Unknown(word.to_owned()));
+    let statement = SeedStatement::Put {
+        name: "m",
+        category: "PROJECT_RULES",
+        text: "sent to a scripted host",
+        writer: "agent:seeder",
+    };
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let unavailable = reached!(host, seed(&config, &request, &statement).await);
+    assert_eq!(unavailable, unknown("unavailable: store_busy"));
+    let opens = host.opens();
+    assert_eq!(opens[1].1.project_root.as_os_str(), ALPHA_ROOT);
+    assert!(
+        opens[1] == carried,
+        "a seed's route carries what Bind's does"
+    );
+    let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let object_id = sent[0]["operations"][0]["spec"]["object_id"]
+        .as_str()
+        .expect("the commit names its memory")
+        .to_owned();
+    // The ids and the key are digests of the root, the session and the statement; every other member is fixed.
+    let mut commit = sent[0].clone();
+    for derived in ["operation_key", "request_digest"] {
+        assert!(commit["intent"][derived].is_string(), "{derived}");
+        commit["intent"][derived] = Value::Null;
+    }
+    assert!(commit["operations"][0]["spec"]["decision_id"].is_string());
+    commit["operations"][0]["spec"]["decision_id"] = Value::Null;
+    assert_eq!(
+        commit,
+        json!({
+            "method": "kernel.commit",
+            "session_id": ALPHA_SESSION,
+            "project_root": ALPHA_ROOT,
+            "intent": {
+                "producer": "plugin",
+                "operation_key": null,
+                "request_digest": null,
+                "actor": "agent:seeder",
+                "cause": "portable_seed",
+            },
+            "tokens": [],
+            "operations": [{"op": "insert_decision", "spec": {
+                "decision_id": null,
+                "object_id": object_id,
+                "domain_id": "memory",
+                "decision_kind": "PROJECT_RULES",
+                "payload": {"summary": "sent to a scripted host", "rationale": ""},
+                "source_id": "eidnara_memory",
+                "source_revision": 1,
+            }}],
+            "source_kind": "assistant",
+        })
+    );
+
+    host.answer(fresh_commit(&["mem_of_another_statement"]));
+    let other = reached!(host, seed(&config, &request, &statement).await);
+    assert_eq!(other, unknown("unrecognized_answer"));
+    host.answer(fresh_commit(&[object_id.as_str()]));
+    let written = reached!(host, seed(&config, &request, &statement).await)
+        .expect("a fresh commit that names the statement's memory is a write");
+    assert_eq!(written.object_id, object_id);
+    assert_eq!(written.revision, 1);
+    // A correct's fresh answer names its predecessor too; that alone does not show the successor written.
+    let correct = SeedStatement::Correct {
+        predecessor: &written,
+        category: "DECISION",
+        text: "corrected",
+        writer: "agent:seeder",
+    };
+    let predecessor_alone = reached!(host, seed(&config, &request, &correct).await);
+    assert_eq!(predecessor_alone, unknown("unrecognized_answer"));
+    // An answer that is no JSON came behind the request's dispatch, so the commit may have been made.
+    host.answer("no JSON");
+    let unparsed = reached!(host, seed(&config, &request, &statement).await);
+    assert_eq!(unparsed, unknown("unparsed_answer"));
+}
+
+/// K9: a route the daemon refuses to open, behind a connection it admitted, refuses Bind and a seed with
+/// `daemon_unreachable`: no handle, no request, and the gateway stays open to another Bind. And the identity is
+/// derived again behind an admitted route, not before it: a host that changes the file system while it holds the
+/// open and then admits it sees that route end, and Bind answers what the second derivation found.
+#[tokio::test]
+async fn a_refused_open_and_a_change_behind_an_admitted_one_refuse_bind() {
+    let host = ScriptedHost::start();
+    let config = host.config();
+    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    host.script.refuse.store(true, Ordering::SeqCst);
+    let mut gateway = Gateway::new(config.clone());
+    let refused = reached!(host, gateway.bind(&request).await);
+    assert_eq!(
+        serde_json::to_value(&refused).unwrap(),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let never_sent = put("m", "never sent");
+    let seeded = reached!(host, seed(&config, &request, &never_sent).await);
+    assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));
+    assert!(host.script.requests.lock().unwrap().is_empty());
+    host.script.refuse.store(false, Ordering::SeqCst);
+    let rebound = reached!(host, gateway.bind(&request).await);
+    gateway
+        .binding(&handle_of(&rebound))
+        .expect("a refused open leaves the gateway open to another Bind");
+    gateway.close().await;
+    host.await_ended(1).await;
+
+    let scratch = std::fs::canonicalize(host.scratch.path()).unwrap();
+    let (first, second) = (scratch.join("first"), scratch.join("second"));
+    std::fs::create_dir_all(first.join(".git")).unwrap();
+    std::fs::create_dir_all(second.join(".git")).unwrap();
+    let link = scratch.join("project");
+    std::os::unix::fs::symlink(&first, &link).unwrap();
+    let probe = scratch.join("appears");
+    let swap = {
+        let link = link.clone();
+        move || {
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(&second, &link).unwrap();
+        }
+    };
+    let appear = {
+        let probe = probe.clone();
+        move || std::fs::create_dir(&probe).unwrap()
+    };
+    let cases: [(Box<dyn Fn() + Send>, _, _, _); 2] = [
+        (
+            Box::new(swap),
+            mapped("b-1", "ws-alpha", &link),
+            first.as_path(),
+            Refusal::DirectoryUnresolved,
+        ),
+        (
+            Box::new(appear),
+            request.clone(),
+            Path::new(ALPHA_ROOT),
+            Refusal::ReservedPathPresent,
+        ),
+    ];
+    let config = config.with_reserved_probe(&probe);
+    for (ended, (step, request, admitted_root, refusal)) in (2..).zip(cases) {
+        *host.script.before_answer.lock().unwrap() = Some(step);
+        let mut gateway = Gateway::new(config.clone());
+        let answer = reached!(host, gateway.bind(&request).await);
+        *host.script.before_answer.lock().unwrap() = None;
+        assert_eq!(refusal_of(&answer), refusal);
+        let opens = host.opens();
+        let (_, admitted) = opens.last().unwrap();
+        assert_eq!(
+            admitted.project_root.as_os_str(),
+            admitted_root.as_os_str(),
+            "the host admitted the route of the first derivation"
+        );
+        host.await_ended(ended).await;
+        let unknown_version = BindRequest {
+            versions: vec![7],
+            ..request
+        };
+        assert_eq!(
+            refusal_of(&gateway.bind(&unknown_version).await),
+            Refusal::UnsupportedVersion,
+            "the refused gateway holds no binding"
+        );
+    }
 }
