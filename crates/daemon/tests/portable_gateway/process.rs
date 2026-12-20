@@ -190,7 +190,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// standard output holds nothing else, and the process exits 0 at the end of its input. Neither the seeding run's
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
-/// reads past one matching row.
+/// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
+/// session as before it, so the session committed nothing.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -220,6 +221,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     .await;
     let other = other["object_id"].as_str().expect("an object id");
 
+    let tip = daemon.tip().await;
     let mut process = started(&daemon, &[]).await;
     let handle = handle_of(&process.exchange(&bind("b-1", workspace)), "b-1");
     let found = process.exchange(&find("f-1", &handle, query));
@@ -244,6 +246,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     assert_eq!(content["content"]["summary"], summary);
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
+    assert_eq!(daemon.tip().await, tip, "the gateway's session committed");
 
     let notes: Vec<Value> = stderr
         .lines()
