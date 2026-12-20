@@ -1893,12 +1893,12 @@ mod tests {
         // test harness owns the child's stdout, so readiness goes to stderr.
         const HOLDER_LOCK_PATH: &str = "LEASE_SHARED_HOLDER_LOCK_PATH";
         if let Some(lock_path) = std::env::var_os(HOLDER_LOCK_PATH) {
-            let file = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(lock_path)
-                .expect("open the lease file");
-            file.lock_shared().expect("shared lock");
+            use std::os::fd::AsRawFd;
+            // A plain `flock`, independent of the standard-library lock the store takes.
+            let file = File::open(lock_path).expect("open the lease file");
+            // SAFETY: `flock` takes a descriptor this branch owns and no pointer.
+            let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
+            assert_eq!(locked, 0, "{}", std::io::Error::last_os_error());
             eprintln!("held");
             std::io::stdin()
                 .read_line(&mut String::new())

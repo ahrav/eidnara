@@ -47,7 +47,7 @@ No production `assert!`, `debug_assert!`, `panic!`, or equivalent invariant batt
 | `distinct_identity_axes_do_not_conflict` | `crates/lease/src/lib.rs:1812-1832` | Distinct scopes, modules, and backends acquire independently at epoch 1. | All | unaudited |
 | `shared_holders_coexist_but_block_exclusive` | `crates/lease/src/lib.rs:1834-1865` | Two shared holders coexist; exclusive remains `Held` until last drop. | All | unaudited |
 | `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch` | `crates/lease/src/lib.rs:1845-1873` | Writer is epoch 1; shared is `Held` under it, naming the key's scope; after its drop two shared holders in turn read epoch 1, and the next writer is epoch 2. | All | unaudited |
-| `shared_lease_across_processes_blocks_exclusive` | `crates/lease/src/lib.rs:1881-1965` | A child process, the test binary run again for this test alone, holds a shared lock on the lease file; parent exclusive is `Held`, shared succeeds, exclusive succeeds after the child exits with success. | Unix | unaudited |
+| `shared_lease_across_processes_blocks_exclusive` | `crates/lease/src/lib.rs:1881-1965` | A child process, the test binary run again for this test alone, holds a plain shared `flock` on the lease file; parent exclusive is `Held`, shared succeeds, exclusive succeeds after the child exits with success. | Unix | unaudited |
 | `epoch_persists_across_store_instances` | `crates/lease/src/lib.rs:1968-1979` | Fresh store instance observes epochs 1 then 2. | All | unaudited |
 
 ## Adjacent in-repo checks
