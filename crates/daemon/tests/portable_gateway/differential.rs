@@ -2043,3 +2043,62 @@ fn planted_defects() {
         );
     }
 }
+
+/// Sends 100 Finds at each short deadline to the library, over three matching memories under a scan bound of
+/// two (or with no bound where `H14_NO_BOUND` is set), and prints how many answers took each form: the forms a
+/// deadline gives a Find whose scan has met its bound.
+#[test]
+#[ignore = "an outside seat's prototype: it starts a fixture daemon"]
+fn a_deadline_behind_a_bounded_scan() {
+    let scan_bound = std::env::var("H14_NO_BOUND").is_err().then_some(2);
+    let mut library = Library::new();
+    let mut side = Side::open(&mut library, scan_bound, false);
+    let mut steps = vec![Step::Workspace {
+        name: "a".to_owned(),
+        directory: None,
+        existing_project: false,
+        unresolved: false,
+    }];
+    for name in ["one", "two", "three"] {
+        steps.push(Step::Put {
+            memory: name.to_owned(),
+            workspace: "a".to_owned(),
+            category: "DECISION".to_owned(),
+            summary: format!("oscar {name}"),
+            rationale: String::new(),
+            writer: "assistant".to_owned(),
+            lineage: name.to_owned(),
+        });
+    }
+    steps.push(Step::Bind {
+        gateway: "g".to_owned(),
+        workspace: "a".to_owned(),
+        principal: "p".to_owned(),
+        host_session: "s".to_owned(),
+        versions: vec![1],
+        sources: list(&["memory"]),
+        operations: list(&["find", "read"]),
+    });
+    for (at, step) in steps.iter().enumerate() {
+        side.step(at, step);
+    }
+    for deadline_ms in SHORT_DEADLINES_MS.into_iter().chain([DEADLINE_MS]) {
+        let find = Step::Find {
+            gateway: "g".to_owned(),
+            handle_of: None,
+            query: "oscar".to_owned(),
+            sources: list(&["memory"]),
+            limit: 5,
+            deadline_ms,
+        };
+        let mut forms: BTreeMap<String, usize> = BTreeMap::new();
+        for _ in 0..100 {
+            let answer = side.step(steps.len(), &find);
+            let results = answer["results"].as_array().map_or(0, Vec::len);
+            *forms
+                .entry(format!("{} with {results} results", reports(&answer)))
+                .or_default() += 1;
+        }
+        println!("deadline {deadline_ms} ms: {forms:?}");
+    }
+}
