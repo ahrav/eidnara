@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use daemon::kernel_route_fixtures::{
     DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
     ingest_finish_request, ingest_page_request, ingest_request, intent, project_scope_spec,
-    read_request, route_identity, seed_domain, sha256_hex, wire_intent,
+    read_request, route_identity, route_request, seed_domain, sha256_hex, wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -186,12 +186,17 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     handler.shutdown().await.unwrap();
 }
 
-/// Encodes a prepared response the way the transport would and parses it back.
-fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+/// Encodes a prepared response the way the transport would.
+fn response_bytes(output: &daemon::dispatch::PreparedOutput) -> Vec<u8> {
     let measured = output.measure().expect("response measures");
     let mut bytes = Vec::with_capacity(measured.len());
     measured.write_to(&mut bytes).expect("response encodes");
-    serde_json::from_slice(&bytes).expect("response is JSON")
+    bytes
+}
+
+/// Encodes a prepared response the way the transport would and parses it back.
+fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+    serde_json::from_slice(&response_bytes(output)).expect("response is JSON")
 }
 
 fn kernel_block(health: &host_runtime::HealthReport) -> serde_json::Value {
@@ -7531,5 +7536,666 @@ async fn a_lagging_claim_consumer_leaves_a_gated_read_and_health_as_they_are() {
     assert_eq!(kernel["outbox_position_lag"], 0);
     assert_eq!(kernel["oldest_unconsumed_age_ms"], serde_json::Value::Null);
     assert_eq!(kernel["lag_threshold_tripped"], false);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// `kernel.chain`
+// ---------------------------------------------------------------------------
+
+fn chain_request(project: &Path, session: &str, ids: &[&str]) -> Value {
+    let mut request = route_request("kernel.chain", session, project);
+    request["ids"] = json!(ids);
+    request
+}
+
+fn absent() -> Value {
+    json!({"state": "absent"})
+}
+
+fn resolved(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    live: bool,
+) -> Value {
+    json!({
+        "state": "resolved",
+        "first_id": first_id,
+        "head_id": head_id,
+        "head_first_id": head_first_id,
+        "head_revision": revision,
+        "head_live": live,
+    })
+}
+
+impl Daemon {
+    async fn chain(&self, ids: &[&str]) -> Value {
+        let response = self
+            .call(self.route, chain_request(&self.project, SESSION, ids))
+            .await;
+        assert_state(&response, "available", None);
+        response
+    }
+
+    /// `kernel.chain` on the second project's route.
+    async fn chain_on(&self, route: RouteHandle, project: &Path, ids: &[&str]) -> Value {
+        let response = self
+            .call(route, chain_request(project, "session-b", ids))
+            .await;
+        assert_state(&response, "available", None);
+        response
+    }
+
+    /// `kernel.chain`'s reply on the first project's route, as the transport
+    /// would write it.
+    async fn chain_bytes(&self, ids: &[&str]) -> Vec<u8> {
+        let request = chain_request(&self.project, SESSION, ids);
+        let PreparedOutcome::Response(output) = self
+            .handler
+            .dispatch_value_for_test(self.route, request)
+            .await
+        else {
+            panic!("kernel.chain did not respond");
+        };
+        response_bytes(&output)
+    }
+
+    /// The scope id of the second project, read back off its first row.
+    async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
+        let read = self
+            .call(
+                route,
+                read_request(project, "session-b", "explicit_search", None),
+            )
+            .await;
+        read["rows"][0]["scope_id"].as_str().unwrap().to_string()
+    }
+}
+
+/// A revise keeps the first id; the head is the successor at its revision (KR1).
+#[tokio::test]
+async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let before = daemon.chain(&["decision-object-1"]).await;
+    assert_eq!(
+        before["chains"],
+        json!([resolved(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+            true
+        )])
+    );
+    let revised = daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    assert_state(&revised, "available", None);
+    let after = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    let entry = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        true,
+    );
+    assert_eq!(after["chains"], json!([entry, entry]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Each memory merged into a new survivor is its own first id, and the
+/// survivor, created with two predecessors, is a first id of its own (KR2).
+#[tokio::test]
+async fn merged_memories_lead_to_a_survivor_that_starts_a_chain() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit(
+            "create",
+            vec![insert_decision(1), insert_decision(2)],
+            vec![],
+        )
+        .await;
+    let merged = daemon
+        .commit(
+            "merge",
+            vec![
+                supersede_decision(1, decision_spec(3)),
+                supersede_decision(2, decision_spec(3)),
+            ],
+            vec![],
+        )
+        .await;
+    assert_state(&merged, "available", None);
+    let chains = daemon
+        .chain(&[
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-3",
+        ])
+        .await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            resolved(
+                "decision-object-1",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+                true
+            ),
+            resolved(
+                "decision-object-2",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+                true
+            ),
+            resolved(
+                "decision-object-3",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+                true
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A later fold into a live survivor leads the folded id to it and leaves the
+/// survivor's first id as it was (KR2).
+#[tokio::test]
+async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let mut folded = decision_spec(3);
+    folded["source_revision"] = json!(1);
+    daemon
+        .commit(
+            "create",
+            vec![
+                insert_decision(1),
+                json!({"op": "insert_decision", "spec": folded}),
+            ],
+            vec![],
+        )
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let survivor = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        true,
+    );
+    let before = daemon.chain(&["decision-object-2"]).await;
+    assert_eq!(before["chains"], json!([survivor]));
+    let fold = daemon
+        .commit(
+            "fold",
+            vec![supersede_decision(3, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    assert_state(&fold, "available", None);
+    let after = daemon
+        .chain(&["decision-object-2", "decision-object-3"])
+        .await;
+    assert_eq!(
+        after["chains"],
+        json!([
+            survivor,
+            resolved(
+                "decision-object-3",
+                "decision-object-2",
+                "decision-object-1",
+                2,
+                true
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A retired memory still resolves, to a head that is not live (KR3).
+#[tokio::test]
+async fn a_retired_memory_resolves_to_a_head_that_is_not_live() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let retired = daemon
+        .commit(
+            "retire",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-2"})],
+            vec![],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let chains = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    let entry = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        false,
+    );
+    assert_eq!(chains["chains"], json!([entry, entry]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// An id inside another project's chain answers exactly as an id never
+/// written, and resolves on its own project's route (IS2).
+#[tokio::test]
+async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(5)],
+    )
+    .await;
+    assert_state(&created, "available", None);
+    let revise = vec![supersede_decision(5, decision_spec(6))];
+    let revised = commit_b(&daemon, route_b, &project_b, "revise-b", revise).await;
+    assert_state(&revised, "available", None);
+    let on_a = daemon
+        .chain(&["decision-object-5", "never-written", "decision-object-6"])
+        .await;
+    assert_eq!(on_a["chains"], json!([absent(), absent(), absent()]));
+    // The whole reply for the foreign id is the reply for an unwritten one, byte for byte.
+    assert_eq!(
+        daemon.chain_bytes(&["decision-object-5"]).await,
+        daemon.chain_bytes(&["never-written"]).await
+    );
+    // The comparison sees a difference where there is one.
+    assert_ne!(
+        daemon.chain_bytes(&["decision-object-1"]).await,
+        daemon.chain_bytes(&["never-written"]).await
+    );
+    let on_b = daemon
+        .chain_on(
+            route_b,
+            &project_b,
+            &["decision-object-5", "decision-object-1"],
+        )
+        .await;
+    assert_eq!(
+        on_b["chains"],
+        json!([
+            resolved(
+                "decision-object-5",
+                "decision-object-6",
+                "decision-object-5",
+                6,
+                true
+            ),
+            absent(),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Object `chain-<label>-<index>` of a store-written lineage, at revision `index + 1`.
+fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
+    let mut spec = store_decision(index, scope_id, &format!("chain-{label}-lineage"));
+    spec.decision_id = format!("chain-{label}-decision-{index}");
+    spec.object_id = format!("chain-{label}-{index}");
+    spec.source_revision = index + 1;
+    spec
+}
+
+/// Writes `chain-<label>-<index>` for each index of `indices`, one commit each:
+/// index 0 as a new decision, every other as the correction of the one before.
+fn extend_chain(
+    store: &kernel::KernelStore,
+    label: &str,
+    scope_id: &str,
+    indices: std::ops::RangeInclusive<i64>,
+) {
+    for index in indices {
+        store
+            .commit(intent(&format!("chain-{label}-{index}")), |envelope| {
+                let spec = chain_spec(label, index, scope_id);
+                if index == 0 {
+                    envelope.insert_decision(spec)?;
+                } else {
+                    envelope.correct_decision(&format!("chain-{label}-{}", index - 1), spec)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+}
+
+/// A walk that steps onto an object of another project answers `absent`, in
+/// each direction, as a row with no scope does.
+#[tokio::test]
+async fn a_walk_onto_another_projects_object_answers_absent() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(2)],
+    )
+    .await;
+    assert_state(&created, "available", None);
+    let scope_b = daemon.scope_id_on(route_b, &project_b).await;
+    extend_chain(&store, "x", &scope_a, 0..=0);
+    let before = daemon.chain(&["chain-x-0"]).await;
+    assert_eq!(
+        before["chains"],
+        json!([resolved("chain-x-0", "chain-x-0", "chain-x-0", 1, true)])
+    );
+    // The correction's successor names the second project's scope.
+    extend_chain(&store, "x", &scope_b, 1..=1);
+    let on_a = daemon.chain(&["chain-x-0", "chain-x-1"]).await;
+    assert_eq!(on_a["chains"], json!([absent(), absent()]));
+    let on_b = daemon
+        .chain_on(route_b, &project_b, &["chain-x-1", "chain-x-0"])
+        .await;
+    assert_eq!(on_b["chains"], json!([absent(), absent()]));
+    let mut unscoped = chain_spec("u", 0, &scope_a);
+    unscoped.scope_id = None;
+    store
+        .commit(intent("unscoped"), |envelope| {
+            envelope.insert_decision(unscoped)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        daemon.chain(&["chain-u-0"]).await["chains"],
+        json!([absent()])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A chain of 1,024 links resolves from either end; one link more leaves both
+/// ends `unresolved` on its own route and `absent` on another project's.
+#[tokio::test]
+async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    extend_chain(&store, "a", &scope_a, 0..=1024);
+    let at_bound = daemon.chain(&["chain-a-0", "chain-a-1024"]).await;
+    let entry = resolved("chain-a-0", "chain-a-1024", "chain-a-0", 1025, true);
+    assert_eq!(at_bound["chains"], json!([entry, entry]));
+    // 64 ids one link below the head read 4,095 rows each, 262,080 in all,
+    // which the request's row total holds.
+    let full = daemon.chain(&["chain-a-1023"; 64]).await;
+    assert_eq!(full["chains"], json!(vec![entry; 64]));
+
+    extend_chain(&store, "a", &scope_a, 1025..=1025);
+    let past = daemon
+        .chain(&[
+            "chain-a-0",
+            "chain-a-1025",
+            "never-written",
+            "decision-object-1",
+        ])
+        .await;
+    let unresolved = json!({"state": "unresolved"});
+    assert_eq!(
+        past["chains"],
+        json!([
+            unresolved,
+            unresolved,
+            absent(),
+            resolved(
+                "decision-object-1",
+                "decision-object-1",
+                "decision-object-1",
+                1,
+                true
+            ),
+        ])
+    );
+    assert_matches_route_fixture(&past, "chain-available-three-states.json");
+    let foreign = daemon
+        .chain_on(
+            route_b,
+            &project_b,
+            &["chain-a-0", "chain-a-1025", "never-written"],
+        )
+        .await;
+    assert_eq!(foreign["chains"], json!([absent(), absent(), absent()]));
+
+    // `chain-a-1` is 1,024 hops from its head and one from its first id, but
+    // its head is 1,025 from its own: the head's backward walk alone passes.
+    assert_eq!(
+        daemon.chain(&["chain-a-1"]).await["chains"],
+        json!([unresolved])
+    );
+    // Folded into a survivor written on its own, the chain's end leaves
+    // `chain-a-1` 1,025 hops forward and `chain-a-2` 1,024, with no backward
+    // walk from the survivor: the forward walk alone meets the bound.
+    let survivor = chain_spec("a", 2000, &scope_a);
+    store
+        .commit(intent("survivor"), |envelope| {
+            envelope.insert_decision(survivor.clone())?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("fold-into-survivor"), |envelope| {
+            envelope.correct_decision("chain-a-1025", survivor)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let folded = daemon.chain(&["chain-a-1", "chain-a-2"]).await;
+    assert_eq!(
+        folded["chains"],
+        json!([
+            unresolved,
+            resolved("chain-a-0", "chain-a-2000", "chain-a-2000", 2001, true),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The survivor's backward step reads all 4,096 folded rows, so 64 copies of
+/// its id exhaust the 262,144-row request budget and resolve. A folded id
+/// costs one row more, its step onto the survivor, so behind 63 copies it
+/// answers `unresolved`.
+#[tokio::test]
+async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let survivor = chain_spec("f", 5000, &scope_a);
+    store
+        .commit(intent("fold-sources"), |envelope| {
+            envelope.insert_decision(survivor.clone())?;
+            for index in 0..4096 {
+                envelope.insert_decision(chain_spec("f", index, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("folds"), |envelope| {
+            for index in 0..4096 {
+                envelope.correct_decision(&format!("chain-f-{index}"), survivor.clone())?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let entry = resolved("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001, true);
+    let full = daemon.chain(&["chain-f-5000"; 64]).await;
+    assert_eq!(full["chains"], json!(vec![entry.clone(); 64]));
+    let mut ids = vec!["chain-f-5000"; 63];
+    ids.push("chain-f-0");
+    let past = daemon.chain(&ids).await;
+    let mut expected = vec![entry; 63];
+    expected.push(json!({"state": "unresolved"}));
+    assert_eq!(past["chains"], json!(expected));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Each resolved entry of `chain-w-1` carries its 48 KiB first id twice and
+/// its 48 KiB head once, about 144 KiB, so 56 of them fit the reply's 8 MiB
+/// cap and the 57th and each later one answer `unresolved`.
+#[tokio::test]
+async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let first = "a".repeat(48 * 1024);
+    let head = "h".repeat(48 * 1024);
+    let mut specs = [0, 1, 2].map(|index| chain_spec("w", index, &scope_a));
+    specs[0].object_id.clone_from(&first);
+    specs[2].object_id.clone_from(&head);
+    let [start, middle, end] = specs;
+    store
+        .commit(intent("wide-0"), |envelope| {
+            envelope.insert_decision(start)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("wide-1"), |envelope| {
+            envelope.correct_decision(&first, middle)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("wide-2"), |envelope| {
+            envelope.correct_decision("chain-w-1", end)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let chains = daemon.chain(&["chain-w-1"; 64]).await;
+    let mut expected = vec![resolved(&first, &head, &first, 3, true); 56];
+    expected.extend(vec![json!({"state": "unresolved"}); 8]);
+    assert_eq!(chains["chains"], json!(expected));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A lookup of 64 ids is served and leaves the commit log's tip where it was;
+/// a commit moves it, so the comparison can see a write (KR4).
+#[tokio::test]
+async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let unwritten: Vec<String> = (0..62).map(|index| format!("never-{index}")).collect();
+    let mut ids = vec!["decision-object-1", "decision-object-2"];
+    ids.extend(unwritten.iter().map(String::as_str));
+    let tip = daemon.tip();
+    let chains = daemon.chain(&ids).await;
+    assert_eq!(daemon.tip(), tip);
+    let entries = chains["chains"].as_array().unwrap();
+    assert_eq!(entries.len(), 64);
+    let entry = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        true,
+    );
+    assert_eq!(entries[..2], [entry.clone(), entry]);
+    assert!(entries[2..].iter().all(|entry| *entry == absent()));
+    daemon
+        .commit("create-3", vec![insert_decision(3)], vec![])
+        .await;
+    assert_eq!(daemon.tip(), tip + 1);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A request with no ids, with 65, without the field or with an unknown field
+/// is refused as invalid parameters.
+#[tokio::test]
+async fn a_chain_request_outside_its_shape_is_refused() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let too_many: Vec<String> = (0..65).map(|index| format!("never-{index}")).collect();
+    let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
+    let mut missing = chain_request(&daemon.project, SESSION, &[]);
+    missing.as_object_mut().unwrap().remove("ids");
+    let mut unknown = chain_request(&daemon.project, SESSION, &["never-written"]);
+    unknown["idz"] = json!([]);
+    for request in [
+        chain_request(&daemon.project, SESSION, &[]),
+        chain_request(&daemon.project, SESSION, &too_many),
+        missing,
+        unknown,
+    ] {
+        let outcome = daemon
+            .handler
+            .dispatch_value_for_test(daemon.route, request)
+            .await;
+        assert!(
+            matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+            "{outcome:?}"
+        );
+    }
     daemon.handler.shutdown().await.unwrap();
 }

@@ -15,6 +15,8 @@ members = [
     "crates/retrieval",
     "crates/daemon",
     "crates/eval-core",
+    "crates/portable-gateway",
+    "crates/portable-contract",
     "packages/shm-native",
 ]
 exclude = ["crates/shm-transport/fuzz"]
@@ -60,7 +62,9 @@ retrieval = { path = "crates/retrieval" }
 tokenizer = { path = "crates/tokenizer" }
 host-runtime = { path = "crates/host-runtime" }
 lease = { path = "crates/lease" }
+portable-contract = { path = "crates/portable-contract" }
 shm-transport = { path = "crates/shm-transport", default-features = false }
+portable-gateway = { path = "crates/portable-gateway" }
 rusqlite = { version = "0.39", features = ["bundled", "hooks", "functions", "backup"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
