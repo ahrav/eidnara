@@ -2,7 +2,7 @@
  * Pi loads this extension once per session from `pi.extensions`.
  *
  * Session state lives in the Rust daemon; this entry reaches it through `HostModuleTransport`.
- * The extension retains only per-session UI state in process memory: the task-list snapshot and system prompt hash.
+ * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and typed input until its entry pairs.
  *
  * `loadPiConfig()` reads project config from `$cwd/.eidnara/eidnara.jsonc` and user config from `~/.config/eidnara/eidnara.jsonc`.
  * `loadPiConfig()` uses schema defaults when neither config file exists.
@@ -764,8 +764,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
-        // The new user entries are paired now; their offer leaves once the transform has run, so
-        // it holds the session's route no longer than the pass.
+        // The plugin sends the offer for the paired user entries after the transform runs.
         const offerTyped = prepareTypedOffer(sessionId, ctx);
         try {
             const deps = resolveCurrentProjectDeps(ctx);

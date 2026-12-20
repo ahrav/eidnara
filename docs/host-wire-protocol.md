@@ -908,8 +908,8 @@ own native row's role are both `assistant`. A transform of another serializer
 profile, one that carries no native rows, and one whose native rows and
 messages differ in number each yield no source. The native role names the kind
 of Pi entry; it does not show who composed the text of a `user` entry, so the
-user's text reaches memory capture from the Pi plugin alone, which reads what
-was typed from Pi's own input event.
+user's text reaches memory capture from the Pi plugin alone. The plugin offers
+what Pi's input event gave it as typed, else the entry's record or its stored text.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
@@ -1540,7 +1540,7 @@ accepted, and an abandoned source stores none.
 The source is one whose quotation can be the user's statement by its role and
 id (below): a message of the user role under its own message id that is no
 row Pi derives and no Pi bash execution. A fragment under a hashed id stores
-no block, and the plugins and the Pi transform checkpoint send a message over
+no block, and the plugins send a message over
 16 KiB as such fragments. A message that a client sends whole through
 `memory.capture`, under the message's own id, is read for blocks like any
 whole message. One request of that route holds at most 65,536 bytes of
