@@ -26,27 +26,33 @@ SHEBANG="^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+$ENV_WORD)*[[:space:]]
 QUOTE="[\"'\`]"
 PROGRAM="([^[:space:]\"'\`]*/)?python3?"
 
-# `grep` and `git grep` exit 1 on no match.
-lines() { git grep --cached --no-color -n -I -E "$@" || [ $? -eq 1 ]; }
+# `git grep` exits 1 on no match. It reports a blob it cannot read on stderr and
+# still exits 0 or 1, so any word on stderr is a failure too.
+search() {
+  local status=0 errors
+  { errors=$(git grep --cached --no-color -E "$@" 2>&1 >&3) || status=$?; } 3>&1
+  [ "$status" -le 1 ] && [ -z "$errors" ] || { printf '%s\n' "$errors" >&2; return 2; }
+}
 
 # Every path below is relative to the repository root.
 cd "$(git rev-parse --show-toplevel)"
 
-# `git grep` narrows the first-line pass to blobs that hold such a line, binary
-# ones too. `sed` reads each blob to its end: a reader that stops early breaks
-# the pipe and fails the pipeline of a large file.
+# A command substitution runs without errexit and without the ERR trap: the `&&`
+# joins carry a failed pass to the assignment, where the trap turns it into
+# exit 2. The first-line pass reads only blobs that hold such a line, binary
+# ones too. `sed` and `grep -c` read to the end: a reader that stops early
+# breaks the pipe of a large blob or a long line, and that is a failed read.
 offenders=$(
   { git ls-files -z | { grep -z -i -E -e '\.(py|pyi|pyw|ipynb)$' || [ $? -eq 1 ]; } | tr '\0' '\n'; } &&
-    { git grep --cached --no-color -a -l -z -i -E -e "$SHEBANG" || [ $? -eq 1 ]; } |
+    search -a -l -z -i -e "$SHEBANG" |
     while IFS= read -r -d '' file; do
-      if git cat-file blob ":0:$file" | sed -n 1p | grep -q -i -E -e "$SHEBANG"; then
-        printf '%s\n' "$file"
-      fi
+      count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
+      [ "$count" -eq 0 ] || printf '%s\n' "$file"
     done &&
-    lines -e "Command::new\\([[:space:]]*\"$PROGRAM\"" -- '*.rs' &&
-    lines -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
+    search -n -I -e "Command::new\\([[:space:]]*\"$PROGRAM\"" -- '*.rs' &&
+    search -n -I -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
       -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
-    lines -e "(^|[;&|(]|run:|:[[:space:]]*\")[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM([[:space:]]|\\\\?\"|\$)" \
+    search -n -I -e "(^|[;&|(]|run:|:[[:space:]]*\")[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM([[:space:]]|\\\\?\"|\$)" \
       -- '*.sh' .githooks .github/workflows '*package.json'
 )
 if [ -n "$offenders" ]; then

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -81,6 +81,7 @@ test.each([
     // than a pipe buffer, and under `pipefail` that reads as no match.
     ["a blob larger than a pipe buffer", `#!/usr/bin/env ${PY}3\n${"filler\n".repeat(40_000)}`],
     ["a binary blob", `#!/usr/bin/env ${PY}3\n\0\0archive`],
+    ["a line longer than a pipe buffer", `#!/usr/bin/env ${PY}3 ${"x".repeat(100_000)}\n`],
 ])("refuses a first line that starts Python with %s", (_form, content) => {
     track("bin/tool", `${content}not a program\n`);
     expectRefused("bin/tool\n");
@@ -117,6 +118,31 @@ test("accepts files that only look close or only mention Python", () => {
 
 test("accepts the repository's own tree, where many files mention Python", () => {
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
+});
+
+// Each tool fails alone, with a status no caller reads as a match, while a
+// candidate waits for its first-line read.
+test.each(["grep", "sed", "tr"])("exits 2 where %s fails, alone and through the entry", (tool) => {
+    mkdirSync(join(repo, "shim"));
+    writeFileSync(join(repo, "shim", tool), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    track("bin/tool", `#!/usr/bin/env ${PY}3\n`);
+    const env = { PATH: `${join(repo, "shim")}:${process.env.PATH}` };
+    for (const entry of [{}, { script: ENTRY }, { script: ENTRY, args: ["--staged"] }]) {
+        expect(run({ ...entry, env }).status).toBe(2);
+    }
+});
+
+test("exits 2 where git cannot read a blob it searches", () => {
+    git(["update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},src/gone.rs`]);
+    const { status, stderr } = run();
+    expect(status).toBe(2);
+    expect(stderr).toContain("src/gone.rs");
+});
+
+test("scans the whole index from a subdirectory", () => {
+    mkdirSync(join(repo, "sub"));
+    track("tools/gen.py");
+    expectRefused("tools/gen.py\n", { cwd: join(repo, "sub") });
 });
 
 // Under a UTF-8 locale `grep` takes a name with a byte outside UTF-8 for binary
