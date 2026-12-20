@@ -681,6 +681,9 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
         (format!("{open}{other}{}", find("y", r#"{"includes": ["other"], "equal_to": "x"}"#)), "an earlier call it equals: \"other\" is not declared"),
         (format!("{}{correct}{}", read("x", latest, "{}"), read("y", latest, r#"{"outcome": "content", "memory": "kept", "equal_to": "x"}"#)), "at another revision"),
         (format!("{}{correct}{}", find("x", r#"{"includes": ["kept"]}"#), find("y", r#"{"equal_to": "x"}"#)), "found its memory at another revision"),
+        (format!("{}{}", find("x", "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), find("y", r#"{"equal_to": "x"}"#)), "form or sources rule out"),
+        (format!("{open}{}", find("y", r#"{"equal_to": "x"}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#)), "form or sources rule out"),
+        (format!("{}{}", read("x", latest, "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), read("y", latest, r#"{"equal_to": "x"}"#)), "form rules out"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));

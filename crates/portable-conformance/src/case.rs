@@ -680,8 +680,19 @@ impl Case {
                 let held = &class.expect;
                 let ranked = held.before.iter().flat_map(|(a, b)| [a.clone(), b.clone()]);
                 let found: Vec<String> = held.includes.iter().cloned().chain(ranked).collect();
+                let reply = find.reply();
                 for member in &class.calls {
                     let (call, then) = &**member;
+                    let found_both =
+                        !matches!((call.reply(), reply), (Some(true), _) | (_, Some(true)));
+                    let forced = call.reply() == Some(false) || reply == Some(false);
+                    if clash(&call.reply(), &reply)
+                        || (found_both && forced && call.sources != find.sources)
+                    {
+                        return Err(
+                            "a Find equals an answer its request's form or sources rule out".into(),
+                        );
+                    }
                     if found
                         .iter()
                         .any(|m| then.corrections(m) != declared.corrections(m))
@@ -734,6 +745,9 @@ impl Case {
                     |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
                 for member in &class.calls {
                     let (call, then) = &**member;
+                    if clash(&call.reply(), &read.reply()) {
+                        return Err("a Read equals an answer its request's form rules out".into());
+                    }
                     if corrections(then) != corrections(declared) {
                         return Err(
                             "a Read equals an answer of its memory at another revision".into()
@@ -755,6 +769,54 @@ impl Case {
             }
         }
         Ok(())
+    }
+}
+
+impl FindCall {
+    /// The call's request line with placeholder ids.
+    fn placeholder(&self) -> Vec<u8> {
+        let request = FindRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            query: self.query.clone(),
+            sources: self.sources.clone(),
+            limit: self.limit,
+            deadline_ms: self.deadline_ms,
+            candidates: self.candidates.clone(),
+        };
+        let extra = self.extra.clone();
+        Sent { request, extra }.line()
+    }
+
+    /// Whether the call's form forces a refusal (`true`) or an answer (`false`); a well-formed Find with candidates
+    /// may meet either.
+    fn reply(&self) -> Option<bool> {
+        match decode_request(&self.placeholder()) {
+            Err(_) => Some(true),
+            Ok(_) if self.candidates.is_some() => None,
+            Ok(_) => Some(false),
+        }
+    }
+}
+
+impl ReadCall {
+    /// The call's request line with placeholder ids.
+    fn placeholder(&self) -> Vec<u8> {
+        let request = ReadRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            source: self.source.clone(),
+            key: "k".into(),
+            revision: 0,
+            deadline_ms: self.deadline_ms,
+        };
+        let extra = self.extra.clone();
+        Sent { request, extra }.line()
+    }
+
+    /// Whether the call's form forces a refusal (`true`) or an answer (`false`).
+    fn reply(&self) -> Option<bool> {
+        Some(decode_request(&self.placeholder()).is_err())
     }
 }
 
@@ -882,20 +944,7 @@ impl FindExpect {
             return Err("the expected reports name the requested sources in order".into());
         }
         declared.known_bound(find.handle_of.as_ref())?;
-        let request = FindRequest {
-            request_id: "r".into(),
-            handle: "h".into(),
-            query: find.query.clone(),
-            sources: find.sources.clone(),
-            limit: find.limit,
-            deadline_ms: find.deadline_ms,
-            candidates: find.candidates.clone(),
-        };
-        let line = Sent {
-            request,
-            extra: find.extra.clone(),
-        }
-        .line();
+        let line = find.placeholder();
         // A provider refuses `candidates` it does not serve, so such a Find may be refused whatever its line.
         let may_be_refused = find.candidates.is_some();
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
@@ -1036,19 +1085,7 @@ impl ReadExpect {
             _ => {}
         }
         declared.known_bound(read.handle_of.as_ref())?;
-        let request = ReadRequest {
-            request_id: "r".into(),
-            handle: "h".into(),
-            source: read.source.clone(),
-            key: "k".into(),
-            revision: 0,
-            deadline_ms: read.deadline_ms,
-        };
-        let line = Sent {
-            request,
-            extra: read.extra.clone(),
-        }
-        .line();
+        let line = read.placeholder();
         meetable(&line, self.refused, self.outcome.is_some(), false)?;
         let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
         let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
