@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "6212f089a21f31065fbbfcf6874e43e1db3b6417c7af4f1b3601ccbfc6a57491";
+    "91cff3bdf8fe6846eb92516fe18b097883b199a93383e395163f189f9ea782b5";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -4080,9 +4080,12 @@ const STORE_ROWS_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM object_registry
 /// walk stops where the chunk is full, so it passes every other row of the store only when the rows that name
 /// a matching scope are too few to fill the chunk. The read by commits lists each of those rows once a chunk. So
 /// the commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
-/// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
-/// past `min_rows`, and it takes every decision and observation stored under a matching scope, retired, hidden
-/// and newer than the snapshot alike.
+/// other rows. The rows that name a matching scope are counted in two tables apart: the decisions stored under a
+/// matching scope, and the observations stored under one, retired, hidden and newer than the snapshot alike. Each
+/// count stops at `min_rows + 1` rows, so their sum passes `min_rows` exactly where the rows of the two tables
+/// together do. The rows of the store are counted by the registry's highest row id, which stands for every
+/// object the store has registered (decisions, observations, scopes, domains and the rest), at the snapshot or
+/// after it.
 fn scope_rows_are_few(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
