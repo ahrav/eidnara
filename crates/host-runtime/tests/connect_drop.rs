@@ -17,6 +17,10 @@ use support::TestHost;
 use tokio::task::coop;
 
 const PROBE_BUDGET: Duration = Duration::from_secs(10);
+/// The interval at which a connect the daemon refused is tried again.
+const RETRY_INTERVAL: Duration = Duration::from_millis(20);
+/// Five of the daemon's 10 ms looks for a peer's release of its rings.
+const RECLAIM_PAUSE: Duration = Duration::from_millis(50);
 /// Tokio's cooperative budget per poll of a task, the root of `block_on` among them.
 const COOP_BUDGET: usize = 128;
 /// A connect spawns its writer and its reader task.
@@ -32,10 +36,12 @@ enum Stop {
 }
 
 /// Polls `connect` with one unit of cooperative budget a poll, so a budgeted
-/// leaf that completes is followed by a yield at the next. It counts those
-/// yields, which a wait on I/O does not shift, and drops `connect` at its
-/// `ahead_stop`-th yield ahead of the writer and reader spawns or, once they
-/// have run on the fresh runtime, at its `behind_stop`-th yield behind them.
+/// leaf that completes is followed by a yield at the next. It counts the polls
+/// that end with the unit spent and drops `connect` at its `ahead_stop`-th
+/// such yield ahead of the writer and reader spawns or, once they have run on
+/// the fresh runtime, at its `behind_stop`-th yield behind them. A read that
+/// finds stale readiness spends a unit of its own, so the count ahead of the
+/// spawns can differ by one between runs; behind them no await waits on I/O.
 struct DropAt<F> {
     connect: Option<Pin<Box<F>>>,
     ahead_stop: usize,
@@ -44,28 +50,33 @@ struct DropAt<F> {
     behind: usize,
 }
 
+/// Spends all but one unit of the poll's cooperative budget, and fails loudly
+/// when the budget is not the size the sweep assumes.
+fn leave_one_unit(cx: &mut Context<'_>) {
+    for _ in 1..COOP_BUDGET {
+        let Poll::Ready(unit) = coop::poll_proceed(cx) else {
+            panic!("the budget per poll is smaller than {COOP_BUDGET}");
+        };
+        unit.made_progress();
+    }
+    // An unspent unit is restored when its guard drops without progress.
+    let last = coop::poll_proceed(cx);
+    assert!(
+        last.is_ready() && !coop::has_budget_remaining(),
+        "the budget per poll is not {COOP_BUDGET}"
+    );
+    drop(last);
+    assert!(
+        coop::has_budget_remaining(),
+        "an unspent unit was not restored"
+    );
+}
+
 impl<F: Future<Output = Result<Client, ClientError>>> Future for DropAt<F> {
     type Output = Stop;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Stop> {
-        for _ in 1..COOP_BUDGET {
-            let Poll::Ready(unit) = coop::poll_proceed(cx) else {
-                panic!("the budget per poll is smaller than {COOP_BUDGET}");
-            };
-            unit.made_progress();
-        }
-        // An unspent unit is restored when its guard drops without progress.
-        let last = coop::poll_proceed(cx);
-        assert!(
-            last.is_ready() && !coop::has_budget_remaining(),
-            "the budget per poll is not {COOP_BUDGET}"
-        );
-        drop(last);
-        assert!(
-            coop::has_budget_remaining(),
-            "an unspent unit was not restored"
-        );
-
+        leave_one_unit(cx);
         let this = &mut *self;
         let connect = this.connect.as_mut().expect("polled after its stop");
         if let Poll::Ready(result) = connect.as_mut().poll(cx) {
@@ -107,7 +118,7 @@ async fn probe(path: &Path, stop: &str) -> Duration {
                 break;
             }
             Err(_) if started.elapsed() < PROBE_BUDGET => {
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                tokio::time::sleep(RETRY_INTERVAL).await;
             }
             Err(error) => panic!(
                 "a connect dropped at {stop} left its connection taken past {PROBE_BUDGET:?}: \
@@ -145,8 +156,11 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
     let (mut stops_ahead, mut stops_behind) = (0, 0);
     let mut longest_probe = Duration::ZERO;
     // A probe's close returns before the daemon has reclaimed it, so a run
-    // that starts at once can be refused after authentication; it took no
-    // connection and runs again at the same stop.
+    // that starts at once can be refused after authentication. The sweep
+    // pauses past the daemon's reclamation before each run; a refused run that
+    // ends in an error took no connection and runs again at the same stop, and
+    // one dropped at the yield right after authentication is not told apart
+    // from a granted one.
     let mut refused_until = Instant::now() + PROBE_BUDGET;
     loop {
         // The client's runtime stays alive through the probe, so tasks a drop
@@ -192,7 +206,7 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
                 break;
             }
             Stop::Completed { result: Err(_), .. } if Instant::now() < refused_until => {
-                std::thread::sleep(Duration::from_millis(20));
+                std::thread::sleep(RETRY_INTERVAL);
                 continue;
             }
             Stop::Completed {
@@ -200,15 +214,18 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
             } => panic!("a connect run kept failing: {error}"),
         };
         longest_probe = longest_probe.max(client_runtime.block_on(probe(&path, &name)));
+        std::thread::sleep(RECLAIM_PAUSE);
         refused_until = Instant::now() + PROBE_BUDGET;
     }
     assert_eq!(
         stops_behind, 2,
         "the sweep did not stop at both slot awaits"
     );
+    // Discovery, dial, authentication, ring grant, bridge start and commit
+    // each yield at least once.
     assert!(
-        stops_ahead > 0,
-        "the sweep stopped at no earlier suspension"
+        stops_ahead >= 6,
+        "the sweep stopped at fewer earlier suspensions than the connect's phases"
     );
     eprintln!(
         "{stops_ahead} stops ahead of the spawns, {stops_behind} behind them, \
