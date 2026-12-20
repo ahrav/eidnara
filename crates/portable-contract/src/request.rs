@@ -1,5 +1,6 @@
-//! Requests are closed: a line decodes only when it holds exactly the fields and words the contract defines,
-//! each within its bounds.
+//! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
+//! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
+//! name form, and a candidate's source is one of its Find's sources.
 
 use std::collections::HashSet;
 
@@ -17,7 +18,8 @@ use crate::{
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
 /// these types checks field names and JSON types but no range, and it also reads a struct from a JSON array, so a
-/// provider decodes request lines through `decode_request`.
+/// provider decodes request lines through `decode_request`. The derived `Debug` of a request and of a candidate
+/// prints the handle, the query, the workspace id and the fields it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -40,7 +42,7 @@ pub struct BindRequest {
     /// The sources the host allows this binding.
     pub sources: Vec<String>,
     /// The operations the host allows this binding: words of the source-name form. A word the build does not
-    /// know is allowed here and served nowhere, so a host of a later version can bind to any build.
+    /// know is allowed here and served nowhere, so a host that knows a later build's words can bind to any build.
     pub operations: Vec<String>,
     /// Where the host's session runs. Without `existing_project` it identifies nothing and nothing of it reaches
     /// the daemon; with it, it names the existing project the binding reaches, so a host sets both from its own
@@ -131,16 +133,16 @@ pub struct Malformed {
     pub request_id: Option<String>,
 }
 
-/// Decodes one request line, given with or without its newline.
+/// Decodes one request line, given with or without its line feed.
 ///
-/// A line over [`MAX_LINE_BYTES`] with its newline, or one that is not UTF-8, is refused unread, so its refusal
-/// carries no request id. Every other line is refused when it does not parse as exactly one request object,
-/// when a field is unknown, repeated, missing or of another JSON type, when a number is not an integer, or when
-/// a value is out of range. The provider then refuses `candidates` for a source it does not list with
-/// `candidates: true`, before it weighs the handle.
+/// A line of [`MAX_LINE_BYTES`] bytes or more before its line feed, one that holds a line feed within it, or one
+/// that is not UTF-8, is refused unread, so its refusal carries no request id. Every other line is refused when it
+/// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
+/// type, when a number is not an integer, or when a value is out of range. The provider then refuses `candidates`
+/// for a source it does not list with `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES || std::str::from_utf8(line).is_err() {
+    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
         return Err(Malformed { request_id: None });
     }
     let refused = || Malformed {
@@ -176,7 +178,7 @@ impl Request {
         }
     }
 
-    fn in_range(&self) -> bool {
+    pub(crate) fn in_range(&self) -> bool {
         bytes_within(self.request_id(), REQUEST_ID_BYTES)
             && match self {
                 Self::Bind(bind) => bind.in_range(),
@@ -227,11 +229,11 @@ impl FindRequest {
 
 impl Candidate {
     fn in_range(&self) -> bool {
-        let field_bytes: usize = self.fields.iter().map(String::len).sum();
         bytes_within(&self.key, KEY_BYTES)
             && self.revision <= MAX_REVISION
             && self.fields.len() <= MAX_CANDIDATE_FIELDS
-            && field_bytes <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
+            && self.fields.iter().map(String::len).sum::<usize>()
+                <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
     }
 }
 
@@ -295,9 +297,7 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
             else {
                 return Err(A::Error::invalid_length(0, &self));
             };
-            if map.next_key::<IgnoredAny>()?.is_some() {
-                return Err(A::Error::invalid_length(2, &self));
-            }
+            // The parser's own end of the map refuses a second outer member.
             Ok(Loose(request_id))
         }
     }
