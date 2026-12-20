@@ -1736,6 +1736,7 @@ impl<'a> LimitedConnection<'a> {
                         tx: Some(tx),
                         connection: &self.connection,
                         limit: &self.limit,
+                        busy_timeout_ms: self.busy_timeout_ms,
                     });
                 }
                 Err(error)
@@ -1743,13 +1744,7 @@ impl<'a> LimitedConnection<'a> {
                         && error.sqlite_error_code()
                             == Some(rusqlite::ffi::ErrorCode::DatabaseBusy) =>
                 {
-                    self.limit.check()?;
-                    if self.busy_timeout_ms.is_some_and(|timeout| {
-                        started.elapsed().as_millis() >= u128::try_from(timeout).unwrap_or(0)
-                    }) {
-                        return Err(KernelError::Busy);
-                    }
-                    std::thread::sleep(WRITER_ACQUIRE_POLL);
+                    busy_backoff(&self.limit, self.busy_timeout_ms, started)?;
                 }
                 Err(error) => return Err(super::map_sqlite(error)),
             }
@@ -1757,13 +1752,50 @@ impl<'a> LimitedConnection<'a> {
     }
 }
 
+/// One wait between tries at a busy SQLite lock: [`KernelError::Deadline`] once `limit` says stop, and
+/// [`KernelError::Busy`] once the tries have lasted the reader's own busy timeout since `started`.
+fn busy_backoff(
+    limit: &AcquireLimit,
+    busy_timeout_ms: Option<i64>,
+    started: Instant,
+) -> Result<(), KernelError> {
+    limit.check()?;
+    if busy_timeout_ms.is_some_and(|timeout| {
+        started.elapsed().as_millis() >= u128::try_from(timeout).unwrap_or(0)
+    }) {
+        return Err(KernelError::Busy);
+    }
+    std::thread::sleep(WRITER_ACQUIRE_POLL);
+    Ok(())
+}
+
 pub(crate) struct LimitedTransaction<'a> {
     tx: Option<Transaction<'a>>,
     connection: &'a Connection,
     limit: &'a AcquireLimit,
+    busy_timeout_ms: Option<i64>,
 }
 
 impl LimitedTransaction<'_> {
+    /// Runs `first`, the statement that takes a deferred transaction's read lock, again while it answers
+    /// [`KernelError::Busy`]. A limited reader's busy timeout is zero, so the wait SQLite's busy handler makes
+    /// on a plain reader is made here, with the limit asked between tries: the statement is tried for as long
+    /// as the reader's own busy timeout, and a wait the limit stops answers [`KernelError::Deadline`].
+    pub(crate) fn retry_busy<T>(
+        &self,
+        mut first: impl FnMut() -> Result<T, KernelError>,
+    ) -> Result<T, KernelError> {
+        let started = Instant::now();
+        loop {
+            match first() {
+                Err(KernelError::Busy) if self.limit.has_control() => {
+                    busy_backoff(self.limit, self.busy_timeout_ms, started)?;
+                }
+                result => return result,
+            }
+        }
+    }
+
     pub(crate) fn commit(mut self) -> Result<(), KernelError> {
         self.limit.check()?;
         if self.limit.has_control() {

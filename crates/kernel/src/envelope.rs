@@ -2216,7 +2216,9 @@ pub(super) enum SnapshotReader<'b> {
     Waited(&'b crate::applicability::EvalBudget),
     /// The wait and every statement end there: the reader's progress handler asks the budget as the
     /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
-    /// `LimitedConnection::new`), so a statement that meets a busy lock answers [`KernelError::Busy`] at once.
+    /// `LimitedConnection::new`): the snapshot's first statement, which takes its read lock, is tried again at
+    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries, and a
+    /// later statement that meets a busy lock answers [`KernelError::Busy`] at once.
     Limited(&'b crate::applicability::EvalBudget),
 }
 
@@ -2243,7 +2245,7 @@ impl KernelStore {
         let limit = budget.acquire_limit();
         let mut reader = self.reader_with_limit(&limit)?;
         let tx = reader.transaction(TransactionBehavior::Deferred)?;
-        let tip = crate::slice::snapshot_tip(&tx, requested)?;
+        let tip = tx.retry_busy(|| crate::slice::snapshot_tip(&tx, requested))?;
         let result = read(&tx, tip);
         let result = limit.check().and(result)?;
         tx.commit()?;
