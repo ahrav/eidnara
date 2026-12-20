@@ -1225,18 +1225,21 @@ impl Equal<Class<FindExpect, FindCall>> {
 
     /// The count of results of a class's answer: the one the case states, or one carried from a Find that a call of
     /// the class is a prefix of, cut at that call's limit. Each class is entered once, so a cycle of prefix edges
-    /// ends.
-    fn count(&self, class: usize, seen: &mut [bool]) -> Option<usize> {
-        let held = &self.held[class];
-        held.expect.count.or_else(|| {
-            if std::mem::replace(&mut seen[class], true) {
-                return None;
+    /// ends. The explicit worklist keeps call-stack usage independent of prefix-chain length.
+    fn count(&self, class: usize) -> Option<usize> {
+        let (mut seen, mut open) = (vec![false; self.held.len()], vec![(class, usize::MAX)]);
+        while let Some((at, cut)) = open.pop() {
+            let held = &self.held[at];
+            if let Some(count) = held.expect.count {
+                return Some(count.min(cut));
+            } else if !std::mem::replace(&mut seen[at], true) {
+                open.extend(held.calls.iter().rev().filter_map(|member| {
+                    let longer = self.class[member.call.expect.prefix_of.as_ref()?];
+                    Some((longer, cut.min(member.call.limit as usize)))
+                }));
             }
-            held.calls.iter().find_map(|member| {
-                let longer = self.class[member.call.expect.prefix_of.as_ref()?];
-                Some(self.count(longer, seen)?.min(member.call.limit as usize))
-            })
-        })
+        }
+        None
     }
 
     /// Refuses a prefix, a call of the class at `index`, that no answer can meet against the class of the longer
@@ -1259,11 +1262,11 @@ impl Equal<Class<FindExpect, FindCall>> {
         let cut = |count: usize| count.min(find.limit as usize);
         // The longer answer holds its count of results, stated or carried, and no more than the least limit of its
         // class; the prefix holds them, or at least the memories found among them, up to its own limit.
-        let carried = self.count(of, &mut vec![false; self.held.len()]);
+        let carried = self.count(of);
         let (count, fewest) = (carried.map(cut), cut(found.len()));
         let room = count.unwrap_or(cut(most));
         let whole = carried.unwrap_or(most).min(most) <= find.limit as usize;
-        let own = self.count(index, &mut vec![false; self.held.len()]);
+        let own = self.count(index);
         let off = |count: usize| count < fewest || count > room;
         let over = count.unwrap_or(fewest) > class.limit as usize || own.is_some_and(off);
         let crossed = (prefix.found().iter()).any(|memory| longer.excludes.contains(memory))

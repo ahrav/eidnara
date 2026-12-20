@@ -1143,7 +1143,9 @@ fn l1_a_class_that_needs_a_found_answer_is_answered_to_one_list_of_sources() {
                 "g",
                 one,
                 5,
-                &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x", "refused": "malformed_request"}}"#),
+                &format!(
+                    r#"{CANDIDATE}, "expect": {{"equal_to": "x", "refused": "malformed_request"}}"#
+                ),
             )),
             Some(FORM),
         ),
@@ -1512,6 +1514,31 @@ fn diamonds(levels: u32) -> String {
     (0..=levels)
         .flat_map(|level| [class(level, "a"), class(level, "b")])
         .collect()
+}
+
+/// Each `equal_to` gives the next `prefix_of` a target of limit 2, so the chain grows while every limit stays at 1 or
+/// 2.
+#[test]
+fn a_chain_of_prefixes_loads_on_a_small_stack_whatever_its_length() {
+    let levels = 200;
+    let find = |limit: u32, rest: String| find_on("g", r#"["memory"]"#, limit, &rest);
+    let mut steps = find(2, r#""name": "a0", "expect": {}"#.into());
+    for level in 1..=levels {
+        let above = level - 1;
+        steps += &find(
+            1,
+            format!(r#""name": "p{level}", "expect": {{"prefix_of": "a{above}"}}"#),
+        );
+        let name = match level < levels {
+            true => format!(r#""name": "a{level}", "#),
+            false => String::new(),
+        };
+        steps += &find(2, format!(r#"{name}"expect": {{"equal_to": "p{level}"}}"#));
+    }
+    let case = base("", &steps);
+    let small = std::thread::Builder::new().stack_size(64 * 1024);
+    let refusal = small.spawn(move || case_refusal(&case)).unwrap();
+    assert_eq!(refusal.join().unwrap(), None);
 }
 
 #[test]
