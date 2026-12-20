@@ -9,8 +9,9 @@ use portable_conformance::{
     Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases, run_dir,
 };
 use portable_contract::{
-    BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness, Gap,
-    MemoryContent, Operation, ReadAnswer, ReadRequest, Refusal, query_terms,
+    BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult,
+    Freshness, Gap, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, query_terms,
 };
 use serde_json::Map;
 
@@ -21,7 +22,11 @@ fn fixtures() -> Vec<Case> {
 }
 
 fn release_run(provider: &mut dyn Provider) -> Report {
-    run_dir(provider, &fixtures_dir(), HOST_REVISION).expect("the case files load")
+    let report = run_dir(provider, &fixtures_dir(), HOST_REVISION).expect("the case files load");
+    let reported: Vec<String> = report.cases.iter().map(|case| case.name.clone()).collect();
+    let loaded: Vec<String> = fixtures().into_iter().map(|case| case.name).collect();
+    assert_eq!(reported, loaded);
+    report
 }
 
 fn derived_find() -> Needed {
@@ -42,11 +47,32 @@ fn every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved() {
 
 #[test]
 fn without_the_derived_source_the_stale_cases_alone_go_unserved_and_the_rest_pass() {
+    let expects_stale = |case: &Case| {
+        (case.steps.iter()).any(|step| match step {
+            Step::Find(find) => (find.expect.sources.iter().flatten()).any(|report| {
+                matches!(
+                    report.coverage,
+                    Coverage::Complete {
+                        freshness: Freshness::Stale
+                    } | Coverage::Partial {
+                        freshness: Freshness::Stale,
+                        ..
+                    }
+                )
+            }),
+            _ => false,
+        })
+    };
     let stale: HashSet<String> = (fixtures().into_iter())
+        .filter(expects_stale)
+        .map(|case| case.name)
+        .collect();
+    let tagged: HashSet<String> = (fixtures().into_iter())
         .filter(|case| case.capability == Some(derived_find()))
         .map(|case| case.name)
         .collect();
-    assert!(!stale.is_empty(), "a case names the derived source");
+    assert!(!stale.is_empty(), "a case expects stale");
+    assert_eq!(tagged, stale, "the cases that name the derived source");
     let report = release_run(&mut ScriptedProvider::without_derived_source());
     for case in &report.cases {
         let expected = if stale.contains(&case.name) {
@@ -119,8 +145,6 @@ fn expected(cases: &[Case]) -> Expected {
 
 #[test]
 fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
-    // The words the contract defines that no statement of the case format builds: the reserved path (ID3) and
-    // the deadline and interrupted-read gaps (FD3). Every other word has a case.
     const LEFT_OUT: [&str; 3] = ["ReservedPathPresent", "Deadline", "ReadInterrupted"];
     let named = |words: Vec<String>| -> HashSet<String> {
         (words.into_iter())
@@ -188,10 +212,26 @@ fn opened() -> ScriptedProvider {
 }
 
 fn put(provider: &mut ScriptedProvider, workspace: &str, summary: &str) -> Stored {
+    put_content(
+        provider,
+        workspace,
+        "DECISION",
+        summary,
+        "a memory the test puts",
+    )
+}
+
+fn put_content(
+    provider: &mut ScriptedProvider,
+    workspace: &str,
+    category: &str,
+    summary: &str,
+    rationale: &str,
+) -> Stored {
     let content = MemoryContent {
-        category: "DECISION".into(),
+        category: category.into(),
         summary: summary.into(),
-        rationale: "a memory the test puts".into(),
+        rationale: rationale.into(),
     };
     let memory = Memory {
         content,
@@ -211,10 +251,10 @@ fn seed(provider: &mut ScriptedProvider, statement: Statement) -> Stored {
     (provider.seed(&statement).expect("the statement applies")).expect("the memory is stored")
 }
 
-fn bind(provider: &mut ScriptedProvider, gateway: &str, operations: &[&str]) -> BindBody {
+fn bind(provider: &mut ScriptedProvider, operations: &[&str], versions: Vec<u32>) -> BindBody {
     let request = BindRequest {
-        request_id: format!("bind-{gateway}"),
-        versions: vec![1],
+        request_id: "bind".into(),
+        versions,
         workspace: "a".into(),
         principal: "p".into(),
         host_session: "s".into(),
@@ -227,13 +267,13 @@ fn bind(provider: &mut ScriptedProvider, gateway: &str, operations: &[&str]) -> 
         existing_project: false,
     };
     (provider
-        .bind(gateway, &sent(request))
+        .bind("g", &sent(request))
         .expect("the call completes"))
     .body
 }
 
 fn handle(provider: &mut ScriptedProvider) -> String {
-    match bind(provider, "g", &["find", "read"]) {
+    match bind(provider, &["find", "read"], vec![1]) {
         BindBody::Bound { handle, .. } => handle,
         refused => panic!("{refused:?}"),
     }
@@ -317,5 +357,95 @@ fn correct(stored: &Stored) -> Statement {
         revision: stored.revision,
         summary: "kilo".into(),
         rationale: "the corrected memory".into(),
+    }
+}
+
+#[test]
+fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions() {
+    let mut provider = opened();
+    let capability = |source: &str, operations: Vec<Operation>| Capability {
+        source: source.into(),
+        operations,
+        candidates: false,
+    };
+    let refused = BindBody::Refused {
+        refusal: Refusal::UnsupportedVersion,
+        versions: Some(vec![1]),
+    };
+    assert_eq!(bind(&mut provider, &["find"], vec![9, 4]), refused);
+    match bind(&mut provider, &["find"], vec![1]) {
+        BindBody::Bound { capabilities, .. } => assert_eq!(
+            capabilities,
+            [
+                capability("memory", vec![Operation::Find, Operation::Read]),
+                capability("derived", vec![Operation::Find]),
+            ]
+        ),
+        refused => panic!("{refused:?}"),
+    }
+}
+
+fn results(provider: &mut ScriptedProvider, handle: &str, limit: u32) -> Vec<FindResult> {
+    match find(provider, handle, "kilo", limit).body {
+        FindBody::Found { results, .. } => results,
+        refused => panic!("{refused:?}"),
+    }
+}
+
+#[test]
+fn a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit() {
+    let mut provider = opened();
+    for _ in 0..4 {
+        put(&mut provider, "a", "kilo");
+    }
+    let handle = handle(&mut provider);
+    let all = results(&mut provider, &handle, 4);
+    assert_eq!(all.len(), 4);
+    assert_eq!(results(&mut provider, &handle, 2), all[..2]);
+}
+
+#[test]
+fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "kilo");
+    let handle = handle(&mut provider);
+    let changed = ReadOutcome::Changed {
+        key: stored.key.clone(),
+        revision: stored.revision,
+    };
+    let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
+    assert_eq!(answer.body, ReadBody::Answered(changed));
+}
+
+#[test]
+fn a_text_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
+    let mut provider = opened();
+    let long = |prefix: &str, bytes: usize| format!("{prefix}{}", "x".repeat(bytes - prefix.len()));
+    let past = MAX_TEXT_FIELD_BYTES + 1;
+    let kept = put_content(
+        &mut provider,
+        "a",
+        "DECISION",
+        &long("kilo ", MAX_TEXT_FIELD_BYTES),
+        "r",
+    );
+    let hidden = [
+        put_content(&mut provider, "a", "DECISION", &long("kilo ", past), "r"),
+        put_content(&mut provider, "a", "DECISION", "kilo", &long("", past)),
+        put_content(&mut provider, "a", &long("", past), "kilo", "r"),
+    ];
+    let handle = handle(&mut provider);
+    let found: Vec<String> = (results(&mut provider, &handle, 5).into_iter())
+        .map(|result| result.key)
+        .collect();
+    assert_eq!(found, [kept.key.as_str()]);
+    let answer = read(&mut provider, &handle, &kept.key, kept.revision);
+    assert!(matches!(
+        answer.body,
+        ReadBody::Answered(ReadOutcome::Content { .. })
+    ));
+    for stored in hidden {
+        let answer = read(&mut provider, &handle, &stored.key, stored.revision);
+        assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Missing));
     }
 }
