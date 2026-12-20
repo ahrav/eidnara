@@ -480,6 +480,11 @@ impl Client {
             bridge: Mutex::new(BridgeJoin::Thread(bridge)),
             bridge_wake,
         });
+        // The owner exists before the tasks, so every way out of this function,
+        // a drop at either slot await among them, retires the generation.
+        let client = Self {
+            inner: Arc::clone(&inner),
+        };
         let writer_inner = Arc::clone(&inner);
         let writer = tokio::spawn(async move {
             writer_loop(writer_inner, ring_tx, data_rx, control_rx).await;
@@ -503,7 +508,7 @@ impl Client {
                 "connection retired during setup",
             ));
         }
-        Ok(Self { inner })
+        Ok(client)
     }
 
     /// Authentication verifies the daemon ID against secure discovery and the proof transcript.
