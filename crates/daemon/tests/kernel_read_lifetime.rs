@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{read_request, route_request};
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_request};
 use host_runtime::config::TERMINAL_CREDITS_PER_CONNECTION;
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::wire::FrameType;
@@ -222,6 +222,44 @@ async fn each_read_route_runs_its_work_as_one_unit_of_its_request() {
         assert_eq!(answer["state"], state, "{route}: {answer}");
         assert_eq!(units, 1, "{route}: the work is one unit of the request");
     }
+    // When `projector` is caught up, the gate check and page read count as one unit.
+    let store = daemon.store();
+    let intent = kernel::CommitIntent {
+        producer: "lifetime-test".to_owned(),
+        operation_key: "register-projector".to_owned(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_owned(),
+        cause: "proof".to_owned(),
+    };
+    let registered = store
+        .commit(intent, |envelope| {
+            envelope.register_outbox_consumer("projector", 1)?;
+            Ok(String::new())
+        })
+        .unwrap()
+        .commit_seq;
+    store
+        .acknowledge_outbox("projector", registered, 1)
+        .unwrap();
+    drop(store);
+    let (outcome, units) = daemon
+        .outcome_observed(gated_page_read(&daemon), false)
+        .await;
+    let daemon::dispatch::PreparedOutcome::Response(output) = outcome else {
+        panic!("the served gated read answered no response");
+    };
+    let mut bytes = Vec::new();
+    output.measure().unwrap().write_to(&mut bytes).unwrap();
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(answer["state"], json!({"kind": "available"}), "{answer}");
+    assert_eq!(
+        answer["rows"].as_array().map(Vec::len),
+        Some(SEEDED as usize)
+    );
+    assert_eq!(
+        units, 1,
+        "a served gated read runs its gate and its page as one unit"
+    );
 }
 
 /// R4: a read of a live request is not refused for how long it waits. With every reader held for longer than a
@@ -256,9 +294,25 @@ async fn a_live_read_waits_past_a_second_for_a_held_reader_and_answers_as_alone(
         };
         let expected = if route == "page" { SEEDED as usize } else { 2 };
         assert_eq!(served, Some(expected), "{route}: {answered}");
+        if route == "chain" {
+            let chains = answered["chains"].as_array().unwrap();
+            for (entry, id) in chains
+                .iter()
+                .zip(["decision-object-3", "decision-object-7"])
+            {
+                assert_eq!(entry["state"], "resolved", "{route}: {answered}");
+                assert_eq!(entry["head_id"], id, "{route}: {answered}");
+            }
+        }
+        // The chain lookup must wait more than 5 s when readers remain held for 5.5 s.
+        let held = if route == "chain" {
+            Duration::from_millis(5_500)
+        } else {
+            HELD
+        };
         let (release, holder) = hold_readers(daemon.store());
         let released = std::thread::spawn(move || {
-            std::thread::sleep(HELD);
+            std::thread::sleep(held);
             release.send(()).unwrap();
         });
         let started = Instant::now();
@@ -270,7 +324,7 @@ async fn a_live_read_waits_past_a_second_for_a_held_reader_and_answers_as_alone(
         .unwrap()
         .body;
         assert!(
-            started.elapsed() > Duration::from_secs(1),
+            started.elapsed() > held - Duration::from_millis(500),
             "{route}: the read answered after {:?}, inside the hold",
             started.elapsed()
         );
@@ -290,15 +344,8 @@ const FLOOD_ROWS: i64 = 8_192;
 const FLOOD_READS: usize = 512;
 /// The session of the second client's route.
 const READER: &str = "reader";
-
-fn commit_body(
-    project: &std::path::Path,
-    session: &str,
-    key: &str,
-    operations: Vec<Value>,
-) -> Value {
-    daemon::kernel_route_fixtures::commit_request(project, session, key, operations, vec![])
-}
+/// The kernel's pooled readers (`READ_POOL_SIZE` of `kernel::open`).
+const POOLED_READERS: u32 = 2;
 
 /// O2.3: one client's page reads at a 1 ms request limit do not stall another client's read of another project.
 /// The fixture's first project holds 8,192 rows and the second one; after 512 page reads of the first project,
@@ -335,11 +382,12 @@ async fn page_reads_given_up_at_a_millisecond_leave_another_projects_read_on_tim
         let committed = request_json(
             &flooding,
             flooding_route,
-            commit_body(
+            commit_request(
                 &first_project,
                 SESSION,
                 &format!("flood-{start}"),
                 operations,
+                vec![],
             ),
         )
         .await;
@@ -348,11 +396,12 @@ async fn page_reads_given_up_at_a_millisecond_leave_another_projects_read_on_tim
     let committed = request_json(
         &reading,
         reading_route,
-        commit_body(
+        commit_request(
             &other_project,
             READER,
             "other",
             vec![insert_decision(FLOOD_ROWS)],
+            vec![],
         ),
     )
     .await;
@@ -394,7 +443,7 @@ async fn page_reads_given_up_at_a_millisecond_leave_another_projects_read_on_tim
     .await;
     let page_cost = started.elapsed();
     assert_eq!(full["rows"].as_array().map(Vec::len), Some(8_192));
-    let mut sent: u32 = 0;
+    let (mut answered, mut unknown, mut refused, mut unsent) = (0u32, 0u32, 0u32, 0u32);
     let flooded = Instant::now();
     for _ in 0..FLOOD_READS {
         let given_up = flooding
@@ -407,23 +456,29 @@ async fn page_reads_given_up_at_a_millisecond_leave_another_projects_read_on_tim
                 },
             )
             .await;
-        match given_up {
-            Ok(_) => sent += 1,
-            Err(error) if error.outcome() == SendOutcome::OutcomeUnknown => sent += 1,
-            Err(_) => {}
+        match given_up.map_err(|error| error.outcome()) {
+            Ok(_) => answered += 1,
+            Err(SendOutcome::OutcomeUnknown) => unknown += 1,
+            Err(SendOutcome::Terminal) => refused += 1,
+            Err(SendOutcome::NotSent) => unsent += 1,
         }
     }
     let flood_time = flooded.elapsed();
+    let counts = format!(
+        "answered {answered}, outcome unknown {unknown}, refused {refused}, not sent {unsent} in {flood_time:?}"
+    );
+    let sent = answered + unknown;
     assert!(
         sent as usize >= FLOOD_READS / 2,
-        "{sent} of {FLOOD_READS} page reads were written to the host"
+        "fewer than half the page reads reached the transport: {counts}"
     );
-    // The flood's power: the reads written, had they gone on reading on the two readers, would still hold the other
-    // project's read past the bound after the flood ended; so would the requests a connection holds unsettled.
+    // The load estimate charges a full page round trip to each read answered or of unknown outcome, so it bounds
+    // the readers' backlog from above.
     assert!(
-        page_cost * sent / 2 > flood_time + Duration::from_millis(250)
-            && page_cost * TERMINAL_CREDITS_PER_CONNECTION as u32 / 2 > Duration::from_millis(250),
-        "a page read takes {page_cost:?}; {sent} reads were written in {flood_time:?}"
+        page_cost * sent / POOLED_READERS > flood_time + Duration::from_millis(250)
+            && page_cost * TERMINAL_CREDITS_PER_CONNECTION as u32 / POOLED_READERS
+                > Duration::from_millis(250),
+        "a page read takes {page_cost:?}; {counts}"
     );
     let after = timed_read().await;
     assert!(
