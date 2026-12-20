@@ -12,6 +12,12 @@ mod canonical_state;
 
 use canonical_state::{Profile, digest};
 
+fn install_faults() {
+    // SAFETY: this test binary registers no VFS and frees none, so SQLite's own VFSes stand
+    // under the built-in names for the life of each test process.
+    unsafe { install_log_sync_faults() }
+}
+
 fn intent(key: &str) -> CommitIntent {
     CommitIntent {
         producer: "refused-commit".to_string(),
@@ -94,7 +100,7 @@ fn refuse_b(store: &KernelStore, root: &Path, files: &Files, count: usize) -> us
 /// the pre-refusal tip, commit record count, and canonical digest.
 #[test]
 fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
-    install_log_sync_faults();
+    install_faults();
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let store = KernelStore::open(root).unwrap();
@@ -134,7 +140,7 @@ fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
 /// replay.
 #[test]
 fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_store() {
-    install_log_sync_faults();
+    install_faults();
     for count in [1, usize::MAX] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();

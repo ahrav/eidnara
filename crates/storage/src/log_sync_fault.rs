@@ -67,7 +67,8 @@ fn layer() -> &'static Layer {
                 ffi::sqlite3_vfs_find(c"unix-none".as_ptr()),
             )
         };
-        // SAFETY: each dereference follows a null check of a registered VFS.
+        // SAFETY: each dereference follows a null check of a registered VFS, which the
+        // installer's contract keeps registered and alive.
         let built_in = !default.is_null()
             && default == unix
             && !unix_none.is_null()
@@ -93,15 +94,24 @@ fn layer() -> &'static Layer {
 /// Registers the layer as the process's default VFS, once; later calls do nothing. Call it
 /// before the store under test opens its connections.
 ///
+/// # Safety
+///
+/// For the life of the process, each VFS registered under one of SQLite's built-in names is
+/// SQLite's own, and no VFS that is the default or stands under `unix` or `unix-none` is
+/// unregistered or freed, during this call or after it. The layer keeps the default VFS's
+/// pointer, opens through it and forwards its other callbacks unchanged, which holds for the
+/// built-in `unix` VFS alone. The check before registration refuses the defaults it can tell
+/// apart; no check inside this function can detect a process that replaces both built-in names
+/// with VFSes of its own, or one that frees a VFS the check or the layer reads.
+///
 /// # Panics
 ///
 /// Panics before registration when the default VFS is not the one registered as `unix`, is below
 /// version 3 (the layer forwards the version 3 methods), or does not share its open with the VFS
-/// registered as `unix-none`, the pair SQLite's built-in unix VFSes form. The check cannot detect a
-/// process that replaces both built-in names with VFSes of its own, or frees one while the layer
-/// stands; the caller keeps that precondition. Panics as well when SQLite refuses the
-/// registration, which leaves the install closed for the process, so later calls panic too.
-pub fn install_log_sync_faults() {
+/// registered as `unix-none`, the pair SQLite's built-in unix VFSes form. Panics as well when
+/// SQLite refuses the registration, which leaves the install closed for the process, so later
+/// calls panic too.
+pub unsafe fn install_log_sync_faults() {
     static REGISTERED: Once = Once::new();
     let layer = layer();
     REGISTERED.call_once(|| {

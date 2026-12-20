@@ -9,6 +9,12 @@ use support::kernel_daemon::{
     KernelDaemon, insert_decision, object_ids, retire_decision, state_kind, state_reason,
 };
 
+fn install_faults() {
+    // SAFETY: this test binary registers no VFS and frees none, so SQLite's own VFSes stand
+    // under the built-in names for the life of each test process.
+    unsafe { install_log_sync_faults() }
+}
+
 #[tokio::test]
 async fn a_commit_retried_with_the_same_intent_replays_one_receipt_from_the_store() {
     let daemon = KernelDaemon::start().await;
@@ -158,7 +164,7 @@ async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
 /// again, as a fresh commit.
 #[tokio::test]
 async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
-    install_log_sync_faults();
+    install_faults();
     let daemon = KernelDaemon::start().await;
     let (first, before) = refuse_b(&daemon).await;
     let log_path = daemon.kernel_log();
@@ -192,7 +198,7 @@ async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
 #[tokio::test]
 async fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_daemon()
 {
-    install_log_sync_faults();
+    install_faults();
     let daemon = KernelDaemon::start().await;
     let (first, _) = refuse_b(&daemon).await;
     let resent = daemon.commit("create-b", vec![insert_decision(2)]).await;
