@@ -28,6 +28,10 @@ const SUITE_TIMEOUT_MS = 600_000;
 const ANSWER_TIMEOUT_MS = 30_000;
 const BIND_ATTEMPTS = 50;
 const BIND_RESEND_MS = 10;
+/**
+ * The gateway's standard error is kept for failure messages alone, as its last 16,384 UTF-16 code units; the file
+ * asserts nothing on it, so a longer log loses its head and no assertion reads the shortened text.
+ */
 const STDERR_TAIL = 16 * 1024;
 
 /** Both memories hold the query's one word, so one Find of the mapped workspace ranks both. */
@@ -275,6 +279,8 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(await gateway.finish()).toBe(0);
 
                 expect(snapshot(selectionFile)).toEqual(selection);
+                // The connection file holds the daemon's key, so its bytes never reach a matcher, whose failure would
+                // print them; only whether they are equal does.
                 const connectionAfter = snapshot(oc.host.connectionFile);
                 expect(connectionAfter.bytes.equals(connection.bytes)).toBe(true);
                 expect([connectionAfter.ino, connectionAfter.mtimeNs]).toEqual([

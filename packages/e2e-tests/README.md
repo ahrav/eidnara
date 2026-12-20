@@ -55,21 +55,8 @@ lacks a file. A file whose every test is `it.skip` must carry a
 `quarantined` reason in its entry; the validator refuses a fully skipped
 file without one, refuses a marked file that has live tests again, and
 prints the quarantines it validated so a green `test:rust` never hides
-them. The retained set is:
-
-```
-compression-fidelity-delivery   compression-fidelity-memory   compression-fidelity-pi
-compression-fidelity-qualification   compression-fidelity-forwarding
-cache-invariants            rust-fm-oc-2                 rust-park-self-heal
-cache-stability             rust-fm-oc-3                 rust-removal-self-heal
-incident-pool-green         rust-fm-oc-5                 rust-smoke
-rust-eidnara-reduce-roundtrip   rust-fold-under-pressure     rust-steady-state-byte-identity
-rust-duplicate-tool-use-id  rust-history_summarizer-producer      rust-tail-mutation-readopt
-rust-multi-frame-delta      rust-stale-preference        thinking-block-safety
-pi-smoke                    source-capture-opencode      source-capture-pi
-```
-
-Twenty-one Rust-mode tests plus `compression-fidelity-pi` and `pi-smoke`.
+them. The retained set is the manifest's own list: `bun run
+validate-mode-manifest` prints it, one file a line.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
@@ -159,7 +146,10 @@ into a failure of the qualification file.
 
 ## Prerequisites and skipping
 
-Every Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`.
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`. The
+payload suites (`payload-fused-search`, `payload-gateway-memory`) are the exception: they skip
+only while `EIDNARA_E2E_PAYLOAD_DIR` is unset, and once it is set a missing payload, OpenCode or
+Pi fails them.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
