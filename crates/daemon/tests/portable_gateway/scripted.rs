@@ -1891,7 +1891,8 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
-    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's.
+    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
+    // and a daemon handler's for a call it ends on its route's cancellation.
     codes.extend([
         "connection_retired",
         "generation_retired",
@@ -1900,6 +1901,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         "route_gone",
         "host.unknown_channel",
         "host.cancelled",
+        "host.request_cancelled",
     ]);
     for code in codes {
         assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");

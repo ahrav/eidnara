@@ -46,14 +46,15 @@ pub enum CallFailed {
     Unanswered,
 }
 
-/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
-/// route it closes, the internal client's for a connection it retired or a route no longer live, and every code the
-/// client settles a connection's pending calls with when it retires or closes the connection (the codes its
-/// `retire` and `settle_all` are called with). A code this list lacks reads as a standing connection, so a test
-/// holds the list to the client's source.
-const ROUTE_ENDED: [&str; 22] = [
+/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a route
+/// it closes, a daemon handler's for a call it ends on its route's cancellation, the internal client's for a connection
+/// it retired or a route no longer live, and every code the client settles a connection's pending calls with when it
+/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). A code this list lacks
+/// reads as a standing connection, so a test holds the list to the client's source.
+const ROUTE_ENDED: [&str; 23] = [
     "host.unknown_channel",
     "host.cancelled",
+    "host.request_cancelled",
     "connection_retired",
     "client_closed",
     "generation_retired",
