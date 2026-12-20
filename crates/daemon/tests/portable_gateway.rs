@@ -184,7 +184,7 @@ fn bind_request(
         sources: vec!["memory".to_owned()],
         operations: vec!["find".to_owned(), "read".to_owned()],
         directory: None,
-        existing_project: None,
+        existing_project: false,
     }
 }
 
@@ -192,7 +192,7 @@ fn bind_request(
 fn mapped(request_id: &str, workspace: &str, directory: &Path) -> BindRequest {
     BindRequest {
         directory: Some(directory.to_str().unwrap().to_owned()),
-        existing_project: Some(true),
+        existing_project: true,
         ..bind_request(request_id, &[1], workspace, "p-1")
     }
 }
@@ -315,7 +315,7 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
         json!({"request_id": "b-2", "refusal": "already_bound"})
     );
     let malformed = BindRequest {
-        existing_project: Some(true),
+        existing_project: true,
         ..bind_request("b-3", &[1], "ws-beta", "p-2")
     };
     assert_eq!(
@@ -824,11 +824,12 @@ async fn bind_is_refused_where_no_daemon_runs() {
         .with_reserved_probe(scratch.path().join("no-reserved-path"));
     let missing = scratch.path().join("missing");
     let statement_alone = BindRequest {
-        existing_project: Some(true),
+        existing_project: true,
         ..bind_request("b-1", &[7], "ws-alpha", "p-1")
     };
+    // A statement of `false` is none: the missing directory is never resolved, and the Bind goes on to the daemon.
     let statement_false = BindRequest {
-        existing_project: Some(false),
+        existing_project: false,
         ..mapped("b-1", "ws-alpha", &missing)
     };
     let with_directory = |directory: String| BindRequest {
@@ -848,7 +849,7 @@ async fn bind_is_refused_where_no_daemon_runs() {
     let unmapped = bind_request("b-1", &[1], "ws-alpha", "p-1");
     let cases = [
         (statement_alone, &config, "malformed_request"),
-        (statement_false, &config, "malformed_request"),
+        (statement_false, &config, "daemon_unreachable"),
         (relative, &config, "malformed_request"),
         (with_nul, &config, "malformed_request"),
         (too_long, &config, "malformed_request"),

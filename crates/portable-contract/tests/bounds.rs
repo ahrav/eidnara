@@ -30,34 +30,54 @@ fn each_bound_holds_the_documents_value() {
 
 #[test]
 fn the_crate_depends_on_serde_and_serde_json_alone() {
-    let manifest =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
-    let tables: Vec<&str> = manifest
-        .lines()
-        .filter(|line| {
-            line.starts_with('[')
-                && line.contains("dependencies")
-                && !line.contains("dev-dependencies")
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--manifest-path",
+        ])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let package = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|package| package["name"] == "portable-contract")
+        .unwrap();
+    let mut normal: Vec<(&str, &str)> = package["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|dependency| dependency["kind"] != "dev")
+        .map(|dependency| {
+            (
+                dependency["name"].as_str().unwrap(),
+                dependency["source"].as_str().unwrap_or("a path"),
+            )
         })
         .collect();
+    normal.sort_unstable();
     assert_eq!(
-        tables,
-        ["[dependencies]"],
-        "one table of normal dependencies"
-    );
-    let dependencies: Vec<&str> = manifest
-        .split("[dependencies]")
-        .nth(1)
-        .unwrap()
-        .lines()
-        .take_while(|line| !line.starts_with('['))
-        .filter(|line| !line.trim().is_empty())
-        .collect();
-    assert_eq!(
-        dependencies,
+        normal,
         [
-            "serde = { workspace = true }",
-            "serde_json = { workspace = true }"
+            (
+                "serde",
+                "registry+https://github.com/rust-lang/crates.io-index"
+            ),
+            (
+                "serde_json",
+                "registry+https://github.com/rust-lang/crates.io-index"
+            ),
         ]
     );
 }

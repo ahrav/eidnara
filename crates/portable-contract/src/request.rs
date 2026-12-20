@@ -51,13 +51,10 @@ pub struct BindRequest {
         deserialize_with = "present"
     )]
     pub directory: Option<String>,
-    /// The statement that the workspace is the existing project at `directory`; its one value is `true`.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub existing_project: Option<bool>,
+    /// The statement that the workspace is the existing project at `directory`. Only `true` maps; a `false` on
+    /// the line reads as absent, so it encodes as absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub existing_project: bool,
 }
 
 /// An operation a build serves for a source.
@@ -154,9 +151,16 @@ pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     if !request.in_range() {
         return Err(refused());
     }
-    // The derive also reads a struct from a JSON array, so the request must encode back to the line's value.
-    let same_form = serde_json::from_slice::<Value>(line)
-        .is_ok_and(|value| serde_json::to_value(&request).is_ok_and(|ours| ours == value));
+    // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
+    // less a `false` statement, which reads as absent and so encodes as absent.
+    let same_form = serde_json::from_slice::<Value>(line).is_ok_and(|mut value| {
+        if let Some(body) = value.get_mut("bind").and_then(Value::as_object_mut)
+            && body.get("existing_project") == Some(&Value::Bool(false))
+        {
+            body.remove("existing_project");
+        }
+        serde_json::to_value(&request).is_ok_and(|ours| ours == value)
+    });
     if !same_form {
         return Err(refused());
     }
@@ -189,9 +193,7 @@ impl BindRequest {
                 && directory.len() <= MAX_DIRECTORY_BYTES
                 && !directory.contains('\0')
         });
-        let statement_ok = self
-            .existing_project
-            .is_none_or(|statement| statement && self.directory.is_some());
+        let statement_ok = !self.existing_project || self.directory.is_some();
         distinct_within(&self.versions, MAX_LIST_ENTRIES)
             && !self.versions.contains(&0)
             && bytes_within(&self.workspace, NAME_BYTES)
@@ -206,22 +208,20 @@ impl BindRequest {
 
 impl FindRequest {
     fn in_range(&self) -> bool {
-        let candidates_ok = self.candidates.as_deref().is_none_or(|candidates| {
-            let mut seen = HashSet::new();
-            !candidates.is_empty()
-                && candidates.len() <= MAX_CANDIDATES
-                && candidates.iter().all(|candidate| {
-                    self.sources.contains(&candidate.source)
-                        && seen.insert((&candidate.source, &candidate.key))
-                        && candidate.in_range()
-                })
-        });
         bytes_within(&self.handle, HANDLE_BYTES)
             && self.query.len() <= MAX_QUERY_BYTES
             && words_ok(&self.sources)
             && (LIMIT.0..=LIMIT.1).contains(&self.limit)
             && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
-            && candidates_ok
+            && self.candidates.as_deref().is_none_or(|candidates| {
+                let mut seen = HashSet::new();
+                candidates.len() <= MAX_CANDIDATES
+                    && candidates.iter().all(|candidate| {
+                        candidate.in_range()
+                            && self.sources.contains(&candidate.source)
+                            && seen.insert((&candidate.source, &candidate.key))
+                    })
+            })
     }
 }
 
@@ -230,7 +230,6 @@ impl Candidate {
         let field_bytes: usize = self.fields.iter().map(String::len).sum();
         bytes_within(&self.key, KEY_BYTES)
             && self.revision <= MAX_REVISION
-            && !self.fields.is_empty()
             && self.fields.len() <= MAX_CANDIDATE_FIELDS
             && field_bytes <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
     }
@@ -274,15 +273,33 @@ fn words_ok(words: &[String]) -> bool {
     distinct_within(words, MAX_LIST_ENTRIES) && words.iter().all(|word| word_ok(word))
 }
 
-/// The request id of a refused line, when the line is one object with one operation member whose value is an
-/// object that holds `request_id` once, as a string within its bounds. Every other value is skipped unbuilt.
+/// `loose_request_id` extracts `request_id` from a refused line whose outer object has exactly one member of any
+/// name. The member's object must supply a `request_id` string whose byte length satisfies `REQUEST_ID_BYTES`.
 fn loose_request_id(line: &[u8]) -> Option<String> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "snake_case")]
-    enum Loose {
-        Bind(LooseBody),
-        Find(LooseBody),
-        Read(LooseBody),
+    struct Loose(Option<String>);
+    impl<'de> Deserialize<'de> for Loose {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            deserializer.deserialize_map(LooseLine)
+        }
+    }
+    struct LooseLine;
+    impl<'de> Visitor<'de> for LooseLine {
+        type Value = Loose;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a request line")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Loose, A::Error> {
+            let Some((_, LooseBody(request_id))) = map.next_entry::<IgnoredAny, LooseBody>()?
+            else {
+                return Err(A::Error::invalid_length(0, &self));
+            };
+            if map.next_key::<IgnoredAny>()?.is_some() {
+                return Err(A::Error::invalid_length(2, &self));
+            }
+            Ok(Loose(request_id))
+        }
     }
     struct LooseBody(Option<String>);
     impl<'de> Deserialize<'de> for LooseBody {
@@ -310,8 +327,6 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
             Ok(LooseBody(request_id))
         }
     }
-    let (Loose::Bind(LooseBody(request_id))
-    | Loose::Find(LooseBody(request_id))
-    | Loose::Read(LooseBody(request_id))) = serde_json::from_slice(line).ok()?;
+    let Loose(request_id) = serde_json::from_slice(line).ok()?;
     request_id.filter(|request_id| bytes_within(request_id, REQUEST_ID_BYTES))
 }
