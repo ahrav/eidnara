@@ -6683,7 +6683,8 @@ mod tests {
     /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
     /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
     /// decisions of another project, four a commit, and one observation of it each. For the read by commits it also counts the rule's choice
-    /// for the first chunk of a page, and requires that the rule picks the commits.
+    /// for the first chunk of a page, and requires that the rule picks the commits; the rule's choice for the other
+    /// project's chunk of four is required to follow that project's decisions and observations, as counted here.
     fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
         // The first chunk of a `kernel.read` page asks for 8,193 rows.
         const MAX_CHUNK_ROWS: usize = 8193;
@@ -6849,10 +6850,22 @@ mod tests {
                 let chunk = read(tx);
                 tx.progress_handler(0, None::<fn() -> bool>)
                     .map_err(map_sqlite)?;
+                // The rule reads a chunk of four by the other project's commits where its decisions and its
+                // observations together are at most four and the registry holds at least as many other rows.
+                let counted = |sql: &str| -> usize {
+                    let count: i64 = tx.query_row(sql, [], |row| row.get(0)).unwrap();
+                    usize::try_from(count).unwrap()
+                };
+                let other_rows = counted(
+                    "SELECT (SELECT COUNT(*) FROM decisions WHERE scope_id='scope-two')
+                          + (SELECT COUNT(*) FROM observations WHERE scope_id='scope-two')",
+                );
+                assert_eq!(other_rows, others + others.div_ceil(4));
+                let registry_rows = counted("SELECT COUNT(*) FROM object_registry");
                 assert_eq!(chosen?, by_commits, "the rule's choice");
                 assert_eq!(
                     few_others?,
-                    others < 5,
+                    other_rows <= 4 && other_rows <= registry_rows - other_rows,
                     "the rule's choice for the other project"
                 );
                 let (rows, _) = chunk?;
@@ -6885,6 +6898,8 @@ mod tests {
     #[test]
     fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
         let alone = scoped_chunk_steps(0, true);
+        // Four decisions and their commit's observation are one row past a chunk of four.
+        assert_eq!(scoped_chunk_steps(4, true).rows, 1);
         let beside_few = scoped_chunk_steps(20, true);
         let beside = scoped_chunk_steps(400, true);
         assert_eq!((alone.rows, beside_few.rows, beside.rows), (1, 1, 1));
