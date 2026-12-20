@@ -244,8 +244,9 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
 /// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
 /// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One that folded the
-/// predecessor into a live decision (`merged` not an empty
-/// array) kept that decision's content and not the statement's, so its outcome is unknown. A `conflict` or
+/// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
+/// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
+/// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
 /// `invalid` state with its reason is a rejection, save `invalid: internal` and one that also carries a receipt. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer.
@@ -266,14 +267,16 @@ fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
                     .all(|token| token["known_as_of"].as_u64() == sequence)
         });
     let folded = match &answer["merged"] {
-        Value::Null => false,
-        Value::Array(merged) => !merged.is_empty(),
-        _ => true,
+        Value::Null => None,
+        Value::Array(merged) => Some(!merged.is_empty()),
+        _ => Some(true),
     };
     let receipt = !answer["receipt"].is_null();
     match (state["kind"].as_str(), state["reason"].as_str()) {
-        (Some("available"), _) if folded => Err(SeedError::Unknown("merged".to_owned())),
-        (Some("available"), _) if confirmed => Ok(()),
+        (Some("available"), _) if folded == Some(true) => {
+            Err(SeedError::Unknown("merged".to_owned()))
+        }
+        (Some("available"), _) if confirmed && folded == Some(false) => Ok(()),
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if reason != "internal" && !receipt =>
         {
@@ -332,6 +335,11 @@ mod tests {
         unparsed_seq["receipt"]["commit_seq"] = json!(-1);
         let mut no_tokens = committed(json!(false), touched.clone());
         no_tokens.as_object_mut().unwrap().remove("tokens");
+        // Only an empty `merged` array says that no decision was folded into another.
+        let mut no_merged = committed(json!(false), touched.clone());
+        no_merged.as_object_mut().unwrap().remove("merged");
+        let mut null_merged = committed(json!(false), touched.clone());
+        null_merged["merged"] = Value::Null;
         let unknown = |word: &str| Err(SeedError::Unknown(word.to_owned()));
         for answer in [
             later,
@@ -341,6 +349,8 @@ mod tests {
             // An answer with no token, fresh or replayed, is the daemon's for a receipt it cannot read.
             committed(json!(false), json!([])),
             committed(json!(true), json!([])),
+            no_merged,
+            null_merged,
             committed(Value::Null, touched.clone()),
             committed(json!("false"), touched.clone()),
             json!({"state": {"kind": "available"}}),
