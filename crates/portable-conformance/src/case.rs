@@ -79,6 +79,7 @@ pub struct WorkspaceStatement {
     pub unresolved: bool,
 }
 
+/// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutStatement {
@@ -100,6 +101,7 @@ pub struct CorrectStatement {
     pub rationale: String,
 }
 
+/// The retirement of a memory that was put and not retired (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireStatement {
@@ -241,6 +243,8 @@ pub struct ReadExpect {
     pub equal_to: Option<String>,
 }
 
+/// A Read's outcome word; `content` and `changed` alone name a memory
+/// (`check_refuses_each_find_and_read_expectation_no_answer_can_meet`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadWord {
@@ -251,6 +255,7 @@ pub enum ReadWord {
     Unavailable,
 }
 
+/// The end of a gateway that a call started and no close ended (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CloseCall {
