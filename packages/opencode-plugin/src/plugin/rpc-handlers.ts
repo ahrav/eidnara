@@ -54,6 +54,7 @@ import {
     stateKey,
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, log } from "../shared/logger";
+import { memoryExtractionNotice } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -821,6 +822,7 @@ export function registerRpcHandlers(
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
     const rawConfig = config as unknown as Record<string, unknown>;
+    const memoryNotice = memoryExtractionNotice(config);
 
     // The status surface reports what an explicit search would see, lag included,
     // so the sidebar shows `stale` when the projector is behind.
@@ -901,8 +903,7 @@ export function registerRpcHandlers(
                       foldAuthority: withDiskAuthority(foldAuthority, args.foldAuthority),
                   }
                 : inputs.ownership;
-        // SAFETY: same JSON-serializable status-detail record as the snapshot above.
-        return buildStatusDetail(
+        const detail = buildStatusDetail(
             sessionId,
             dir,
             modelKey,
@@ -911,7 +912,10 @@ export function registerRpcHandlers(
             inputs.memory,
             inputs.moduleStatus,
             ownership,
-        ) as unknown as Record<string, unknown>;
+        );
+        if (memoryNotice !== undefined) detail.memoryNotice = memoryNotice;
+        // SAFETY: same JSON-serializable status-detail record as the snapshot above.
+        return detail as unknown as Record<string, unknown>;
     });
 
     rpcServer.handle("toast-duration", async () => ({
