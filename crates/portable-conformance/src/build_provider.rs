@@ -163,21 +163,19 @@ impl BuildProvider {
         let unpacked = scratch.0.join("build");
         std::fs::create_dir(&unpacked).map_err(|cause| failed("the build directory", cause))?;
         let unpack = "base32 -d -- \"$0\" > \"$1/../build.tar.xz\" && tar -xJf \"$1/../build.tar.xz\" -C \"$1\"";
-        succeeded(
-            Command::new("sh")
-                .arg("-c")
-                .arg(unpack)
-                .arg(build_file)
-                .arg(&unpacked),
-        )?;
+        let unpack = [
+            "-c".as_ref(),
+            unpack.as_ref(),
+            build_file.as_os_str(),
+            unpacked.as_os_str(),
+        ];
+        succeeded(Command::new("sh").args(unpack))?;
         let payload = unpacked.join(payload_dir);
         let manifest = std::fs::read(payload.join("payload-manifest.json"));
         let manifest = manifest.map_err(|cause| failed("the payload manifest", cause))?;
         let canonical = scratch.0.join("payload-manifest");
-        let written = std::fs::write(
-            &canonical,
-            manifest.strip_suffix(b"\n").unwrap_or(&manifest),
-        );
+        let canonical_bytes = manifest.strip_suffix(b"\n").unwrap_or(&manifest);
+        let written = std::fs::write(&canonical, canonical_bytes);
         written.map_err(|cause| failed("the payload manifest", cause))?;
         let start_args = vec![
             "--payload-dir".into(),
@@ -206,7 +204,7 @@ impl BuildProvider {
         if data_root.join(MANAGED_DIR).exists() {
             let root = data_root.display();
             return Err(error(format!(
-                "the data root {root} holds a managed directory already"
+                "the data root {root} holds a managed directory"
             )));
         }
         Ok(Self {
@@ -245,8 +243,12 @@ impl BuildProvider {
 impl Drop for BuildProvider {
     fn drop(&mut self) {
         if let Err(ProviderError(cause)) = self.stop() {
+            // The scratch directory stays, since it can hold the only launcher that stops the daemon.
             let root = self.data_root.display();
-            eprintln!("portable-conformance: the daemon under {root} may still run: {cause}");
+            let kept = std::mem::take(&mut self.scratch.0);
+            let kept = kept.display();
+            let said = format!("the daemon under {root} may still run, and {kept} stays: {cause}");
+            let _ = writeln!(std::io::stderr(), "portable-conformance: {said}");
         }
     }
 }
@@ -274,24 +276,23 @@ impl BuildProvider {
         }
         let name = args[0].as_ref().to_string_lossy();
         let (state, reason) = (&value["state"], &value["reason"]);
+        let status = ran.status;
         Err(error(format!(
-            "`{name}` ended with {}, state {state}, reason {reason}",
-            ran.status
+            "`{name}` ended with {status}, {state}, {reason}"
         )))
     }
 
     /// Starts the daemon and waits for its store. A daemon that was running already is not the provider's: the start
     /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind.
     fn start(&mut self) -> Result<(), ProviderError> {
-        self.running = true;
+        // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
+        let owned = std::mem::replace(&mut self.running, true);
         let mut args = vec![OsString::from("start")];
         args.extend(self.launch.start_args.iter().cloned());
         match self.lifecycle(&args, "running") {
-            Ok(value) if value["reason"] == "already_running" => {
+            Ok(value) if value["reason"] == "already_running" && !owned => {
                 self.running = false;
-                return Err(error(
-                    "a daemon that the provider did not start runs under its data root",
-                ));
+                return Err(error("a daemon the provider did not start runs there"));
             }
             Ok(_) => {}
             Err(cause) => {
@@ -486,9 +487,7 @@ impl Provider for BuildProvider {
                 resolves,
             } => {
                 if !self.stated.insert(workspace.clone()) {
-                    return Err(error(
-                        "a workspace id is stated twice; one provider serves one run",
-                    ));
+                    return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
                     std::fs::create_dir_all(Path::new(directory).join(".git"))
@@ -673,6 +672,11 @@ impl Gateway {
                 let mut line = Vec::new();
                 match output.by_ref().take(bound).read_until(b'\n', &mut line) {
                     Ok(_) if line.ends_with(b"\n") && sender.send(line).is_ok() => {}
+                    // An empty line, which no answer is, marks one over the bound.
+                    Ok(read) if read as u64 == bound => {
+                        let _ = sender.send(Vec::new());
+                        return;
+                    }
                     _ => return,
                 }
             }
@@ -683,22 +687,28 @@ impl Gateway {
     /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended
     /// first. At the bound the gateway ends, as the provider interface asks.
     fn exchange(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
-        // A writer that has ended means a gateway that has ended, and the end of its output follows.
+        // Only a gateway that answered each line before gets another, so a full slot is a writer still blocked.
         if let Some(Err(mpsc::TrySendError::Full(_))) =
             (self.lines.as_ref()).map(|lines| lines.try_send(line.to_vec()))
         {
             let _ = self.child.kill();
             return Err(error("the gateway does not read its input"));
         }
-        match self.answers.recv_timeout(wait) {
+        let answer = self.answers.recv_timeout(wait);
+        if !matches!(answer, Ok(ref line) if !line.is_empty()) {
+            self.lines = None;
+        }
+        match answer {
+            Ok(answer) if answer.is_empty() => {
+                let _ = self.child.kill();
+                Err(error("the gateway's answer line passes MAX_LINE_BYTES"))
+            }
             Ok(answer) => Ok(Some(answer)),
             Err(RecvTimeoutError::Disconnected) => Ok(None),
             Err(RecvTimeoutError::Timeout) => {
                 let _ = self.child.kill();
                 let waited = wait.as_millis();
-                Err(error(format!(
-                    "the gateway gave no answer within {waited} ms"
-                )))
+                Err(error(format!("no answer within {waited} ms")))
             }
         }
     }
@@ -804,15 +814,10 @@ fn succeeded(command: &mut Command) -> Result<Vec<u8>, ProviderError> {
     if ran.status.success() {
         return Ok(ran.stdout);
     }
-    let (name, said) = (
-        command.get_program().to_string_lossy(),
-        String::from_utf8_lossy(&ran.stderr),
-    );
-    Err(error(format!(
-        "{name} ended with {}: {}",
-        ran.status,
-        said.trim()
-    )))
+    let name = command.get_program().to_string_lossy();
+    let said = String::from_utf8_lossy(&ran.stderr);
+    let (status, said) = (ran.status, said.trim());
+    Err(error(format!("{name} ended with {status}: {said}")))
 }
 
 /// The SHA-256 of the file at `path` in lowercase hex, from `sha256sum` reading the file on its standard input, so
@@ -831,31 +836,21 @@ fn sha256(path: &Path) -> Result<String, ProviderError> {
 /// The real path of `root`, where it and every directory above it is owned by `user` or root and is not writable by
 /// group or others unless sticky, as the product requires of its data root.
 fn usable_root(root: &Path, user: u32) -> Result<PathBuf, ProviderError> {
-    let unusable = |why: String| {
-        error(format!(
-            "the data root {} is unusable: {why}",
-            root.display()
-        ))
-    };
+    let shown = root.display();
+    let unusable = |why: String| error(format!("the data root {shown} is unusable: {why}"));
     let resolved = std::fs::canonicalize(root).map_err(|cause| unusable(cause.to_string()))?;
     if !resolved.is_dir() {
         return Err(unusable("it is not a directory".to_owned()));
     }
     for directory in resolved.ancestors() {
         let metadata = std::fs::metadata(directory).map_err(|cause| unusable(cause.to_string()))?;
-        let (owner, mode) = (metadata.uid(), metadata.mode());
+        let (owner, mode, shown) = (metadata.uid(), metadata.mode(), directory.display());
         if owner != user && owner != 0 {
-            return Err(unusable(format!(
-                "{} is owned by uid {owner}",
-                directory.display()
-            )));
+            return Err(unusable(format!("{shown} is owned by uid {owner}")));
         }
         if mode & 0o022 != 0 && mode & 0o1000 == 0 {
             let mode = mode & 0o7777;
-            return Err(unusable(format!(
-                "others may write {}, mode {mode:o}",
-                directory.display()
-            )));
+            return Err(unusable(format!("others may write {shown}, mode {mode:o}")));
         }
     }
     Ok(resolved)
