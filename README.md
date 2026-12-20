@@ -124,6 +124,11 @@ harness it runs model calls with.
 What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.
+- A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
+  project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
+  it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
+  `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
+  passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
