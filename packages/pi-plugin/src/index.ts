@@ -852,9 +852,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // an event that came during the run, its message not yet queued, waits for the next run.
         const typing = typingBySession.get(sessionIdFromContext(ctx) ?? "");
         if (!typing) return;
-        const started = typing.runStartedAt ?? Number.NEGATIVE_INFINITY;
+        const started = typing.runStartedAt;
         typing.runStartedAt = undefined;
-        if (!ctx.hasPendingMessages())
+        // A settle with no start known drops nothing.
+        if (started !== undefined && !ctx.hasPendingMessages())
             typing.waiting = typing.waiting.filter((input) => input.at >= started);
     });
 
@@ -926,15 +927,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warn("typed input not remembered:", error);
         }
     });
-    /** Writes a record; one whose write throws is kept to be written at the next pairing. */
+    /**
+     * Writes a record; one whose write throws, and every later one while the session has records
+     * waiting, is kept to be written at the next pairing.
+     */
     function writeTypedRecord(typing: SessionTyping, record: PiTypedRecordData): void {
-        try {
-            pi.appendEntry(TYPED_RECORD, record);
-        } catch (error) {
-            warn("typed input record not written:", error);
-            typing.unwritten.push(record);
-            if (typing.unwritten.length > MAX_PAIRED_ENTRIES) typing.unwritten.shift();
+        if (typing.unwritten.length === 0) {
+            try {
+                pi.appendEntry(TYPED_RECORD, record);
+                return;
+            } catch (error) {
+                warn("typed input record not written:", error);
+            }
         }
+        typing.unwritten.push(record);
+        if (typing.unwritten.length > MAX_PAIRED_ENTRIES) typing.unwritten.shift();
     }
     /**
      * Pairs each user entry appended since the last read once: with a waiting event whose text

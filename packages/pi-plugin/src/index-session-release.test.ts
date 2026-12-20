@@ -820,6 +820,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await Bun.sleep(2);
                 // A steer whose input handlers are still running when the run settles.
                 await input({ type: "input", text: "/steer", source: "interactive" }, ctx);
+                // Pi starts a further agent loop of the same run, for a continuation.
+                await Bun.sleep(2);
+                await handlerOf(registrations, "agent_start")({}, ctx);
                 await handlerOf(registrations, "agent_settled")({}, ctx);
                 branch.push(userEntry("steered", "The steered template's body."));
                 await handlerOf(registrations, "agent_end")({}, ctx);
@@ -830,6 +833,29 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 call.mockRestore();
             }
+        }
+    });
+
+    it("drops no event at a settle whose run start was not recorded", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release", source: "interactive" },
+                ctx,
+            );
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            branch.push(userEntry("released", "The release template's body."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "released", role: "user", text: "/release" },
+            ]);
+        } finally {
+            call.mockRestore();
         }
     });
 
