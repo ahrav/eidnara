@@ -25,8 +25,9 @@ sessions, and a long session keeps working inside its context window.
 - **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
   `eidnara_memory`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
-  drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` keeps the harness's own
-  compaction and leaves the memory layer on.
+  drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
+  leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
+  [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
@@ -111,8 +112,9 @@ registers the plugin by the `file://` URL of the `@eidnara/opencode` package ins
 configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
 `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from every OpenCode
 config that lists it (`opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` file, and
-`OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: close every harness session that uses the daemon, install the
-new tarballs and OpenCode, rerun setup, run `eidnara daemon stop`, and let the upgraded OpenCode make the first
+`OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness process that uses the daemon,
+including an OpenCode server that `opencode attach` clients use, install the new tarballs and OpenCode, rerun setup,
+run `eidnara daemon stop`, and let the upgraded OpenCode make the first
 demand. `eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when
 the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what
 setup writes for each harness, and the daemon lifecycle.
@@ -135,53 +137,25 @@ What a fresh install does:
   must resolve from the same `HOME`. When it does not, the daemon stays off and `eidnara daemon start` reports
   `harness_unavailable`.
 
-## Turning Eidnara off or removing it
+## Turning Eidnara off
 
-Eidnara changes these host settings, and turning it off or removing it leaves them as they are:
+Set `"enabled": false` in the user config, `eidnara/eidnara.jsonc` under `$XDG_CONFIG_HOME` or `$HOME/.config`,
+which OpenCode, Pi, and OMP all read. A harness process reads it when it loads the plugin, so restart the harness,
+including an OpenCode server that `opencode attach` clients use. Turning Eidnara off leaves the changes that
+Eidnara's setup, `eidnara doctor --force`, or the OpenCode conflict dialog made:
 
-- OpenCode: while Eidnara compaction is on, setup, `eidnara doctor --force`, and the plugin's conflict dialog set
-  `compaction.auto` and `compaction.prune` to `false`. While Eidnara is enabled, they can also remove a
-  `@tarquinen/opencode-dcp` plugin entry and add `context-window-monitor`, `preemptive-compaction`, and
-  `anthropic-context-window-limit-recovery` to oh-my-opencode's `disabled_hooks`.
-- OMP: setup and `eidnara doctor --force` set `compaction.enabled` to `false` while Eidnara compaction is on, and
-  `memory.backend` to `off` while Eidnara memory is on. Turning off only one of those Eidnara modes also leaves its
-  OMP setting off; keep `enabled` on and restore just that setting as in step 3.
-- Pi: setup and doctor write only the package entry and the Eidnara config.
+- OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
+  `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
+  `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
+  `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
+- OMP: `compaction.enabled` set to `false` while Eidnara compaction was on, and `memory.backend` set to `off` while
+  Eidnara memory was on.
 
-1. Stop every harness process that loaded Eidnara, including an OpenCode server behind `opencode attach` clients.
-   The plugin reads the user config when its process loads it.
-2. Set `"enabled": false` in the user config, which OpenCode, Pi, and OMP share: `eidnara/eidnara.jsonc`, or
-   `eidnara.json` when only that exists, under `$XDG_CONFIG_HOME` when it is absolute and `$HOME/.config` otherwise,
-   as the harness's environment sets them. A file that does not parse is read as the defaults, with `enabled` on.
-   `eidnara doctor --harness opencode` then reports `Eidnara is disabled (enabled: false)`; the Pi and OMP reports
-   show whether the user config parses and loads. A disabled plugin handles no context or memory and withholds its
-   tools.
-3. Restore the native settings for every host you set up. Other layers a host supports, such as managed,
-   organization, remote, or launch-flag configs and other agent directories or profiles, can set the same keys.
-   - OpenCode: set `compaction.auto` to `true` where it is `false`, and unset `OPENCODE_DISABLE_AUTOCOMPACT` if it
-     is `true` or `1`. Eidnara edits `opencode.json(c)` in the OpenCode config directory (`$OPENCODE_CONFIG_DIR`,
-     else `opencode/` under `$XDG_CONFIG_HOME` or `~/.config`), the `OPENCODE_CONFIG` file, and `opencode.json(c)`
-     in the project or its `.opencode/`. Set `compaction.prune` to `true` only if you had set it. Restore a DCP
-     entry you use, and remove the three hook names above from `disabled_hooks` unless you had disabled them. In
-     `opencode debug config`, run in the project, `true` or no `compaction.auto` key means native compaction is on.
-   - OMP: set `compaction.enabled` to `true` and `memory.backend` to your earlier backend in the layer that sets
-     each. Eidnara wrote both with `omp config set`, which writes OMP's global config. It keeps no record of the
-     earlier backend: setup's prompt and doctor's `memory.backend=<backend> duplicates Eidnara memory injection` line
-     named it; without that output, leave it `off` or choose one. `omp config get compaction.enabled --json` and
-     `omp config get memory.backend --json`, run in the session's directory and profile, show the resolved values
-     apart from launch-flag configs.
-4. Run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` the harness used; `enabled: false` leaves a
-   running daemon up. Continue when it prints `Daemon stop: stopped (stopped)` or `(already_stopped)`.
-5. Start the harnesses again and repeat the checks in steps 2 and 3.
-
-To remove Eidnara, also remove before step 5 what setup registered: the `@eidnara/opencode` `file://` URL in the
-`plugin` lists of `opencode.json(c)` and `tui.json(c)` in the OpenCode config directory, `npm:@eidnara/pi` or the
-absolute path you installed, with `pi remove`, and `@eidnara/pi`, with `omp plugin uninstall` in each OMP profile.
-`opencode debug config` (server plugins), `pi list` (packages), and `omp plugin list` show what each host loads;
-registrations in other layers, projects, or launch flags stay until you remove them. Keep the user config with
-`enabled: false`: without it `enabled` defaults to `true`. The stored memory is in `eidnara/` under `$XDG_DATA_HOME`
-when it is absolute and `$HOME/.local/share` otherwise, with the daemon log and locks in `.eidnara-coordination/`
-beside it. Delete them only after step 4 prints one of its two lines; the memory is then gone for good.
+To get a setting back, restore the value you had before Eidnara in the config layer that sets it, and check what the
+host resolves with `opencode debug config` or `omp config get <key> --json`, run in the project directory. Other
+layers a host supports, such as managed, organization, remote, or launch-flag configs, can set the same keys.
+`enabled: false` leaves a running daemon up; `eidnara daemon stop`, run with the harness's `HOME` and
+`XDG_DATA_HOME`, stops it.
 
 ## Configuration
 

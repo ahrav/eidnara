@@ -562,7 +562,7 @@ export async function runDoctor(
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {
         pass(
-            "Eidnara is disabled (enabled: false); native compaction, DCP, and OMO hooks are left in place",
+            "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";

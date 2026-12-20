@@ -42,13 +42,15 @@ writes:
   leaves `compaction.prune` as it is. On an existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. With `enabled: false`, setup leaves both fields as they are;
-  [Turning Eidnara off or removing it](../../README.md#turning-eidnara-off-or-removing-it)
-  lists the native settings to turn back on by hand.
+  [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
+  settings Eidnara changes.
 - Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
 - OMP: the plugin enabled through `omp`. So that two context managers do not
   run at once, setup turns off `compaction.enabled` while Eidnara compaction
-  is on and sets `memory.backend` to `off` while Eidnara memory is on, and
-  leaves each as found otherwise.
+  is on and sets `memory.backend` to `off` while Eidnara memory is on, each
+  after you confirm it, and leaves each as found otherwise. Setup stops
+  without changing OMP when a project `.omp/config.yml` or a
+  `PI_CONFIG_FILES` file applies.
 - All three: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
@@ -76,12 +78,16 @@ it repairs depends on the harness:
   minimum, an off-pin release, and a missing local server plugin entry each
   make `--force` withhold the repairs that turn off native compaction, remove
   DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs.
+  folds still runs. With `enabled: false`, doctor runs no conflict detection
+  and `--force` changes none of these settings.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
   default `eidnara.jsonc`.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
   missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
   Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
+  `--force` leaves both as found on an OMP without a version or older than
+  17.1.7, under a project `.omp/config.yml` or a `PI_CONFIG_FILES` file, and
+  when the plugin is not enabled with a verified extension manifest.
   A plugin that is not installed is reported; install it
   with `omp plugin install @eidnara/pi`.
 

@@ -35,6 +35,7 @@ const ENV_KEYS = [
 
 class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly optionLabels: string[] = [];
     readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
     constructor(
         private readonly confirms: boolean[],
@@ -74,6 +75,7 @@ class ScriptedPrompts implements PromptIO {
     }
     async selectOne(message: string, options: SelectOption[]): Promise<string> {
         this.beforePrompt(message);
+        this.optionLabels.push(...options.map((option) => `${message}: ${option.label}`));
         const value = this.selections.shift();
         if (value === undefined || !options.some((option) => option.value === value)) {
             throw new Error(`unexpected select: ${message} -> ${value}`);
@@ -440,9 +442,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
         expect(prompts.messages).toContain(
-            "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`)); OpenCode's compaction settings apply as found",
+            "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",
         );
         expect(prompts.transcript()).not.toContain("OpenCode's native compaction folds");
+        expect(prompts.optionLabels).toContain(
+            "History summarizer: No summarizer: remove every summarizer model field",
+        );
+        expect(prompts.optionLabels.filter((label) => label.includes("folds"))).toEqual([]);
+    });
+
+    it("declining a plugin-only conflict fix still writes the compaction setting and says so", async () => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+        writeFileSync(
+            join(process.cwd(), "opencode.json"),
+            JSON.stringify({ compaction: { auto: true }, plugin: ["oh-my-opencode"] }),
+        );
+        const prompts = new ScriptedPrompts([false, false, false], ["remove"]);
+        await runSetup(false, { io: prompts });
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(prompts.messages).toContain(
+            "warn:Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
+        );
     });
 
     it("OMO repair follows the proposal's enablement", async () => {
@@ -532,6 +553,9 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
         expect(prompts.transcript()).toContain("Eidnara stays disabled");
+        expect(prompts.messages).toContain(
+            "warn:Skipped automatic conflict fixes: the fold authority stays as configured and OpenCode's compaction settings stay as they are",
+        );
     });
 
     it("reports an environment-forced auto=false as unresolved by its source", async () => {

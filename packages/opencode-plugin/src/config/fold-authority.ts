@@ -237,7 +237,7 @@ export function describeFoldAuthority(authority: FoldAuthority): string {
             return `Eidnara folds (${authority.reason})`;
         case "native":
             return authority.disabled
-                ? `Eidnara does not fold (${authority.reason}); OpenCode's compaction settings apply as found`
+                ? `Eidnara does not fold (${authority.reason})`
                 : `OpenCode's native compaction folds (${authority.reason})`;
         case "unresolved":
             return `unresolved (${authority.reason})`;

@@ -113,7 +113,7 @@ function printNextSteps(adapter: HarnessAdapter): void {
     if (adapter.kind === "opencode") {
         note(
             [
-                "Restart OpenCode (or reload your session) so the plugin loads.",
+                "Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.",
                 "Verify with: eidnara doctor",
             ].join("\n"),
             "Next steps",
