@@ -6,6 +6,9 @@
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
+//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
+//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
+//! read input, or write output.
 
 #![deny(unsafe_code)]
 
@@ -20,7 +23,7 @@ mod serve;
 mod spawn;
 
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -488,24 +491,31 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`.
 fn gateway_serve(scan_bound: usize) -> i32 {
-    let served = (|| -> Result<portable_gateway::Served, String> {
-        let connection_file = publication_path().unwrap_or_default();
-        let runtime = Runtime::new()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
-        let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
-        runtime.inner.block_on(async move {
-            let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
-            let served =
-                portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await;
-            gateway.close().await;
-            served.map_err(|error| error.kind().to_string())
-        })
-    })();
+    let connection_file = publication_path().unwrap_or_else(|_| {
+        gateway_error("no data directory, so Bind answers daemon_unreachable");
+        PathBuf::new()
+    });
+    let runtime = match Runtime::new() {
+        Ok(Runtime { inner }) => inner,
+        Err(reason) => {
+            gateway_error(reason);
+            return 3;
+        }
+    };
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let served = runtime.block_on(async move {
+        let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
+        let served = portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await;
+        gateway.close().await;
+        served
+    });
+    runtime.shutdown_background();
     match served {
         Ok(portable_gateway::Served::Ended) => 0,
         Ok(portable_gateway::Served::Lost) => 1,
-        Err(reason) => {
-            eprintln!("eidnara-host gateway: {reason}");
+        Err(error) => {
+            gateway_error(&error.kind().to_string());
             3
         }
     }
@@ -515,34 +525,51 @@ fn gateway_serve(scan_bound: usize) -> i32 {
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
-    let written = (|| -> Result<portable_gateway::Written, String> {
-        let no_data_root = |_| "no data directory".to_owned();
-        let managed = host_runtime::managed_dir_path(None).map_err(no_data_root)?;
-        let connection_file = publication_path().map_err(no_data_root)?;
-        let runtime = Runtime::new()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
-        runtime
-            .inner
-            .block_on(statement.seed(&config, &managed))
-            .map_err(|error| format!("seeding {error}"))
-    })();
-    match written {
-        Ok(written) => {
-            println!("{}", serde_json::json!(written));
-            0
-        }
+    let (Ok(managed), Ok(connection_file)) =
+        (host_runtime::managed_dir_path(None), publication_path())
+    else {
+        gateway_error("no data directory");
+        return 1;
+    };
+    let runtime = match Runtime::new() {
+        Ok(Runtime { inner }) => inner,
         Err(reason) => {
-            eprintln!("eidnara-host gateway: {reason}");
+            gateway_error(reason);
+            return 1;
+        }
+    };
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let written = runtime.block_on(statement.seed(&config, &managed));
+    runtime.shutdown_background();
+    let written = match written {
+        Ok(written) => written,
+        Err(error) => {
+            gateway_error(&format!("seeding {error}"));
+            return 1;
+        }
+    };
+    let mut stdout = std::io::stdout().lock();
+    match writeln!(stdout, "{}", serde_json::json!(written)).and_then(|()| stdout.flush()) {
+        Ok(()) => 0,
+        Err(error) => {
+            let kind = error.kind();
+            gateway_error(&format!(
+                "the statement was written, and its line was not printed: {kind}"
+            ));
             1
         }
     }
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> | --version (probe is an alias of status)";
+fn gateway_error(reason: &str) {
+    let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
+}
+
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json>... | --version (probe is an alias of status)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
-    match *args {
+    match args {
         [] => Ok(GatewayMode::Serve {
             scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
         }),
@@ -550,10 +577,12 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
             Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
-        ["--seed", statement] => portable_gateway::SeedLine::parse(statement)
-            .map(GatewayMode::Seed)
-            .map_err(|reason| format!("--seed: {reason}")),
-        _ => Err("gateway takes --scan-bound <rows> or --seed <statement-json>".to_owned()),
+        ["--seed", parts @ ..] if !parts.is_empty() => {
+            portable_gateway::SeedLine::parse(&parts.concat())
+                .map(GatewayMode::Seed)
+                .map_err(|reason| format!("--seed: {reason}"))
+        }
+        _ => Err("gateway takes --scan-bound <rows> or --seed <statement-json>...".to_owned()),
     }
 }
 

@@ -480,6 +480,35 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         "{stderr}"
     );
     assert_eq!(daemon.tip().await, written, "a rejected statement wrote");
+    let big = "heron ".repeat(30_000);
+    let statement = put(workspace, "big", &big);
+    let (head, tail) = statement.split_at(statement.len() / 2);
+    daemon.await_live_connections(1).await;
+    let split = run(root, &["--seed", head, tail], b"");
+    assert_eq!(split.status.code(), Some(0), "{:?}", split.status);
+    let big_written: Value = serde_json::from_slice(&split.stdout).expect("the written memory");
+
+    let before = daemon.tip().await;
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    daemon.await_live_connections(1).await;
+    let unprinted = gateway_command(
+        root,
+        &["--seed", &put(workspace, "cup", "kestrel cup notes")],
+    )
+    .stdin(Stdio::null())
+    .stdout(full)
+    .stderr(Stdio::piped())
+    .output()
+    .expect("eidnara-host gateway runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    let stderr = String::from_utf8_lossy(&unprinted.stderr);
+    assert!(stderr.contains("the statement was written"), "{stderr}");
+    assert!(!stderr.contains("kestrel"), "{stderr}");
+    assert!(daemon.tip().await > before, "the statement wrote");
+
     let second = seeded(&daemon, &put(workspace, "second", "amber lamp notes")).await;
     seeded(&daemon, &put(workspace, "third", "amber door notes")).await;
     let correct = json!({"workspace": workspace,
@@ -523,6 +552,9 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         found["sources"],
         json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
     );
+    let big_key = big_written["object_id"].as_str().unwrap();
+    let content = process.exchange(&read("r-4", &handle, big_key, 1));
+    assert_eq!(content["content"]["summary"], big.as_str());
     assert_eq!(process.finish().0, 0);
 }
 
@@ -546,7 +578,8 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty());
         assert!(
-            stderr.contains("| gateway [--scan-bound <rows>] | gateway --seed <statement-json> |")
+            stderr
+                .contains("| gateway [--scan-bound <rows>] | gateway --seed <statement-json>... |")
         );
         assert!(
             ["ws-", "zebra", "verbose", "extra"]
@@ -566,11 +599,11 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
     let mut no_root = Command::new(BIN);
     no_root.arg("gateway").env_clear();
-    for mut command in [gateway_command(root.path(), &[]), no_root] {
+    for (mut command, no_root) in [(gateway_command(root.path(), &[]), false), (no_root, true)] {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("eidnara-host gateway starts");
         let mut stdin = child.stdin.take().expect("standard input");
@@ -580,6 +613,8 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         assert_eq!(output.status.code(), Some(0));
         let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
         assert_eq!(answer, unreachable);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr.contains("no data directory"), no_root, "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
         .expect("the data root")
@@ -587,9 +622,10 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
-/// A process whose input cannot be read exits 3, so status 1 stays the mark of a lost daemon.
+/// `gateway_serve` returns 3 if an input read or an output write fails. It reserves status 1 for daemon loss
+/// during a request.
 #[test]
-fn a_process_that_cannot_read_its_input_exits_3() {
+fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     let root = tempfile::tempdir().expect("a data root");
     let directory = std::fs::File::open(root.path()).expect("a directory, which no read reads");
     let output = gateway_command(root.path(), &[])
@@ -602,6 +638,23 @@ fn a_process_that_cannot_read_its_input_exits_3() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("is a directory"), "{stderr}");
+
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    let mut child = gateway_command(root.path(), &[])
+        .stdin(Stdio::piped())
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut stdin = child.stdin.take().expect("standard input");
+    let line = format!("{}\n", bind("b-1", "ws-full"));
+    stdin.write_all(line.as_bytes()).expect("the Bind line");
+    drop(stdin);
+    let output = child.wait_with_output().expect("the process exits");
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
