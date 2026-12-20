@@ -171,7 +171,7 @@ pub struct FindExpect {
     /// Memories each found among the memory source's results under its current key and revision.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
-    /// Each excluded memory's set of stored keys must be disjoint from the memory source's result keys.
+    /// Memories none of whose stored keys is among the memory source's result keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
     /// Pairs of memories among the memory source's results, the first ranked ahead of the second.

@@ -39,8 +39,8 @@ const FIRST_REVISION: u64 = 100_003;
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
-/// Bind draws handles from `getrandom`, and where the operating system's random source fails, Bind returns a
-/// `ProviderError`, leaves the gateway unbound, and the case fails.
+/// Keys and handles are drawn from `getrandom`, and where the operating system's random source fails, a put or
+/// a Bind returns a `ProviderError`, a Bind leaves the gateway unbound, and the case fails.
 #[derive(Debug)]
 pub struct ScriptedProvider {
     capabilities: Vec<Capability>,
@@ -59,7 +59,8 @@ struct Row {
     owner: Owner,
     key: String,
     revision: u64,
-    /// The store-wide sequence number of the row's latest write.
+    /// The store-wide sequence number of the row's latest write. It orders recency in the ranking alone, and no
+    /// answer carries it, so another workspace's writes shift no key, revision or answer of a binding.
     written: u64,
     memory: Memory,
     live: bool,

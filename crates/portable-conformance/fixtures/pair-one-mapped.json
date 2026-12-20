@@ -32,6 +32,9 @@
     {"find": {"gateway": "j", "name": "d-alone", "query": "plans release", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["ours"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"put": {"memory": "project-plans", "workspace": "c", "category": "DECISION", "summary": "plans for the release", "rationale": "the third workspace's memory, newer than the fourth's", "writer": "assistant", "lineage": "plans"}},
     {"find": {"gateway": "j", "query": "plans release", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "d-alone"}}},
-    {"find": {"gateway": "i", "query": "plans release", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["project-plans"], "excludes": ["ours"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+    {"find": {"gateway": "i", "name": "c-own", "query": "plans release", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["project-plans"], "excludes": ["ours"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "i", "query": "plans release", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["project-plans"], "excludes": ["ours"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"put": {"memory": "ours-later", "workspace": "d", "category": "DECISION", "summary": "plans for the release", "rationale": "the fourth workspace's newest memory", "writer": "assistant", "lineage": "plans"}},
+    {"find": {"gateway": "i", "query": "plans release", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "c-own"}}}
   ]
 }

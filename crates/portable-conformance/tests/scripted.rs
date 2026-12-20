@@ -1,12 +1,15 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases alone go
 //! unserved on a provider that does not list the derived source, and the files reach every outcome word, gap and
-//! refusal that a case can build.
+//! refusal that a case can build. Direct tests through the provider interface show what the case format cannot
+//! state: the capability list, the served versions, a handle's width, a refusal with no request id, a cut answer
+//! as the head of a wider one, a revision the provider never gave, the text bounds, and isolation of pairs.
 
 use std::collections::HashSet;
 
 use portable_conformance::{
-    BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Memory, Needed, Provider, ReadWord,
-    Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases, run_dir,
+    BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Memory, Needed, NotServed, Provider,
+    ReadWord, Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases,
+    run_dir,
 };
 use portable_contract::{
     BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult,
@@ -84,12 +87,14 @@ fn without_the_derived_source_the_stale_cases_alone_go_unserved_and_the_rest_pas
         };
         assert_eq!(case.result, expected, "{}", case.name);
     }
-    let unserved: HashSet<String> = report
-        .not_served
-        .iter()
-        .map(|case| case.case.clone())
+    let unserved: Vec<NotServed> = (report.cases.iter())
+        .filter(|case| stale.contains(&case.name))
+        .map(|case| NotServed {
+            case: case.name.clone(),
+            capability: derived_find(),
+        })
         .collect();
-    assert_eq!(unserved, stale);
+    assert_eq!(report.not_served, unserved);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
 }
 
@@ -145,6 +150,7 @@ fn expected(cases: &[Case]) -> Expected {
 
 #[test]
 fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
+    // The words no statement of the case format builds, which the gateway tickets test instead.
     const LEFT_OUT: [&str; 3] = ["ReservedPathPresent", "Deadline", "ReadInterrupted"];
     let named = |words: Vec<String>| -> HashSet<String> {
         (words.into_iter())
@@ -331,6 +337,7 @@ fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
         let mut found = find(&mut provider, &handle, "kilo", 5);
         match &mut found.body {
             FindBody::Found { results, .. } => {
+                assert_eq!(results.len(), 1, "the binding finds its own memory alone");
                 for result in results {
                     assert_eq!(result.key, corrected.key);
                     result.key.clear();
@@ -339,6 +346,10 @@ fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
             refused => panic!("{refused:?}"),
         }
         let read = read(&mut provider, &handle, &corrected.key, corrected.revision);
+        assert!(matches!(
+            read.body,
+            ReadBody::Answered(ReadOutcome::Content { .. })
+        ));
         let answers = (first.revision, corrected.revision, found, read);
         (corrected.key, answers)
     };
@@ -374,19 +385,44 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
     };
     assert_eq!(bind(&mut provider, &["find"], vec![9, 4]), refused);
     match bind(&mut provider, &["find"], vec![1]) {
+        BindBody::Bound {
+            capabilities,
+            handle,
+            ..
+        } => {
+            assert_eq!(
+                capabilities,
+                [
+                    capability("memory", vec![Operation::Find, Operation::Read]),
+                    capability("derived", vec![Operation::Find]),
+                ]
+            );
+            assert!(handle.len() == 64 && handle.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        }
+        refused => panic!("{refused:?}"),
+    }
+    let mut narrow = ScriptedProvider::without_derived_source();
+    narrow.open(None).expect("a store opens");
+    match bind(&mut narrow, &["find"], vec![1]) {
         BindBody::Bound { capabilities, .. } => assert_eq!(
             capabilities,
-            [
-                capability("memory", vec![Operation::Find, Operation::Read]),
-                capability("derived", vec![Operation::Find]),
-            ]
+            [capability("memory", vec![Operation::Find, Operation::Read])]
         ),
         refused => panic!("{refused:?}"),
     }
 }
 
 fn results(provider: &mut ScriptedProvider, handle: &str, limit: u32) -> Vec<FindResult> {
-    match find(provider, handle, "kilo", limit).body {
+    results_of(provider, handle, "kilo", limit)
+}
+
+fn results_of(
+    provider: &mut ScriptedProvider,
+    handle: &str,
+    query: &str,
+    limit: u32,
+) -> Vec<FindResult> {
+    match find(provider, handle, query, limit).body {
         FindBody::Found { results, .. } => results,
         refused => panic!("{refused:?}"),
     }
@@ -395,13 +431,16 @@ fn results(provider: &mut ScriptedProvider, handle: &str, limit: u32) -> Vec<Fin
 #[test]
 fn a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit() {
     let mut provider = opened();
-    for _ in 0..4 {
-        put(&mut provider, "a", "kilo");
+    for summary in ["kilo lima", "kilo", "kilo lima", "kilo", "lima"] {
+        put(&mut provider, "a", summary);
     }
     let handle = handle(&mut provider);
-    let all = results(&mut provider, &handle, 4);
-    assert_eq!(all.len(), 4);
-    assert_eq!(results(&mut provider, &handle, 2), all[..2]);
+    let all = results_of(&mut provider, &handle, "kilo lima", 5);
+    assert_eq!(all.len(), 5);
+    for limit in 1..5 {
+        let cut = results_of(&mut provider, &handle, "kilo lima", limit);
+        assert_eq!(cut, all[..limit as usize], "limit {limit}");
+    }
 }
 
 #[test]
@@ -422,30 +461,84 @@ fn a_text_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() 
     let mut provider = opened();
     let long = |prefix: &str, bytes: usize| format!("{prefix}{}", "x".repeat(bytes - prefix.len()));
     let past = MAX_TEXT_FIELD_BYTES + 1;
-    let kept = put_content(
-        &mut provider,
-        "a",
-        "DECISION",
-        &long("kilo ", MAX_TEXT_FIELD_BYTES),
-        "r",
-    );
+    let kept = [
+        put_content(
+            &mut provider,
+            "a",
+            "DECISION",
+            &long("kilo ", MAX_TEXT_FIELD_BYTES),
+            "r",
+        ),
+        put_content(
+            &mut provider,
+            "a",
+            "DECISION",
+            "kilo",
+            &long("", MAX_TEXT_FIELD_BYTES),
+        ),
+        put_content(
+            &mut provider,
+            "a",
+            &long("", MAX_TEXT_FIELD_BYTES),
+            "kilo",
+            "r",
+        ),
+    ];
     let hidden = [
         put_content(&mut provider, "a", "DECISION", &long("kilo ", past), "r"),
         put_content(&mut provider, "a", "DECISION", "kilo", &long("", past)),
         put_content(&mut provider, "a", &long("", past), "kilo", "r"),
     ];
     let handle = handle(&mut provider);
-    let found: Vec<String> = (results(&mut provider, &handle, 5).into_iter())
+    let found: HashSet<String> = (results(&mut provider, &handle, 5).into_iter())
         .map(|result| result.key)
         .collect();
-    assert_eq!(found, [kept.key.as_str()]);
-    let answer = read(&mut provider, &handle, &kept.key, kept.revision);
-    assert!(matches!(
-        answer.body,
-        ReadBody::Answered(ReadOutcome::Content { .. })
-    ));
+    let expected: HashSet<String> = kept.iter().map(|stored| stored.key.clone()).collect();
+    assert_eq!(found, expected);
+    for stored in kept {
+        let answer = read(&mut provider, &handle, &stored.key, stored.revision);
+        assert!(matches!(
+            answer.body,
+            ReadBody::Answered(ReadOutcome::Content { .. })
+        ));
+    }
     for stored in hidden {
         let answer = read(&mut provider, &handle, &stored.key, stored.revision);
         assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Missing));
     }
+}
+
+#[test]
+fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
+    let mut provider = opened();
+    let handle = handle(&mut provider);
+    let mut found = find(&mut provider, &handle, "kilo", 5);
+    assert_eq!(found.request_id.as_deref(), Some("find-5"));
+    let request = FindRequest {
+        request_id: String::new(),
+        handle: handle.clone(),
+        query: "kilo".into(),
+        sources: vec!["memory".into()],
+        limit: 5,
+        deadline_ms: 1000,
+        candidates: None,
+    };
+    found = (provider.find("g", &sent(request))).expect("the call completes");
+    let refused = FindBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    assert_eq!((found.request_id, found.body), (None, refused));
+    let request = ReadRequest {
+        request_id: String::new(),
+        handle,
+        source: "memory".into(),
+        key: "k".into(),
+        revision: 0,
+        deadline_ms: 1000,
+    };
+    let answer = (provider.read("g", &sent(request))).expect("the call completes");
+    let refused = ReadBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    assert_eq!((answer.request_id, answer.body), (None, refused));
 }
