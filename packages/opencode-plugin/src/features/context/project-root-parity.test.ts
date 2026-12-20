@@ -3,6 +3,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readFileSync,
     realpathSync,
     rmSync,
     symlinkSync,
@@ -10,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import fixture from "../../../../../crates/portable-gateway/tests/fixtures/root-parity.json";
+import fixture from "./__fixtures__/root-parity.json";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
@@ -21,7 +22,9 @@ import {
 /**
  * The plugin's side of the root vectors that the portable gateway's `mapped_root` runs too
  * (`crates/portable-gateway/src/identity.rs`). A case with `root` holds the plugin and the gateway together; a
- * case with `plugin` and `crate` holds a named difference in place.
+ * case with `plugin` and `crate` holds a named difference in place. The vectors stand in two identical copies, this
+ * package's under `__fixtures__` and the gateway crate's under `tests/fixtures`, so a change of either selects the
+ * tests of its own side; each side's test holds the two equal.
  */
 
 interface Case {
@@ -62,6 +65,12 @@ afterAll(() => {
 });
 
 describe("the gateway's root vectors", () => {
+    test("the plugin's copy of the vectors equals the gateway crate's", () => {
+        const copy = (relative: string) => readFileSync(path.join(import.meta.dir, relative), "utf-8");
+        expect(copy("__fixtures__/root-parity.json")).toBe(
+            copy("../../../../../crates/portable-gateway/tests/fixtures/root-parity.json"),
+        );
+    });
     test("the fixture holds its 21 cases", () => {
         expect(fixture.cases.length).toBe(21);
     });

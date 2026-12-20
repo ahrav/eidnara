@@ -231,14 +231,18 @@ mod tests {
     }
 
     /// ID2: the gateway's side of `tests/fixtures/root-parity.json`, the root vectors that the plugin's own
-    /// function runs too, in `packages/opencode-plugin/src/features/context/project-root-parity.test.ts`. A case
+    /// function runs too, in `packages/opencode-plugin/src/features/context/project-root-parity.test.ts`, from its
+    /// copy beside that test in `__fixtures__`; this test holds the two copies equal. A case
     /// with `root` holds the plugin and the gateway together; a case with `plugin` and `crate` holds a named
     /// difference in place, and `crate` is the gateway's answer.
     #[test]
     fn the_root_vectors_the_plugin_runs_too() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/root-parity.json"))
-                .expect("the fixture parses");
+        let vectors = include_str!("../tests/fixtures/root-parity.json");
+        let plugins = include_str!(
+            "../../../packages/opencode-plugin/src/features/context/__fixtures__/root-parity.json"
+        );
+        assert_eq!(vectors, plugins, "the plugin's copy of the vectors");
+        let fixture: Value = serde_json::from_str(vectors).expect("the fixture parses");
         let tree = Tree::build(fixture["tree"].as_array().expect("tree is a list"));
         let cases = fixture["cases"].as_array().expect("cases is a list");
         assert_eq!(cases.len(), 21, "the fixture's cases");
