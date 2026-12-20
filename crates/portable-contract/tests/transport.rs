@@ -228,7 +228,9 @@ fn a_find_answered_behind_the_deadline_and_the_grace_is_dropped() {
     let (mut client, peer) = connect(|mut peer, _| {
         let late = peer.request_id();
         thread::sleep(Duration::from_millis(450));
-        peer.send(&found_answer(&late));
+        peer.send(&format!(
+            r#"{{"request_id":"{late}","results":[],"sources":[]}}"#
+        ));
         let next = peer.request_id();
         peer.send(&found_answer(&next));
         peer.remaining()
@@ -313,9 +315,10 @@ fn a_bind_answered_within_its_wait_is_delivered() {
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
         // A refusal whose versions do not decode, beside members of a bound answer, is no answer.
-        peer.send(&format!(
-            r#"{{"request_id":"{id}","refusal":"unsupported_version","versions":["one"],{BOUND}}}"#
-        ));
+        let refused = format!(
+            r#"{{"request_id":"{id}","refusal":"unsupported_version","versions":["1"],{BOUND}}}"#
+        );
+        peer.send(&refused.replace("h-1", "h-refused"));
         peer.send(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
         // The peer's output stays open while the test holds it.
         peer
@@ -331,7 +334,9 @@ fn a_bind_answered_within_its_wait_is_delivered() {
     let BindReply::Answer(answer) = reply else {
         panic!("{reply:?} is an answer");
     };
-    assert!(matches!(answer.body, BindBody::Bound { version: 1, .. }));
+    assert!(
+        matches!(answer.body, BindBody::Bound { version: 1, ref handle, .. } if handle == "h-1")
+    );
     let peer = peer.join().unwrap();
     assert!(!client.take_end());
     drop(client);
@@ -429,22 +434,6 @@ fn an_end_seen_while_no_request_is_pending_writes_no_later_line() {
     }
     assert!(!client.take_end());
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
-    drop(client);
-    assert_eq!(requests.split(b'\n').count(), 0);
-}
-
-#[test]
-fn a_request_reads_a_queued_end_before_it_writes_its_line() {
-    let (mut client, peer) = connect(|peer, _| {
-        let Peer { requests, answers } = peer;
-        drop(answers);
-        requests
-    });
-    let requests = peer.join().unwrap();
-    // The reader thread queues the end at once; the request then reads it before it hands over its line.
-    thread::sleep(Duration::from_millis(500));
-    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
-    assert!(client.take_end());
     drop(client);
     assert_eq!(requests.split(b'\n').count(), 0);
 }

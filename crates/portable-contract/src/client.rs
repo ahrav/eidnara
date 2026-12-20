@@ -262,13 +262,15 @@ impl Client {
         if self.lines.is_none() {
             return Outcome::Ended;
         }
-        // The ranges are checked on the typed request, before it is encoded, and the bound on its line.
-        let mut line = Vec::new();
-        if request.in_range() {
-            line = serde_json::to_vec(request).expect("a request encodes as JSON");
-            line.push(b'\n');
+        if self.is_cancelled(taken) {
+            return Outcome::Cancelled;
         }
-        if line.is_empty() || line.len() > MAX_LINE_BYTES {
+        // The ranges are checked on the typed request before it is encoded, and the encoding stops at the bound.
+        let mut line = Bounded(Vec::new());
+        let encoded = request.in_range() && serde_json::to_writer(&mut line, request).is_ok();
+        let mut line = line.0;
+        line.push(b'\n');
+        if !encoded {
             let refusal =
                 json!({"request_id": request.request_id(), "refusal": "malformed_request"});
             return Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"));
@@ -300,6 +302,8 @@ impl Client {
         line: Vec<u8>,
     ) -> Outcome<T> {
         let mut until = Instant::now().checked_add(wait);
+        // Whether the line has to wait behind an earlier one, which its time from the call then bounds.
+        let behind = self.writing;
         let mut held = Some(line);
         loop {
             if !self.writing
@@ -310,7 +314,7 @@ impl Client {
                     return Outcome::Cancelled;
                 }
                 let handed_at = Instant::now();
-                if until.is_some_and(|until| handed_at >= until) {
+                if behind && until.is_some_and(|until| handed_at >= until) {
                     return Outcome::Late;
                 }
                 let handed = self
@@ -360,7 +364,7 @@ impl Client {
             }
             // An answer pairs only with a request whose line the writer has taken.
             if held.is_none()
-                && let Some(answer) = answer.and_then(|answer| decode_answer::<T>(&answer))
+                && let Some(answer) = answer.and_then(|answer| T::decode(&answer))
                 && answer.request_id() == Some(request_id)
             {
                 return Outcome::Answer(answer);
@@ -426,6 +430,23 @@ fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
     }
 }
 
+/// A request line under encoding, refused once it would pass the line bound with its newline.
+struct Bounded(Vec<u8>);
+
+impl Write for Bounded {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.0.len() + bytes.len() >= MAX_LINE_BYTES {
+            return Err(std::io::Error::other("the line passes the bound"));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Sends [`Event::End`] when a thread of the client ends, a panic among the ways.
 struct EndOnExit(SyncSender<Event>);
 
@@ -477,11 +498,29 @@ fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndO
 /// An answer type, which carries the request id it answers.
 trait Paired: Answer {
     fn request_id(&self) -> Option<&str>;
+
+    /// The answer a line holds, through the contract's decoding.
+    fn decode(line: &[u8]) -> Option<Self> {
+        decode_answer(line)
+    }
 }
 
 impl Paired for BindAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
+    }
+
+    /// A line that holds a refusal is a refusal or no answer: the decoder reads a refusal whose `versions` do not
+    /// decode as a binding when the line also holds a binding's members, and the client delivers no such binding.
+    fn decode(line: &[u8]) -> Option<Self> {
+        #[derive(serde::Deserialize)]
+        struct Refusal {
+            refusal: Option<serde::de::IgnoredAny>,
+        }
+        let answer: Self = decode_answer(line)?;
+        let refused =
+            serde_json::from_slice::<Refusal>(line).is_ok_and(|probe| probe.refusal.is_some());
+        (!refused || matches!(answer.body, crate::BindBody::Refused { .. })).then_some(answer)
     }
 }
 
@@ -562,6 +601,24 @@ mod tests {
         wake.send(Event::Written).unwrap();
         client.drain();
         assert!(!client.writing);
+    }
+
+    /// An end that waits unread when a request starts is read first, and the request's line is never handed over.
+    #[test]
+    fn a_request_reads_a_waiting_end_before_it_hands_over_its_line() {
+        let (mut client, wake, queue) = bare_client(false);
+        wake.send(Event::End).unwrap();
+        let request = Request::Read(ReadRequest {
+            request_id: "c7".to_owned(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "k-1".to_owned(),
+            revision: 4,
+            deadline_ms: 5000,
+        });
+        let outcome = client.exchange::<ReadAnswer>(&request, Duration::from_secs(5));
+        assert!(matches!(outcome, Outcome::Ended));
+        assert!(queue.try_recv().is_err(), "no line was handed over");
     }
 
     /// With a grace of seconds, which a test alone sets, an answer well behind the deadline is delivered; the

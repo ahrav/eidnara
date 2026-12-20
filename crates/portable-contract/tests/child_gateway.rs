@@ -56,8 +56,15 @@ fn gateway(body: &str) -> (Client, String) {
     let client = Client::spawn(&mut command).unwrap();
     // The command holds the test's copy of the write end; without it the read ends with the child's own copy.
     drop(command);
-    let mut pid = String::new();
-    BufReader::new(pid_reader).read_line(&mut pid).unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut pid = String::new();
+        let _ = BufReader::new(pid_reader).read_line(&mut pid);
+        let _ = sender.send(pid);
+    });
+    let pid = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the child writes its process id");
     let pid = pid.trim().to_owned();
     assert!(
         !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()),
