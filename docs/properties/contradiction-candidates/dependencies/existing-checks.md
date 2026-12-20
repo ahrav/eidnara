@@ -29,10 +29,10 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
 | `a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain` | `crates/kernel/tests/kernel_scope.rs:235-388` | filter on `branch=main` keeps matching, redacted, and no-term scopes, drops the other branch; a redacted filter value keeps everything | unaudited |
-| `the_domain_selection_equals_the_filtered_full_read` | `crates/kernel/tests/kernel_canonical_read.rs:229` | domain selection equals the full read filtered to the domain's decisions | unaudited |
-| `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact` | `:288` | sensitivity folding for decision-kind rows | unaudited |
-| `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order` | `:422` | domain read sees rows the capped unfiltered read drops | unaudited |
-| `the_domain_selection_reads_no_row_of_another_domains_payload_pressure` | `:450` | another domain's payload volume does not cost the domain read | unaudited |
+| `the_domain_selection_equals_the_filtered_full_read` | `crates/kernel/tests/kernel_canonical_read.rs:228` | domain selection equals the full read filtered to the domain's decisions | unaudited |
+| `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact` | `:313` | sensitivity folding for decision-kind rows | unaudited |
+| `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order` | `:404` | domain read sees rows the capped unfiltered read drops | unaudited |
+| `the_domain_selection_reads_no_row_of_another_domains_payload_pressure` | `:432` | another domain's payload volume does not cost the domain read | unaudited |
 | in-module test at `crates/kernel/src/admission.rs:6635-6651` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
 | `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation` | `crates/daemon/tests/kernel_routes.rs:1958` | `MAX_READ_ROWS` newest rows, `truncated: true` | unaudited |
 | `bounded_selection_matches_a_full_sort_and_truncate` | `:2080` | `NewestRows` equals sort-then-truncate | unaudited |
