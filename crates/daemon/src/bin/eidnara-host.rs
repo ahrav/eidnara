@@ -495,8 +495,9 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         gateway_error("no data directory, so Bind answers daemon_unreachable");
         PathBuf::new()
     });
-    let runtime = match Runtime::new() {
-        Ok(Runtime { inner }) => inner,
+    let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
+    let (runtime, mut log) = match up {
+        Ok(up) => up,
         Err(reason) => {
             gateway_error(reason);
             return 3;
@@ -504,20 +505,86 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     };
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
-    let served = runtime.block_on(async move {
+    let served = runtime.block_on(async {
         let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
-        let served = portable_gateway::serve(&mut gateway, input, output, std::io::stderr()).await;
+        let served = portable_gateway::serve(&mut gateway, input, output, &mut log).await;
         gateway.close().await;
         served
     });
     runtime.shutdown_background();
-    match served {
+    let status = match served {
         Ok(portable_gateway::Served::Ended) => 0,
         Ok(portable_gateway::Served::Lost) => 1,
         Err(error) => {
-            gateway_error(&error.kind().to_string());
+            let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
             3
         }
+    };
+    log.finish();
+    status
+}
+
+/// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
+/// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
+/// dropped lines is queued as one line ahead of the next line that fits.
+struct QueuedLog {
+    queue: std::sync::mpsc::SyncSender<Vec<u8>>,
+    dropped: u64,
+    written: std::sync::mpsc::Receiver<()>,
+}
+
+impl QueuedLog {
+    fn start() -> Result<Self, &'static str> {
+        let (queue, lines) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
+        let (done, written) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .spawn(move || {
+                for line in lines {
+                    let _ = std::io::stderr().write_all(&line);
+                }
+                let _ = done.send(());
+            })
+            .map_err(|_| "the log's writer thread did not start")?;
+        Ok(Self {
+            queue,
+            dropped: 0,
+            written,
+        })
+    }
+
+    /// Whether no count of dropped lines waits, once this call has queued the count where it fits.
+    fn counted(&mut self) -> bool {
+        let dropped = self.dropped;
+        let count = format!("{{\"event\":\"log_lines_dropped\",\"count\":{dropped}}}\n");
+        if self.dropped > 0 && self.queue.try_send(count.into_bytes()).is_ok() {
+            self.dropped = 0;
+        }
+        self.dropped == 0
+    }
+
+    /// Gives the count and the queued lines 100 ms to be written; what is left then ends with the process.
+    fn finish(mut self) {
+        let deadline = Instant::now() + Duration::from_millis(100);
+        while !self.counted() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        drop(self.queue);
+        let left = deadline.saturating_duration_since(Instant::now());
+        let _ = self.written.recv_timeout(left);
+    }
+}
+
+impl Write for QueuedLog {
+    /// Queues `bytes` as one line, since `serve` writes each of its lines whole; nothing here waits.
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if !(self.counted() && self.queue.try_send(bytes.to_vec()).is_ok()) {
+            self.dropped += 1;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -531,7 +598,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         gateway_error("no data directory");
         return 1;
     };
-    let runtime = match Runtime::new() {
+    let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
             gateway_error(reason);
@@ -565,7 +632,7 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... | --version (probe is an alias of status)";
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is an alias of status)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -586,7 +653,7 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map_err(|reason| format!("--seed: {reason}"))
         }
         _ => Err(
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..."
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
                 .to_owned(),
         ),
     }
@@ -760,11 +827,21 @@ struct Runtime {
 
 impl Runtime {
     fn new() -> Result<Self, &'static str> {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map(|inner| Runtime { inner })
+            .map_err(|_| "tokio runtime construction failed")
+    }
+
+    /// The runtime of the `gateway` subcommand's two modes: [`Runtime::new`]'s, with a panic of its builder read as
+    /// a build that failed. The other commands build theirs with [`Runtime::new`], whose panic ends the process.
+    fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
+            Self::new()
+                .map(|runtime| runtime.inner)
+                .map_err(std::io::Error::other)
         })
     }
 

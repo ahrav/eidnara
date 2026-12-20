@@ -321,6 +321,13 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let statement = put(workspace, "first", "amber kettle notes");
     let tip = daemon.tip().await;
     let root = daemon.fixture.root();
+    // A refusal's standard error holds none of the statement's words and not its workspace id.
+    let quiet = |output: &Output| {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for word in [workspace, "first", "amber", "kettle", "notes"] {
+            assert!(!stderr.contains(word), "{word}: {stderr}");
+        }
+    };
     let unflagged = run(root, &[&statement], b"");
     assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
     assert!(unflagged.stdout.is_empty());
@@ -335,6 +342,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert!(rootless.stdout.is_empty(), "{rootless:?}");
     let stderr = String::from_utf8_lossy(&rootless.stderr);
     assert!(stderr.contains("no data directory"), "{stderr}");
+    quiet(&rootless);
     daemon.await_live_connections(1).await;
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
@@ -359,6 +367,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let shell_split = run(root, &words, b"");
     assert_eq!(shell_split.status.code(), Some(2), "{shell_split:?}");
     assert!(shell_split.stdout.is_empty(), "{shell_split:?}");
+    quiet(&shell_split);
     assert_eq!(
         daemon.tip().await,
         tip,
@@ -381,6 +390,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
     assert!(foreign(&unpublished), "{unpublished:?}");
+    quiet(&unpublished);
     let copied = runtime.join("connection.json");
     std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
@@ -390,6 +400,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
     assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
     assert!(foreign(&misplaced), "{misplaced:?}");
+    quiet(&misplaced);
     assert_eq!(
         daemon.tip().await,
         tip,
@@ -476,7 +487,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     );
     let content = process.exchange(&read("r-2", &handle, key, 2));
     assert_eq!(
-        content["content"]["summary"], "amber kettle notes, mended",
+        content["content"],
+        json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),
         "{content}"
     );
     let retired = second["object_id"].as_str().unwrap();
@@ -529,7 +541,8 @@ fn a_standard_error_past_the_drivers_bound_fails_finish() {
 
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
 /// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
-/// same workspace id with no mapping answers `missing`. A correct's values are stored as given too.
+/// same workspace id with no mapping answers `missing`. A correct's values, another category among them, are stored
+/// as given too. The same directory with the project flag false is written under the unmapped scope.
 #[tokio::test]
 async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() {
     let daemon = Daemon::start().await;
@@ -562,7 +575,7 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
         json!({"request_id": "r-1", "outcome": "missing"})
     );
 
-    let mended = json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+    let mended = json!({"category": "DECISION", "summary": "violet anchor notes, mended",
         "rationale": "the tide turns at one", "source_kind": "user", "lineage": "harbor log"});
     let correction = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
         "write": {"correct": {"predecessor": written, "memory": mended}}});
@@ -573,12 +586,29 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
     let answer = read_through(&daemon, &mapped, key, 2).await;
     assert_eq!(
         answer["content"],
-        json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+        json!({"category": "DECISION", "summary": "violet anchor notes, mended",
             "rationale": "the tide turns at one"}),
         "{answer}"
     );
     assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
     assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+
+    // C14: the same directory with the project flag false is the unmapped workspace: an unmapped Bind reads the
+    // memory, and a mapped Bind answers `missing`.
+    let unflagged = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": false,
+        "write": {"put": {"name": "unflagged", "memory": text("violet buoy notes")}}});
+    let written = seeded(&daemon, &unflagged.to_string()).await;
+    let key = written["object_id"].as_str().expect("an object id");
+    let answer = read_through(&daemon, &unmapped, key, 1).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "FACT", "summary": "violet buoy notes", "rationale": ""}),
+        "{answer}"
+    );
+    assert_eq!(
+        read_through(&daemon, &mapped, key, 1).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
 }
 
 /// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
@@ -591,13 +621,18 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
-/// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
-/// naming no part of the argument.
+/// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
+/// `directory` among them, exits with the usage status 2, naming no part of the argument.
 #[test]
 fn an_unknown_gateway_argument_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
+    // C16: a `directory` that is present and null is refused as Bind refuses it, with no project flag beside it.
+    let mut null_directory: Value = serde_json::from_str(&put("ws-null", "n", "s")).unwrap();
+    null_directory["directory"] = Value::Null;
+    let null_directory = null_directory.to_string();
     for args in [
-        &["--verbose"][..],
+        &["--seed", &null_directory][..],
+        &["--verbose"],
         &["extra"],
         &["--scan-bound", "0"],
         &["--scan-bound"],
@@ -612,7 +647,7 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         assert!(output.stdout.is_empty());
         assert!(
             stderr.contains(
-                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... |"
+                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
             )
         );
         assert!(
@@ -706,12 +741,24 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("runtime construction failed"), "{stderr}");
     }
+    // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
+    // with the panic's status and answers no state of its own.
+    let output = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("a shell runs eidnara-host stop");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
 /// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
 /// above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
-/// an absent one and one that does not decode, and one that names another directory's setup socket.
+/// an absent one and one that does not decode, and one that names another directory's setup socket; a relative
+/// managed directory with its relative connection file passes it.
 #[tokio::test]
 async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -737,12 +784,12 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let foreign = Err(portable_gateway::SeedError::Rejected(
         "seeding_publication_foreign".to_owned(),
     ));
-    let publish = |bytes: &[u8]| {
-        std::fs::write(&connection_file, bytes).unwrap();
+    let publish = |file: &Path, bytes: &[u8]| {
+        std::fs::write(file, bytes).unwrap();
         let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
-        std::fs::set_permissions(&connection_file, owner_only).unwrap();
+        std::fs::set_permissions(file, owner_only).unwrap();
     };
-    let naming = |setup_socket: &Path| {
+    let naming_at = |file: &Path, setup_socket: &Path| {
         let info = host_runtime::ConnectionInfo {
             setup_socket: setup_socket.to_str().unwrap().to_owned(),
             key: vec![7; host_runtime::KEY_LEN],
@@ -750,10 +797,11 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             pid: std::process::id(),
             daemon_ver: "eidnara-host/0.0.0".to_owned(),
         };
-        publish(&serde_json::to_vec(&info).unwrap());
+        publish(file, &serde_json::to_vec(&info).unwrap());
     };
+    let naming = |setup_socket: &Path| naming_at(&connection_file, setup_socket);
     assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
-    publish(b"{");
+    publish(&connection_file, b"{");
     assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
     naming(&other.path().join("setup.sock"));
     assert_eq!(
@@ -769,6 +817,101 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             portable_contract::Refusal::DaemonUnreachable
         ))
     );
+    // C5: a relative managed directory with the matching relative connection file is the root's own too, since the
+    // publication's absolute socket is compared with the one of the directory made absolute.
+    let here = tempfile::tempdir_in(".").unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let relative = here.path().strip_prefix(cwd).unwrap().join("eidnara");
+    assert!(relative.is_relative(), "{relative:?}");
+    let relative_runtime = relative.join(host_runtime::RUNTIME_DIR_NAME);
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&relative_runtime)
+        .unwrap();
+    std::fs::write(relative.join("portable-seeding.marker"), b"").unwrap();
+    let relative_file = relative_runtime.join(host_runtime::CONNECTION_FILE_NAME);
+    naming_at(
+        &relative_file,
+        &std::path::absolute(&relative_runtime)
+            .unwrap()
+            .join("setup.sock"),
+    );
+    let config = portable_gateway::GatewayConfig::new(&relative_file);
+    assert_eq!(
+        statement.seed(&config, &relative).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        ))
+    );
+}
+
+/// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind
+/// the marker, here by another daemon's, is the one the client's discovery reads: it names another setup socket,
+/// so the statement is refused with `seeding_publication_foreign`, and neither daemon's store moves. Once the
+/// marked root's own publication stands again, the same statement writes to its daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "swapped")).unwrap();
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Rejected(
+            "seeding_publication_foreign".to_owned()
+        ))
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+    assert_eq!(marked.tip().await, tip, "the marked daemon was written");
+
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    let config = portable_gateway::GatewayConfig::new(&publication);
+    let written = statement.seed(&config, &managed).await;
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+}
+
+/// CF3, C2: the dial takes the publication the latch judged. The marked root's own publication is judged, and the
+/// other daemon's replaces it behind that judgment, before the dial: the statement is written to the marked
+/// daemon, and the other daemon's store does not move. A mode that read the publication again to dial would write
+/// to the other daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let steps = std::sync::atomic::AtomicUsize::new(0);
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            // The second step runs behind the judgment.
+            if steps.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+                std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+            }
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
+    let written = statement.seed(&config, &managed).await;
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through

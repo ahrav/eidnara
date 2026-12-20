@@ -347,7 +347,7 @@ impl<'a> Budget<'a> {
 /// `scan_bound` such rows.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at a call while the budget lasts, answer `unavailable`.
+/// otherwise; a first page that is not read, and a daemon lost at a call whatever time is left, answer `unavailable`.
 /// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
@@ -472,10 +472,11 @@ pub(crate) async fn page<D: Daemon>(
     decoded(budget, answer, Page::well_formed)
 }
 
-/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection
-/// ended with time left or whose root the daemon refuses; a connection that ended with no time left marks the
-/// gateway lost and answers by the deadline's rule. A body that arrives after the budget ended is no answer,
-/// whatever it holds.
+/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the
+/// daemon refuses while the budget lasts, and for a call whose connection ended, whatever time is left, which also
+/// marks the gateway lost: such a call comes only from the codes of an ended connection, so it shows a loss before
+/// the answer. A call that failed while the connection stands, and a body that arrives after the budget ended,
+/// whatever it holds, are no answer and leave the deadline's rule to decide.
 fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
@@ -488,12 +489,7 @@ fn decoded<T: DeserializeOwned>(
             _ if refuses_root(&body) => Err(Lost(())),
             _ => Ok(None),
         },
-        Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(budget.lose()),
-        Err(CallFailed::Unanswered) => {
-            // The mark alone: with no time left the call answers by the deadline's rule.
-            let _ = budget.lose();
-            Ok(None)
-        }
+        Err(CallFailed::Unanswered) => Err(budget.lose()),
         Err(CallFailed::Answered) => Ok(None),
     }
 }

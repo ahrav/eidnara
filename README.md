@@ -137,6 +137,8 @@ What a fresh install does:
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
   passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
+- Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
+  wait in the queue, and the plugin's status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
@@ -191,7 +193,7 @@ user is most likely to change:
 | Key | Default | Effect |
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole |
-| `memory.auto_capture` | `true` | extraction of the user's statements after each turn, with the session's model, and the background call that sorts stored statements into standing rules and remarks; a Pi session on a Pi virtual model needs the summarizer chain for both |
+| `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
@@ -204,7 +206,7 @@ Keys marked user-only in the schema are read from the user file alone.
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | after a turn, in the background | the summarizer chain, or the session's model when it is a provider model; a Pi virtual model names none, so a Pi session on one extracts only with a chain of provider models |
+| Memory extraction | after a turn, in the background | the summarizer chain |
 | Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | `history_summarizer.module_model` |
 
