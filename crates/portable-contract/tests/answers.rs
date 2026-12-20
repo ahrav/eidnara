@@ -537,6 +537,10 @@ fn a_word_that_is_not_a_string_is_no_word() {
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":[{"find":null},"read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
     assert_eq!(capabilities(bound)[0].operations, vec![Operation::Read]);
+    // A capability decoded by its own derive, past `decode_answer`, keeps the rule.
+    let capability: Capability =
+        serde_json::from_str(r#"{"source":"memory","operations":[{"find":null},"read"]}"#).unwrap();
+    assert_eq!(capability.operations, vec![Operation::Read]);
     for refusal in [r#"{"current":null}"#, "null"] {
         let line = format!(r#"{{"request_id":"r-1","refusal":{refusal}}}"#);
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
