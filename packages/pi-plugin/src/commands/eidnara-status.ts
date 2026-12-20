@@ -111,6 +111,9 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                if (dialogDeps.memoryNotice) {
+                    lines.push("", `**Memory:** ${dialogDeps.memoryNotice}`);
+                }
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },
