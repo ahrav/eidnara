@@ -347,6 +347,11 @@ fn check_refuses_each_case_no_answer_can_meet() {
         read_latest,
         bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
         format!("{close}{}", bind("g", "[1]", r#""expect": {"bound": {}}"#)),
+        bind(
+            "h",
+            "[1]",
+            r#""expect": {"refused": "reserved_path_present"}"#,
+        ),
         format!(
             r#", {{"find": {{{FIND}, "name": "x", "expect": {{}}}}}}, {{"find": {{{FIND}, "expect": {{"equal_to": "x"}}}}}}"#
         ),
@@ -389,7 +394,12 @@ fn check_refuses_each_case_no_answer_can_meet() {
         ),
         (bind("h", "[1]", r#""expect": {"refused": "already_bound"}"#), "holds no binding"),
         (format!("{unresolved}{}", bind_of(r#""workspace": "m""#, r#"{"bound": {}}"#)), "never bound"),
-        (bind("h", "[1]", r#""expect": {"refused": "directory_unresolved"}"#), "a mapped workspace alone"),
+        (bind("h", "[1]", r#""expect": {"refused": "directory_unresolved"}"#), "refuses an unresolved mapped workspace"),
+        (
+            format!("{}{}", r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true}}"#, bind_of(r#""workspace": "m""#, r#"{"refused": "directory_unresolved"}"#)),
+            "refuses an unresolved mapped workspace",
+        ),
+        (format!("{unresolved}{}", bind_of(r#""workspace": "m""#, r#"{"refused": "reserved_path_present"}"#)), "an unmapped workspace alone"),
         (bind_of(r#""workspace": "z""#, r#"{"bound": {}}"#), "\"z\" is not declared"),
         (r#", {"close": {"gateway": "z"}}"#.to_owned(), "is no gateway that a call started"),
         (format!("{close}{close}"), "is no gateway that a call started"),
@@ -437,6 +447,10 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         )
     };
     let (other, third) = (put("other", "s", "l"), put("third", "s", "l"));
+    let read_only = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["find", "read"]"#, r#"["read"]"#);
+    let derived = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
     let big = put("big", &"x".repeat(512 * 1024 + 1), "l");
     let long_lineage = put("big", "s", &"l".repeat(4097));
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
@@ -571,7 +585,22 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "exactly when its request is malformed".into(),
         ),
         (on("z", find(r#"{"includes": ["kept"]}"#)), "searches no source".into()),
-        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "denied for every source".into()),
+        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "does not allow answers denied".into()),
+        (
+            find(r#"{"sources": [{"source": "memory", "outcome": "denied"}, {"source": "derived", "outcome": "unavailable"}]}"#)
+                .replace(r#""sources": ["memory"]"#, r#""sources": ["memory", "derived"]"#),
+            "does not allow answers denied".into(),
+        ),
+        (format!("{read_only}{}", on("h", find(r#"{"includes": ["kept"]}"#))), "searches no source".into()),
+        (
+            format!("{derived}{}", on("h", find(r#"{"includes": ["kept"]}"#)).replace(r#""sources": ["memory"]"#, r#""sources": ["derived"]"#)),
+            "finds no memory".into(),
+        ),
+        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "answers denied".into()),
+        (
+            format!("{derived}{}", on("h", read(latest, r#"{"outcome": "content", "memory": "kept"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)),
+            "asks the memory source".into(),
+        ),
         (
             format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(r#"{"count": 1}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
             "searches no source".into(),
@@ -616,6 +645,45 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         find(r#"{"count": 5}"#),
         find(r#"{"refused": "malformed_request"}"#)
             .replace(r#""expect""#, &format!("{candidates}\"expect\"")),
+    ];
+    for steps in accepted {
+        assert_eq!(refusal(&steps), None, "{steps}");
+    }
+}
+
+#[test]
+fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
+    let find = |name: &str, expect: &str| {
+        format!(r#", {{"find": {{{FIND}, "name": "{name}", "expect": {expect}}}}}"#)
+    };
+    let read = |name: &str, key: &str, expect: &str| {
+        format!(r#", {{"read": {{{READ}, "key": {key}, "name": "{name}", "expect": {expect}}}}}"#)
+    };
+    let other = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let (latest, unwritten) = (r#"{"latest": "kept"}"#, r#""unwritten""#);
+    let content = r#"{"outcome": "content", "memory": "kept"}"#;
+    let open = find("x", "{}");
+    #[rustfmt::skip]
+    let refused = [
+        (format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 0, "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 0, "equal_to": "y"}"#)), "another answer than the earlier one it equals"),
+        (format!("{}{}", find("x", r#"{"includes": ["kept"]}"#), find("y", r#"{"excludes": ["kept"], "equal_to": "x"}"#)), "both expected and excluded"),
+        (format!("{other}{}{}", find("x", r#"{"before": [["kept", "other"]]}"#), find("y", r#"{"before": [["other", "kept"]], "equal_to": "x"}"#)), "holds a cycle"),
+        (format!("{other}{}{}", open.replace(r#""limit": 5"#, r#""limit": 1"#), find("y", r#"{"includes": ["kept", "other"], "equal_to": "x"}"#)), "cannot fit the count and the limit"),
+        (format!("{}{}{}", read("x", unwritten, "{}"), read("y", unwritten, r#"{"outcome": "missing", "equal_to": "x"}"#), read("z", unwritten, r#"{"outcome": "unavailable", "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{other}{}{}", read("x", latest, content), read("y", r#"{"latest": "other"}"#, r#"{"outcome": "content", "memory": "other", "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{}{correct}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)), "at another revision"),
+        (format!("{}{}", read("x", latest, content), read("y", unwritten, r#"{"equal_to": "x"}"#)), "content names the memory read at its latest pair"),
+    ];
+    for (steps, reason) in refused {
+        let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
+        assert!(got.contains(reason), "{steps}: {got}");
+    }
+    #[rustfmt::skip]
+    let accepted = [
+        format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 1, "equal_to": "y"}"#)),
+        format!("{}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)),
     ];
     for steps in accepted {
         assert_eq!(refusal(&steps), None, "{steps}");

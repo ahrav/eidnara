@@ -23,6 +23,9 @@ const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
 pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 
+/// The source of every memory a case puts.
+pub(crate) const MEMORY_SOURCE: &str = "memory";
+
 /// One case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,6 +79,7 @@ pub struct WorkspaceStatement {
     pub unresolved: bool,
 }
 
+/// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutStatement {
@@ -97,6 +101,7 @@ pub struct CorrectStatement {
     pub rationale: String,
 }
 
+/// The retirement of a memory that was put and not retired (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireStatement {
@@ -238,6 +243,8 @@ pub struct ReadExpect {
     pub equal_to: Option<String>,
 }
 
+/// A Read's outcome word; `content` and `changed` alone name a memory
+/// (`check_refuses_each_find_and_read_expectation_no_answer_can_meet`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadWord {
@@ -248,6 +255,7 @@ pub enum ReadWord {
     Unavailable,
 }
 
+/// The end of a gateway that a call started and no close ended (`check_refuses_each_case_no_answer_can_meet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CloseCall {
@@ -397,19 +405,22 @@ impl<'de> Visitor<'de> for UniqueVisitor {
 struct Declared {
     workspaces: HashMap<String, WorkspaceStatement>,
     memories: HashSet<String>,
-    corrected: HashSet<String>,
+    /// How many corrections each corrected memory has had.
+    corrected: HashMap<String, usize>,
     retired: HashSet<String>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
     gateways: HashSet<String>,
-    bound: HashSet<String>,
+    /// What the binding each gateway holds allows.
+    bound: HashMap<String, Grant>,
     /// Whether each directory a workspace names resolves.
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
-    /// The expectation of each named call, which a later call that equals its answer may not contradict.
-    find_expects: HashMap<String, FindExpect>,
-    read_expects: HashMap<String, ReadExpect>,
+    /// The named calls whose answers equal one another, each class with its calls' expectations together: a
+    /// Find's with the least limit among them, a Read's with the corrections of the memory it names.
+    equal_finds: Equal<(FindExpect, u32)>,
+    equal_reads: Equal<(ReadExpect, Option<usize>)>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
 }
@@ -445,8 +456,29 @@ impl Declared {
         }
     }
 
-    fn holds(&self, gateway: &String, handle_of: Option<&String>) -> bool {
-        self.bound.contains(gateway) && handle_of.is_none_or(|other| other == gateway)
+    /// The binding the call's handle names where it is its own gateway's.
+    fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
+        (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
+        match gateway {
+            Some(gateway) if !self.bound.contains_key(gateway) => Err(undeclared(gateway)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The sources and operation words of the Bind that made a binding.
+struct Grant {
+    sources: Vec<String>,
+    operations: Vec<String>,
+}
+
+impl Grant {
+    fn allows(&self, source: &str, operation: Operation) -> bool {
+        self.operations.iter().any(|word| word == operation.word())
+            && self.sources.iter().any(|allowed| allowed == source)
     }
 }
 
@@ -551,7 +583,8 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                declared.corrected.insert(correct.memory.clone());
+                let corrections = declared.corrected.entry(correct.memory.clone());
+                *corrections.or_default() += 1;
                 declared.text(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
@@ -583,26 +616,41 @@ impl Case {
             }
             Step::Find(find) => {
                 extra_ok(&find.extra, &FIND_FIELDS)?;
-                find.expect.check(find, declared)?;
+                let equal_to = find.expect.equal_to.as_ref();
+                let (held, limit) = match equal_to {
+                    Some(earlier) => {
+                        let (prior, least) = declared.equal_finds.held(earlier)?;
+                        (find.expect.joined(prior)?, find.limit.min(*least))
+                    }
+                    None => (find.expect.clone(), find.limit),
+                };
+                held.check(find, limit, declared)?;
+                compared(&mut declared.finds, equal_to)?;
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
-                if let Some(name) = &find.name {
-                    declared
-                        .find_expects
-                        .insert(name.clone(), find.expect.clone());
-                }
+                (declared.equal_finds).record(find.name.as_ref(), equal_to, (held, limit));
                 declared.gateways.insert(find.gateway.clone());
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
-                read.expect.check(read, declared)?;
+                let equal_to = read.expect.equal_to.as_ref();
+                let (held, at) = match equal_to {
+                    Some(earlier) => {
+                        let (prior, at) = declared.equal_reads.held(earlier)?;
+                        (read.expect.joined(prior)?, *at)
+                    }
+                    None => (read.expect.clone(), None),
+                };
+                let memory = held.memory.as_ref();
+                let now = memory.map(|memory| declared.corrected.get(memory).map_or(0, |n| *n));
+                if at.is_some_and(|at| now != Some(at)) {
+                    return Err("a Read equals an answer of its memory at another revision".into());
+                }
+                held.check(read, declared)?;
+                compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
-                if let Some(name) = &read.name {
-                    declared
-                        .read_expects
-                        .insert(name.clone(), read.expect.clone());
-                }
+                (declared.equal_reads).record(read.name.as_ref(), equal_to, (held, now));
                 declared.gateways.insert(read.gateway.clone());
             }
         }
@@ -641,7 +689,7 @@ impl BindCall {
                 "a Bind expects malformed_request exactly when its request is malformed".into(),
             );
         }
-        let holds = declared.bound.contains(&self.gateway);
+        let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
         match self.expect {
             _ if self.expect == malformed => {}
@@ -661,8 +709,11 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
-            BindExpect::Refused(Refusal::DirectoryUnresolved) if !mapped => {
-                return Err("directory_unresolved refuses a mapped workspace alone".into());
+            BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
+                return Err("directory_unresolved refuses an unresolved mapped workspace".into());
+            }
+            BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
+                return Err("reserved_path_present refuses an unmapped workspace alone".into());
             }
             _ => {}
         }
@@ -670,7 +721,11 @@ impl BindCall {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
-            declared.bound.insert(self.gateway.clone());
+            let grant = Grant {
+                sources: self.sources.clone(),
+                operations: self.operations.clone(),
+            };
+            declared.bound.insert(self.gateway.clone(), grant);
             declared.classed = true;
         }
         declared.gateways.insert(self.gateway.clone());
@@ -688,7 +743,7 @@ impl FindExpect {
             || self.sources.is_some()
     }
 
-    fn check(&self, find: &FindCall, declared: &mut Declared) -> Result<(), String> {
+    fn check(&self, find: &FindCall, limit: u32, declared: &Declared) -> Result<(), String> {
         if self.refused.is_some() && self.expects_results() {
             return Err("a refused Find holds no results and no sources".into());
         }
@@ -714,16 +769,14 @@ impl FindExpect {
         }
         let distinct = found.iter().collect::<HashSet<_>>().len();
         let fewest = self.count.unwrap_or(distinct);
-        if fewest < distinct || fewest > find.limit as usize {
+        if fewest < distinct || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
         let named = self.sources.iter().flatten().map(|report| &report.source);
         if self.sources.is_some() && !named.eq(&find.sources) {
             return Err("the expected reports name the requested sources in order".into());
         }
-        if let Some(gateway) = &find.handle_of {
-            known(&declared.bound, gateway)?;
-        }
+        declared.known_bound(find.handle_of.as_ref())?;
         let request = FindRequest {
             request_id: "r".into(),
             handle: "h".into(),
@@ -741,44 +794,56 @@ impl FindExpect {
         // A provider refuses `candidates` it does not serve, so such a Find may be refused whatever its line.
         let may_be_refused = find.candidates.is_some();
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
-        let holds = declared.holds(&find.gateway, find.handle_of.as_ref());
+        let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
+        let allowed =
+            |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         let mut reports = self.sources.iter().flatten();
-        if !holds
-            && reports
-                .clone()
-                .any(|report| report.coverage != Coverage::Denied)
+        if reports
+            .clone()
+            .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
         {
-            return Err(
-                "a Find without its gateway's own binding answers denied for every source".into(),
-            );
+            return Err("a source the binding does not allow answers denied".into());
         }
         let searches = |report: &SourceReport| {
             !matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
         };
-        let searched = holds && (self.sources.is_none() || reports.any(searches));
+        let searched = match &self.sources {
+            None => find.sources.iter().any(|source| allowed(source)),
+            Some(_) => reports.clone().any(searches),
+        };
         if !searched && fewest > 0 {
             return Err("a Find that searches no source answers no results".into());
         }
-        // An answer equal to an earlier one meets that one's expectation too, so the two may not conflict.
-        if let Some(prior) = self
-            .equal_to
-            .as_ref()
-            .and_then(|name| declared.find_expects.get(name))
-        {
-            let counts_differ = matches!((self.count, prior.count), (Some(a), Some(b)) if a != b);
-            let refusals_differ = self.refused != prior.refused
-                && (self.refused.is_some() || self.expects_results())
-                && (prior.refused.is_some() || prior.expects_results());
-            if counts_differ || refusals_differ {
-                return Err("a Find expects another answer than the earlier one it equals".into());
-            }
+        let memory_searched = allowed(MEMORY_SOURCE)
+            && find.sources.iter().any(|source| source == MEMORY_SOURCE)
+            && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
+        if !found.is_empty() && !memory_searched {
+            return Err("a Find that does not search the memory source finds no memory".into());
         }
-        compared(&mut declared.finds, self.equal_to.as_ref())
+        Ok(())
+    }
+
+    /// What an answer equal to an earlier Find's meets: this expectation and the earlier one's together.
+    fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
+        let clash = clash(&self.refused, &prior.refused)
+            || clash(&self.count, &prior.count)
+            || clash(&self.sources, &prior.sources);
+        if clash {
+            return Err("a Find expects another answer than the earlier one it equals".into());
+        }
+        let mut joined = self.clone();
+        joined.refused = self.refused.or(prior.refused);
+        joined.count = self.count.or(prior.count);
+        joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
+        joined.includes.extend(prior.includes.iter().cloned());
+        joined.excludes.extend(prior.excludes.iter().cloned());
+        joined.before.extend(prior.before.iter().cloned());
+        Ok(joined)
     }
 }
 
 impl ReadExpect {
-    fn check(&self, read: &ReadCall, declared: &mut Declared) -> Result<(), String> {
+    fn check(&self, read: &ReadCall, declared: &Declared) -> Result<(), String> {
         if self.refused.is_some() && self.outcome.is_some() {
             return Err("a refused Read holds no outcome".into());
         }
@@ -790,7 +855,7 @@ impl ReadExpect {
                 declared.served(memory)?;
                 let current = read.key == KeyRef::Latest(memory.clone())
                     || (read.key == KeyRef::First(memory.clone())
-                        && !declared.corrected.contains(memory));
+                        && !declared.corrected.contains_key(memory));
                 if !current {
                     return Err("content names the memory read at its latest pair".into());
                 }
@@ -798,7 +863,8 @@ impl ReadExpect {
             // A pair answers `changed` for its own memory only once a correction has moved it on.
             (Some(ReadWord::Changed), Some(memory)) => {
                 declared.served(memory)?;
-                if read.key != KeyRef::First(memory.clone()) || !declared.corrected.contains(memory)
+                if read.key != KeyRef::First(memory.clone())
+                    || !declared.corrected.contains_key(memory)
                 {
                     return Err("changed names a corrected memory read at its first pair".into());
                 }
@@ -808,9 +874,7 @@ impl ReadExpect {
             }
             _ => {}
         }
-        if let Some(gateway) = &read.handle_of {
-            known(&declared.bound, gateway)?;
-        }
+        declared.known_bound(read.handle_of.as_ref())?;
         let request = ReadRequest {
             request_id: "r".into(),
             handle: "h".into(),
@@ -825,22 +889,63 @@ impl ReadExpect {
         }
         .line();
         meetable(&line, self.refused, self.outcome.is_some(), false)?;
-        let holds = declared.holds(&read.gateway, read.handle_of.as_ref());
-        if !holds && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
-            return Err("a Read without its gateway's own binding answers denied".into());
+        let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
+        let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
+        if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
+            return Err("a Read the binding does not allow answers denied".into());
         }
-        if let Some(prior) = self
-            .equal_to
-            .as_ref()
-            .and_then(|name| declared.read_expects.get(name))
-        {
-            let words = |expect: &ReadExpect| (expect.refused, expect.outcome);
-            let stated = |expect: &ReadExpect| expect.refused.is_some() || expect.outcome.is_some();
-            if stated(self) && stated(prior) && words(self) != words(prior) {
-                return Err("a Read expects another answer than the earlier one it equals".into());
-            }
+        if self.memory.is_some() && read.source != MEMORY_SOURCE {
+            return Err("a Read that names a memory of the case asks the memory source".into());
         }
-        compared(&mut declared.reads, self.equal_to.as_ref())
+        Ok(())
+    }
+
+    /// What an answer equal to an earlier Read's meets: this expectation and the earlier one's together.
+    fn joined(&self, prior: &ReadExpect) -> Result<ReadExpect, String> {
+        let clash = clash(&self.refused, &prior.refused)
+            || clash(&self.outcome, &prior.outcome)
+            || clash(&self.memory, &prior.memory);
+        if clash {
+            return Err("a Read expects another answer than the earlier one it equals".into());
+        }
+        Ok(ReadExpect {
+            refused: self.refused.or(prior.refused),
+            outcome: self.outcome.or(prior.outcome),
+            memory: self.memory.clone().or_else(|| prior.memory.clone()),
+            equal_to: self.equal_to.clone(),
+        })
+    }
+}
+
+/// Whether both values are stated and differ.
+fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
+    one.is_some() && other.is_some() && one != other
+}
+
+/// Named calls whose answers equal one another, in classes; each class holds its calls' expectations together.
+#[derive(Default)]
+struct Equal<E> {
+    class: HashMap<String, usize>,
+    held: Vec<E>,
+}
+
+impl<E> Equal<E> {
+    /// What the answer of the named call's class meets.
+    fn held(&self, name: &String) -> Result<&E, String> {
+        let class = self.class.get(name).ok_or_else(|| undeclared(name))?;
+        Ok(&self.held[*class])
+    }
+
+    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own.
+    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) {
+        let class = equal_to.map_or(self.held.len(), |earlier| self.class[earlier]);
+        match self.held.get_mut(class) {
+            Some(kept) => *kept = held,
+            None => self.held.push(held),
+        }
+        if let Some(name) = name {
+            self.class.insert(name.clone(), class);
+        }
     }
 }
 
