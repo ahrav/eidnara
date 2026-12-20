@@ -345,8 +345,8 @@ from derived state is behind its records; `stale` depends on the binding's own r
 `label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution.
 It is current as of the answer: it is the caution the provider read from the store's latest state while it made the
 answer, which can be later than the state the provider searched, so a record whose caution changes after that read
-and before the answer is sent keeps the word that was read. `disputed` is also answered where the build cannot read
-the record's own disposition. A record with no caution has no `label`.
+and before the answer is sent keeps the word that was read. `disputed` is also answered where the build cannot
+interpret the record's own disposition. A record with no caution has no `label`.
 
 A Find that is refused or denied as a whole answers no results: a refusal answers `refusal` alone, and an unknown
 handle, a Find before Bind, or a binding that does not allow Find at all answers `denied` for every requested
