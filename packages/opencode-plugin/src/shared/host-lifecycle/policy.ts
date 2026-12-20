@@ -191,6 +191,8 @@ export interface LifecyclePolicyOptions {
      * that cannot observe that incarnation must reject rather than report a
      * reading from another one, because the caller fences its traffic to the
      * certified identity and would act on readiness it will never reach.
+     * A probe that cannot read the storage state rejects too, and the policy then reports
+     * `unavailable` with `storageReported` false.
      * U4 wires the real Eidnara status call. There is no
      * permissive default: an unset probe reports `unavailable`, because a
      * default of `ready` would authorize application bodies against a daemon
@@ -345,6 +347,11 @@ export interface DemandStartOutcome {
      * Callers must send no Rust application body unless this is `ready`.
      */
     storage: StorageReadiness | null;
+    /**
+     * `true` when the storage probe returned `storage`, including `unavailable`; `false` when a
+     * failed storage observation made `storage` `unavailable`.
+     */
+    storageReported?: boolean;
     /** Authenticated incarnation that passed compatibility; bind application traffic to it. */
     authenticatedDaemonId?: Uint8Array;
     /**
@@ -411,7 +418,11 @@ export class HostLifecyclePolicy {
         this.platformReaders = options.platformReaders;
         this.admissionIo = options.admissionIo;
         // Fail closed: an unwired probe must not assert readiness.
-        this.storageProbe = options.storageProbe ?? (async () => "unavailable");
+        this.storageProbe =
+            options.storageProbe ??
+            (async () => {
+                throw new Error("no storage probe is wired");
+            });
         this.compatibilityProbe = options.compatibilityProbe;
         this.readinessProbe = options.readinessProbe;
         this.payloadDir = options.payloadDir;
@@ -617,9 +628,14 @@ export class HostLifecyclePolicy {
             // Compatibility is already proven. A failed storage observation
             // cannot erase that proof; it only means this demand may not publish
             // application traffic.
-            return { result: compatibleResult, storage: "unavailable", authenticatedDaemonId };
+            return {
+                result: compatibleResult,
+                storage: "unavailable",
+                storageReported: false,
+                authenticatedDaemonId,
+            };
         }
-        return { result: compatibleResult, storage, authenticatedDaemonId };
+        return { result: compatibleResult, storage, storageReported: true, authenticatedDaemonId };
     }
 
     /**
@@ -729,22 +745,6 @@ export class HostLifecyclePolicy {
                 reject(new WaiterDetachedError(kind));
             };
             const onAbort = (): void => detach("aborted");
-            if (signal) {
-                if (signal.aborted) {
-                    detach("aborted");
-                    return;
-                }
-                signal.addEventListener("abort", onAbort, { once: true });
-            }
-            if (deadlineAt !== undefined) {
-                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
-                const delayMs = deadlineAt - monotonicNow();
-                if (delayMs <= 0) {
-                    detach("deadline");
-                    return;
-                }
-                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
-            }
             shared.then(
                 (value) => {
                     if (settled) return;
@@ -768,9 +768,25 @@ export class HostLifecyclePolicy {
                     settled = true;
                     if (timer !== null) clearTimeout(timer);
                     signal?.removeEventListener("abort", onAbort);
-                    reject(error instanceof Error ? error : new Error(String(error)));
+                    reject(error);
                 },
             );
+            if (signal) {
+                if (signal.aborted) {
+                    detach("aborted");
+                    return;
+                }
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            if (deadlineAt !== undefined) {
+                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
+                const delayMs = deadlineAt - monotonicNow();
+                if (delayMs <= 0) {
+                    detach("deadline");
+                    return;
+                }
+                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+            }
         });
     }
 

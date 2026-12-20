@@ -45,6 +45,12 @@ import {
 import { type PromptIO, promptIO } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import {
+    type DaemonStorageCheck,
+    type DaemonStorageObservation,
+    harnessStorageCheck,
+    observeDaemonStorage,
+} from "./daemon";
 
 const MIN_OMP_VERSION = "17.1.7";
 const LOADER_WARNING_MAX_LENGTH = 600;
@@ -89,6 +95,7 @@ export interface RunOmpDoctorOptions {
     cwd?: string;
     prompts?: PromptIO;
     deps?: Partial<DoctorDeps>;
+    daemonStorage?: DaemonStorageObservation;
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -151,6 +158,7 @@ async function runHealthChecks(options: {
     prompts: PromptIO;
     deps: DoctorDeps;
     quiet?: boolean;
+    storage?: DaemonStorageCheck;
 }): Promise<HealthReport> {
     const results: CheckResult[] = [];
     const repairPlan: RepairPlan = {
@@ -161,9 +169,6 @@ async function runHealthChecks(options: {
         writeUserConfig: false,
         hostSupported: true,
     };
-    // OMP's native settings are global, so the shared user config decides which
-    // native managers count as conflicts; a manager Eidnara has switched off
-    // stays on, and a project-tier disagreement is only reported.
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
     // The project parse check below reports an `unreadable` project config as a failure.
     if (
@@ -389,6 +394,9 @@ async function runHealthChecks(options: {
         }
     }
 
+    if (options.storage !== undefined)
+        add(results, options.storage.status, options.storage.message);
+
     if (!options.quiet) for (const result of results) printResult(options.prompts, result);
     return {
         results,
@@ -563,6 +571,7 @@ async function runIssueFlow(options: {
     cwd: string;
     prompts: PromptIO;
     deps: DoctorDeps;
+    storage: DaemonStorageCheck | undefined;
 }): Promise<number> {
     const title = await options.prompts.text("Issue title", {
         placeholder: "Short summary of the OMP problem",
@@ -632,20 +641,27 @@ export async function runDoctor(options: RunOmpDoctorOptions = {}): Promise<numb
     };
     const prompts = options.prompts ?? deps.prompts;
     const cwd = options.cwd ?? process.cwd();
-    if (options.issue) return runIssueFlow({ cwd, prompts, deps });
+    const storage = await harnessStorageCheck(
+        options.daemonStorage ?? observeDaemonStorage(),
+        loadPiConfig({ cwd }).config.host?.connection_file,
+    );
+    if (options.issue) return runIssueFlow({ cwd, prompts, deps, storage });
 
     prompts.intro("Eidnara for Oh My Pi (OMP) Doctor");
-    const first = await runHealthChecks({ cwd, prompts, deps });
+    const first = await runHealthChecks({ cwd, prompts, deps, storage });
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
     if (!options.force) return first.fail === 0 ? 0 : 1;
-    if (first.fail === 0 && !first.repairPlan.writeUserConfig) return 0;
+    // With `--force`, a storage failure counts toward exit status 1; configuration failures or
+    // `repairPlan.writeUserConfig` trigger repair.
+    const configFailures = first.fail - (storage?.status === "fail" ? 1 : 0);
+    if (configFailures === 0 && !first.repairPlan.writeUserConfig) return first.fail === 0 ? 0 : 1;
     const repaired = await repair(first.repairPlan, deps, prompts, cwd);
     prompts.log.info(
         repaired.failed > 0
             ? `Applied ${repaired.fixed} repair(s), ${repaired.failed} failed; re-checking`
             : `Applied ${repaired.fixed} repair(s); re-checking`,
     );
-    const second = await runHealthChecks({ cwd, prompts, deps });
+    const second = await runHealthChecks({ cwd, prompts, deps, storage });
     prompts.log.message(`Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`);
     if (repaired.failed > 0) {
         prompts.log.error("Doctor could not complete the requested repair");
