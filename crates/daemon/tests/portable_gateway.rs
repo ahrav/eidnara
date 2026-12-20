@@ -1,5 +1,6 @@
 //! The portable gateway against the fixture daemon: Bind's answers and refusals, the identity of a mapped and an
-//! unmapped workspace, the internal session, the handle, and the seeding function.
+//! unmapped workspace, the internal session, the handle, the seeding function, and the `gateway` subcommand of
+//! `eidnara-host` as a process.
 //!
 //! Expected digests are reference vectors computed outside this code with `sha256sum` and Python's `hashlib`;
 //! the scope id of a directory's own path is computed here over the path's bytes, the daemon's documented rule.
@@ -13,6 +14,8 @@ mod support;
 mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/process.rs"]
+mod process;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
