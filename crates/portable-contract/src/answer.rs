@@ -8,27 +8,42 @@ use serde_json::{Map, Value};
 
 use crate::{MAX_LINE_BYTES, Operation};
 
-/// Decodes one answer line, given with or without its newline; `None` when the line is over [`MAX_LINE_BYTES`]
-/// with its newline or is not an answer of this type. A client discards such a line.
+/// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
+/// bytes or more before its line feed, holds a line feed within it, or is not an answer of this type. A client
+/// discards such a line. A client decodes answers with this function from the line's own bytes. The derived
+/// `Deserialize` of the answer types is its last step and does not keep these rules as a set: alone it reads an
+/// object from a JSON array, a `null` `request_id` as absent, and a refusal whose `versions` do not decode as the
+/// body beside it.
 ///
-/// The decoder treats unknown members as opaque at every depth and substitutes `null` for an object or list
-/// whose JSON type differs from the field's shape. An object that repeats a defined member makes the line
-/// undecodable.
+/// The value of an unknown member is passed over unread at every depth; the name of every member of an object
+/// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
+/// and object, a string where a number or a boolean is defined, and a number no JSON value holds read as `null`.
+/// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
+/// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
+/// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
+/// its defined members, every other member is unknown there, and `versions` that do not decode read as absent.
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES {
+    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
         return None;
     }
-    let known = known_members(std::str::from_utf8(line).ok()?, T::SHAPE)?;
-    if known
-        .get("refusal")
-        .is_some_and(|refusal| !refusal.is_string())
-    {
+    let Members(entries) = serde_json::from_str(std::str::from_utf8(line).ok()?).ok()?;
+    let refused = entries.iter().any(|(name, _)| name == "refusal");
+    let mut known = known_members(entries, if refused { REFUSAL } else { T::SHAPE })?;
+    if known.get("request_id").is_some_and(|id| !id.is_string()) {
         return None;
     }
-    serde_json::from_value(known).ok()
+    if refused {
+        // Versions that do not decode are no value.
+        known.retain(|name, value| name != "versions" || Vec::<u32>::deserialize(&*value).is_ok());
+    } else if !known.contains_key("request_id") {
+        return None;
+    }
+    serde_json::from_value(Value::Object(known)).ok()
 }
 
+/// One of the three answer types, `BindAnswer`, `FindAnswer` and `ReadAnswer`; no other crate implements it.
+/// A line's own bytes decode to one through [`decode_answer`], the one entry point for answers.
 pub trait Answer: DeserializeOwned + Sealed {}
 
 impl Answer for BindAnswer {}
@@ -36,22 +51,33 @@ impl Answer for FindAnswer {}
 impl Answer for ReadAnswer {}
 
 pub trait Sealed {
-    const SHAPE: &'static Shape;
+    /// The members the type's `Deserialize` reads on a line with no `refusal`, at every depth; it changes with it.
+    const SHAPE: Fields;
 }
 
-/// `Scalar` covers JSON strings, numbers, booleans, and `null`.
+/// The members of an object that a decoder reads, each with its shape.
+type Fields = &'static [(&'static str, Shape)];
+
+/// `Scalar` covers JSON strings, numbers, booleans, and `null`; `Plain` is a scalar defined as a number or a
+/// boolean, where a string is no value whatever it holds.
 pub enum Shape {
     Scalar,
+    Plain,
     List(&'static Shape),
-    Object(&'static [(&'static str, Shape)]),
+    Object(Fields),
 }
 
-const SCALARS: Shape = Shape::List(&Shape::Scalar);
+/// The members a line that holds `refusal` is read from.
+const REFUSAL: Fields = &[
+    ("request_id", Shape::Scalar),
+    ("refusal", Shape::Scalar),
+    ("versions", Shape::List(&Shape::Plain)),
+];
 
 const CAPABILITY: Shape = Shape::Object(&[
     ("source", Shape::Scalar),
-    ("operations", SCALARS),
-    ("candidates", Shape::Scalar),
+    ("operations", Shape::List(&Shape::Scalar)),
+    ("candidates", Shape::Plain),
 ]);
 
 const BINDING_SCOPE: Shape =
@@ -60,7 +86,7 @@ const BINDING_SCOPE: Shape =
 const FIND_RESULT: Shape = Shape::Object(&[
     ("source", Shape::Scalar),
     ("key", Shape::Scalar),
-    ("revision", Shape::Scalar),
+    ("revision", Shape::Plain),
     ("label", Shape::Scalar),
 ]);
 
@@ -85,71 +111,73 @@ const PROVENANCE: Shape = Shape::Object(&[
 ]);
 
 impl Sealed for BindAnswer {
-    const SHAPE: &'static Shape = &Shape::Object(&[
+    const SHAPE: Fields = &[
         ("request_id", Shape::Scalar),
-        ("refusal", Shape::Scalar),
-        ("versions", SCALARS),
-        ("version", Shape::Scalar),
+        ("version", Shape::Plain),
         ("handle", Shape::Scalar),
         ("capabilities", Shape::List(&CAPABILITY)),
         ("scope", BINDING_SCOPE),
-    ]);
+    ];
 }
 
 impl Sealed for FindAnswer {
-    const SHAPE: &'static Shape = &Shape::Object(&[
+    const SHAPE: Fields = &[
         ("request_id", Shape::Scalar),
-        ("refusal", Shape::Scalar),
         ("results", Shape::List(&FIND_RESULT)),
         ("sources", Shape::List(&SOURCE_REPORT)),
-    ]);
+    ];
 }
 
 impl Sealed for ReadAnswer {
-    const SHAPE: &'static Shape = &Shape::Object(&[
+    const SHAPE: Fields = &[
         ("request_id", Shape::Scalar),
-        ("refusal", Shape::Scalar),
         ("outcome", Shape::Scalar),
-        ("revision", Shape::Scalar),
+        ("revision", Shape::Plain),
         ("key", Shape::Scalar),
         ("content", CONTENT),
         ("provenance", PROVENANCE),
-    ]);
+    ];
 }
 
-/// `known_members` retains only the members that `shape` names.
-fn known_members(text: &str, shape: &Shape) -> Option<Value> {
+/// Keeps the members that `members` names, each as its shape reads it; `None` where one appears twice.
+fn known_members(entries: Vec<(String, &RawValue)>, members: Fields) -> Option<Map<String, Value>> {
+    let mut object = Map::new();
+    for (name, value) in entries {
+        let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
+            continue;
+        };
+        if object
+            .insert(name, known_value(value.get(), member)?)
+            .is_some()
+        {
+            return None;
+        }
+    }
+    Some(object)
+}
+
+/// Reads a value as `shape` defines it.
+fn known_value(text: &str, shape: &Shape) -> Option<Value> {
     let first = text.trim_start().bytes().next();
     match (shape, first) {
         (Shape::Object(members), Some(b'{')) => {
             let Members(entries) = serde_json::from_str(text).ok()?;
-            let mut object = Map::new();
-            for (name, value) in entries {
-                let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
-                    continue;
-                };
-                if object
-                    .insert(name, known_members(value.get(), member)?)
-                    .is_some()
-                {
-                    return None;
-                }
-            }
-            Some(Value::Object(object))
+            known_members(entries, members).map(Value::Object)
         }
         (Shape::List(entry), Some(b'[')) => {
             let entries: Vec<&RawValue> = serde_json::from_str(text).ok()?;
             entries
                 .iter()
-                .map(|value| known_members(value.get(), entry))
+                .map(|value| known_value(value.get(), entry))
                 .collect::<Option<Vec<_>>>()
                 .map(Value::Array)
         }
-        (Shape::Scalar, Some(b'{' | b'[')) | (Shape::Object(_) | Shape::List(_), _) => {
-            Some(Value::Null)
-        }
+        (Shape::Scalar | Shape::Plain, Some(b'{' | b'['))
+        | (Shape::Object(_) | Shape::List(_), _) => Some(Value::Null),
         (Shape::Scalar, Some(b'"')) => serde_json::from_str(text).ok(),
-        (Shape::Scalar, _) => Some(serde_json::from_str(text).unwrap_or(Value::Null)),
+        (Shape::Scalar | Shape::Plain, _) => {
+            Some(serde_json::from_str(text).unwrap_or(Value::Null))
+        }
     }
 }
 
@@ -188,8 +216,8 @@ pub enum Refusal {
     ReservedPathPresent,
     DaemonUnreachable,
     AlreadyBound,
-    /// Decoded from a refusal word this crate does not know, which a client reads as not retryable. It is never
-    /// encoded.
+    /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
+    /// `malformed_request`; a client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -201,6 +229,7 @@ impl Refusal {
     }
 }
 
+/// Bind's answer. A line's own bytes decode to it through [`decode_answer`] alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BindAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,9 +238,11 @@ pub struct BindAnswer {
     pub body: BindBody,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BindBody {
+    /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
+    /// meanings in every version, so a host of any version learns from them which versions a build serves.
     Refused {
         #[serde(deserialize_with = "word")]
         refusal: Refusal,
@@ -219,6 +250,8 @@ pub enum BindBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         versions: Option<Vec<u32>>,
     },
+    /// A bound Bind: an answer with no `refusal`. `request_id` and `version` keep their names, types and meanings
+    /// in every version. A host takes no binding of a `version` it did not offer; the decoder holds no offer.
     Bound {
         version: u32,
         handle: String,
@@ -226,6 +259,31 @@ pub enum BindBody {
         capabilities: Vec<Capability>,
         scope: BindingScope,
     },
+}
+
+/// The debug form of a bound answer prints a fixed word in place of the handle; every other field is printed.
+impl std::fmt::Debug for BindBody {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused { refusal, versions } => formatter
+                .debug_struct("Refused")
+                .field("refusal", refusal)
+                .field("versions", versions)
+                .finish(),
+            Self::Bound {
+                version,
+                capabilities,
+                scope,
+                ..
+            } => formatter
+                .debug_struct("Bound")
+                .field("version", version)
+                .field("handle", &format_args!("redacted"))
+                .field("capabilities", capabilities)
+                .field("scope", scope)
+                .finish(),
+        }
+    }
 }
 
 /// A source the build serves and the operations it serves there.
@@ -240,12 +298,24 @@ pub struct Capability {
 }
 
 /// The scope a binding grants: one workspace, as one principal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BindingScope {
     pub workspace: String,
     pub principal: String,
 }
 
+/// The debug form prints a fixed word in place of the workspace id, and the principal as it is.
+impl std::fmt::Debug for BindingScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BindingScope")
+            .field("workspace", &format_args!("redacted"))
+            .field("principal", &self.principal)
+            .finish()
+    }
+}
+
+/// Find's answer. A line's own bytes decode to it through [`decode_answer`] alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FindAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -294,19 +364,24 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The results match a read of every source record visible to the binding.
+    /// The source's entries, by source, key and revision in their order, are those a ranking of all its served
+    /// records visible to the binding in the state searched, beside the other sources' records as the provider
+    /// ranked those, gives within the request's limit, with the expiry rule applied before the cut. A label is
+    /// taken when the answer is made and is no part of that comparison.
     Complete {
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// `gap` names the reason some visible records remain unread, so more records may match.
+    /// The provider does not vouch that its results equal a full read's, for the one reason `gap` names, so
+    /// more records may match.
     Partial {
-        #[serde(default = "unrecognized_gap", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         gap: Gap,
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// The binding does not allow the source, or the build does not serve it.
+    /// Bind's `sources` does not list the source, the build does not serve it or serves it for another operation
+    /// than Find, or, for every source, the handle is unknown, no Bind came first or the binding allows no Find.
     Denied,
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
@@ -317,11 +392,15 @@ pub enum Coverage {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Gap {
+    /// The provider reached its scan bound and cannot vouch that its results equal a full read's.
     ScanBound,
+    /// The deadline ended the work after at least one page was read.
     Deadline,
+    /// A record that was visible to the binding in the state searched and that the scan reached could not be
+    /// resolved, a result of that state was hidden or corrected when the answer was made, or a page after the
+    /// first failed while the store still answered.
     ReadInterrupted,
-    /// Decoded from a gap word this crate does not know, or from a partial report with no gap; the coverage
-    /// stays partial. It is never encoded.
+    /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -331,17 +410,9 @@ pub enum Gap {
 #[non_exhaustive]
 pub enum Freshness {
     Current,
-    /// Decoded also from a freshness word this crate does not know, or from a report with none: not current.
+    /// Decoded also from a freshness word this crate does not know, which reads as not current.
     #[serde(other)]
     Stale,
-}
-
-fn unrecognized_gap() -> Gap {
-    Gap::Unrecognized
-}
-
-fn not_current() -> Freshness {
-    Freshness::Stale
 }
 
 /// The caution the store serves a record with; a record with no caution carries no label.
@@ -356,6 +427,7 @@ pub enum Label {
     Disputed,
 }
 
+/// Read's answer. A line's own bytes decode to it through [`decode_answer`] alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -397,7 +469,7 @@ pub enum ReadOutcome {
     Unavailable,
 }
 
-/// A memory's text, as its writer chose it.
+/// A memory's text, as its writer chose it. The derived `Debug` prints it, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryContent {
     pub category: String,

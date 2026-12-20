@@ -12,17 +12,17 @@ use std::time::Duration;
 use host_runtime::{
     Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
 };
-use portable_contract::{BindRequest, Refusal};
+use portable_contract::Refusal;
 use serde_json::{Value, json};
 
 use crate::GatewayConfig;
-use crate::identity::{Identity, internal_session};
+use crate::identity::Identity;
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
 
 /// The harness every route of the gateway is bound with, as any command-line client binds.
-const HARNESS: &str = "cli";
+pub const HARNESS: &str = "cli";
 
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
@@ -249,30 +249,34 @@ pub struct Route {
     session: String,
 }
 
-/// Derives the root and the session `request` names and opens a route with them through `daemon`. It answers
-/// Bind's refusals for the identity first, then `daemon_unreachable` when the route does not open.
+/// Opens a route through `daemon` with the root and the session `identity`'s request derives. It answers Bind's
+/// refusals for the identity first, then `daemon_unreachable` when the route does not open.
 ///
-/// For an unmapped workspace the reserved path is probed once more behind the daemon's resolution, and the route
-/// is dropped, which ends it, and refused where the path is present, so a directory that appeared during the open
-/// is caught unless it also left again.
+/// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
+/// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
+/// a mapped one where its directory no longer resolves to the root the route was opened with. A change that comes
+/// and goes between the two resolutions is the residual the crate's documentation names.
 pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
-    request: &BindRequest,
+    identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
-    let identity = Identity::of(request)?;
-    let project_root = identity.project_root(config)?;
-    let session = internal_session(
-        &request.workspace,
-        &request.principal,
-        &request.host_session,
-    );
+    let derive = || {
+        identity.check_reserved(config)?;
+        identity.project_root(config)
+    };
+    let project_root = derive()?;
+    let session = identity.session();
     let route = daemon
         .open(&project_root, &session)
         .await
         .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
-    identity.check_reserved(config)?;
-    Ok((route, project_root))
+    config.between_resolutions();
+    match derive() {
+        Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
+        Ok(_moved) => Err(Refusal::DirectoryUnresolved),
+        Err(refusal) => Err(refusal),
+    }
 }
 
 impl Route {
@@ -306,16 +310,7 @@ impl Route {
             .client
             .request(self.route, body.to_string().into_bytes(), options)
             .await
-            .map_err(|error| {
-                let code = error.code().to_owned();
-                if error.outcome() == SendOutcome::NotSent
-                    || NOT_DISPATCHED.contains(&code.as_str())
-                {
-                    Failure::NoEffect(code)
-                } else {
-                    Failure::Unknown(code)
-                }
-            })?;
+            .map_err(|error| failure_of(error.outcome(), error.code()))?;
         Ok(response.body)
     }
 
@@ -331,9 +326,42 @@ impl Route {
     }
 }
 
+/// A request the client did not send, or one the host refused before dispatching it, took no effect; every other
+/// failure may have.
+fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
+    if outcome == SendOutcome::NotSent || NOT_DISPATCHED.contains(&code) {
+        Failure::NoEffect(code.to_owned())
+    } else {
+        Failure::Unknown(code.to_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CallFailed, Failure};
+    use super::{CallFailed, Failure, SendOutcome, failure_of};
+
+    #[test]
+    fn only_an_unsent_or_undispatched_request_took_no_effect() {
+        let cases = [
+            (SendOutcome::NotSent, "client_closed", true),
+            (SendOutcome::NotSent, "deadline_expired", true),
+            (SendOutcome::Terminal, "host.server_busy", true),
+            (SendOutcome::Terminal, "host.unknown_channel", true),
+            (SendOutcome::Terminal, "host.invalid_params", false),
+            (SendOutcome::Terminal, "handler_failed", false),
+            (SendOutcome::OutcomeUnknown, "connection_lost", false),
+        ];
+        for (outcome, code, no_effect) in cases {
+            let failure = failure_of(outcome, code);
+            let (Failure::NoEffect(named) | Failure::Unknown(named)) = &failure;
+            assert_eq!(named, code);
+            assert_eq!(
+                matches!(failure, Failure::NoEffect(_)),
+                no_effect,
+                "{outcome:?} {code}"
+            );
+        }
+    }
 
     #[test]
     fn a_call_fails_with_its_connection_standing_unless_the_connection_ended() {

@@ -1,8 +1,10 @@
-//! The workspace's root and the internal session, derived from Bind's request alone.
+//! The workspace's root, the internal session and the handle. The session and an unmapped root derive from Bind's
+//! request alone; a mapped root also reads the file system and the home directory, and the handle comes from the
+//! operating system's random source.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, NAME_BYTES, Refusal};
+use portable_contract::{BindRequest, Malformed, Refusal, Request, decode_request};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -60,8 +62,13 @@ pub(crate) fn new_handle() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// What a Bind request states about its workspace's identity.
-pub(crate) enum Identity<'a> {
+/// A Bind request the contract's decoder accepts, and what it states about its workspace's identity.
+pub(crate) struct Identity<'a> {
+    request: &'a BindRequest,
+    statement: Statement<'a>,
+}
+
+enum Statement<'a> {
     /// The workspace is the existing project at this directory.
     Mapped(&'a Path),
     /// The workspace has an identity of its own; a `directory` without the statement plays no part in it.
@@ -69,71 +76,78 @@ pub(crate) enum Identity<'a> {
 }
 
 impl<'a> Identity<'a> {
-    /// Reads the statement. A workspace, principal or host session outside its bounds is malformed, and so is
-    /// `existing_project` without `directory`, or with a directory that is not absolute, holds
-    /// a NUL or passes its bound: the contract crate's decoding refuses each, and a request built in code is held
-    /// to the same rules, so an identity no decoded Bind reaches is never derived, and a relative directory never
-    /// resolves against the process's working directory.
-    pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Refusal> {
-        let (fewest, most) = NAME_BYTES;
-        let names = [
-            &request.workspace,
-            &request.principal,
-            &request.host_session,
-        ];
-        if !names
-            .iter()
-            .all(|name| (fewest..=most).contains(&name.len()))
-        {
-            return Err(Refusal::MalformedRequest);
-        }
-        match (request.existing_project, request.directory.as_deref()) {
-            (false, _) => Ok(Self::Unmapped(&request.workspace)),
-            (true, Some(directory))
-                if directory.starts_with('/')
-                    && !directory.contains('\0')
-                    && directory.len() <= MAX_DIRECTORY_BYTES =>
-            {
-                Ok(Self::Mapped(Path::new(directory)))
-            }
-            _ => Err(Refusal::MalformedRequest),
-        }
+    /// Reads the statement of a request the contract crate's `decode_request` accepts, or answers the decoder's
+    /// refusal with the request id it found valid. A request built in code is encoded and decoded again, so it is
+    /// held to the decoder's rules and an identity no decoded Bind reaches is never derived: a relative directory
+    /// never resolves against the process's working directory. A statement of `false` is none.
+    pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Malformed> {
+        let line = serde_json::to_vec(&Request::Bind(request.clone()))
+            .map_err(|_| Malformed { request_id: None })?;
+        decode_request(&line)?;
+        // The decoder refuses a statement without a directory, so every other request is unmapped.
+        let statement = match (request.existing_project, request.directory.as_deref()) {
+            (true, Some(directory)) => Statement::Mapped(Path::new(directory)),
+            _ => Statement::Unmapped(&request.workspace),
+        };
+        Ok(Self { request, statement })
+    }
+
+    /// The internal session of the request's workspace, principal and host session.
+    pub(crate) fn session(&self) -> String {
+        internal_session(
+            &self.request.workspace,
+            &self.request.principal,
+            &self.request.host_session,
+        )
     }
 
     /// Refuses an unmapped identity while anything stands at the configured probe.
     pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
-        match self {
-            Self::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
+        match self.statement {
+            Statement::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
             }
             _ => Ok(()),
         }
     }
 
-    /// The root the daemon's route is opened with, or the refusal that applies.
+    /// The root the daemon's route is opened with, or `directory_unresolved`.
     pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
-        self.check_reserved(config)?;
-        match *self {
-            Self::Mapped(directory) => {
+        match self.statement {
+            Statement::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
-            Self::Unmapped(workspace) => Ok(unmapped_root(workspace)),
+            Statement::Unmapped(workspace) => Ok(unmapped_root(workspace)),
         }
     }
 }
 
 /// The project root a plugin started in `directory` binds, or `None` where the gateway binds none: the directory
-/// does not resolve to a directory whose real path is UTF-8, as the daemon's routes take it, or its real path or
-/// its root is the home directory's real path.
+/// does not resolve to a directory, its real path is not UTF-8, or its real path or its root is the home
+/// directory's real path. The plugins read a path that is not UTF-8 with each invalid part replaced, so they and
+/// the gateway could name two roots for it; the root, which lies at or above the real path, is then UTF-8 too, as
+/// the daemon's routes take it.
 ///
-/// The search starts at the real path and takes the first directory that holds an entry named `.git` that
-/// exists through links, as the plugins' `existsSync` tests it: a link named `.git` whose target is absent is no
-/// entry, and the search goes on above it.
+/// A `..` component is applied to the spelling before any link is followed, as the plugins' `path.resolve` does
+/// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
+/// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
+/// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
+/// above it.
 fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    let real = std::fs::canonicalize(directory).ok()?;
-    if !real.is_dir() || real.to_str().is_none() {
+    let mut lexical = PathBuf::new();
+    for component in directory.components() {
+        match component {
+            Component::ParentDir => {
+                lexical.pop();
+            }
+            other => lexical.push(other),
+        }
+    }
+    let real = std::fs::canonicalize(&lexical).ok()?;
+    if !real.is_dir() {
         return None;
     }
+    real.to_str()?;
     let root = real
         .ancestors()
         .find(|candidate| candidate.join(".git").exists())
@@ -150,4 +164,112 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
 /// reason than absence counts as present, so an unreadable parent refuses the Bind rather than admitting it.
 fn reserved_path_present(probe: &Path) -> bool {
     !matches!(std::fs::symlink_metadata(probe), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+
+    use serde_json::Value;
+
+    use super::{mapped_root, new_handle};
+
+    /// ID1: every character of a handle comes from the random source. Across 32 handles no position holds one
+    /// value alone, which a handle with a fixed part would; a random position does so once in 16^31 runs.
+    #[test]
+    fn every_character_of_a_handle_is_random() {
+        let handles: Vec<String> = (0..32).map(|_| new_handle()).collect();
+        for position in 0..64 {
+            let seen: BTreeSet<u8> = handles
+                .iter()
+                .map(|handle| handle.as_bytes()[position])
+                .collect();
+            assert!(seen.len() > 1, "position {position} holds one value");
+        }
+    }
+
+    /// The fixture's tree under a fresh directory, removed when the test ends.
+    struct Tree(PathBuf);
+
+    impl Tree {
+        fn build(entries: &[Value]) -> Self {
+            let made = std::env::temp_dir().join(format!("root-parity-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&made);
+            std::fs::create_dir(&made).expect("the tree's directory is new");
+            let tree = Self(std::fs::canonicalize(&made).expect("the tree's directory resolves"));
+            // A `.git` above the tree would be the root of every case that expects none.
+            for above in tree.0.ancestors() {
+                assert!(
+                    !above.join(".git").exists(),
+                    "{} holds .git; point TMPDIR outside every checkout",
+                    above.display()
+                );
+            }
+            for entry in entries {
+                if let Some(dir) = entry["dir"].as_str() {
+                    std::fs::create_dir_all(tree.0.join(dir)).expect("a directory is made");
+                } else if let Some(file) = entry["file"].as_str() {
+                    std::fs::write(tree.0.join(file), "gitdir: elsewhere\n")
+                        .expect("a file is written");
+                } else {
+                    let link = entry["link"]
+                        .as_str()
+                        .expect("an entry is a dir, a file or a link");
+                    let to = entry["to"].as_str().expect("a link names its target");
+                    std::os::unix::fs::symlink(to, tree.0.join(link)).expect("a link is made");
+                }
+            }
+            tree
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// ID2: the gateway's side of `tests/fixtures/root-parity.json`, the root vectors that the plugin's own
+    /// function runs too, in `packages/opencode-plugin/src/features/context/project-root-parity.test.ts`. A case
+    /// with `root` holds the plugin and the gateway together; a case with `plugin` and `crate` holds a named
+    /// difference in place, and `crate` is the gateway's answer.
+    #[test]
+    fn the_root_vectors_the_plugin_runs_too() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/root-parity.json"))
+                .expect("the fixture parses");
+        let tree = Tree::build(fixture["tree"].as_array().expect("tree is a list"));
+        let cases = fixture["cases"].as_array().expect("cases is a list");
+        assert_eq!(cases.len(), 21, "the fixture's cases");
+        for case in cases {
+            let expected = if case.get("root").is_some() {
+                assert!(
+                    case.get("plugin").is_none() && case.get("crate").is_none(),
+                    "{case}"
+                );
+                &case["root"]
+            } else {
+                assert!(
+                    case["why"].is_string() && case["plugin"] != case["crate"],
+                    "{case}"
+                );
+                &case["crate"]
+            };
+            // `Path::join` keeps a parent component, as the spelling a host sends holds it.
+            let directory = tree.0.join(
+                case["directory"]
+                    .as_str()
+                    .expect("a case names a directory"),
+            );
+            let home = case["home"].as_str().map(|home| tree.0.join(home));
+            let got = mapped_root(&directory, home.as_deref()).map(|root| {
+                let relative: &Path = root
+                    .strip_prefix(&tree.0)
+                    .expect("the root lies in the tree");
+                Value::from(relative.to_str().expect("the tree's names are UTF-8"))
+            });
+            assert_eq!(got.unwrap_or(Value::Null), *expected, "{}", case["name"]);
+        }
+    }
 }
