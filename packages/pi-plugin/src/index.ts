@@ -154,32 +154,33 @@ function announceConfigRefusal(
     });
 }
 
-const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
+/** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
 
 function notifyHomeDirectorySession(
     ctx: ExtensionContext,
     deps: { projectIdentity: string; config: EidnaraConfig },
 ): void {
-    const globals = globalThis as Record<symbol, unknown>;
     if (deps.projectIdentity || !deps.config.memory.enabled) return;
-    if (globals[PI_HOME_NOTICE_SHOWN] === true) return;
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
             ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc"
             : shownFilePath(configPath);
     const mode: ExtensionContext["mode"] | undefined = ctx.mode;
-    globals[PI_HOME_NOTICE_SHOWN] = true;
     ctx.ui.notify(
-        "Eidnara has no project for this session: it started in your home directory, or in a " +
-            "directory whose nearest Git repository is your home directory, and such a session has a " +
-            "project only when your user config allows it. Pi captures no memory from its turns and the " +
-            "eidnara_memory and eidnara_note tools refuse to run. To turn them on here, set " +
-            `"allow_home_project": true in ${file}, then ${mode === "rpc" ? "restart Pi" : "run /reload"}.`,
+        "Eidnara has no project for this session: its project root is your home directory, and the " +
+            "home directory is a project only when your user config allows it. Pi skips its own turn " +
+            "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
+            "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
+            "reach the daemon. To give this session a project, set " +
+            `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}.`,
         "warning",
     );
+    (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
 }
+
+const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
  * `claimFirstFactoryRun` returns `true` once per process. Factory calls across sessions share the
@@ -637,15 +638,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     registerStatusLine(pi, { projectIdentity });
     pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
-        if (!ctx.hasUI) return;
+        if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
+            return;
         try {
             notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx));
         } catch (error) {
             warn("home directory notice not shown:", error);
         }
     });
-    info("registered eidnara status line");
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -773,7 +775,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
-        // An empty identity is the home-directory opt-out; no memory surface writes without it.
+        // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
         return {
             sessionId,

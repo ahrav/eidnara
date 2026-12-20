@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
+import {
+    __setProjectIdentityTestHooks,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
-import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const originalEnv = {
@@ -20,6 +22,13 @@ function tempDir(prefix: string): string {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
     tempRoots.push(dir);
     return dir;
+}
+
+/** Pi compares the session's project root with home, so the fixture home must be its own root. */
+function fakeHome(): string {
+    const home = tempDir("eidnara-pi-home-");
+    expect(resolveProjectRootDirectory(home)).toBe(home);
+    return home;
 }
 
 function isolateUserConfig(userConfig: unknown = {}): string {
@@ -47,15 +56,16 @@ async function sessionStartHandlers(): Promise<Handler[]> {
 async function startSession(
     handlers: Handler[],
     cwd: string,
-    session: { hasUI?: boolean; mode?: string } = {},
+    session: { hasUI?: boolean; mode?: string; failNotify?: boolean } = {},
 ): Promise<Array<[string, string]>> {
-    const notify = mock((_text: string, _level: string) => undefined);
+    const notify = mock((_text: string, _level: string) => {
+        if (session.failNotify) throw new Error("notify failed");
+    });
     const ctx = {
         ...fakeContext("ses-home-notice", cwd),
         hasUI: session.hasUI ?? true,
-        mode: session.mode ?? "tui",
+        mode: "mode" in session ? session.mode : "tui",
         ui: { notify, setStatus: () => undefined },
-        modelRegistry: { find: () => undefined },
     };
     for (const handler of handlers) await handler({ reason: "startup" }, ctx);
     return notify.mock.calls.map(([text, level]) => [text, level]);
@@ -77,23 +87,23 @@ afterEach(() => {
     __setProjectIdentityTestHooks({});
     __test.clearPiEidnaraActive();
     __test.resetHomeDirectoryNotice();
-    resetPiKernelClientsForTest();
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 describe("Pi home-directory notice", () => {
     it("warns once per process in a home-directory session with a UI and names the setting", async () => {
         const configPath = isolateUserConfig();
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         __setProjectIdentityTestHooks({ homeDirectory: () => home });
         const handlers = await sessionStartHandlers();
 
         expect(homeNotices(await startSession(handlers, home))).toEqual([
             [
-                "Eidnara has no project for this session: it started in your home directory, or in a " +
-                    "directory whose nearest Git repository is your home directory, and such a session has a " +
-                    "project only when your user config allows it. Pi captures no memory from its turns and " +
-                    "the eidnara_memory and eidnara_note tools refuse to run. To turn them on here, set " +
+                "Eidnara has no project for this session: its project root is your home directory, and the " +
+                    "home directory is a project only when your user config allows it. Pi skips its own turn " +
+                    "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
+                    "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
+                    "reach the daemon. To give this session a project, set " +
                     `"allow_home_project": true in ${configPath}, then run /reload.`,
                 "warning",
             ],
@@ -104,7 +114,7 @@ describe("Pi home-directory notice", () => {
 
     it("warns a session whose nearest Git repository is the home directory", async () => {
         isolateUserConfig();
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         mkdirSync(join(home, ".git"));
         const nested = join(home, "work", "inner");
         mkdirSync(nested, { recursive: true });
@@ -114,20 +124,33 @@ describe("Pi home-directory notice", () => {
         expect(homeNotices(await startSession(handlers, nested))).toHaveLength(1);
     });
 
-    it("tells an RPC session to restart Pi", async () => {
+    it.each([
+        ["an RPC session", "rpc"],
+        ["a session without a mode", undefined],
+    ] as const)("tells %s to restart Pi", async (_case, mode) => {
         isolateUserConfig();
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         __setProjectIdentityTestHooks({ homeDirectory: () => home });
 
         const [notice] = homeNotices(
-            await startSession(await sessionStartHandlers(), home, { mode: "rpc" }),
+            await startSession(await sessionStartHandlers(), home, { mode }),
         );
         expect(notice?.[0]).toEndWith(", then restart Pi.");
     });
 
+    it("keeps the warning for the next session when the notification throws", async () => {
+        isolateUserConfig();
+        const home = fakeHome();
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        const handlers = await sessionStartHandlers();
+
+        await startSession(handlers, home, { failNotify: true });
+        expect(homeNotices(await startSession(handlers, home))).toHaveLength(1);
+    });
+
     it("shows nothing without a UI and keeps the warning for the next session with one", async () => {
         isolateUserConfig();
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         __setProjectIdentityTestHooks({ homeDirectory: () => home });
         const handlers = await sessionStartHandlers();
 
@@ -141,7 +164,7 @@ describe("Pi home-directory notice", () => {
         ["with memory off", { memory: { enabled: false } }, true],
     ] as const)("shows nothing %s", async (_case, userConfig, inHome) => {
         isolateUserConfig(userConfig);
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         const elsewhere = tempDir("eidnara-pi-project-");
         __setProjectIdentityTestHooks({ homeDirectory: () => home });
 
@@ -151,7 +174,7 @@ describe("Pi home-directory notice", () => {
 
     it("shows nothing when the lookup throws, and session start continues", async () => {
         isolateUserConfig();
-        const home = tempDir("eidnara-pi-home-");
+        const home = fakeHome();
         const handlers = await sessionStartHandlers();
         __setProjectIdentityTestHooks({
             homeDirectory: () => {
