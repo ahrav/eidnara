@@ -2,6 +2,9 @@
 
 use portable_contract::{REJECTED_APPROACH, expired};
 
+/// The category the plugins store a rejected approach under, written out here, not taken from the crate.
+const CATEGORY: &str = "REJECTED_APPROACH";
+
 const REQUIRED: &str =
     "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\n";
 
@@ -10,7 +13,44 @@ fn with_expiry(value: &str) -> String {
 }
 
 fn expired_at(text: &str, now_ms: u64) -> bool {
-    expired(REJECTED_APPROACH, text, now_ms)
+    expired(CATEGORY, text, now_ms)
+}
+
+#[test]
+fn the_category_constant_is_the_plugins_word() {
+    assert_eq!(REJECTED_APPROACH, CATEGORY);
+}
+
+/// A summary as the plugins render one, written out by hand: all eleven labels, no final line feed, expiry 1.
+const RENDERED: &str = "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\n\
+                        Safer alternative: revert\nPreconditions: a shared branch\n\
+                        Attempted approach: push --force\nObserved failure: lost commits\n\
+                        Root cause: rewritten history\nRecovery: reflog\nNon-applicable when: a private branch\n\
+                        Expires at: 1";
+
+#[test]
+fn a_rendered_summary_with_every_label_parses_and_a_bad_line_after_its_expiry_still_fails() {
+    assert!(expired_at(RENDERED, 1));
+    assert!(!expired_at(RENDERED, 0));
+    for bad in [
+        "Owner: someone",
+        "Recovery: again",
+        "just words",
+        ": no label",
+    ] {
+        let text = format!("{RENDERED}\n{bad}");
+        assert!(
+            !expired_at(&text, u64::MAX),
+            "{bad:?} after the expiry fails the parse"
+        );
+    }
+}
+
+#[test]
+fn an_expiry_line_among_the_others_and_a_summary_with_no_final_line_feed_parse() {
+    let text = "Trigger: deploy\nExpires at: 1000\nRejected strategy: force push\nRejection reason: loses history";
+    assert!(expired_at(text, 1000));
+    assert!(!expired_at(text, 999));
 }
 
 #[test]
@@ -44,6 +84,9 @@ fn an_unparsable_text_never_expires() {
         "Trigger: deploy\nRejection reason: loses history\nExpires at: 1000\n".to_owned(),
         // A case-blind match of labels would read this line as `Expires at`.
         format!("{REQUIRED}expires at: 1000\n"),
+        // A label that begins with a known one, or that a known one begins with, is unknown.
+        format!("{REQUIRED}Expires at ms: 1000\n"),
+        format!("{REQUIRED}Expires: 1000\n"),
         "Trigger: deploy\nRejected strategy: force push\nRejection reason:   \nExpires at: 1000\n"
             .to_owned(),
         format!("{REQUIRED}just words\nExpires at: 1000\n"),
