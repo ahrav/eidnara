@@ -1,11 +1,11 @@
-//! Find against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the gaps a
-//! fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
+//! Find and Read against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the
+//! gaps a fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
 //!
 //! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
-//! Find is generic over the seam, so it cannot reach the daemon by another method. Each call must be the next one
-//! the test scripted, so a serving path that sends a call the script does not order, a second chain lookup or a
-//! read after the scan should stop among them, fails its test. Pages and chains are written in the daemon's wire
-//! shape, with members Find does not use, so the double exercises the gateway's decoding too.
+//! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
+//! the next one the test scripted, so a serving path that sends a call the script does not order, a second chain
+//! lookup or a read after the scan should stop among them, fails its test. Pages and chains are written in the
+//! daemon's wire shape, with members the gateway does not use, so the double exercises its decoding too.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindRequest, Candidate, FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH,
+    BindRequest, Candidate, FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH, ReadAnswer,
+    ReadRequest,
 };
 use portable_gateway::{CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Unreachable};
 use serde_json::{Value, json};
@@ -1111,4 +1112,522 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         found,
         answer(vec![result("m-9")], partial("read_interrupted"))
     );
+}
+
+/// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`.
+fn chain_to(head_id: &str, key: &str, live: bool) -> Option<Value> {
+    Some(json!({
+        "chains": [{
+            "state": "resolved",
+            "first_id": "asked",
+            "head_id": head_id,
+            "head_first_id": key,
+            "head_revision": 7,
+            "head_live": live,
+        }],
+        "state": {"kind": "available"},
+    }))
+}
+
+/// One `kernel.chain` entry in the state `state`, such as `absent`, `unresolved` or a word the gateway does not know.
+fn chain_state(state: &str) -> Option<Value> {
+    Some(json!({"chains": [{"state": state}], "state": {"kind": "available"}}))
+}
+
+/// The read of one head that serves `rows`.
+fn head_rows(rows: Vec<Value>) -> Step {
+    Step {
+        body: page(rows, false),
+        ..heads(0, &[])
+    }
+}
+
+/// The memory `id` at `revision` as the explicit-search surface serves it.
+fn head(id: &str, revision: i64) -> Value {
+    let row = row(
+        40,
+        id,
+        "memory",
+        Some(("PATTERN", "the head's summary")),
+        revision,
+    );
+    with_rationale(row, "the head's rationale")
+}
+
+fn read_request(handle: &str, key: &str, revision: u64, deadline_ms: u32) -> ReadRequest {
+    ReadRequest {
+        request_id: "r-1".to_owned(),
+        handle: handle.to_owned(),
+        source: "memory".to_owned(),
+        key: key.to_owned(),
+        revision,
+        deadline_ms,
+    }
+}
+
+fn read_outcome(outcome: Value) -> Value {
+    let mut answer = json!({"request_id": "r-1"});
+    answer
+        .as_object_mut()
+        .unwrap()
+        .extend(outcome.as_object().unwrap().clone());
+    answer
+}
+
+fn word(outcome: &str) -> Value {
+    read_outcome(json!({"outcome": outcome}))
+}
+
+fn changed(key: &str, revision: u64) -> Value {
+    read_outcome(json!({"outcome": "changed", "key": key, "revision": revision}))
+}
+
+impl Fixture {
+    async fn read(&self, request: &ReadRequest) -> Value {
+        let answer: ReadAnswer = self.gateway.read(request, self.double.clock.now()).await;
+        serde_json::to_value(&answer).unwrap()
+    }
+}
+
+/// PC4: an unknown handle, a Read before Bind, a binding that does not allow Read, a source outside the binding
+/// and a source the build does not serve answer `denied` with no daemon call.
+#[tokio::test]
+async fn denied_reads_send_nothing_to_the_daemon() {
+    let unbound = Fixture::new();
+    let request = read_request(&"a".repeat(64), "k", 1, 1000);
+    assert_eq!(unbound.read(&request).await, word("denied"));
+    assert_eq!(unbound.calls(), []);
+
+    let narrower = [
+        (vec!["memory"], vec!["find"]),
+        (vec!["other"], vec!["find", "read"]),
+    ];
+    for (sources, operations) in narrower {
+        let mut fixture = Fixture::new();
+        let handle = fixture
+            .bind(&BindRequest {
+                sources: sources.iter().map(|word| word.to_string()).collect(),
+                operations: operations.iter().map(|word| word.to_string()).collect(),
+                ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+            })
+            .await;
+        assert_eq!(fixture.calls(), [Call::Open]);
+        for source in ["memory", "other"] {
+            let request = ReadRequest {
+                source: source.to_owned(),
+                ..read_request(&handle, "k", 1, 1000)
+            };
+            assert_eq!(fixture.read(&request).await, word("denied"));
+        }
+        assert_eq!(fixture.calls(), [], "{sources:?} {operations:?}");
+    }
+
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    assert_eq!(
+        fixture.read(&request).await,
+        word("denied"),
+        "an unknown handle"
+    );
+    let elsewhere = ReadRequest {
+        source: "other".to_owned(),
+        ..read_request(&handle, "k", 1, 1000)
+    };
+    assert_eq!(fixture.read(&elsewhere).await, word("denied"));
+    assert_eq!(fixture.calls(), []);
+}
+
+/// K8, IS2: the head is read before keys or revisions are compared. The current key at the head's revision
+/// answers the head's text and provenance from that read; another revision, and another key at the head's own
+/// number, answer `changed` with the current pair. A key that leads nowhere answers `missing` from one lookup,
+/// and so does a head the lookup reports as not live, which is never read; a served head that is no memory the
+/// contract serves answers `missing` whatever revision the request holds, so it never names a revision.
+#[tokio::test]
+async fn a_read_compares_only_after_the_head_is_read() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let limit = limit_ms(1000);
+    let lookup = |key: &str| Call::Chain(vec![key.to_owned()], limit);
+    let read_head = Call::Heads(vec!["h-1".to_owned()], limit);
+    let content = read_outcome(json!({
+        "outcome": "content",
+        "revision": 3,
+        "content": {"category": "PATTERN", "summary": "the head's summary", "rationale": "the head's rationale"},
+        "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+    }));
+    let cases = [
+        ("current", 3, content),
+        ("current", 2, changed("current", 3)),
+        ("alias", 3, changed("current", 3)),
+        ("alias", 4, changed("current", 3)),
+    ];
+    for (key, revision, expected) in cases {
+        fixture.script(vec![
+            chain(0, chain_to("h-1", "current", true)),
+            head_rows(vec![head("h-1", 3)]),
+        ]);
+        let answer = fixture
+            .read(&read_request(&handle, key, revision, 1000))
+            .await;
+        assert_eq!(answer, expected, "{key} at {revision}");
+        assert_eq!(fixture.calls(), [lookup(key), read_head.clone()]);
+    }
+
+    fixture.script(vec![chain(0, chain_state("absent"))]);
+    let missing = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(missing, word("missing"));
+    assert_eq!(fixture.calls(), [lookup("k")]);
+    fixture.script(vec![chain(0, chain_to("h-1", "current", false))]);
+    let read = fixture
+        .read(&read_request(&handle, "current", 3, 1000))
+        .await;
+    assert_eq!(read, missing, "a head that is not live");
+    assert_eq!(fixture.calls(), [lookup("current")], "it is not read");
+    fixture.script(vec![chain(0, chain_to("h-1", &"k".repeat(513), true))]);
+    let read = fixture.read(&read_request(&handle, "k", 3, 1000)).await;
+    assert_eq!(read, missing, "a current key past the contract's bound");
+    fixture.script(vec![chain(0, chain_to("h-1", "", true))]);
+    let read = fixture.read(&read_request(&handle, "k", 3, 1000)).await;
+    assert_eq!(read, missing, "an empty current key");
+    assert_eq!(
+        fixture.calls(),
+        [lookup("k"), lookup("k")],
+        "neither is read"
+    );
+    let longest = "k".repeat(512);
+    fixture.script(vec![
+        chain(0, chain_to("h-1", &longest, true)),
+        head_rows(vec![head("h-1", 3)]),
+    ]);
+    let read = fixture
+        .read(&read_request(&handle, &longest, 3, 1000))
+        .await;
+    assert_eq!(
+        read["outcome"], "content",
+        "a current key at the contract's bound"
+    );
+    fixture.calls();
+
+    let big = "t".repeat(512 * 1024 + 1);
+    let unserved = [
+        row(
+            40,
+            "h-1",
+            "memory",
+            Some(("PATTERN", "s")),
+            MAX_REVISION as i64 + 1,
+        ),
+        row(40, "h-1", "other", Some(("PATTERN", "s")), 3),
+        row(40, "h-1", "memory", None, 3),
+        row(40, "h-1", "memory", Some(("PATTERN", big.as_str())), 3),
+        with_rationale(row(40, "h-1", "memory", Some(("PATTERN", "s")), 3), &big),
+        row(40, "h-1", "memory", Some((big.as_str(), "s")), 3),
+        {
+            let mut row = head("h-1", 3);
+            row["object"]["source_kind"] = json!("k".repeat(4097));
+            row
+        },
+        {
+            let mut row = head("h-1", 3);
+            row["object"]["source_id"] = json!("l".repeat(4097));
+            row
+        },
+    ];
+    for (index, row) in unserved.into_iter().enumerate() {
+        for (key, revision) in [("current", 3), ("current", 4), ("alias", 3)] {
+            fixture.script(vec![
+                chain(0, chain_to("h-1", "current", true)),
+                head_rows(vec![row.clone()]),
+            ]);
+            let read = fixture
+                .read(&read_request(&handle, key, revision, 1000))
+                .await;
+            assert_eq!(read, missing, "unserved row {index}, {key} at {revision}");
+        }
+    }
+    fixture.calls();
+    let mut at_bound = head("h-1", 3);
+    at_bound["object"]["source_kind"] = json!("k".repeat(4096));
+    at_bound["object"]["source_id"] = json!("l".repeat(4096));
+    at_bound["labeled"] = json!(false);
+    at_bound["decision"]["payload"]["summary"] = json!("t".repeat(512 * 1024));
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", true)),
+        head_rows(vec![at_bound]),
+    ]);
+    let read = fixture
+        .read(&read_request(&handle, "current", 3, 1000))
+        .await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(read["provenance"]["source_kind"], "k".repeat(4096));
+    assert_eq!(read["provenance"]["lineage"], "l".repeat(4096));
+    assert_eq!(read["content"]["summary"], "t".repeat(512 * 1024));
+    assert_eq!(
+        read["provenance"].get("label"),
+        None,
+        "an unlabeled row has none"
+    );
+}
+
+/// K8: where the head's read returns no row the key is looked up once more. The same head answers `missing`; a
+/// head that moved is read and answered from the new state. Where the moved head's read returns no row either, a
+/// third lookup decides by the same rule: the moved head again, or no live head, answers `missing`, and a head that
+/// moved once more to another live head answers `unavailable`; nothing is read after it.
+#[tokio::test]
+async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let limit = limit_ms(1000);
+    let lookup = Call::Chain(vec!["k".to_owned()], limit);
+    let heads_of = |id: &str| Call::Heads(vec![id.to_owned()], limit);
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", true)),
+        head_rows(vec![]),
+        chain(0, chain_to("h-1", "k", true)),
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, word("missing"));
+    assert_eq!(
+        fixture.calls(),
+        [lookup.clone(), heads_of("h-1"), lookup.clone()]
+    );
+
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", true)),
+        head_rows(vec![head("other", 3)]),
+        chain(0, chain_to("h-2", "k", true)),
+        head_rows(vec![head("h-2", 4)]),
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 3, 1000)).await;
+    assert_eq!(
+        read,
+        changed("k", 4),
+        "a row of another id is no row of the head"
+    );
+    assert_eq!(
+        fixture.calls(),
+        [
+            lookup.clone(),
+            heads_of("h-1"),
+            lookup.clone(),
+            heads_of("h-2")
+        ]
+    );
+    for revision in [3, 4] {
+        fixture.script(vec![
+            chain(0, chain_to("h-1", "k", true)),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k-2", true)),
+            head_rows(vec![head("h-2", 4)]),
+        ]);
+        let read = fixture
+            .read(&read_request(&handle, "k", revision, 1000))
+            .await;
+        assert_eq!(
+            read,
+            changed("k-2", 4),
+            "a head merged away under the second lookup's key, at {revision}"
+        );
+        fixture.calls();
+    }
+
+    let moved_twice = |third: Option<Value>| {
+        vec![
+            chain(0, chain_to("h-1", "k", true)),
+            Step {
+                took: limit_ms(300),
+                ..head_rows(vec![])
+            },
+            chain(0, chain_to("h-2", "k", true)),
+            head_rows(vec![]),
+            chain(0, third),
+        ]
+    };
+    let thirds = [
+        (
+            chain_to("h-2", "k", true),
+            "missing",
+            "the moved head is hidden",
+        ),
+        (chain_state("absent"), "missing", "the moved head is gone"),
+        (
+            chain_to("h-3", "k", false),
+            "missing",
+            "the record moved twice and is retired",
+        ),
+        (
+            chain_to("h-3", "k", true),
+            "unavailable",
+            "the record moved twice",
+        ),
+    ];
+    for (third, outcome, case) in thirds {
+        fixture.script(moved_twice(third));
+        let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+        assert_eq!(read, word(outcome), "{case}");
+        let after_first_read = |call| match call {
+            Call::Chain(ids, _) => Call::Chain(ids, limit_ms(700)),
+            Call::Heads(ids, _) => Call::Heads(ids, limit_ms(700)),
+            call => call,
+        };
+        assert_eq!(
+            fixture.calls(),
+            [
+                lookup.clone(),
+                heads_of("h-1"),
+                after_first_read(lookup.clone()),
+                after_first_read(heads_of("h-2")),
+                after_first_read(lookup.clone()),
+            ],
+            "{case}: one budget, and no read after the third lookup"
+        );
+    }
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", true)),
+        head_rows(vec![]),
+        chain(0, chain_state("absent")),
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, word("missing"), "the key leads to no record now");
+    fixture.calls();
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", true)),
+        head_rows(vec![]),
+        chain(0, chain_to("h-2", "k", false)),
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, word("missing"), "a head retired since the lookup");
+    assert_eq!(
+        fixture.calls(),
+        [lookup.clone(), heads_of("h-1"), lookup.clone()]
+    );
+
+    // PC5: the second lookup and the second read spend the one budget the first calls left.
+    let lookup_of = |ms| Call::Chain(vec!["k".to_owned()], limit_ms(ms));
+    let retried = |second_lookup_ms| {
+        vec![
+            chain(300, chain_to("h-1", "k", true)),
+            Step {
+                took: limit_ms(300),
+                ..head_rows(vec![])
+            },
+            chain(second_lookup_ms, chain_to("h-2", "k", true)),
+            head_rows(vec![head("h-2", 1)]),
+        ]
+    };
+    fixture.script(retried(0));
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        fixture.calls(),
+        [
+            lookup_of(1000),
+            Call::Heads(vec!["h-1".to_owned()], limit_ms(700)),
+            lookup_of(400),
+            Call::Heads(vec!["h-2".to_owned()], limit_ms(400)),
+        ]
+    );
+    let mut script = retried(400);
+    script.pop();
+    fixture.script(script);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(
+        read,
+        word("unavailable"),
+        "a second lookup that outlasts the budget"
+    );
+    fixture.calls();
+}
+
+/// PC4, PC5: Read answers `unavailable` for a lookup that passes its bounds, a daemon lost at any of its calls
+/// (the lookups, the head's read and the moved head's read), a call the daemon fails, an answer that holds no
+/// page or chain, a chain state the gateway does not know, and a budget that ends; each call takes what is left of
+/// the budget as its limit, and no call is sent with no time left.
+#[tokio::test]
+async fn a_read_that_cannot_answer_is_unavailable() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let unavailable = word("unavailable");
+    let resolved = || chain(0, chain_to("h-1", "k", true));
+    let not_available = Some(json!({"state": {"kind": "unavailable", "reason": "store"}}));
+    let scripts = [
+        vec![chain(0, chain_state("unresolved"))],
+        vec![chain(0, chain_state("pending"))],
+        vec![lost(Kind::Chain)],
+        vec![chain(0, None)],
+        vec![chain(0, not_available.clone())],
+        vec![chain(0, chains(&["a", "b"]))],
+        vec![resolved(), lost(Kind::Heads)],
+        vec![resolved(), heads_failed()],
+        vec![
+            resolved(),
+            Step {
+                body: not_available,
+                ..heads(0, &[])
+            },
+        ],
+        vec![resolved(), head_rows(vec![]), lost(Kind::Chain)],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            lost(Kind::Heads),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            head_rows(vec![]),
+            lost(Kind::Chain),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_state("unresolved")),
+        ],
+    ];
+    for (index, script) in scripts.into_iter().enumerate() {
+        let calls = script.len();
+        fixture.script(script);
+        let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+        assert_eq!(read, unavailable, "script {index}");
+        assert_eq!(fixture.calls().len(), calls, "script {index}");
+    }
+
+    fixture.script(vec![
+        chain(400, chain_to("h-1", "k", true)),
+        head_rows(vec![head("h-1", 1)]),
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read["outcome"], "content");
+    assert_eq!(
+        fixture.calls(),
+        [
+            Call::Chain(vec!["k".to_owned()], limit_ms(1000)),
+            Call::Heads(vec!["h-1".to_owned()], limit_ms(600)),
+        ],
+        "the read gets what the lookup left"
+    );
+    fixture.script(vec![chain(1000, chain_to("h-1", "k", true))]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, unavailable, "a lookup that outlasts the budget");
+    fixture.calls();
+    fixture.script(vec![
+        chain(400, chain_to("h-1", "k", true)),
+        Step {
+            took: limit_ms(600),
+            ..head_rows(vec![head("h-1", 1)])
+        },
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, unavailable, "a read that outlasts the budget");
+    fixture.calls();
+
+    let at = fixture.double.clock.now() - limit_ms(1000);
+    let answer: ReadAnswer = fixture
+        .gateway
+        .read(&read_request(&handle, "k", 1, 1000), at)
+        .await;
+    assert_eq!(serde_json::to_value(&answer).unwrap(), unavailable);
+    assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }

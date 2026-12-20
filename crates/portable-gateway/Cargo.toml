@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The gateway of the portable contract over the internal client: the daemon connection, Bind and the workspace's identity, Find, and the seeding of test memory."
+description = "The gateway of the portable contract over the internal client: the daemon connection, Bind and the workspace's identity, Find, Read, and the seeding of test memory."
 
 [features]
 # Lets a test move the reserved-path probe and the home directory, and put a double of the daemon and a clock of its

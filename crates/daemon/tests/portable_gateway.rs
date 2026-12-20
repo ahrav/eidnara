@@ -9,8 +9,12 @@
 
 mod support;
 
+#[path = "portable_gateway/conformance.rs"]
+mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/read.rs"]
+mod read;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 

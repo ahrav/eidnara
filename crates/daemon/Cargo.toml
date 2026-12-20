@@ -125,6 +125,8 @@ eval-core = { workspace = true }
 # The portable gateway's tests run against this crate's fixture daemon.
 portable-contract = { workspace = true }
 portable-gateway = { workspace = true, features = ["test-support"] }
+# The conformance case files run through the gateway library over this crate's fixture daemon.
+portable-conformance = { path = "../portable-conformance" }
 # The evaluator's shell reaches the retrieval fault seams only from tests.
 retrieval = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }

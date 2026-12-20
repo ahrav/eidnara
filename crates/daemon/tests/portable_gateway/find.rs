@@ -31,7 +31,7 @@ fn large_text(index: usize) -> String {
     format!("{index:04} {}", "z".repeat(LARGE_TEXT_BYTES))
 }
 
-fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
+pub(super) fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
@@ -40,7 +40,11 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
 }
 
 /// Seeds `statement` in the unmapped workspace `workspace`.
-async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+pub(super) async fn seeded(
+    config: &GatewayConfig,
+    workspace: &str,
+    statement: &SeedStatement<'_>,
+) -> Written {
     seed(
         config,
         &bind_request("s", &[1], workspace, "p-1"),
@@ -59,7 +63,7 @@ async fn large_rows(config: &GatewayConfig, workspace: &str, count: usize) {
 }
 
 /// A memory decision spec as the memory tool writes one, with `extra` members merged in.
-fn spec(object_id: &str, category: &str, summary: &str, extra: Value) -> Value {
+pub(super) fn spec(object_id: &str, category: &str, summary: &str, extra: Value) -> Value {
     let mut spec = json!({
         "decision_id": format!("dec-{object_id}"),
         "object_id": object_id,
@@ -78,7 +82,7 @@ fn spec(object_id: &str, category: &str, summary: &str, extra: Value) -> Value {
 impl Daemon {
     /// Commits `operations` through a plugin's route at `root` and answers the daemon's reply, which must be
     /// available.
-    async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
+    pub(super) async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
         let route = self.plugin_route(root, "plugin-session").await;
         let answer = request_json(
             &self.client,

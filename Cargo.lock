@@ -897,6 +897,7 @@ dependencies = [
  "memmap2",
  "memory-store",
  "mimalloc",
+ "portable-conformance",
  "portable-contract",
  "portable-gateway",
  "proptest",
