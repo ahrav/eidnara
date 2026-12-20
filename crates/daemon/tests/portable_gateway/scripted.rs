@@ -1376,6 +1376,22 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         );
     }
 
+    // A connection that ends with no time left, after a page, answers as a budget that ended after a page.
+    fixture.script(vec![
+        first(),
+        Step {
+            took: Duration::from_secs(5),
+            ..lost(Kind::Read)
+        },
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(
+        fixture.calls().len(),
+        2,
+        "nothing is sent after the budget ends"
+    );
+
     // With the connection standing, a later page the daemon fails is `read_interrupted`.
     fixture.script(vec![
         first(),

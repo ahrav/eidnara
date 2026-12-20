@@ -209,6 +209,15 @@ impl<D: Daemon> Binding<D> {
     }
 }
 
+/// The word a refusal, a coverage or a Read's outcome other than its content carries on the line.
+pub(crate) fn word(value: &impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(word)) => word,
+        Ok(value) => value["outcome"].as_str().unwrap_or("unknown").to_owned(),
+        Err(_) => "unknown".to_owned(),
+    }
+}
+
 /// What the build serves, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read.
 pub fn capabilities() -> Vec<Capability> {
     vec![Capability {

@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::identity::tagged_digest;
 use crate::route::{self, Failure, Route, Wire};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, serve::word};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -303,11 +303,14 @@ const SEED_SESSION: &str = "portable-seed";
 const NO_MARKER: &str = "seeding_marker_absent";
 
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
-/// lies under it, so the marker and the daemon belong to one data root. A link of that name does not count; a
-/// link among the directories above it reaches no daemon either, since the internal client opens each directory
-/// on the way to the connection file without following a link.
+/// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
+/// A link of that name does not count; a link among the directories above it reaches no daemon either, since the
+/// internal client opens each directory on the way to the connection file without following a link.
 fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
-    config.connection_file().starts_with(managed_dir)
+    let connection_file = managed_dir
+        .join(host_runtime::RUNTIME_DIR_NAME)
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    config.connection_file() == connection_file
         && std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
             .is_ok_and(|metadata| metadata.is_file())
 }
@@ -388,8 +391,8 @@ impl SeedLine {
 
     /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
     /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
-    /// data root that holds the connection file `config` names. Otherwise nothing is sent, and the statement is
-    /// rejected with `seeding_marker_absent`.
+    /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
+    /// the statement is rejected with `seeding_marker_absent`.
     pub async fn seed(
         &self,
         config: &GatewayConfig,

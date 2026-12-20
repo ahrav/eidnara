@@ -400,6 +400,7 @@ fn decoded<T: DeserializeOwned>(
         },
         Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(budget.lose()),
         Err(CallFailed::Unanswered) => {
+            // The mark alone: the call answers as one past its budget, since no time is left to answer it lost.
             let _ = budget.lose();
             Ok(None)
         }

@@ -600,6 +600,41 @@ fn a_process_that_cannot_read_its_input_exits_3() {
         .expect("eidnara-host gateway runs");
     assert_eq!(output.status.code(), Some(3), "{output:?}");
     assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("is a directory"), "{stderr}");
+}
+
+/// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
+/// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
+/// above the managed directory, does not count.
+#[tokio::test]
+async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
+    let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let managed = root.path().join("eidnara");
+    std::fs::create_dir(&managed).unwrap();
+    for directory in [&managed, root.path(), other.path()] {
+        std::fs::write(directory.join("portable-seeding.marker"), b"").unwrap();
+    }
+    let connection_file = managed
+        .join(host_runtime::RUNTIME_DIR_NAME)
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let statement = portable_gateway::SeedLine::parse(&put("ws-gate", "n", "s")).unwrap();
+    for unpaired in [other.path(), root.path()] {
+        assert_eq!(
+            statement.seed(&config, unpaired).await,
+            Err(portable_gateway::SeedError::Rejected(
+                "seeding_marker_absent".to_owned()
+            ))
+        );
+    }
+    // The paired directory passes the gate and meets no daemon there.
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        ))
+    );
 }
 
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through

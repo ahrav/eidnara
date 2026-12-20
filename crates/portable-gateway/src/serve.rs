@@ -9,7 +9,7 @@ use portable_contract::{
 };
 use serde::Serialize;
 
-use crate::{Daemon, Gateway, MEMORY_SOURCE, Received};
+use crate::{Daemon, Gateway, MEMORY_SOURCE, Received, word};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,15 +190,6 @@ async fn answer<D: Daemon>(
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
-    }
-}
-
-/// The word a refusal, a coverage or a Read's outcome other than its content carries on the line.
-pub(crate) fn word(value: &impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(word)) => word,
-        Ok(value) => value["outcome"].as_str().unwrap_or("unknown").to_owned(),
-        Err(_) => "unknown".to_owned(),
     }
 }
 
