@@ -115,7 +115,8 @@ pub enum SeedError {
     /// words say what it answered. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon
     /// could not finish may still be served after its next start.
     Rejected(String),
-    /// The commit may have taken effect; sending the same statement again can settle it, as [`seed`] says.
+    /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
+    /// [`seed`] says.
     Unknown(String),
 }
 
@@ -131,8 +132,10 @@ pub enum SeedError {
 /// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
 /// so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
-/// first root's project, is rejected. A statement that keeps its name but changes its content or its writer is
-/// rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
+/// first root's project, is rejected. Only a statement equal in every field replays: the commit's request digest
+/// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
+/// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
+/// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
 /// where that memory has since been corrected or retired. A correct whose predecessor stands at the contract's
 /// highest revision is rejected before anything is sent.
 ///
