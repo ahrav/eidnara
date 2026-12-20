@@ -881,16 +881,17 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
 
     // An id the row total left unresolved resolves when asked again: nothing is left out.
     let busy = || vec![memory(4, "busy", "alpha"), memory(3, "m-3", "alpha")];
+    let later = vec![memory(4, "m-3", "alpha"), memory(3, "busy", "alpha")];
     fixture.script(vec![
-        read(0, page(busy(), false)),
-        chain(0, chains(&["unresolved", "m-3"])),
+        read(0, page(later, false)),
+        chain(0, chains(&["m-3", "unresolved"])),
         with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
-        heads(0, &["busy", "m-3"]),
+        heads(0, &["m-3", "busy"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     let mut retried = result("busy");
     retried["label"] = json!("outdated");
-    assert_eq!(found, answer(vec![retried, result("m-3")], complete()));
+    assert_eq!(found, answer(vec![result("m-3"), retried], complete()));
     fixture.calls();
 
     // A second lookup the daemon fails leaves out the rows it asked for alone.

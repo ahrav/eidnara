@@ -523,8 +523,6 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     gateway.close().await;
 }
 
-/// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
-/// make: the daemon serves every row whole, and the read of a head serves the mark of the head as it stands.
 #[derive(Clone, Copy)]
 enum Shape {
     /// Let the whole budget pass while the read of the heads, the Find's last call, is answered.
@@ -538,16 +536,6 @@ struct Shaped {
     wire: Wire,
     shape: Shape,
     elapsed_ms: Arc<AtomicU64>,
-}
-
-impl Shaped {
-    fn reshaped(&self, body: Vec<u8>, edit: impl Fn(&mut Value)) -> Vec<u8> {
-        let mut page: Value = serde_json::from_slice(&body).unwrap();
-        for row in page["rows"].as_array_mut().unwrap() {
-            edit(row);
-        }
-        serde_json::to_vec(&page).unwrap()
-    }
 }
 
 impl Seam for Shaped {
@@ -572,11 +560,15 @@ impl Seam for Shaped {
                     .fetch_add(u64::from(BUDGET_MS), Ordering::SeqCst);
                 body
             }
-            Shape::RowWithoutDecision if first => self.reshaped(body, |row| {
-                if row["object"]["object_kind"] == "decision" {
-                    row.as_object_mut().unwrap().remove("decision");
+            Shape::RowWithoutDecision if first => {
+                let mut page: Value = serde_json::from_slice(&body).unwrap();
+                for row in page["rows"].as_array_mut().unwrap() {
+                    if row["object"]["object_kind"] == "decision" {
+                        row.as_object_mut().unwrap().remove("decision");
+                    }
                 }
-            }),
+                serde_json::to_vec(&page).unwrap()
+            }
             _ => body,
         })
     }

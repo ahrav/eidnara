@@ -8223,6 +8223,7 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
         )
         .await;
     assert_state(&stale, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "stale");
     core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET policy_revision=0
@@ -8286,15 +8287,109 @@ async fn a_hidden_live_head_resolves_with_no_caution() {
     assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
     assert!(object_ids(&daemon.read("explicit_search", None).await).is_empty());
     let hidden = daemon.chain(&["decision-object-1"]).await;
-    assert_eq!(
-        hidden["chains"],
-        json!([resolved(
-            "decision-object-1",
-            "decision-object-1",
-            "decision-object-1",
-            1,
-            true,
-        )])
+    let entry = json!([resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
+    )]);
+    assert_eq!(hidden["chains"], entry);
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let refused = daemon.chain(&["decision-object-1"]).await;
+    assert_eq!(refused["chains"], entry);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    core_connection(&daemon)
+        .execute_batch(&format!(
+            "CREATE TEMP TABLE o AS SELECT * FROM object_registry WHERE object_id='decision-object-1';
+             UPDATE o SET object_id='{flagged}';
+             INSERT INTO object_registry SELECT * FROM o;
+             CREATE TEMP TABLE d AS SELECT * FROM decisions WHERE object_id='decision-object-1';
+             UPDATE d SET decision_id='{flagged}', object_id='{flagged}';
+             INSERT INTO decisions SELECT * FROM d;
+             CREATE TEMP TABLE a AS SELECT * FROM admission_decisions
+               WHERE subject_object_id='decision-object-1';
+             UPDATE a SET admission_decision_id=admission_decision_id||'-flagged',
+                          subject_object_id='{flagged}';
+             INSERT INTO admission_decisions SELECT * FROM a;"
+        ))
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["object"]["object_id"] == flagged && row["labeled"] == true),
+        "{read}"
     );
+    let mut disputed = resolved(flagged, flagged, flagged, 1, true);
+    disputed["caution"] = json!("disputed");
+    let chains = daemon.chain(&[flagged, "decision-object-1"]).await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            disputed,
+            candidate(
+                "decision-object-1",
+                "decision-object-1",
+                "decision-object-1",
+                1,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(read["rows"][0]["labeled"], true, "{read}");
+    let response = daemon
+        .call(
+            daemon.route,
+            chain_request(&daemon.project, SESSION, &["decision-object-1"]),
+        )
+        .await;
+    assert_state(&response, "unavailable", Some("store_unavailable"));
+    assert!(response.get("chains").is_none(), "{response}");
     daemon.handler.shutdown().await.unwrap();
 }
