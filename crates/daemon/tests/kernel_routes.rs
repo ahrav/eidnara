@@ -7560,9 +7560,10 @@ async fn a_project_term_of_the_projects_own_scope_that_is_not_canonical_fails_it
 }
 
 /// A damaged own scope fails a page that the kernel reads by the walk, also a page past every row of that scope.
-/// The project's six rows outnumber the store's other rows, so the walk serves the project; a cursor page past
-/// them holds the alternate scope's row alone, before the damage and, once the own scope holds a stored `branch`
-/// set that is no JSON, refuses.
+/// The project's six rows outnumber the store's other rows, so the walk serves the project; another writer's later
+/// commit puts the page's snapshot past the commit of the cursor. The route's first chunk of a cursor page past the
+/// project's rows walks and the page holds the alternate scope's row alone, before the damage and, once the own scope
+/// holds a `branch` term that loads as stored and is no canonical term, an empty set, refuses.
 #[tokio::test]
 async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
     use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
@@ -7575,6 +7576,7 @@ async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
         .commit("own", (1..=6).map(insert_decision).collect(), vec![])
         .await;
     assert_state(&created, "available", None);
+    commit_branch_scoped_decision(&store, 9);
     let first = daemon.read("explicit_search", None).await;
     assert_eq!(served_order(&first).len(), 7);
     let last_own = first["rows"][5].clone();
@@ -7584,14 +7586,18 @@ async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
         last_own["object"]["created_commit_seq"].as_i64().unwrap(),
         "decision-object-6",
     );
+    let snapshot = first["known_as_of"].as_i64().unwrap();
+    assert!(snapshot > position.0, "{snapshot} {position:?}");
     let value = store.scope_terms(&scope_id).unwrap()[0]
         .exact_value
         .clone()
         .unwrap();
+    // The first chunk of the cursor page as the route reads it: at the page's snapshot, after the cursor, with the
+    // bounds of a first chunk, no form passed and the project's own scope to check.
     let chunk = store
         .visible_chunk_as_of_in_scope(
             kernel::Surface::ExplicitSearch,
-            store.tip().unwrap(),
+            snapshot,
             Some(kernel::ServingPosition {
                 created_commit_seq: position.0,
                 object_id: position.1,
@@ -7603,17 +7609,12 @@ async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
                 value: &value,
             }),
             None,
-            None,
+            Some(&scope_id),
         )
         .unwrap();
     assert!(!chunk.scope_commits);
     let past_own = || {
-        let mut request = read_request(
-            &daemon.project,
-            SESSION,
-            "explicit_search",
-            first["known_as_of"].as_i64(),
-        );
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(snapshot));
         request["before"] = json!({
             "created_commit_seq": position.0,
             "object_id": position.1,
@@ -7624,7 +7625,16 @@ async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
     assert_state(&healthy, "available", None);
     assert_eq!(served_order(&healthy), ["store-decision-object-1"]);
 
-    add_undecodable_branch_term(&daemon, &scope_id);
+    core_connection(&daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('[]' AS BLOB))",
+            [&scope_id],
+        )
+        .unwrap();
+    let terms = store.scope_terms(&scope_id).unwrap();
+    assert!(kernel::CanonicalScope::from_term_specs(&terms).is_err());
     let refused = past_own().await;
     assert_state(&refused, "unavailable", Some("store_unsupported"));
     assert!(refused.get("rows").is_none(), "{refused}");
