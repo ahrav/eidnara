@@ -168,9 +168,10 @@ fn the_forward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
 /// A survivor whose one creating predecessor belongs to another project
 /// answers `absent`, also for an id folded into it later, whose own walks
 /// stay in the project: the head's backward walk tests what it steps onto.
-/// A survivor `t` created from one predecessor of each project answers
-/// `absent` too: the head's backward walk reaches an out-of-project
-/// predecessor. Lookup still resolves `r` after the five `absent` entries.
+/// A survivor `t` created from four predecessors, the third of another
+/// project, answers `absent` too: the head's backward walk tests each
+/// predecessor, not the first, the last or the first two alone. `u`, created
+/// from three local predecessors, resolves after the `absent` entries.
 #[test]
 fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     let fixture = Fixture::new();
@@ -178,30 +179,61 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     fixture.correct("p", "s", 2, &fixture.scope_a);
     fixture.insert("f", 1, &fixture.scope_a);
     fixture.correct("f", "s", 2, &fixture.scope_a);
-    fixture.insert("m", 1, &fixture.scope_a);
-    fixture.insert("q", 1, &fixture.scope_b);
+    let sources = [
+        ("m1", &fixture.scope_a),
+        ("m2", &fixture.scope_a),
+        ("q", &fixture.scope_b),
+        ("m3", &fixture.scope_a),
+    ];
+    for (source, scope) in sources {
+        fixture.insert(source, 1, scope);
+    }
     fixture.write("merge", |envelope| {
-        envelope.correct_decision("m", spec("t", 2, &fixture.scope_a))?;
-        envelope.correct_decision("q", spec("t", 2, &fixture.scope_a))?;
+        for (source, _) in sources {
+            envelope.correct_decision(source, spec("t", 2, &fixture.scope_a))?;
+        }
+        Ok(())
+    });
+    for source in ["u1", "u2", "u3"] {
+        fixture.insert(source, 1, &fixture.scope_a);
+    }
+    fixture.write("local-merge", |envelope| {
+        for source in ["u1", "u2", "u3"] {
+            envelope.correct_decision(source, spec("u", 2, &fixture.scope_a))?;
+        }
         Ok(())
     });
     fixture.insert("r", 1, &fixture.scope_a);
     assert_eq!(
-        fixture.lookup(&["f", "s", "p", "t", "m", "r"], 4, PLENTY),
+        fixture.lookup(&["f", "s", "p", "t", "m1", "m3", "u", "u2"], 4, PLENTY),
         [
             ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Absent,
-            resolved("r", "r", "r", 1)
+            ChainEntry::Absent,
+            resolved("u", "u", "u", 2),
+            resolved("u2", "u", "u", 2)
         ]
+    );
+    // `u` reads its three predecessors' links and loads each for its scope
+    // test: six rows. With five the last load runs out, and the total's hold
+    // leaves `r`, whose walks read no row, `unresolved` too.
+    assert_eq!(
+        fixture.lookup(&["u", "r"], 4, 6),
+        [resolved("u", "u", "u", 2), resolved("r", "r", "r", 1)]
+    );
+    assert_eq!(
+        fixture.lookup(&["u", "r"], 4, 5),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
 }
 
 /// Lookup returns `absent` for the named id when its walk reaches an
 /// out-of-project member two hops away: forward from `z0`, backward from
-/// `y2`.
+/// `y2`, and on the head's own backward walk from `ya`, folded into `y2`
+/// later, whose own backward walk reads no row.
 #[test]
 fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
     let fixture = Fixture::new();
@@ -212,9 +244,11 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
     fixture.insert("y0", 1, b);
     fixture.correct("y0", "y1", 2, a);
     fixture.correct("y1", "y2", 3, a);
+    fixture.insert("ya", 1, a);
+    fixture.correct("ya", "y2", 3, a);
     assert_eq!(
-        fixture.lookup(&["z0", "y2"], 4, PLENTY),
-        [ChainEntry::Absent, ChainEntry::Absent]
+        fixture.lookup(&["z0", "y2", "ya"], 4, PLENTY),
+        [ChainEntry::Absent, ChainEntry::Absent, ChainEntry::Absent]
     );
 }
 
@@ -252,7 +286,8 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
 /// from `c0`, and from `c2` back a link row and a load for each of two hops.
 /// Past the total each later id of the project answers `unresolved`, also `s`,
 /// whose walks read no row, and a foreign or unwritten id still answers
-/// `absent`. At the total, `s` still resolves.
+/// `absent`, also `x0`, whose walk would step onto `x` and spend a row. At the
+/// total, `s` still resolves.
 #[test]
 fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     let fixture = Fixture::new();
@@ -265,11 +300,12 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     fixture.correct("x0", "x", 2, &fixture.scope_b);
     let entry = resolved("c0", "c2", "c0", 3);
     let single = resolved("s", "s", "s", 1);
-    let ids = ["c0", "x", "never", "c0", "s"];
+    let ids = ["c0", "x", "never", "x0", "c0", "s"];
     assert_eq!(
         fixture.lookup(&ids, 4, 12),
         [
             entry.clone(),
+            ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Absent,
             entry.clone(),
@@ -282,6 +318,7 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
             entry,
             ChainEntry::Absent,
             ChainEntry::Absent,
+            ChainEntry::Absent,
             ChainEntry::Unresolved,
             ChainEntry::Unresolved
         ]
@@ -290,6 +327,7 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
         fixture.lookup(&ids, 4, 5),
         [
             ChainEntry::Unresolved,
+            ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Absent,
             ChainEntry::Unresolved,
@@ -301,21 +339,28 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
 /// `S_ENTRY.len()` is the exact byte budget for one resolved `s` entry.
 const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true}"#;
 
+/// The resolved entry of the id `e"\` plus a control character, as JSON
+/// escapes it: its bytes are the encoded length, not the stored one.
+const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true}"#;
+
 /// An entry that exceeds the remaining byte budget and all later project ids
-/// return `unresolved`. An unwritten id before the cutoff returns `absent`.
+/// return `unresolved`. An unwritten id before the cutoff returns `absent`,
+/// and so do an unwritten and a foreign id after it. An id that JSON escapes
+/// is charged its escaped length.
 #[test]
 fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
     let fixture = Fixture::new();
     let long = "l".repeat(200);
     fixture.insert("s", 1, &fixture.scope_a);
     fixture.insert(&long, 1, &fixture.scope_a);
+    fixture.insert("x", 1, &fixture.scope_b);
     let bounds = |reply_bytes| Bounds {
         max_hops: 4,
         rows: PLENTY,
         reply_bytes,
     };
     let single = resolved("s", "s", "s", 1);
-    let ids = ["s", "never", "s", long.as_str(), "s"];
+    let ids = ["s", "never", "s", long.as_str(), "s", "x", "gone"];
     assert_eq!(
         fixture.lookup_within(&ids, bounds(2 * S_ENTRY.len())),
         [
@@ -323,7 +368,9 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
             ChainEntry::Absent,
             single.clone(),
             ChainEntry::Unresolved,
-            ChainEntry::Unresolved
+            ChainEntry::Unresolved,
+            ChainEntry::Absent,
+            ChainEntry::Absent
         ]
     );
     assert_eq!(
@@ -333,12 +380,25 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
             ChainEntry::Absent,
             ChainEntry::Unresolved,
             ChainEntry::Unresolved,
-            ChainEntry::Unresolved
+            ChainEntry::Unresolved,
+            ChainEntry::Absent,
+            ChainEntry::Absent
         ]
     );
     assert_eq!(
         fixture.lookup_within(&[long.as_str(), "s"], bounds(S_ENTRY.len() + 10)),
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let escaped = "e\"\\\u{1}";
+    fixture.insert(escaped, 1, &fixture.scope_a);
+    let entry = resolved(escaped, escaped, escaped, 1);
+    assert_eq!(
+        fixture.lookup_within(&[escaped], bounds(E_ENTRY.len())),
+        [entry]
+    );
+    assert_eq!(
+        fixture.lookup_within(&[escaped], bounds(E_ENTRY.len() - 1)),
+        [ChainEntry::Unresolved]
     );
 }
 
@@ -490,13 +550,13 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     let revision = corrected_chain(&fixture, "p", 0, 1_024);
     let entry = resolved("p0", "p1024", "p0", revision);
     for id in members("p", &[0, 1, 512, 1_016, 1_017, 1_023, 1_024]) {
-        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+        assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
 
     let revision = corrected_chain(&fixture, "m", 2, 1_024);
     let entry = resolved("m0", "m1024", "m0", revision);
     for id in members("m", &[0, 1, 512, 1_016, 1_024]) {
-        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+        assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
     for id in members("m", &[1_017, 1_018, 1_019, 1_020, 1_021, 1_022, 1_023]) {
         assert_eq!(lookup(&id), [ChainEntry::Unresolved], "{id}");
@@ -508,7 +568,7 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     let revision = corrected_chain(&fixture, "q", 2, 1_015);
     let entry = resolved("q0", "q1015", "q0", revision);
     for id in members("q", &[0, 1, 507, 1_014, 1_015]) {
-        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+        assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
     for id in ["qm0", "qm1"] {
         assert_eq!(lookup(id), [resolved(id, "q1015", "q0", revision)], "{id}");
