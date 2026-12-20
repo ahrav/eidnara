@@ -2,7 +2,6 @@
 //! Memory-domain reads over a store whose other domains and approved dependents outnumber its memory decisions.
 
 use std::collections::HashMap;
-use std::time::Instant;
 
 use kernel::{
     AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, ChunkRow,
@@ -363,49 +362,6 @@ fn the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact() {
     }
 }
 
-/// Production-shape timing for the memory read over a store where other domains and approved dependents
-/// outnumber memory decisions. Run in release with `--ignored --nocapture`.
-#[test]
-#[ignore = "builds a large kernel; run in release with --ignored"]
-fn canonical_read_at_production_shape() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 1_000, 8_000, 1_000);
-    let tip = store.tip().unwrap();
-    let median = |mut samples: Vec<u128>| {
-        samples.sort_unstable();
-        samples[samples.len() / 2]
-    };
-    let time = |run: &dyn Fn() -> usize| {
-        run();
-        median(
-            (0..15)
-                .map(|_| {
-                    let started = Instant::now();
-                    assert!(run() > 0);
-                    started.elapsed().as_micros()
-                })
-                .collect(),
-        )
-    };
-    let full = time(&|| {
-        store
-            .visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, None)
-            .unwrap()
-            .rows
-            .iter()
-            .filter(|row| row.object.object_kind == "decision" && row.object.domain_id == MEMORY)
-            .count()
-    });
-    let selected = time(&|| {
-        store
-            .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, MEMORY, None)
-            .unwrap()
-            .rows
-            .len()
-    });
-    eprintln!("median us: full read then filter {full}, domain selection {selected}");
-}
-
 /// Commits `count` admitted decisions of `domain_id` with summaries of `summary_bytes` bytes, after every row already
 /// in the store, so they lead the newest-first serving order.
 fn commit_decisions(
@@ -572,6 +528,8 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                         min_rows,
                         u64::MAX,
                         None,
+                        None,
+                        None,
                     )
                     .unwrap();
                 assert_eq!(
@@ -588,6 +546,13 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                     .count();
                 let len = rows.len();
                 served.extend(rows);
+                // A chunk that repeats rows would grow the read past the snapshot's rows instead of ending it.
+                assert!(
+                    served.len() <= expected.len(),
+                    "{surface:?} min_rows {min_rows}: {} rows of {}",
+                    served.len(),
+                    expected.len()
+                );
                 if chunk.exhausted {
                     break;
                 }
@@ -635,6 +600,8 @@ fn a_chunk_after_a_position_serves_exactly_the_rows_that_follow_it() {
                     Some(position),
                     usize::MAX,
                     u64::MAX,
+                    None,
+                    None,
                     None,
                 )
                 .unwrap();
@@ -706,6 +673,8 @@ fn a_chunk_carries_each_decision_object_with_its_decision() {
             None,
             usize::MAX,
             u64::MAX,
+            None,
+            None,
             None,
         )
         .unwrap();
@@ -803,6 +772,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
                 usize::MAX,
                 u64::MAX,
                 None,
+                None,
+                None,
             )
             .unwrap();
         let row = chunk
@@ -851,6 +822,8 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
                 after,
                 usize::MAX,
                 budget,
+                None,
+                None,
                 None,
             )
             .unwrap()
@@ -943,6 +916,8 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
                 usize::MAX,
                 budget,
                 None,
+                None,
+                None,
             )
             .unwrap()
     };
@@ -998,6 +973,8 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
                 None,
                 usize::MAX,
                 budget,
+                None,
+                None,
                 None,
             )
             .unwrap();

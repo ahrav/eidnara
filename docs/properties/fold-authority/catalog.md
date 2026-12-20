@@ -556,11 +556,11 @@ Corrections: `lib.rs:211-251` is now `:227-263`; `:5722` is `:5428`;
 `:5924-5925` is `:5640`; `config.rs:2158` is `:2350`.
 Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:245`,
 `:778`; `crates/daemon/src/lib.rs:42380`;
-`crates/daemon/src/config.rs:2350` at `0ff62b29a`
-`mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`, a test
-that exists only at that tree; the current tree has
+`mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change` in `crates/daemon/src/config.rs`
+([line 2350 at `0ff62b29a`](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2350)),
+a test that exists only at that tree; the current tree has
 `tier_cache_reloads_a_rewrite_that_keeps_its_mtime`
-(`crates/daemon/src/config.rs:3713`) in its place, which asserts that a
+(`crates/daemon/src/config.rs:3922`) in its place, which asserts that a
 rewrite restoring the mtime is read.
 Impact: High. Route mode alone is not a session-wide authority fact, which
 is why FA-N02 stores one.
@@ -854,7 +854,8 @@ Open questions:
 Type: safety
 Reachability: default-production - every `eidnara setup` resolves modes
 through `readEidnaraModes` (`resolveWriterModes`,
-`packages/cli/src/commands/setup-opencode.ts:60-65`, called at `:554`).
+`packages/cli/src/commands/setup-opencode.ts:69-74` in the tree of #1329,
+called at `:603`).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the raw lenient read and the
 compaction-only forwarding under FA-N01: `readEidnaraModes` calls the plugin's
@@ -865,15 +866,15 @@ and `compactionEnabledFor` forwards the summarizer block (lines 54-64 at
 tree). PR #900
 (#854) replaces "off-mode setup leaves native compaction untouched" under
 FA-N08: native folds write `{ auto: true }` and leave `prune` as found
-(`NATIVE_FOLDS_COMPACTION`, `setup-opencode.ts:267`). Surviving clause:
-Eidnara-folds setup writes `auto` and `prune` false
-(`EIDNARA_FOLDS_COMPACTION`, `:266`).
+(`NATIVE_FOLDS_COMPACTION`, `setup-opencode.ts:302` in the tree of #1329).
+Surviving clause: Eidnara-folds setup writes `auto` and `prune` false
+(`EIDNARA_FOLDS_COMPACTION`, `setup-opencode.ts:301` in the tree of #1329).
 Exercised: yes - "derives every mode from the shared config through the plugin
 loader" (`packages/cli/src/lib/eidnara-modes.test.ts:24`), "forwards the
 summarizer chain after substitution and reference exclusion" (`:53`), the
 writer tests (`packages/cli/src/commands/setup-opencode.test.ts:670`, `:689`),
-and the command tests (`setup-opencode-authority.test.ts:136`, `:165`,
-`:221`) ran green in PR #904's `bun run check:repo` gate.
+and the command tests (`setup-opencode-authority.test.ts:142`, `:293`,
+`:349` in the tree of #1329) ran green in PR #904's `bun run check:repo` gate.
 Guarantee: CLI mode resolution reads raw lenient JSONC and forwards only the
 compaction block; off-mode setup leaves native compaction untouched; on-mode
 setup writes `auto` and `prune` false.
@@ -888,17 +889,19 @@ Confidence: high -
 The resolver, writer, and setup selection were read at `0ff62b29a`.
 Corrections to the spec's `265df096` citations: `lib/eidnara-modes.ts` lines
 15-48 are lines 17-64 at `d7b330113`
-(`packages/cli/src/lib/eidnara-modes.ts:19-95` in the current tree);
-`commands/setup-opencode.ts:99-101,150-168` is now
-`:112-114` and `:163-175`; the check `lib/eidnara-modes.test.ts:21` is now
+(`packages/cli/src/lib/eidnara-modes.ts:19-95` in the current tree and in the
+tree of #1329); lines 99-101 and 150-168 of `commands/setup-opencode.ts` are
+lines 112-114 and 163-175 at `0ff62b29a`
+(`packages/cli/src/commands/setup-opencode.ts:122-124` and `:175-187` in the
+tree of #1329); the check `lib/eidnara-modes.test.ts:21` is now
 `:24`, renamed; `commands/setup-opencode.test.ts:632` and `:651` are now
 `:670` and `:689`.
 Existing check: `packages/cli/src/lib/eidnara-modes.test.ts:24`, `:53`,
 `:68`, `:121`; `packages/cli/src/commands/setup-opencode.test.ts:670`
 ("leaves compaction untouched when compactionEnabled=false and turns it off
 once mode is on", now driving the writer with an explicit patch), `:689`;
-`packages/cli/src/commands/setup-opencode-authority.test.ts:136`, `:165`,
-`:221`.
+`packages/cli/src/commands/setup-opencode-authority.test.ts:142`, `:293`,
+`:349` in the tree of #1329.
 Impact: High. Off mode does not restore a disabled native authority.
 Open questions: None.
 
@@ -913,7 +916,8 @@ participation and stops TUI initialization" with the disposition of FA-N07
 (`index.ts:149-155`; `tui/index.tsx:1110-1116`) and "compaction repair writes
 only `false`" with target-value repair (`fixConflicts`,
 `shared/conflict-fixer.ts:110`, writes `:120-145`); PR #900 (#854) carries
-the target values into doctor (`packages/cli/src/commands/doctor-opencode.ts:571-574`),
+the target values into doctor
+(`packages/cli/src/commands/doctor-opencode.ts:590-593` in the tree of #1329),
 under FA-N08. Surviving clauses: `OPENCODE_DISABLE_AUTOCOMPACT` forces `auto`
 false in the file-based arm (`shared/conflict-detector.ts:361`), and a
 supplied resolved configuration bypasses it (`:106`); the flag is now also
@@ -1022,8 +1026,9 @@ Status: active
 Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)
 runs through the daemon's production file path in
-`every_fixture_row_matches_through_the_configuration_cache`
-(`crates/daemon/src/config.rs:2539` at `0ff62b29a`), green in #859 PR A's run at `fd0b52aa5`
+`every_fixture_row_matches_through_the_configuration_cache` in `crates/daemon/src/config.rs`
+([line 2539 at `0ff62b29a`](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2539)),
+green in #859 PR A's run at `fd0b52aa5`
 (6,124 passed); through the OpenCode loader in "every row matches through the
 production loader" (`packages/opencode-plugin/src/config/index.test.ts:1114` at `d7b330113`)
 and the Pi loader in "every row matches through the Pi loader"
@@ -1058,18 +1063,25 @@ return `false` for an unresolved configuration
 `Unresolved` beside it, and the fixture contract encodes that reading. The
 consumers found read the admission first
 (`crates/daemon/src/fold_authority.rs:105-113`;
-`packages/cli/src/commands/setup-opencode.ts:618-628`;
-`packages/cli/src/commands/doctor-opencode.ts:539-542`).
-Existing check, at `0ff62b29a`: `crates/daemon/src/config.rs:2539`
-`every_fixture_row_matches_through_the_configuration_cache`; `:2546`
-`excluded_chain_values_warn_with_their_key`; `:2573`
-`the_pre_parsed_merge_seam_fails_the_fixture`; `:2588`
-`jsonc_only_discovery_fails_the_fixture`; `:2599`
-`a_rejected_reload_keeps_the_last_admitted_configuration`; `:2664`
-`a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks`;
-`:2711`
-`an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents`;
-`:2741` `retained_project_documents_are_bounded_and_the_user_document_survives_churn`;
+`packages/cli/src/commands/setup-opencode.ts:667-677` in the tree of #1329;
+`packages/cli/src/commands/doctor-opencode.ts:557-560` in the tree of #1329).
+Existing check, at `0ff62b29a`, in `crates/daemon/src/config.rs`:
+`every_fixture_row_matches_through_the_configuration_cache`
+([line 2539](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2539));
+`excluded_chain_values_warn_with_their_key`
+([line 2546](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2546));
+`the_pre_parsed_merge_seam_fails_the_fixture`
+([line 2573](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2573));
+`jsonc_only_discovery_fails_the_fixture`
+([line 2588](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2588));
+`a_rejected_reload_keeps_the_last_admitted_configuration`
+([line 2599](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2599));
+`a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks`
+([line 2664](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2664));
+`an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents`
+([line 2711](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2711));
+`retained_project_documents_are_bounded_and_the_user_document_survives_churn`
+([line 2741](https://github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs#L2741));
 `packages/opencode-plugin/src/config/index.test.ts:1114`, `:1124`, `:1143`,
 `:1158`, `:1179`; `packages/pi-plugin/src/config/index.test.ts:765`.
 Impact: High. The daemon and the plugin select different fold authorities for
@@ -1485,18 +1497,18 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - reached only when a user runs
-`eidnara setup` (`runSetup`, `packages/cli/src/commands/setup-opencode.ts:486`)
-or `eidnara doctor` (`runDoctor`, `packages/cli/src/commands/doctor-opencode.ts:279`;
+`eidnara setup` (`runSetup`, `packages/cli/src/commands/setup-opencode.ts:521`)
+or `eidnara doctor` (`runDoctor`, `packages/cli/src/commands/doctor-opencode.ts:284`;
 repairs only with `--force`).
 Status: active
 Exercised: yes - PR #900 (#854) owns the 21 command-level setup tests in
 `packages/cli/src/commands/setup-opencode-authority.test.ts`, each in isolated
-`HOME`, XDG, and `PATH` directories: keep versus remove (`:230`), thrown
-write failure (`:438`, `:465`), environment-forced `auto = false` (`:357`),
-SIGKILLed child between the writes (`:407`, `:424`), declined repairs
-(`:337`, `:347`), and unloadable proposal or project tier (`:369`, `:323`);
+`HOME`, XDG, and `PATH` directories: keep versus remove (`:358`), thrown
+write failure (`:642`, `:669`), environment-forced `auto = false` (`:561`),
+SIGKILLed child between the writes (`:611`, `:628`), declined repairs
+(`:538`, `:548`), and unloadable proposal or project tier (`:573`, `:524`);
 and doctor's "treats a configuration that does not load as unresolved and
-leaves host settings alone" (`doctor-opencode.test.ts:441`). All ran green in
+leaves host settings alone" (`doctor-opencode.test.ts:507`). All ran green in
 #900's and #904's `bun run check:repo` gates.
 Guarantee: Setup normalizes and validates its proposed document before
 deriving authority, requesting consent, or choosing the host patch; repaired
@@ -1505,33 +1517,44 @@ loader failure is unresolved, not native.
 Check: `always-or-unreached` - at setup or doctor completion: the authority
 printed and the host patch applied equal `foldAuthorityOf` of the proposed
 document validated by `loadUserTierConfigText`; an unresolved proposal or
-project tier writes no host file; a declined repair writes no compaction key
-and leaves the authority unchanged; "Written, restart required" appears only
-when the read-back matches both files; doctor leaves host files unchanged
-for an unresolved configuration. `always-or-unreached` because the path runs
-only on an explicit command.
+project tier writes no host file; a declined repair that includes a
+compaction conflict (`compactionAuto`, `compactionPrune`, or
+`noFoldAuthority`) writes no compaction key and warns that OpenCode's
+compaction settings stay as they are, and a declined repair with only DCP or
+oh-my-opencode conflicts writes the authority's compaction patch and warns
+that setup still writes it; neither decline changes the authority; "Written,
+restart required" appears only when the read-back matches both files; doctor
+leaves host files unchanged for an unresolved configuration.
+`always-or-unreached` because the path runs only on an explicit command.
 Fault/timing angle: The window between the two file writes; a declined
-repair; environment or inline sources a file edit cannot change.
+repair with and without a compaction conflict; environment or inline sources
+a file edit cannot change.
 Required faults and enabling state: Keep-chain versus remove-all-fields; a
 thrown failure between the writes; `OPENCODE_DISABLE_AUTOCOMPACT` forcing
 `auto = false`; a process kill between the writes; an unloadable proposal and
-project tier.
+project tier; a declined fix that holds only an oh-my-opencode conflict.
 Confidence: high -
 [evidence](evidence/fa-n08-repair-uses-the-proposed-document.md). The setup
-order (`setup-opencode.ts:603-628` before consent at `:643-692`), freshness
-checks (`:726-742`), authority-ordered writes (`:784-795`), rollback and
-read-back (`:816-834`, `:899-920`), and doctor's unresolved branch
-(`doctor-opencode.ts:79-98`, `:539-542`) were read at `0ff62b29a`.
+order (`packages/cli/src/commands/setup-opencode.ts:652-677` before consent at
+`:692-743`), freshness checks (`:777-793`), authority-ordered writes
+(`:835-846`), rollback and read-back (`:867-885`, `:950-971`), and doctor's
+unresolved branch (`packages/cli/src/commands/doctor-opencode.ts:84-103`,
+`:557-560`) were read at `0ff62b29a`; this record cites every line in the
+tree of #1329, resolved by symbol. The decline rule
+(`packages/cli/src/commands/setup-opencode.ts:733-744`) was read in the tree
+of #1329, which scopes its warning and its kept compaction fields to a
+declined fix that includes a compaction conflict.
 Correction to #900's description: `betweenWrites` is not fixed after the
 OpenCode write; `e414db3e0`, merged with #900, orders the writes by
-authority, and `setup-opencode-authority.test.ts:407` and `:424` cover both
+authority, and `setup-opencode-authority.test.ts:611` and `:628` cover both
 orders.
-Existing check: `packages/cli/src/commands/setup-opencode-authority.test.ts:136`,
-`:151`, `:165`, `:176`, `:197`, `:221`, `:230`, `:253`, `:262`, `:276`,
-`:295`, `:306`, `:323`, `:337`, `:347`, `:357`, `:369`, `:407`, `:424`,
-`:438`, `:465`; `packages/cli/src/commands/doctor-opencode.test.ts:359`
-(authority line and native `auto = true` repair without a registered
-plugin), `:398` (native repair beside a blocking DCP conflict), `:441`.
+Existing check: `packages/cli/src/commands/setup-opencode-authority.test.ts:142`,
+`:279`, `:293`, `:304`, `:325`, `:349`, `:358`, `:381`, `:390`, `:404`,
+`:423`, `:454` (a plugin-only decline writes the compaction patch), `:469`,
+`:524`, `:538`, `:548`, `:561`, `:573`, `:611`, `:628`, `:642`, `:669`;
+`packages/cli/src/commands/doctor-opencode.test.ts:425` (authority line and
+native `auto = true` repair without a registered plugin), `:464` (native
+repair beside a blocking DCP conflict), `:507`.
 Impact: High. Setup leaves zero or two configured fold authorities, or
 reports a partial write as done.
 Open questions:
