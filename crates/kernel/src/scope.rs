@@ -349,29 +349,14 @@ impl super::KernelStore {
         let (_, terms) = self.read_snapshot(0, |tx, _| load_scope_terms(tx, scope_id))?;
         terms.ok_or(KernelError::NotFound)
     }
-
-    /// Checks the scope `scope_id` as the snapshot at `requested` holds it, in one read transaction: where the
-    /// scope was created at or before `requested`, its stored terms must load and decode as a canonical scope
-    /// ([`CanonicalScope::from_term_specs`]); a load answers its own error and a decode
-    /// [`KernelError::CorruptCanonicalRow`]. A scope created after `requested`, or none, passes. With a `term`, the scope's terms on `term.dimension` are
-    /// read first, and a scope whose readable, unredacted exact or set term there excludes `term.value` for
-    /// certain passes with its other terms unread: it is another value's scope.
-    pub fn check_scope_as_of(
-        &self,
-        scope_id: &str,
-        requested: i64,
-        term: Option<crate::ScopeTermFilter<'_>>,
-    ) -> Result<(), KernelError> {
-        self.read_snapshot(requested, |tx, _| {
-            check_scope_at(tx, scope_id, requested, term)
-        })
-        .map(|_| ())
-    }
 }
 
-/// [`KernelStore::check_scope_as_of`] inside `tx`.
-///
-/// [`KernelStore::check_scope_as_of`]: super::KernelStore::check_scope_as_of
+/// Checks the scope `scope_id` as the snapshot at `requested` holds it, inside `tx`: where the scope was created at
+/// or before `requested`, its stored terms must load and decode as a canonical scope
+/// ([`CanonicalScope::from_term_specs`]); a load answers its own error and a decode
+/// [`KernelError::CorruptCanonicalRow`]. A scope created after `requested`, or none, passes. With a `term`, the
+/// scope's terms on `term.dimension` are read first, and a scope whose readable, unredacted exact or set term there
+/// excludes `term.value` for certain passes with its other terms unread: it is another value's scope.
 pub(crate) fn check_scope_at(
     tx: &rusqlite::Transaction<'_>,
     scope_id: &str,

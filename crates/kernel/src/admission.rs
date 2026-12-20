@@ -3267,6 +3267,11 @@ impl KernelStore {
     /// continues, so every chunk of the read takes its first chunk's form: `Some(true)` reads by the commits and
     /// `Some(false)` walks. A chunk with no `after` decides by the rule whatever it is passed. Pass a form only
     /// back to the read, at the same snapshot and term, that returned it.
+    ///
+    /// `own_scope` names the caller's own scope, which the chunk checks in its own read transaction before it
+    /// reads a row: where the snapshot holds that scope, a stored term of it that does not load or decode fails
+    /// the chunk, unless its readable, unredacted exact or set term on the term's dimension excludes the term's
+    /// value for certain. A read passes it with its first chunk, whatever rows it then serves.
     #[allow(clippy::too_many_arguments)] // A continuation's form travels with its position and bounds.
     pub fn visible_chunk_as_of_in_scope(
         &self,
@@ -3277,11 +3282,15 @@ impl KernelStore {
         payload_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
         scope_commits: Option<bool>,
+        own_scope: Option<&str>,
     ) -> Result<VisibleChunk, KernelError> {
         let min_rows = min_rows.max(1);
         let scope_commits = scope_commits.filter(|_| after.is_some());
         let (tip, (scope_commits, (rows, exhausted))) =
             self.read_snapshot(requested, |tx, _| {
+                if let Some(own_scope) = own_scope {
+                    crate::scope::check_scope_at(tx, own_scope, requested, scope)?;
+                }
                 let scope = match (scope, scope_commits) {
                     (Some(term), Some(true)) => ChunkScope::Commits(term),
                     (Some(term), None) if scope_rows_are_few(tx, term, min_rows)? => {

@@ -7268,6 +7268,7 @@ async fn project_chunk_ids(daemon: &Daemon, after: Option<(i64, &str)>) -> Vec<S
                 value: &value,
             }),
             None,
+            None,
         )
         .unwrap()
         .rows
@@ -7732,6 +7733,7 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
                 value: &value,
             }),
             None,
+            None,
         )
         .unwrap();
     assert!(chunk.scope_commits);
@@ -7756,6 +7758,7 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
                     value: &value,
                 }),
                 form,
+                None,
             )
             .unwrap()
             .scope_commits
@@ -8116,6 +8119,7 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
                 dimension: kernel::Dimension::Project,
                 value: &value,
             }),
+            None,
             None,
         )
         .unwrap();

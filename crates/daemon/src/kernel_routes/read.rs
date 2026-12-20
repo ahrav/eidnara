@@ -310,7 +310,8 @@ fn newest_page(
     let read_chunk = |position: Option<&ReadCursor>,
                       rows: usize,
                       payload_bytes: u64,
-                      scope_commits: Option<bool>| {
+                      scope_commits: Option<bool>,
+                      own_scope: Option<&str>| {
         store.visible_chunk_as_of_in_scope(
             surface,
             requested,
@@ -319,9 +320,17 @@ fn newest_page(
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
             Some(scope),
             scope_commits,
+            own_scope,
         )
     };
-    let mut chunk = read_chunk(position.as_ref(), 0, 0, None)?;
+    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
+    // reads by and whichever rows the page serves: the read by the scope's commits finds the scope's rows through
+    // those stored terms, so a damaged scope would otherwise read as a project that holds no rows. The first
+    // chunk checks the scope as the page's snapshot holds it, in its own transaction. A scope created after the
+    // snapshot is no part of the page, and neither is a scope at the project's id whose project term names
+    // another project for certain.
+    let own_scope = project.scope_id();
+    let mut chunk = read_chunk(position.as_ref(), 0, 0, None, Some(&own_scope))?;
     let tip = chunk.tip;
     // The first chunk selects the form (walk or the scope's commits) for the entire page: a continuation that
     // walked where its first chunk read by the commits would visit every other project's rows after the position,
@@ -360,21 +369,14 @@ fn newest_page(
             Some(last) if !chunk.exhausted => position = Some(last),
             _ => break false,
         }
-        chunk = read_chunk(position.as_ref(), rows.len(), payload_bytes, scope_commits)?;
+        chunk = read_chunk(
+            position.as_ref(),
+            rows.len(),
+            payload_bytes,
+            scope_commits,
+            None,
+        )?;
     };
-    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
-    // reads by. The filter has loaded that scope's terms where a row of it was served; the read by the scope's
-    // commits finds the scope's rows through those stored terms, so a page that served none of them checks the
-    // scope here, as the page's snapshot holds it, and a damaged scope does not read as a project that holds no
-    // rows. A scope created after the page's snapshot is no part of the page, and neither is a scope at the
-    // project's id whose project term names another project for certain.
-    let own_scope = project.scope_id();
-    if !rows
-        .iter()
-        .any(|(row, _)| row.scope_id.as_deref() == Some(own_scope.as_str()))
-    {
-        store.check_scope_as_of(&own_scope, requested, Some(scope))?;
-    }
     if !unread.is_empty() {
         // The page's payloads are within the byte budget, so the decisions read here are too.
         let ids: Vec<String> = unread

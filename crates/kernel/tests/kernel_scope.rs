@@ -601,6 +601,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                         value,
                     }),
                     scope_commits,
+                    None,
                 )
                 .unwrap();
             // A chunk that leaves rows unread holds a row to continue from.
@@ -768,6 +769,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                     value: "one",
                 }),
                 None,
+                None,
             )
             .unwrap();
         assert!(chunk.exhausted);
@@ -850,6 +852,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                 value: "filler",
             }),
             Some(true),
+            None,
         )
         .unwrap();
     assert!(!hinted.scope_commits);
@@ -885,6 +888,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                     value: "one",
                 }),
                 form,
+                None,
             )
             .unwrap();
         let rows = chunk
@@ -923,10 +927,63 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                 u64::MAX,
                 None,
                 None,
+                None,
             )
             .is_err()
     );
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
+}
+
+/// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set
+/// that is no JSON fails the chunk under its project's term, the same chunk passed no own scope reads, and so do a
+/// chunk under another project's term, which the scope's exact project term excludes, and an own scope the store
+/// does not hold.
+#[test]
+fn a_chunk_checks_the_own_scope_it_is_passed() {
+    use kernel::{Dimension, ScopeTermFilter, Surface};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("scope", '1'), |envelope| {
+            envelope.insert_scope(scope(1))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let changed = Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE scope_term SET exact_value=NULL,set_values=CAST('not json' AS BLOB)
+             WHERE scope_id='scope' AND dimension='branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let chunk = |value: &str, own_scope: Option<&str>| {
+        store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                None,
+                1,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value,
+                }),
+                None,
+                own_scope,
+            )
+            .map(|chunk| chunk.exhausted)
+    };
+    assert!(matches!(
+        chunk("eidnara", Some("scope")),
+        Err(KernelError::CorruptCanonicalRow)
+    ));
+    assert!(matches!(chunk("eidnara", None), Ok(true)));
+    assert!(matches!(chunk("another", Some("scope")), Ok(true)));
+    assert!(matches!(chunk("eidnara", Some("absent")), Ok(true)));
 }
 
 /// The read uses scope commits when both `count <= min_rows` and `count <= MAX(rowid) - count` hold, where
@@ -995,6 +1052,7 @@ fn the_read_by_commits_takes_both_bounds_of_its_rule_inclusively() {
                     dimension: Dimension::Project,
                     value: "eidnara",
                 }),
+                None,
                 None,
             )
             .unwrap()
