@@ -71,6 +71,10 @@ use identity::Identity;
 /// The one source a build of release 1 serves: the workspace's memory.
 pub const MEMORY_SOURCE: &str = "memory";
 
+const MEMORY_DOMAIN: &str = "memory";
+
+const AVAILABLE: &str = "available";
+
 /// The operations the build serves on [`MEMORY_SOURCE`].
 const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
@@ -245,8 +249,7 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows, counted page by page: a scan that has read `rows` rows or
-    /// more and has more to read stops with the gap `scan_bound`, so it reads at most one page past the bound. The
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them, in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the contract's bounds do not count. The
     /// bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -332,10 +335,10 @@ impl<D: Daemon> Gateway<D> {
     /// searched. Nothing is sent to the daemon before the search.
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
-    /// snapshot, keeps the memory decisions whose stored revision is at most 2^53-1 and that have not expired at
+    /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from one chain lookup, and leaves out a result whose head no read at the tip serves, so no record hidden
-    /// before the read of its head is returned. The whole Find has one budget, `deadline_ms` from `received`, and
+    /// key from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row no read by id serves, so no record hidden
+    /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`, and
     /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
     /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
     /// score or count of rows read.
@@ -354,8 +357,8 @@ impl<D: Daemon> Gateway<D> {
             .binding(&request.handle)
             .ok()
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
-        let searched = match binding {
-            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => Some(
+        let (results, coverage) = match binding {
+            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
                     &self.daemon,
                     &binding.route,
@@ -364,11 +367,10 @@ impl<D: Daemon> Gateway<D> {
                     received,
                     self.scan_bound,
                 )
-                .await,
-            ),
-            _ => None,
+                .await
+            }
+            _ => (Vec::new(), Coverage::Denied),
         };
-        let (results, coverage) = searched.unwrap_or((Vec::new(), Coverage::Denied));
         let sources = request
             .sources
             .iter()
