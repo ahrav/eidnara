@@ -2221,8 +2221,8 @@ pub(super) enum SnapshotReader<'b> {
 
 impl KernelStore {
     /// [`Self::read_snapshot`] on the reader `reader` names. A wait or statement the budget stops answers
-    /// [`KernelError::Deadline`]; a stopped statement rolls its transaction back, and the reader returns to the
-    /// pool with its settings restored.
+    /// [`KernelError::Deadline`], whatever error `read` mapped a stopped statement to; a stopped statement rolls its
+    /// transaction back, and the reader returns to the pool with its settings restored.
     pub(super) fn read_snapshot_with<T>(
         &self,
         requested: i64,
@@ -2239,10 +2239,12 @@ impl KernelStore {
         if requested < 0 {
             return Err(KernelError::InvalidInput);
         }
-        let mut reader = self.reader_with_limit(&budget.acquire_limit())?;
+        let limit = budget.acquire_limit();
+        let mut reader = self.reader_with_limit(&limit)?;
         let tx = reader.transaction(TransactionBehavior::Deferred)?;
         let tip = crate::slice::snapshot_tip(&tx, requested)?;
-        let result = read(&tx, tip)?;
+        let result = read(&tx, tip);
+        let result = limit.check().and(result)?;
         tx.commit()?;
         Ok((tip, result))
     }

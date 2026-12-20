@@ -509,9 +509,9 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
-/// The remaining time and the ceiling of the request budget `kernel.read` and `kernel.chain` derive. A read ends
-/// when its work ends or its request's cancel signal is raised, not at a time bound; the budget wants a deadline,
-/// and this one lies past what any read of a live request takes.
+/// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their
+/// request budgets. A read of a live request ends when its work ends or its cancel signal is raised; the budget
+/// requires a deadline beyond the duration of a live read, and this one-hour horizon supplies it.
 pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Runs a read route's blocking work as one unit of its request through `runner`, under a request budget derived
@@ -519,9 +519,10 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// close and shutdown; a cancel, or the drop of the handler the host aborts before it joins, raises the kernel
 /// interrupt of the budget `work` reads with, which each wait for a pooled reader polls, as do the statements of
 /// the reads on the kernel's limited reader (a page's chunks, a read by ids, scope terms and the lookup). A unit that
-/// does not return answers `unavailable` with `store_unavailable`. A request cancelled before its unit starts reads
-/// nothing and answers as a stopped read; a host answers a cancelled request with its own `cancelled` terminal,
-/// after the unit.
+/// does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before the unit
+/// starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that
+/// wait's next check once the bridge raises the interrupt. A host answers a cancelled request with its own
+/// `cancelled` terminal after joining the unit.
 pub(crate) async fn read_unit(
     runner: &dyn crate::transform_unit::UnitRunner,
     work: impl FnOnce(&kernel::applicability::EvalBudget) -> PreparedOutcome + Send + 'static,
@@ -535,7 +536,12 @@ pub(crate) async fn read_unit(
         return state_only(KernelOutcome::from(KernelError::Deadline));
     };
     let shared = budget.shared().clone();
-    let unit = runner.run_unit(Box::new(move || UnitOutcome::Terminal(work(shared.eval()))));
+    let unit = runner.run_unit(Box::new(move || {
+        let stopped = shared
+            .is_exhausted()
+            .then(|| KernelOutcome::from(KernelError::Deadline));
+        UnitOutcome::Terminal(stopped.map_or_else(|| work(shared.eval()), state_only))
+    }));
     match budget.shared().bridge(unit).await {
         Ok(UnitOutcome::Terminal(outcome)) => outcome,
         Ok(UnitOutcome::Continue(_)) | Err(_) => state_only(KernelOutcome::unavailable(
@@ -784,6 +790,36 @@ mod tests {
             json!({"kind": "unavailable", "reason": "store_busy"})
         );
         assert_eq!(runner.units.load(Ordering::SeqCst), 0);
+    }
+
+    /// Request cancellation between submission and startup short-circuits the unit before `work` and yields
+    /// `store_busy` because the unit checks the cancel signal at startup.
+    #[tokio::test]
+    async fn a_unit_started_after_its_request_is_cancelled_runs_no_work() {
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let runner = crate::transform_unit::DetachedRunner {
+            gate: Some(Arc::clone(&gate)),
+            ..Default::default()
+        };
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        let mut handler = Box::pin(read_unit(&runner, move |_| {
+            flag.store(true, Ordering::SeqCst);
+            state_only(KernelOutcome::Available)
+        }));
+        tokio::select! {
+            biased;
+            _ = &mut handler => panic!("the unit answered before its gate opened"),
+            () = tokio::task::yield_now() => {}
+        }
+        assert_eq!(runner.units.load(Ordering::SeqCst), 1);
+        runner.cancel.cancel();
+        gate.add_permits(1);
+        assert_eq!(
+            state_of(handler.await),
+            json!({"kind": "unavailable", "reason": "store_busy"})
+        );
+        assert!(!ran.load(Ordering::SeqCst));
     }
 
     /// The budget a unit reads with is raised when its request is cancelled, and when the handler's future is

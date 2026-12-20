@@ -176,15 +176,17 @@ impl KernelStore {
         if now_ms < 0 {
             return Err(KernelError::InvalidInput);
         }
-        let mut reader = match budget {
-            Some(budget) => self.lock_reader_within(&budget.acquire_limit())?,
-            None => self.lock_reader()?,
-        };
+        let read =
+            |tx: &Transaction<'_>| outbox_lag_in(tx, &consumer_horizon(tx, excluded)?, now_ms);
+        if let Some(budget) = budget {
+            let reader = super::envelope::SnapshotReader::Limited(budget);
+            return Ok(self.read_snapshot_with(0, reader, |tx, _| read(tx))?.1);
+        }
+        let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(|_| KernelError::Io)?;
-        let consumers = consumer_horizon(&tx, excluded)?;
-        let lag = outbox_lag_in(&tx, &consumers, now_ms)?;
+        let lag = read(&tx)?;
         tx.commit().map_err(|_| KernelError::Io)?;
         Ok(lag)
     }

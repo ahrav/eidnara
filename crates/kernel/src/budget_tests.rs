@@ -675,3 +675,55 @@ fn a_budgeted_preview_stops_its_statements_and_keeps_the_readers() {
         &50_005_000,
     );
 }
+
+/// If the closure cancels its budget and returns an error, `preview_within_budget` returns `KernelError::Deadline`.
+/// Under a live budget the closure's own error stands.
+#[test]
+fn a_budgeted_preview_raised_inside_its_closure_answers_deadline_whatever_the_closure_returns() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let budget = EvalBudget::unbounded();
+    let stopped = store.preview_within_budget(&budget, |_| -> Result<(), KernelError> {
+        budget.cancel();
+        Err(KernelError::Io)
+    });
+    assert_eq!(stopped.err(), Some(KernelError::Deadline));
+    let live = store
+        .preview_within_budget(&EvalBudget::unbounded(), |_| -> Result<(), KernelError> {
+            Err(KernelError::CorruptCanonicalRow)
+        });
+    assert_eq!(live.err(), Some(KernelError::CorruptCanonicalRow));
+}
+
+/// If the authorizer exhausts the budget during statement preparation for an `outbox` backlog read,
+/// `outbox_lag_excluding_within_budget` returns `Deadline`, and both readers come back usable.
+#[test]
+fn a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_keeps_the_readers() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _) = store_serving(root.path(), SERVED);
+    let intent = crate::CommitIntent {
+        producer: "budget-test".to_string(),
+        operation_key: "projector".to_string(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    };
+    store
+        .commit(intent, |envelope| {
+            envelope.register_outbox_consumer("projector", 1)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let raised = EvalBudget::unbounded();
+    raise_inside_statements_reading(&store, Some(("outbox", &raised)));
+    assert_eq!(
+        store.outbox_lag_excluding_within_budget(1, &[], &raised),
+        Err(KernelError::Deadline)
+    );
+    raise_inside_statements_reading(&store, None);
+    assert!(raised.is_exhausted(), "the authorizer raised the budget");
+    let lag = store.outbox_lag_excluding(1, &[]).unwrap();
+    assert_eq!(lag.consumer_count, 1);
+    assert!(lag.oldest_unconsumed_age_ms.is_some(), "{lag:?}");
+    assert_readers_usable(&store, || store.outbox_lag_excluding(1, &[]).unwrap(), &lag);
+}
