@@ -423,25 +423,38 @@ fn an_outcome_that_is_not_a_word_reads_as_unavailable() {
 }
 
 #[test]
-fn a_report_that_leaves_out_its_gap_or_freshness_reads_as_partial_and_not_current() {
-    let report = |entry: &str| -> FindAnswer {
-        decoded(&format!(
-            r#"{{"request_id":"r-1","results":[],"sources":[{entry}]}}"#
-        ))
+fn a_report_that_leaves_out_its_gap_or_freshness_is_not_delivered() {
+    let report = |entry: &str| -> Option<FindAnswer> {
+        decode_answer(
+            format!(r#"{{"request_id":"r-1","results":[],"sources":[{entry}]}}"#).as_bytes(),
+        )
     };
+    for entry in [
+        r#"{"source":"memory","outcome":"partial","freshness":"current"}"#,
+        r#"{"source":"memory","outcome":"partial","gap":"deadline"}"#,
+        r#"{"source":"memory","outcome":"partial"}"#,
+        r#"{"source":"memory","outcome":"complete"}"#,
+    ] {
+        assert_eq!(report(entry), None, "{entry}");
+    }
     assert_eq!(
-        source_report(report(r#"{"source":"memory","outcome":"partial"}"#)),
-        Coverage::Partial {
-            gap: Gap::Unrecognized,
-            freshness: Freshness::Stale
-        }
+        report(r#"{"source":"memory","outcome":"partial","gap":"deadline","freshness":"current"}"#)
+            .map(source_report),
+        Some(Coverage::Partial {
+            gap: Gap::Deadline,
+            freshness: Freshness::Current
+        })
     );
-    assert_eq!(
-        source_report(report(r#"{"source":"memory","outcome":"complete"}"#)),
-        Coverage::Complete {
-            freshness: Freshness::Stale
-        }
-    );
+    // Outcomes that carry neither field decode without either.
+    for (outcome, coverage) in [
+        ("denied", Coverage::Denied),
+        ("unavailable", Coverage::Unavailable),
+    ] {
+        assert_eq!(
+            report(&format!(r#"{{"source":"memory","outcome":"{outcome}"}}"#)).map(source_report),
+            Some(coverage)
+        );
+    }
 }
 
 #[test]

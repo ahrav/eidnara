@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use serde::de::{Error as _, IgnoredAny, MapAccess, Unexpected, Visitor};
+use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -51,12 +51,9 @@ pub struct BindRequest {
         deserialize_with = "present"
     )]
     pub directory: Option<String>,
-    /// The statement that the workspace is the existing project at `directory`; its one value is `true`.
-    #[serde(
-        default,
-        skip_serializing_if = "std::ops::Not::not",
-        deserialize_with = "statement"
-    )]
+    /// The statement that the workspace is the existing project at `directory`. Only `true` maps; a `false` on
+    /// the line reads as absent, so it encodes as absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub existing_project: bool,
 }
 
@@ -154,9 +151,16 @@ pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     if !request.in_range() {
         return Err(refused());
     }
-    // The derive also reads a struct from a JSON array, so the request must encode back to the line's value.
-    let same_form = serde_json::from_slice::<Value>(line)
-        .is_ok_and(|value| serde_json::to_value(&request).is_ok_and(|ours| ours == value));
+    // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
+    // less a `false` statement, which reads as absent and so encodes as absent.
+    let same_form = serde_json::from_slice::<Value>(line).is_ok_and(|mut value| {
+        if let Some(body) = value.get_mut("bind").and_then(Value::as_object_mut)
+            && body.get("existing_project") == Some(&Value::Bool(false))
+        {
+            body.remove("existing_project");
+        }
+        serde_json::to_value(&request).is_ok_and(|ours| ours == value)
+    });
     if !same_form {
         return Err(refused());
     }
@@ -246,14 +250,6 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
-}
-
-fn statement<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    if bool::deserialize(deserializer)? {
-        Ok(true)
-    } else {
-        Err(D::Error::invalid_value(Unexpected::Bool(false), &"true"))
-    }
 }
 
 fn bytes_within(text: &str, (fewest, most): (usize, usize)) -> bool {
