@@ -444,12 +444,18 @@ Confidence: medium - [Evidence](evidence/route-cleanup-waits-for-request-owned-p
 The handler completion fence, the request ledger the cancel arm waits on, the
 physical-work and observer tracker tokens, and the route drain's fallback settlement
 are source-verified and exercised for work submitted through
-`RequestCtx::run_blocking`. The daemon's `kernel_routes::blocking` still
-submits request-owned store work at ten call sites outside these ledgers and
-outside the redaction guard, so the `always` check does not hold for kernel
-routes today; see the open question.
+`RequestCtx::run_blocking`. `kernel.read` and `kernel.chain` run their store
+work as one unit through the request's unit runner, so it is in these ledgers.
+The daemon's `kernel_routes::blocking` still submits blocking work at 24 call
+sites in 11 files at this head, outside these ledgers and outside the
+redaction guard. Some run in background tasks no handler awaits; for the ones
+a request handler awaits, the `always` check does not hold today; see the open
+question.
 Existing check: [Lifecycle checks](existing-checks.md#execution-lifecycle) cover
-settlement and cleanup cases; their status is unaudited.
+settlement and cleanup cases; their status is unaudited. For `kernel.read` and
+`kernel.chain`, `crates/daemon/tests/kernel_read_lifetime.rs` cancels each read
+while every pooled reader is held and checks that its work ended before its one
+terminal, an error the host's cancel arm sends as `cancelled` (unaudited).
 Impact: Cleanup can race live work or permit stale work to affect reused state.
 Open questions:
 
@@ -463,11 +469,13 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:501-509](../../../crates/daemon/src/kernel_routes/mod.rs#L501-L509))
+  ([mod.rs:502-510](../../../crates/daemon/src/kernel_routes/mod.rs#L502-L510))
   is a bare `spawn_blocking` whose result an aborted handler drops unread, so
-  route-gone can run while a kernel-route worker is still live and its panics
-  reach the default hook. Does it move onto `RequestCtx::run_blocking`, or is
-  the unjoined path accepted for kernel routes? (needs human input)
+  route-gone can run while a worker of one of its call sites that a request
+  handler awaits is still live, and its panics reach the default hook.
+  `kernel.read` and `kernel.chain` no longer call it. Does it move onto
+  `RequestCtx::run_blocking` for the other call sites, or is the unjoined path
+  accepted for them? (needs human input)
 
 ### request-work-accounting-covers-retained-resources
 
@@ -890,8 +898,8 @@ them without creating implementation tickets.
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L383
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L3818-L4078
+[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L412
+[admission-reference]: ../../../crates/kernel/src/admission.rs#L3898-L4158
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180
