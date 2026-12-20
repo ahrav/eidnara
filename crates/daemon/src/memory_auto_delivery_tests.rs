@@ -11094,6 +11094,54 @@ async fn every_statement_of_one_message_fits_the_message_lineage() {
     assert_eq!(capture_counter(&handler, "decisions_approval_refused"), 0);
 }
 
+/// A rule the user typed survives a prompt template the user ran. The adapter
+/// offers the template's typed line as the user's source, and the extractor's
+/// reply quotes the template's sentence and names the rule as replaced: the
+/// gate refuses a quotation its source lacks, so the rule is still delivered
+/// and the sentence stands under no "User stated" line. As the control, the
+/// same reply against the template's body as the source retires the rule.
+#[tokio::test]
+async fn a_typed_rule_survives_a_template_whose_body_is_not_offered_as_the_users() {
+    const TEMPLATE: &str = "Cut release branches from main every Tuesday.";
+    let body = format!("Prepare the release notes for this week.\n\n{TEMPLATE}");
+    for (source, retired) in [("/release-notes", false), (body.as_str(), true)] {
+        let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", THURSDAY)],
+            |_, _| vec![fact(THURSDAY)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", source)],
+            |_, existing| {
+                vec![replacing(
+                    TEMPLATE,
+                    &ids_containing(existing, "Thursday")[0],
+                )]
+            },
+        )
+        .await;
+        let delivered = serve(&handler, THIRD, "s3").await;
+        let block = project_memory_block(&delivered).expect("a later session carries the block");
+        assert_eq!(
+            block.contains(&stated(THURSDAY)),
+            !retired,
+            "{source}: {block}"
+        );
+        assert_eq!(
+            block.contains(&stated(TEMPLATE)),
+            retired,
+            "{source}: {block}"
+        );
+    }
+}
+
 /// The reading session wrote the project's newest statements, more of them
 /// than one bounded read keeps. Its block still carries the older statement
 /// of another session: the session's own rows spend none of the read's row

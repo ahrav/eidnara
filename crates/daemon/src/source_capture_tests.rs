@@ -4213,6 +4213,12 @@ async fn an_opencode_submit_during_the_publish_waits_and_then_cites() {
 async fn a_submit_on_another_session_waits_on_each_job_session_it_carries() {
     let (handler, dir, project) = settling_handler().await;
     let go = parked_pass(&handler).await;
+    // The parked session's own message reaches capture from its harness's plugin.
+    let source = json!({"method":"memory.capture","session_id":SESSION,"messages":[{"id":SOURCE.0,"role":"user","text":SOURCE.1}]});
+    assert_eq!(
+        tool_body(handler.handle_memory_capture(test_route(7), &source).await)["state"],
+        "accepted"
+    );
     let mut other = binding_with_harness(project.to_str().unwrap(), "pi", "ses-y");
     other.config = capture_config(true);
     handler.bind_route(test_route(8), other.clone());
