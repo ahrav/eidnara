@@ -565,7 +565,7 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json>... | --version (probe is an alias of status)";
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... | --version (probe is an alias of status)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -577,12 +577,18 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
             Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
-        ["--seed", parts @ ..] if !parts.is_empty() => {
-            portable_gateway::SeedLine::parse(&parts.concat())
+        ["--seed", ..]
+            if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
+        {
+            let statement: String = args.chunks(2).map(|pair| pair[1]).collect();
+            portable_gateway::SeedLine::parse(&statement)
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Err("gateway takes --scan-bound <rows> or --seed <statement-json>...".to_owned()),
+        _ => Err(
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..."
+                .to_owned(),
+        ),
     }
 }
 
@@ -754,12 +760,24 @@ struct Runtime {
 
 impl Runtime {
     fn new() -> Result<Self, &'static str> {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .map(|inner| Runtime { inner })
-            .map_err(|_| "tokio runtime construction failed")
+        Self::built(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+        })
+    }
+
+    /// The runtime `build` makes. The runtime library panics inside its builder where the operating system gives it
+    /// no thread or too few descriptors, so a panic of `build` reads as a build that failed. `build` owns what it
+    /// captures, and nothing of a build that panicked is used.
+    fn built(
+        build: impl FnOnce() -> std::io::Result<tokio::runtime::Runtime> + std::panic::UnwindSafe,
+    ) -> Result<Self, &'static str> {
+        match std::panic::catch_unwind(build) {
+            Ok(Ok(inner)) => Ok(Runtime { inner }),
+            Ok(Err(_)) | Err(_) => Err("tokio runtime construction failed"),
+        }
     }
 
     fn authenticate(&self, publication: &Path, deadline: Instant) -> Option<String> {
@@ -2527,6 +2545,18 @@ mod tests {
             modules["model_execution"]["version"].as_str()
         );
         assert_eq!(versions.release, Some(release_contract::RELEASE_VERSION));
+    }
+
+    /// A runtime whose builder panics, as the runtime library's does where no thread can start, is the same error as
+    /// one whose builder fails. The process test of status 3 runs the real builder under a descriptor limit.
+    #[test]
+    fn a_runtime_builder_that_panics_reads_as_a_failed_build() {
+        let failed = Err("tokio runtime construction failed");
+        let panicked = Runtime::built(|| panic!("OS can't spawn worker thread"));
+        assert_eq!(panicked.map(|_| ()), failed);
+        let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
+        assert_eq!(refused.map(|_| ()), failed);
+        assert!(Runtime::new().is_ok());
     }
 
     #[test]

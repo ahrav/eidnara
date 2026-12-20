@@ -1,6 +1,6 @@
 //! The reference ranking, by cases worked by hand: each expected order is read off the entries, not computed.
 
-use portable_contract::{RankEntry, query_terms, rank};
+use portable_contract::{Counted, RankEntry, query_terms, rank, rank_counted};
 
 fn entry<'a>(text: &'a str, recency: u64, id: &'a str) -> RankEntry<'a> {
     RankEntry {
@@ -28,9 +28,41 @@ fn equal_counts_order_by_recency_then_by_id_bytes() {
         entry("alpha", 7, "y"),
         entry("alpha", 3, "a"),
         entry("alpha", 3, "Z"),
+        entry("alpha", 3, "b"),
+        entry("alpha", 3, "ab"),
     ];
-    // "Z" is 0x5A and "a" is 0x61, so byte order puts "Z" first, where a locale order would not.
-    assert_eq!(rank("alpha", 5, &entries), [1, 0, 3, 2]);
+    // "Z" is 0x5A and "a" is 0x61, so byte order puts "Z" first, where a locale order would not. "ab" comes
+    // behind "a", which it begins with, and ahead of "b", though it is the longer.
+    assert_eq!(rank("alpha", 6, &entries), [1, 0, 3, 2, 5, 4]);
+}
+
+#[test]
+fn the_recency_ordinal_orders_in_all_its_64_bits() {
+    let entries = [
+        entry("alpha", 1 << 32, "a"),
+        entry("alpha", 1, "b"),
+        entry("alpha", u64::MAX - 1, "c"),
+        entry("alpha", u64::MAX, "d"),
+        entry("alpha", 1 << 53, "e"),
+        entry("alpha", (1 << 53) + 1, "f"),
+    ];
+    // In 32 bits 2^32 reads as 0, behind 1. As a double, 2^64-1 and 2^64-2 are one number, and so are 2^53+1 and
+    // 2^53; the ids would then put "c" ahead of "d" and "e" ahead of "f".
+    assert_eq!(rank("alpha", 6, &entries), [3, 2, 5, 4, 0, 1]);
+}
+
+#[test]
+fn entries_equal_in_all_three_keys_keep_their_input_order() {
+    // Sixty entries of one text and one id, whose recency runs 0, 1, 2, 0, 1, 2 and so on. The result is every
+    // third position from 2, then from 1, then from 0, each run ascending: written out from the rule, not ranked.
+    // The count and the cycle carry the case: the standard library's unstable sort keeps the input order of 20
+    // entries or fewer and of an input already in order, and disturbs this one.
+    let entries: Vec<RankEntry<'_>> = (0..60).map(|n| entry("alpha", n % 3, "k")).collect();
+    let expected: Vec<usize> = [2, 1, 0]
+        .into_iter()
+        .flat_map(|first| (first..60).step_by(3))
+        .collect();
+    assert_eq!(rank("alpha", 60, &entries), expected);
 }
 
 #[test]
@@ -95,6 +127,19 @@ fn a_term_is_at_least_two_utf16_units() {
 }
 
 #[test]
+fn lowering_follows_the_full_unicode_rules_as_javascript_does() {
+    // A capital sigma at the end of a word lowers to the final sigma U+03C2, as ECMAScript's `toLowerCase` does.
+    assert_eq!(query_terms("ΟΔΟΣ"), ["οδο\u{3c2}"]);
+    assert_eq!(rank("ΟΔΟΣ", 5, &[entry("μια οδο\u{3c2}", 1, "a")]), [0]);
+    // A row is lowered whole too: its capital sigma at a word's end lowers to the final sigma, and before a letter
+    // to the medial one, which the term does not hold.
+    let entries = [entry("ΟΔΟΣΑ", 2, "a"), entry("ΟΔΟΣ", 1, "b")];
+    assert_eq!(rank("οδο\u{3c2}", 5, &entries), [1]);
+    // U+0130 lowers to `i` and U+0307, a mark that is not alphanumeric, so the dot splits the term off.
+    assert_eq!(query_terms("\u{130}STANBUL"), ["stanbul"]);
+}
+
+#[test]
 fn a_letter_with_a_diacritic_matches_in_both_cases() {
     let entries = [entry("une école", 1, "a"), entry("UNE ÉCOLE", 2, "b")];
     assert_eq!(query_terms("ÉCOLE"), ["école"]);
@@ -142,4 +187,22 @@ fn an_entry_s_place_depends_on_that_entry_alone() {
     assert_eq!(rank("alpha beta gamma", 5, &entries), [0, 1, 2, 3]);
     let reversed = [entries[3], entries[2], entries[1], entries[0]];
     assert_eq!(rank("alpha beta gamma", 5, &reversed), [3, 2, 1, 0]);
+}
+
+#[test]
+fn counted_entries_rank_alike_and_a_count_of_zero_is_no_result() {
+    let counted = |matched, recency, id: &'static str| Counted {
+        matched,
+        recency,
+        id: id.as_bytes(),
+    };
+    // Two terms first, then the newer of the two entries with one term; "none" holds no term and is no result.
+    let entries = [
+        counted(1, 5, "old"),
+        counted(0, 9, "none"),
+        counted(2, 1, "both"),
+        counted(1, 7, "new"),
+    ];
+    assert_eq!(rank_counted(5, &entries), [2, 3, 0]);
+    assert_eq!(rank_counted(1, &entries), [2]);
 }
