@@ -187,7 +187,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 }
 
 /// The criterion's session and I5: a Bind, a Find and a Read line each get one answer line with their request id,
-/// standard output holds nothing else, and the process exits 0 at the end of its input. Neither the seeding run's
+/// standard output holds nothing else, and the process exits 0 at the end of its input, having written nothing:
+/// the store's tip stands where the seeding left it (I3). Neither the seeding run's
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
 /// reads past one matching row.
@@ -219,6 +220,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     )
     .await;
     let other = other["object_id"].as_str().expect("an object id");
+    let tip = daemon.tip().await;
 
     let mut process = started(&daemon, &[]).await;
     let handle = handle_of(&process.exchange(&bind("b-1", workspace)), "b-1");
@@ -241,9 +243,17 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     let content = process.exchange(&read("r-1", &handle, &key, 1));
     assert_eq!(content["request_id"], "r-1");
     assert_eq!(content["outcome"], "content", "{content}");
-    assert_eq!(content["content"]["summary"], summary);
+    assert_eq!(
+        content["content"],
+        json!({"category": "FACT", "summary": summary, "rationale": ""}),
+        "{content}"
+    );
+    let provenance = &content["provenance"];
+    assert_eq!(provenance["source_kind"], "assistant", "{content}");
+    assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
+    assert_eq!(daemon.tip().await, tip, "the serving mode wrote");
 
     let notes: Vec<Value> = stderr
         .lines()
