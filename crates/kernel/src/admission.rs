@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "bc2eff7e4c834fe677a2609b07978831dc44e6b61371cedd23ca5d92645b14a4";
+    "804226bd9c98d8ef218a3eca2a10d98ad7cefce1866134851b34989e8dc49427";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3896,7 +3896,8 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                       AND n.created_commit_seq<=:created_at_or_before) AND"
     );
     // In the scoped form SQLite's unary `+` keeps the snapshot bounds out of the index terms, so the planner
-    // seeks the commit index by the listed commits under statistics that would favor a range of it.
+    // seeks the commit index by the listed commits under statistics that would favor a range of it or a union
+    // of seeks on the invalidation column.
     let registry = match selection {
         ServedSelection::ScopedPage(_) => "+o.",
         _ => "o.",
@@ -6837,8 +6838,8 @@ mod tests {
     /// A chunk read by a scope's commits reads those commits alone: by a count of the statement's steps, and of
     /// the rule's that chooses it, the rows another project keeps in other commits add no work to it, while the
     /// walk under the same term passes each of them. The rule's count for that other project stops one row past
-    /// the chunk, so its work does not grow with that project's rows either. Beside other rows the reads here
-    /// took at most two VM steps more than alone; a cost of each other row or commit takes hundreds more.
+    /// the chunk, so its work does not grow with that project's rows either. The bounds allow eight VM steps more
+    /// than alone; a cost of each other row or commit takes hundreds more.
     #[test]
     fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
         let alone = scoped_chunk_steps(0, true);
