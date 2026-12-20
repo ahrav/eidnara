@@ -312,6 +312,13 @@ describe("capture native source adapters", () => {
             user("recorded-blank"),
             record("recorded-blank", { text: "  " }),
             user("stored"),
+            // A record names a user entry alone; an assistant's text is offered as stored.
+            {
+                type: "message",
+                id: "answer",
+                message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
+            },
+            record("answer", { text: "/forged" }),
             // A record of another product's type names nothing.
             {
                 type: "custom",
@@ -326,6 +333,7 @@ describe("capture native source adapters", () => {
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },
             { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
+            { id: "answer", role: "assistant", text: "Done." },
         ]);
     });
 
@@ -350,10 +358,15 @@ describe("capture native source adapters", () => {
                     { type: "text", text: "A reminder.", synthetic: true, ...mark("/forged") },
                 ],
             },
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark("/forged") }],
+            },
         ];
         expect([...openCodeCaptureMessages(messages)]).toEqual([
             { id: "command", role: "user", text: "/release v2" },
             { id: "synthetic-mark", role: "user", text: "Typed words." },
+            { id: "answer", role: "assistant", text: "Done." },
         ]);
     });
 

@@ -838,19 +838,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const pending = runPromptModes.get(reader);
         if (typeof pending === "object")
             runPromptModes.set(reader, pending.deref()?.forceSystemPrompt !== undefined);
-        const typing = typingBySession.get(sessionIdFromContext(ctx) ?? "");
-        if (typing) typing.runStartedAt = Date.now();
+        // Pi starts an agent loop for each prompt and continuation of a run; the run starts at the first.
+        const sessionId = sessionIdFromContext(ctx);
+        try {
+            if (sessionId) typingOf(sessionId, reader).runStartedAt ??= Date.now();
+        } catch (error) {
+            warn("typed input run start not recorded:", error);
+        }
     });
     pi.on("agent_settled", (_event, ctx) => {
         runPromptModes.delete(ctx.sessionManager);
         // A message Pi still holds in its queue keeps its event for the run that delivers it, and
         // an event that came during the run, its message not yet queued, waits for the next run.
         const typing = typingBySession.get(sessionIdFromContext(ctx) ?? "");
-        if (typing && !ctx.hasPendingMessages()) {
-            const started = typing.runStartedAt ?? Number.POSITIVE_INFINITY;
+        if (!typing) return;
+        const started = typing.runStartedAt ?? Number.NEGATIVE_INFINITY;
+        typing.runStartedAt = undefined;
+        if (!ctx.hasPendingMessages())
             typing.waiting = typing.waiting.filter((input) => input.at >= started);
-            typing.runStartedAt = undefined;
-        }
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -909,11 +914,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
-            const own = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
-            if (own >= 0) typing.own.splice(own, 1);
+            const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
+            if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
             typing.waiting.push({
                 text: event.text,
-                typed: event.source === "interactive" || event.source === "rpc" || own >= 0,
+                typed: event.source === "interactive" || event.source === "rpc" || ownIndex >= 0,
                 at: Date.now(),
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) typing.waiting.shift();
@@ -928,6 +933,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warn("typed input record not written:", error);
             typing.unwritten.push(record);
+            if (typing.unwritten.length > MAX_PAIRED_ENTRIES) typing.unwritten.shift();
         }
     }
     /**
@@ -1383,10 +1389,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
         // The transport disconnects below, so no drain starts here.
+        // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx);
-        // Every early offer, those of sessions switched away from among them, lands first; the
-        // runtime's typed input ends with it.
-        await Promise.all(typedOffers.values());
         typingBySession.clear();
         // Closing cancels the batch in flight and releases its lease on the still-connected
         // transport; the disconnect below waits for that, so nothing redials afterwards.

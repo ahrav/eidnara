@@ -764,14 +764,19 @@ describe("Pi daemon transport across runtime teardown", () => {
             const input = handlerOf(registrations, "input");
             const settled = handlerOf(registrations, "agent_settled");
             const agentEnd = handlerOf(registrations, "agent_end");
+            const started = handlerOf(registrations, "agent_start");
             // An event Pi's queue still holds the message of outlives the run that settles.
             await input({ type: "input", text: "/queued", source: "rpc" }, ctx);
+            await Bun.sleep(2);
+            await started({}, ctx);
             await settled({}, ctx);
             branch.push(userEntry("queued", "The queued template's body."));
             await agentEnd({}, ctx);
             // An input that produced no entry is dropped once a run settles with nothing queued.
             queued = false;
             await input({ type: "input", text: "/handled", source: "interactive" }, ctx);
+            await Bun.sleep(2);
+            await started({}, ctx);
             await settled({}, ctx);
             await input({ type: "input", text: "/release", source: "interactive" }, ctx);
             branch.push(userEntry("released", "The release template's body."));
@@ -798,11 +803,43 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("keeps an event that came during the settling run, also where the run began with no input", async () => {
+        for (const before of [true, false]) {
+            const { offered, call } = captureCalls();
+            try {
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                Object.assign(ctx, { hasPendingMessages: () => false });
+                const input = handlerOf(registrations, "input");
+                // An input older than the run, which produced no entry, goes at the settle.
+                if (before)
+                    await input({ type: "input", text: "/handled", source: "interactive" }, ctx);
+                await Bun.sleep(2);
+                await handlerOf(registrations, "agent_start")({}, ctx);
+                await Bun.sleep(2);
+                // A steer whose input handlers are still running when the run settles.
+                await input({ type: "input", text: "/steer", source: "interactive" }, ctx);
+                await handlerOf(registrations, "agent_settled")({}, ctx);
+                branch.push(userEntry("steered", "The steered template's body."));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(offered.filter(({ role }) => role === "user")).toEqual([
+                    { id: "steered", role: "user", text: "/steer" },
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     it("sends the early offer after the model call's transform, which it does not hold up", async () => {
         const methods: string[] = [];
+        const captured = Promise.withResolvers<void>();
         const { call } = captureCalls();
         call.mockImplementation(async (input) => {
             methods.push(input.method);
+            if (input.method === "memory.capture") captured.resolve();
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         try {
@@ -820,7 +857,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
                 ctx,
             );
-            await Bun.sleep(10);
+            await captured.promise;
             const transform = methods.findIndex((method) => method.startsWith("transform"));
             expect(transform).toBeGreaterThanOrEqual(0);
             expect(methods.indexOf("memory.capture")).toBeGreaterThan(transform);
@@ -880,12 +917,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("awaits every early offer before the shutdown closes the transport, another session's too", async () => {
+    it("awaits the early offer in flight before the shutdown closes the transport", async () => {
         const held = Promise.withResolvers<void>();
         const entered = Promise.withResolvers<void>();
         const { call } = captureCalls();
+        let captures = 0;
         call.mockImplementation(async (input) => {
-            if (input.method === "memory.capture") {
+            // Only the early offer waits: a shutdown that does not await it closes the transport.
+            if (input.method === "memory.capture" && ++captures === 1) {
                 entered.resolve();
                 await held.promise;
             }
@@ -905,15 +944,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("offered", "The template's body."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             await entered.promise;
-            // The shutdown that follows a switch names the incoming session.
-            const incoming = {
-                ...captureContext({ model: { provider: "openai", id: "test" }, branch: [] }),
-                sessionManager: { ...branchReader([]), getSessionId: () => "incoming" },
-            };
-            const shutdown = handlerOf(registrations, "session_shutdown")(
-                { reason: "quit" },
-                incoming,
-            );
+            // Pi shuts the session down while its early offer is still in flight.
+            const shutdown = handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
             await Bun.sleep(10);
             expect(disconnect).not.toHaveBeenCalled();
             held.resolve();
