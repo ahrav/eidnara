@@ -286,8 +286,7 @@ impl Budget<'_> {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
-    /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else
-    /// `read_interrupted`.
+    /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else `read_interrupted`.
     fn gap(&self) -> Gap {
         if self.left().is_zero() {
             Gap::Deadline
@@ -302,13 +301,12 @@ impl Budget<'_> {
 /// `scan_bound` such rows.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at a call while the budget lasts, answer
-/// `unavailable`. `search` checks the budget once the query's terms are read, before matching each row and after
-/// `keys` returns. A query with no term reads no row: it answers `complete` while the budget lasts and
-/// `unavailable` once it is spent. On expiry behind a page, `search` returns empty results, with `deadline` unless
-/// an earlier cause set the gap. A kept row whose object id the gateway does not name ([`named`]) is left out ahead
-/// of the lookup with `read_interrupted`. Neither such a row nor one [`keys`] leaves out is replaced from below the
-/// limit.
+/// otherwise; a first page that is not read, and a daemon lost at a call while the budget lasts, answer `unavailable`.
+/// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
+/// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
+/// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
+/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
+/// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -412,8 +410,7 @@ pub(crate) async fn search<D: Daemon>(
 
 /// The daemon was lost during a Find: a call's connection ended while the budget lasted, or an answer read while the
 /// budget lasted says the daemon no longer accepts the route's root. The whole Find then answers `unavailable`, on a
-/// later call as on the first. Once the budget has ended neither is looked at: the Find answers by the deadline's
-/// rule.
+/// later call as on the first. Once the budget has ended neither is looked at: the Find answers by the deadline's rule.
 struct Lost;
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
@@ -455,13 +452,13 @@ fn decoded<T: DeserializeOwned>(
 /// label, as long as its record is still served.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
-/// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own,
-/// and so on while one of them stands behind another; the first id of a request had the whole total, and its
-/// `unresolved` is final. A further lookup is sent only while twice the longest lookup's time is left, so it does
-/// not take the time the read of the heads needs. A read at the tip of the heads by id, on the surface the scan
-/// read, tells which heads are served. That read is one call unless the heads pass the byte budget of one answer: a
-/// truncated answer is followed by a read of the heads it left out, while it served one, at the first answer's
-/// `known_as_of`.
+/// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
+/// so on while one of them stands behind another; the first id of a request had the whole total, and its `unresolved`
+/// is final, so a Find sends at most one lookup for each kept row. A further lookup is sent only while the time left is
+/// at least twice the longest lookup's time so far, so it does not take the time the read of the heads needs, and none
+/// is sent once the budget is spent. A read at the tip of the heads by id, on the surface the scan read, tells which
+/// heads are served. That read is one call unless the heads pass the byte budget of one answer: a truncated answer is
+/// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
 ///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length, whose head is another
 /// object or is not live, or whose head no read serves as the row the scan ranked, is left out with the gap
