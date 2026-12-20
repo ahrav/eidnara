@@ -933,8 +933,10 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
 
 /// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set
 /// that is no JSON fails the chunk under its project's term, the same chunk passed no own scope reads, and so do a
-/// chunk under another project's term, which the scope's exact project term excludes, and an own scope the store
-/// does not hold.
+/// chunk under another project's term, which the scope's exact or set project term excludes, and an own scope the
+/// store does not hold. A value that holds a redaction placeholder excludes no scope, as the scope filter keeps every
+/// scope constrained on the dimension for it: the check decodes the scope whole, whether the project is stored as an
+/// exact term or as a set.
 #[test]
 fn a_chunk_checks_the_own_scope_it_is_passed() {
     use kernel::{Dimension, ScopeTermFilter, Surface};
@@ -942,21 +944,42 @@ fn a_chunk_checks_the_own_scope_it_is_passed() {
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
     seed_domain(&store);
+    let mut set_scope = scope(1);
+    set_scope.scope_id = "set-scope".to_string();
+    set_scope.object_id = "set-scope-object".to_string();
+    set_scope.source_id = "set-scope".to_string();
+    set_scope.terms[1] = ScopeTermSpec {
+        dimension: "project".to_string(),
+        operator: "set".to_string(),
+        set_values: Some(vec!["eidnara".to_string(), "other".to_string()]),
+        ..ScopeTermSpec::default()
+    };
     store
         .commit(intent("scope", '1'), |envelope| {
             envelope.insert_scope(scope(1))?;
+            envelope.insert_scope(set_scope)?;
             Ok(String::new())
         })
         .unwrap();
+    // The redactor stored the secret-bearing branch as a placeholder; that text is the placeholder value.
+    let placeholder = store.scope_terms("scope").unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    assert!(!placeholder.contains(SECRET));
+    assert_eq!(
+        store.scope_terms("set-scope").unwrap()[1].set_values,
+        Some(vec!["eidnara".to_string(), "other".to_string()])
+    );
     let changed = Connection::open(directory.path().join("kernel.sqlite"))
         .unwrap()
         .execute(
             "UPDATE scope_term SET exact_value=NULL,set_values=CAST('not json' AS BLOB)
-             WHERE scope_id='scope' AND dimension='branch'",
+             WHERE dimension='branch'",
             [],
         )
         .unwrap();
-    assert_eq!(changed, 1);
+    assert_eq!(changed, 2);
     let chunk = |value: &str, own_scope: Option<&str>| {
         store
             .visible_chunk_as_of_in_scope(
@@ -974,12 +997,26 @@ fn a_chunk_checks_the_own_scope_it_is_passed() {
             )
             .map(|chunk| chunk.exhausted)
     };
+    for own_scope in ["scope", "set-scope"] {
+        for value in ["eidnara", placeholder.as_str()] {
+            assert!(
+                matches!(
+                    chunk(value, Some(own_scope)),
+                    Err(KernelError::CorruptCanonicalRow)
+                ),
+                "{own_scope} under {value}"
+            );
+            assert!(matches!(chunk(value, None), Ok(true)), "{value}");
+        }
+        assert!(
+            matches!(chunk("another", Some(own_scope)), Ok(true)),
+            "{own_scope}"
+        );
+    }
     assert!(matches!(
-        chunk("eidnara", Some("scope")),
+        chunk("other", Some("set-scope")),
         Err(KernelError::CorruptCanonicalRow)
     ));
-    assert!(matches!(chunk("eidnara", None), Ok(true)));
-    assert!(matches!(chunk("another", Some("scope")), Ok(true)));
     assert!(matches!(chunk("eidnara", Some("absent")), Ok(true)));
 }
 

@@ -108,7 +108,7 @@ export interface DiagnosticReport {
     conflicts: {
         disposition: ConflictDisposition;
         reasons: string[];
-        /** With `enabled: false` no integration is a conflict, since the plugin skips every hook. */
+        /** With `enabled: false` the plugin leaves context and memory management to the host and its integrations. */
         eidnaraEnabled: boolean;
         /** `compactionEnabled` stores the resolved Eidnara compaction mode used by the writer and fixer. */
         compactionEnabled: boolean;
@@ -524,8 +524,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             nativeCompaction: { auto: false, prune: false },
         };
     }
-    // With `enabled: false` the plugin skips every hook, so DCP and the OMO
-    // hooks are not conflicts; the doctor skips this detector in that mode too.
+    // With `enabled: false`, the plugin leaves context and memory management to the host and its integrations.
     // The native-folds warning and its repair targets assume a resolved authority.
     const authorityKnown = foldAuthority.kind !== "unresolved";
     const reasons = !eidnaraEnabled

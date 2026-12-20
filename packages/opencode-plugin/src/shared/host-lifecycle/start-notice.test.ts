@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as hostLifecycle from "./index";
 import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
     isPersistentStartRefusal,
     managedStartNotice,
+    STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
 
 const roots: string[] = [];
@@ -258,6 +260,64 @@ describe("managed start notice", () => {
         expect(seen).toHaveLength(2);
         expect(seen[0]).toContain("unsupported_install_layout");
         expect(seen[1]).toContain("harness_unavailable");
+    });
+
+    it("announces the storage notice once, queued until a listener exists", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        announcer.storageUnavailable();
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
+        announcer.storageUnavailable();
+        expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
+        expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
+        expect(seen[0]).toContain("`eidnara daemon doctor`, and find the `store open failed` line");
+        expect(seen[0]).toContain(
+            "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
+        );
+        expect(seen[0]).toContain(
+            "applies to a store created under an earlier baseline and discards the Memory Store's " +
+                "stored memories for every project.",
+        );
+        expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
+    });
+
+    it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
+        const dir = root();
+        const started = { ok: true, reason: "started", remediation: null };
+        const outcomes = [
+            { result: started, storage: "ready", storageReported: true },
+            { result: started, storage: "starting", storageReported: true },
+            { result: started, storage: null },
+            { result: started, storage: "unavailable", storageReported: false },
+            {
+                result: { ok: false, reason: "harness_unavailable", remediation: null },
+                storage: null,
+            },
+            { result: started, storage: "unavailable", storageReported: true },
+        ];
+        const demands = outcomes.length;
+        const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => outcomes.shift(),
+        } as never);
+        const events: string[] = [];
+        try {
+            await withProcessEnv({ HOME: dir, XDG_DATA_HOME: join(dir, "data") }, async () => {
+                const start = createLazyManagedDemandStart({
+                    declaringModuleUrl: pathToFileURL(join(dir, "dist", "index.js")).href,
+                    parentPackageName: "@eidnara/opencode",
+                    onRefusal: (reason) => events.push(`refused:${reason}`),
+                    onStorageUnavailable: () => events.push("storage_unavailable"),
+                });
+                for (let demand = 0; demand < demands; demand += 1) {
+                    await start({ origin: "managed-default", capability: "context" });
+                }
+            });
+        } finally {
+            policy.mockRestore();
+        }
+        expect(outcomes).toEqual([]);
+        expect(events).toEqual(["refused:harness_unavailable", "storage_unavailable"]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

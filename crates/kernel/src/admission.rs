@@ -6929,6 +6929,131 @@ mod tests {
         );
     }
 
+    /// A chunk that checks its own scope and serves that scope's row begins one transaction on the store's
+    /// connections, the read it serves from: a check that read in a transaction of its own, on another pooled reader
+    /// or the same one, would begin a second.
+    #[test]
+    fn a_chunk_checks_its_own_scope_in_its_one_read_transaction() {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization, TransactionOperation};
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(
+                crate::CommitIntent {
+                    producer: "own-scope-reader-test".to_string(),
+                    operation_key: "own".to_string(),
+                    request_digest: "c".repeat(64),
+                    actor: "test".to_string(),
+                    cause: "proof".to_string(),
+                },
+                |envelope| {
+                    envelope.insert_domain(crate::DomainSpec {
+                        domain_id: "memory".to_string(),
+                        object_id: "memory-object".to_string(),
+                        name: "memory".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "memory".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.insert_scope(crate::ScopeSpec {
+                        scope_id: "scope-one".to_string(),
+                        object_id: "scope-object-one".to_string(),
+                        domain_id: "memory".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "scope-one".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                        terms: vec![crate::ScopeTermSpec {
+                            dimension: "project".to_string(),
+                            operator: "exact".to_string(),
+                            exact_value: Some("one".to_string()),
+                            ..crate::ScopeTermSpec::default()
+                        }],
+                    })?;
+                    envelope.insert_decision(crate::DecisionSpec {
+                        decision_id: "decision-own".to_string(),
+                        object_id: "own".to_string(),
+                        domain_id: "memory".to_string(),
+                        proposition_id: None,
+                        scope_id: Some("scope-one".to_string()),
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "memory".to_string(),
+                        payload: crate::DecisionPayload {
+                            summary: "own".to_string(),
+                            rationale: "own".to_string(),
+                        },
+                        source_kind: "fixture".to_string(),
+                        source_id: "src/own".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.record_admission(AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some("own".to_string()),
+                        source_class: Some(SourceClass::ExplicitUser),
+                        taint_class: Some(TaintClass::UserExplicit),
+                        event: AdmissionEvent {
+                            kind: EventKind::Other,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "fixture".to_string(),
+                        },
+                    })?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+        let tip = store.tip().unwrap();
+        // Every connection of the store counts the transactions it begins.
+        let begun = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count_begins = |connection: &rusqlite::Connection| {
+            let begun = std::sync::Arc::clone(&begun);
+            connection
+                .authorizer(Some(move |context: AuthContext<'_>| {
+                    if let AuthAction::Transaction {
+                        operation: TransactionOperation::Begin,
+                    } = context.action
+                    {
+                        begun.fetch_add(1, Ordering::SeqCst);
+                    }
+                    Authorization::Allow
+                }))
+                .unwrap();
+        };
+        count_begins(&store.lock_writer().unwrap());
+        for reader in &store.readers {
+            count_begins(&reader.lock().unwrap());
+        }
+        let chunk = store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                None,
+                100,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "one",
+                }),
+                None,
+                Some("scope-one"),
+            )
+            .unwrap();
+        assert_eq!(begun.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            chunk
+                .rows
+                .iter()
+                .map(|entry| entry.row.object.object_id.as_str())
+                .collect::<Vec<_>>(),
+            ["own"]
+        );
+    }
+
     #[test]
     fn approval_validity_judges_each_distinct_approval_once() {
         let directory = tempfile::tempdir().unwrap();
