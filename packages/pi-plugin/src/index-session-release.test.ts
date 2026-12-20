@@ -9,7 +9,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { MEMORY_EXTRACTION_WAITS_FOOTER } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import {
@@ -237,6 +237,11 @@ describe("Pi daemon transport across runtime teardown", () => {
     it.each([
         ["names the summarizer setup with no summarizer chain", undefined, true],
         [
+            "names it under a chain of no provider/model entry",
+            { history_summarizer: { model: "bare-model" } },
+            true,
+        ],
+        [
             "clears the key under a summarizer chain",
             { history_summarizer: { model: "provider/summarizer" } },
             false,
@@ -256,7 +261,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_NOTICE : undefined],
+                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_FOOTER : undefined],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {

@@ -2878,6 +2878,11 @@ pub struct HandlerCore {
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
+    /// `capture_models` supplies the summarizer chain and statement-reading configuration.
+    capture_models: memory_capture::CaptureModelsKey,
+    /// Tests can change the values `capture_models` reads after handler construction.
+    #[cfg(test)]
+    capture_models_switch: Arc<Mutex<(Vec<String>, config::StatementReadingConfig)>>,
     reattaching_sessions: Arc<Mutex<HashMap<String, CancellationToken>>>,
     live_history_summarizer_sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     wrapup_sessions: Arc<Mutex<HashMap<String, LiveWrapupSession>>>,
@@ -4021,6 +4026,14 @@ impl Handler {
             }),
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
+            capture_models: memory_capture::CaptureModelsKey::of_user_tier(|| {
+                (
+                    std::env::var("XDG_CONFIG_HOME").ok(),
+                    std::env::var("HOME").ok(),
+                )
+            }),
+            #[cfg(test)]
+            capture_models_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4575,6 +4588,10 @@ impl Handler {
         let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
             config.memory_pasted_text,
         ));
+        let capture_models_switch = Arc::new(Mutex::new((
+            config.model_chain.clone(),
+            config.statement_reading.clone(),
+        )));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4614,6 +4631,10 @@ impl Handler {
             config: Mutex::new(ConfigCache::default()),
             pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
+            capture_models: memory_capture::CaptureModelsKey::of_switch(Arc::clone(
+                &capture_models_switch,
+            )),
+            capture_models_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -25512,19 +25533,14 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_capture: true,
-                    statement_reading: crate::config::StatementReadingConfig {
-                        enabled: true,
-                        changes: true,
-                        ..Default::default()
-                    },
-                    ..default_test_config()
-                },
-                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        set_capture_models(
+            &handler,
+            &["test/model"],
+            crate::config::StatementReadingConfig {
+                enabled: true,
+                changes: true,
+                ..Default::default()
             },
         );
         let delivered = || -> Vec<String> {
@@ -25826,17 +25842,8 @@ mod tests {
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         let bind = |reading: crate::config::StatementReadingConfig| {
-            handler.bind_route(
-                test_route(7),
-                SessionBinding {
-                    config: DaemonConfig {
-                        memory_auto_capture: true,
-                        statement_reading: reading,
-                        ..default_test_config()
-                    },
-                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
-                },
-            );
+            set_capture_models(&handler, &["test/model"], reading);
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         };
         bind(crate::config::StatementReadingConfig {
             enabled: true,
@@ -25925,27 +25932,25 @@ mod tests {
             assert!(reply.get("lease").is_none(), "{reply}");
         }
         let state = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        let bind = |model_chain: Vec<String>| {
-            handler.bind_route(
-                test_route(7),
-                SessionBinding {
-                    config: DaemonConfig {
-                        memory_auto_capture: true,
-                        model_chain,
-                        statement_reading: crate::config::StatementReadingConfig {
-                            enabled: true,
-                            model: Some("reader/model".to_owned()),
-                            changes: true,
-                        },
-                        ..default_test_config()
-                    },
-                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+        let models = |chain: &[&str]| {
+            set_capture_models(
+                &handler,
+                chain,
+                crate::config::StatementReadingConfig {
+                    enabled: true,
+                    model: Some("reader/model".to_owned()),
+                    changes: true,
                 },
             );
         };
-        let chain = || vec!["chain/model".to_owned()];
+        let bound = |model_chain: Vec<String>| {
+            let mut binding = capture_binding(&project, "pi");
+            binding.config.model_chain = model_chain;
+            handler.bind_route(test_route(7), binding);
+        };
+        let chain: &[&str] = &["chain/model"];
         let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","messages":[{"id":id,"role":"user","text":text}]});
         let no_memories = |work: &Value| {
             let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -25956,15 +25961,47 @@ mod tests {
         let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
         let changes = memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT;
         let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
+        let key = capture_key(&project);
 
-        bind(Vec::new());
+        // The user-tier chain governs capture admission and lease
+        // eligibility even when the route binding names a chain.
+        bound(vec!["chain/model".to_owned()]);
+        models(&[]);
         let first = capture("u1", "House rules:\n- squash before merging");
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
+            "disabled"
+        );
+        assert_eq!(store.memory_capture_status(&key).unwrap().pending, 0);
+        models(chain);
+        let mut malformed = first.clone();
+        malformed["model"] = json!("no-slash");
+        let outcome = handler
+            .handle_memory_capture(test_route(7), &malformed)
+            .await;
+        assert!(
+            matches!(outcome, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+            "{outcome:?}"
+        );
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
             "accepted"
         );
+        models(&[]);
         assert_waits(&claim(&handler).await);
-        bind(chain());
+        bound(Vec::new());
+        models(&["no-slash", "chain/model"]);
+        for model in [json!("no-slash"), json!(7)] {
+            let malformed =
+                json!({"method":"memory.capture.next","session_id":"ses","model":model});
+            let outcome = handler
+                .handle_native_capture_next(test_route(7), &malformed)
+                .await;
+            assert!(
+                matches!(outcome, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+                "{outcome:?}"
+            );
+        }
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
         assert_eq!(work["model"], "reader/model");
@@ -25974,6 +26011,7 @@ mod tests {
         answer(&handler, &work, statement).await;
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
+        assert_eq!(work["model"], "chain/model", "the first valid entry");
         answer(&handler, &work, no_memories(&work)).await;
         assert_eq!(claim(&handler).await["state"], "ready");
 
@@ -25985,16 +26023,16 @@ mod tests {
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
         answer(&handler, &work, json!({"statements":[]})).await;
-        bind(Vec::new());
+        models(&[]);
         assert_waits(&claim(&handler).await);
-        bind(chain());
+        models(chain);
         let work = claim(&handler).await;
         assert_eq!(work["system"], changes, "{work}");
         assert_eq!(work["model"], "reader/model");
         answer(&handler, &work, json!({"changes":[]})).await;
-        bind(Vec::new());
+        models(&[]);
         assert_waits(&claim(&handler).await);
-        bind(chain());
+        models(chain);
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
         assert_eq!(work["model"], "chain/model");
@@ -26003,22 +26041,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_transform_checkpoint_queues_nothing_while_the_summarizer_chain_is_empty() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let key = capture_key(&project);
+        let pi = capture_binding(&project, "pi");
+        let messages = [capture_ingress(
+            "m1",
+            "user",
+            "Use port 4321 for staging.",
+            1,
+        )];
+        let request = capture_transform_request(&messages);
+        for chain in [vec![], vec!["no-slash"]] {
+            set_capture_models(&handler, &chain, Default::default());
+            assert_eq!(
+                handler
+                    .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                    .await,
+                0,
+                "{chain:?}"
+            );
+            assert_eq!(store.memory_capture_status(&key).unwrap().pending, 0);
+        }
+        set_capture_models(&handler, &["test/model"], Default::default());
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            1
+        );
+        assert_eq!(store.memory_capture_status(&key).unwrap().pending, 1);
+    }
+
+    #[tokio::test]
     async fn each_user_message_of_a_batch_is_read_before_the_batch_is_extracted() {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_capture: true,
-                    statement_reading: crate::config::StatementReadingConfig {
-                        enabled: true,
-                        ..Default::default()
-                    },
-                    ..default_test_config()
-                },
-                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        set_capture_models(
+            &handler,
+            &["test/model"],
+            crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
             },
         );
         let texts = [
@@ -26089,16 +26157,20 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        set_capture_models(
+            &handler,
+            &["test/model"],
+            crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
+            },
+        );
         for (route, session) in [(7, "ses"), (8, "other")] {
             handler.bind_route(
                 test_route(route),
                 SessionBinding {
                     config: DaemonConfig {
                         memory_auto_capture: true,
-                        statement_reading: crate::config::StatementReadingConfig {
-                            enabled: true,
-                            ..Default::default()
-                        },
                         ..default_test_config()
                     },
                     ..binding_with_harness(project.to_str().unwrap(), "pi", session)
@@ -26173,18 +26245,13 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_capture: true,
-                    statement_reading: crate::config::StatementReadingConfig {
-                        enabled: true,
-                        ..Default::default()
-                    },
-                    ..default_test_config()
-                },
-                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        set_capture_models(
+            &handler,
+            &["test/model"],
+            crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
             },
         );
         let delivered = || {
@@ -26278,21 +26345,16 @@ mod tests {
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         let bind = |changes: bool| {
-            handler.bind_route(
-                test_route(7),
-                SessionBinding {
-                    config: DaemonConfig {
-                        memory_auto_capture: true,
-                        statement_reading: crate::config::StatementReadingConfig {
-                            enabled: true,
-                            changes,
-                            model: Some("reader/model".to_owned()),
-                        },
-                        ..default_test_config()
-                    },
-                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            set_capture_models(
+                &handler,
+                &["test/model"],
+                crate::config::StatementReadingConfig {
+                    enabled: true,
+                    changes,
+                    model: Some("reader/model".to_owned()),
                 },
             );
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         };
         let delivered = || -> Vec<String> {
             canonical_memory::read_project_memory(
@@ -26564,18 +26626,13 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_capture: true,
-                    statement_reading: crate::config::StatementReadingConfig {
-                        enabled: true,
-                        ..Default::default()
-                    },
-                    ..default_test_config()
-                },
-                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        set_capture_models(
+            &handler,
+            &["test/model"],
+            crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
             },
         );
         let delivered = || -> Vec<String> {
@@ -26791,15 +26848,17 @@ mod tests {
         store
             .prepare_memory_capture(&key, &job.job_id, &legacy)
             .unwrap();
-        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
-        assert_eq!(
-            tool_body(
-                handler
-                    .handle_native_capture_next(test_route(7), &next)
-                    .await
-            )["state"],
-            "ready"
+        // `memory.capture.next` commits the frozen plan even when the
+        // configured model chain is empty.
+        set_capture_models(&handler, &[], Default::default());
+        let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        let reply = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
         );
+        assert_eq!(reply["state"], "ready", "{reply}");
+        assert!(reply.get("lease").is_none(), "{reply}");
         assert_eq!(store.memory_capture_status(&key).unwrap().completed, 1);
         let memories = kernel_routes::read::read_visible(
             &handler.kernel.kernel_store().unwrap(),
@@ -26980,6 +27039,19 @@ mod tests {
             },
             ..binding_with_harness(project.to_str().unwrap(), harness, "ses")
         }
+    }
+
+    /// Readers of `capture_models_switch` observe `chain` and `reading` as a
+    /// single update.
+    fn set_capture_models(
+        handler: &HandlerCore,
+        chain: &[&str],
+        reading: crate::config::StatementReadingConfig,
+    ) {
+        *handler.capture_models_switch.lock().unwrap() = (
+            chain.iter().map(|model| (*model).to_owned()).collect(),
+            reading,
+        );
     }
 
     fn capture_ingress(mid: &str, role: &str, text: &str, ordinal: u64) -> IngressMessage {
@@ -28121,15 +28193,11 @@ mod tests {
         let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         // The configured model identifier is frozen into every plan.
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    model_chain: vec!["custom-native/password=hunter-two".into()],
-                    ..capture_binding(&project, "pi").config
-                },
-                ..capture_binding(&project, "pi")
-            },
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        set_capture_models(
+            &handler,
+            &["custom-native/password=hunter-two"],
+            Default::default(),
         );
         let project_key = &capture_key(&project);
         let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
@@ -28187,8 +28255,12 @@ mod tests {
         let state = Arc::new(ProducerState::default());
         let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        let mut pi = capture_binding(&project, "pi");
-        pi.config.model_chain = vec!["chain/a".into(), "chain/b".into(), "chain/c".into()];
+        let pi = capture_binding(&project, "pi");
+        set_capture_models(
+            &handler,
+            &["chain/a", "chain/b", "chain/c"],
+            Default::default(),
+        );
         handler.bind_route(test_route(7), pi);
         let project_key = &capture_key(&project);
         for (id, text) in [

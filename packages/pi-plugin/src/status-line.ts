@@ -56,7 +56,14 @@ export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void
 
     pi.on("session_start", async (_event, ctx) => {
         updateStatusLine(ctx, deps, true);
-        if (deps.memoryNotice) ctx.ui.setStatus(MEMORY_STATUS_KEY, deps.memoryNotice(ctx));
+        if (!deps.memoryNotice) return;
+        let notice: string | undefined;
+        try {
+            notice = deps.memoryNotice(ctx);
+        } catch {
+            // If project configuration loading throws, the handler clears MEMORY_STATUS_KEY.
+        }
+        ctx.ui.setStatus(MEMORY_STATUS_KEY, notice);
     });
     pi.on("agent_end", async (_event, ctx) => updateStatusLine(ctx, deps));
     // Compaction and tree navigation change the context the last response measured.

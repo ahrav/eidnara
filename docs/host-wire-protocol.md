@@ -913,6 +913,12 @@ without this hint.
 
 `accepted` with `jobs` acknowledges redacted, durably queued source text, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
+While the user's summarizer chain holds no entry a work item can name (below), a checkpoint answers `disabled`
+and writes nothing, and a `pi` transform queues none of its window's text, so no text is stored that no model may
+read. The plugins keep those messages unacknowledged, as they keep the messages of capture that is off, and offer
+them again: the turns wait and are read by the summarizer model once one is configured, those a lifecycle
+checkpoint offers up to 48 hours back and those a `pi` transform's window holds. Sources queued before the chain
+emptied stay queued under the rules below.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
@@ -922,10 +928,14 @@ must remain available for retry. Limits are 1,024 pending sources per project
 and 8,192 overall.
 
 A connected harness requests work with the common envelope and
-`method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
-identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
-reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
-issues no lease, and a call that finds a source waiting answers `pending`.
+`method: "memory.capture.next"`; optional `model` is a provider/model identifier under the bounds above. The
+host refuses a malformed one with `invalid_params` and selects no model from it: the queue a call leases from
+holds the turns of every session of the project and harness. A `work` item names an entry of the user's
+history-summarizer model chain that passes those bounds, in configured order, or, for a statement reading or a
+change reading, `memory.statement_reading.model` when it is set. The host reads the chain and the
+statement-reading settings from the user tier at each call, so a route bound before an edit follows the edit.
+While the chain holds no such entry the host issues no lease, and a call that finds a source waiting answers
+`pending`.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
@@ -935,8 +945,8 @@ bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
 extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
-extraction window is issued when the call holds the reservation, a history-summarizer model chain is
-configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
+extraction window is issued when the call holds the reservation, the user's history-summarizer chain holds such
+an entry, the batch fits the prompt ceiling, and the source is at the failure stage of the
 window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
 
 A `work` response contains:
@@ -1212,8 +1222,8 @@ host's own model execution, as a background run of the daemon. The run
 belongs to the daemon: it goes on after the calling harness exits, and
 daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
-first entry of the configured model chain; a call on a route with an empty
-chain starts none. Each model call asks about up to 40 of the
+first such entry of the user's model chain at the call; a call while the chain
+holds none starts none. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a
@@ -2797,7 +2807,12 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
-only when a checkpoint or drain fails. Notification failure never discards the
+only when a checkpoint or drain fails. While capture is on (`memory.enabled`,
+`memory.auto_promote`, and `memory.auto_capture`) for a session that captures,
+and the plugin's loaded configuration holds no summarizer chain entry a work
+item can name, Pi's footer at session start and each plugin's `/eidnara-status`
+text and dialog name `eidnara setup` and say that turns wait and are read by
+the summarizer model once one is configured. Notification failure never discards the
 answer.
 
 A later session is asked what went wrong the last time a command failed, and

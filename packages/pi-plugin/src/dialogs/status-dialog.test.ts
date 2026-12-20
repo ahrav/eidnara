@@ -229,14 +229,14 @@ describe("Pi status dialog", () => {
     it("renders the memory notice its project settings carry, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
         for (const memoryNotice of [notice, undefined]) {
-            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
+            const { ctx, text } = renderingContext("ses-status-memory-notice", 78);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
                 { ...deps(), memoryNotice },
                 daemonSource(DAEMON_STATUS),
             );
-            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
+            expect(text().includes("Run `eidnara setup`")).toBe(memoryNotice !== undefined);
             expect(text()).toContain("AWS credentials:");
         }
     });

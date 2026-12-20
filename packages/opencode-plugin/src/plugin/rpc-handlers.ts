@@ -39,6 +39,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../shared/compaction-timing";
+import { projectConfigDisabled } from "../shared/conflict-detector";
 import {
     type FoldAuthorityStatus,
     formatFoldAuthorityLines,
@@ -822,7 +823,7 @@ export function registerRpcHandlers(
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
     const rawConfig = config as unknown as Record<string, unknown>;
-    const memoryNotice = memoryExtractionNotice(config);
+    const memoryNotice = projectConfigDisabled() ? undefined : memoryExtractionNotice(config);
 
     // The status surface reports what an explicit search would see, lag included,
     // so the sidebar shows `stale` when the projector is behind.

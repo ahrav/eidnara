@@ -184,12 +184,15 @@ function requireHook(
 }
 
 async function expectSentinel(promise: Promise<unknown>, sentinel: string): Promise<void> {
+    let thrown: unknown;
     try {
         await promise;
-        throw new Error(`Expected sentinel ${sentinel}`);
     } catch (error) {
-        expect(String(error)).toContain(sentinel);
+        thrown = error;
     }
+    expect(thrown).toBeDefined();
+    expect(String(thrown)).toContain(sentinel);
+    expect((thrown as { status?: unknown }).status).toBe(204);
 }
 
 describe("eidnara hook", () => {

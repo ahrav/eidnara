@@ -2038,6 +2038,9 @@ impl HandlerCore {
         if request.is_subagent || !capture_enabled(binding) || binding.harness != "pi" {
             return None;
         }
+        if self.capture_models.read().chain.is_empty() {
+            return None;
+        }
         let start = request.messages.len().saturating_sub(trailing_messages);
         let native = request.native_messages.as_deref().filter(|rows| {
             request.serializer_profile == "pi" && rows.len() == request.messages.len()
@@ -2134,6 +2137,10 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
+        // An empty capture model chain leaves the store unchanged.
+        if self.capture_models.read().chain.is_empty() {
+            return respond(json!({"state":"disabled"}));
+        }
         let messages: Vec<CaptureMessage> = match request
             .get("messages")
             .map(<Vec<CaptureMessage>>::deserialize)
@@ -2144,15 +2151,12 @@ impl HandlerCore {
         if let Err(error) = validate_capture_messages(&messages) {
             return invalid_params_error(error);
         }
-        let _model = match request.get("model") {
-            None => None,
-            Some(Value::String(model)) if valid_capture_model(model) => Some(model.as_str()),
-            _ => {
-                return invalid_params_error(
-                    "memory.capture model must be a provider/model string",
-                );
-            }
-        };
+        if request
+            .get("model")
+            .is_some_and(|model| !model.as_str().is_some_and(valid_capture_model))
+        {
+            return invalid_params_error("memory.capture model must be a provider/model string");
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -2267,8 +2271,9 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
+    /// The capture chain as the user tier stood when this work was built.
     models: Vec<String>,
-    /// The statement-reading switch and model of the bound configuration.
+    /// The statement-reading switch and model, read with `models`.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
@@ -2327,6 +2332,65 @@ impl PastedTextKey {
     }
 }
 
+/// The models capture may name for new work: the entries of the summarizer
+/// chain that pass [`valid_capture_model`], in configured order, and the
+/// statement-reading settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CaptureModels {
+    pub(crate) chain: Vec<String>,
+    pub(crate) reading: crate::config::StatementReadingConfig,
+}
+
+impl CaptureModels {
+    pub(crate) fn new(chain: &[String], reading: &crate::config::StatementReadingConfig) -> Self {
+        Self {
+            chain: chain
+                .iter()
+                .filter(|model| valid_capture_model(model))
+                .cloned()
+                .collect(),
+            reading: reading.clone(),
+        }
+    }
+}
+
+/// The user tier's summarizer chain and statement-reading settings, resolved
+/// at each [`Self::read`].
+#[derive(Clone)]
+pub(crate) struct CaptureModelsKey(Arc<dyn Fn() -> CaptureModels + Send + Sync>);
+
+impl CaptureModelsKey {
+    /// Each call resolves `XDG_CONFIG_HOME` and `HOME` through `base` and
+    /// reads the user tier through [`crate::config::ConfigCache::user_tier`].
+    pub(crate) fn of_user_tier(
+        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+    ) -> Self {
+        let config = Mutex::new(crate::config::ConfigCache::default());
+        Self(Arc::new(move || {
+            let (xdg_config_home, home) = base();
+            let tier = config
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .user_tier(xdg_config_home.as_deref(), home.as_deref());
+            CaptureModels::new(&tier.model_chain, &tier.statement_reading)
+        }))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_switch(
+        switch: Arc<Mutex<(Vec<String>, crate::config::StatementReadingConfig)>>,
+    ) -> Self {
+        Self(Arc::new(move || {
+            let (chain, reading) = &*switch.lock().expect("capture models switch mutex");
+            CaptureModels::new(chain, reading)
+        }))
+    }
+
+    pub(crate) fn read(&self) -> CaptureModels {
+        (self.0)()
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
@@ -2348,12 +2412,9 @@ fn capture_retry_delay_ms(attempt: u32) -> i64 {
 
 impl CaptureWork {
     fn judge_drained(&self) {
-        let Some(model) = self.models.first().map(String::as_str) else {
+        let Some(model) = self.models.first() else {
             return;
         };
-        if !valid_capture_model(model) {
-            return;
-        }
         self.judging.start(crate::block_order::Run {
             kernel: Arc::clone(&self.kernel),
             commit_wait: self.commit_wait,
@@ -2362,7 +2423,7 @@ impl CaptureWork {
             project_root: self.binding.project_root.clone(),
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
-            model: model.to_owned(),
+            model: model.clone(),
         });
     }
 }

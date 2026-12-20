@@ -301,6 +301,25 @@ describe("Pi /eidnara-status", () => {
         );
         expect(entry?.text).toContain("### Module Cache");
     });
+
+    it.each([
+        ["names", "Run `eidnara setup`"],
+        ["omits", undefined],
+    ] as const)("%s the memory notice on the compaction-off text path", async (_name, memoryNotice) => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client, true),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryNotice }),
+        });
+        const { ui, opened } = dialogUi();
+        const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
+        expect(opened()).toBe(0);
+        expect(entry?.text).toContain("### Module Cache");
+        expect(entry?.text.includes("**Memory:** Run `eidnara setup`")).toBe(
+            memoryNotice !== undefined,
+        );
+    });
 });
 
 describe("Pi /eidnara-recomp", () => {

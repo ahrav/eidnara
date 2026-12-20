@@ -605,7 +605,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         kernelClient: kernelClientResolver(deps.config),
         compactionOff,
         foldAuthority: deps.foldAuthority,
-        memoryNotice: memoryExtractionNotice(deps.config),
+        memoryNotice: projectConfigDisabled() ? undefined : memoryExtractionNotice(deps.config),
         resolveProjectRoot: projectRootForCommand,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
         isSubagentSession,

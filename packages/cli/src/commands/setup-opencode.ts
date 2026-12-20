@@ -909,7 +909,7 @@ export async function runSetup(
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"
               ? "HistorySummarizer: existing chain kept"
-              : "HistorySummarizer: none",
+              : "HistorySummarizer: none (memory extraction waits for a summarizer model)",
         context_researcherEnabled
             ? `ContextResearcher: enabled${context_researcherModel ? ` (${context_researcherModel})` : ""}`
             : "ContextResearcher: disabled",
@@ -985,7 +985,7 @@ async function pickSummarizer(
             value: "keep",
         },
         {
-            label: "No summarizer: remove every summarizer model field",
+            label: "No summarizer: remove every summarizer model field (memory extraction also waits for a summarizer model)",
             value: "remove",
         },
     ]);

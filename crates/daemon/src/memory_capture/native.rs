@@ -235,11 +235,12 @@ impl HandlerCore {
             .lock()
             .expect("native capture mutex")
             .waits;
+        let models = self.capture_models.read();
         CaptureWork {
             store,
             kernel: Arc::clone(&self.kernel),
-            models: binding.config.model_chain.clone(),
-            reading: binding.config.statement_reading.clone(),
+            models: models.chain,
+            reading: models.reading,
             native: Arc::clone(&self.native_capture),
             binding,
             cancel: self.cancel.clone(),
@@ -282,12 +283,12 @@ impl HandlerCore {
         {
             return respond(json!({"state":"pending"}));
         }
-        // The handler uses the request's `model` only for format validation.
-        let _model = match request.get("model") {
-            None => None,
-            Some(Value::String(model)) if valid_capture_model(model) => Some(model.as_str()),
-            _ => return invalid_params_error("capture model must be a provider/model string"),
-        };
+        if request
+            .get("model")
+            .is_some_and(|model| !model.as_str().is_some_and(valid_capture_model))
+        {
+            return invalid_params_error("capture model must be a provider/model string");
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -973,9 +974,9 @@ impl CaptureWork {
         if unprepared.is_empty() {
             return Ok(None);
         }
-        // Only the configured summarizer chain reads captured text. An empty
-        // chain leaves unprepared sources queued. `claim` reports `pending`
-        // when the store reports pending work.
+        // An empty summarizer chain leaves unprepared sources queued, and
+        // `claim` reports `pending` when the store reports pending work.
+        // Extraction uses a model from the configured summarizer chain.
         let models = &self.models;
         if models.is_empty() {
             return Ok(None);
@@ -996,9 +997,6 @@ impl CaptureWork {
             unprepared.truncate(1);
         }
         let model = models[failures as usize % models.len()].clone();
-        if !valid_capture_model(&model) {
-            return Err("invalid_model_configuration");
-        }
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {

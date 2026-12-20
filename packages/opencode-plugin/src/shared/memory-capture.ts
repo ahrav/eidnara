@@ -54,16 +54,39 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model; run `eidnara setup` to configure one.";
+/** The footer puts `eidnara setup` first, so the command fits whenever the terminal has room for that prefix. */
+export const MEMORY_EXTRACTION_WAITS_FOOTER = "Run `eidnara setup`: memory waits for a summarizer";
 
-/** Memory extraction requires a summarizer model even when auto-capture is enabled. */
+export const MEMORY_EXTRACTION_WAITS_NOTICE =
+    "Run `eidnara setup` to configure a summarizer model. Until then turns wait, and the summarizer reads them once it is set (up to 48 hours back).";
+
+/** `RUST_BLANK` matches strings composed entirely of whitespace Rust's `str::trim` removes, including the empty string. */
+const RUST_BLANK = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u;
+
+export function validCaptureModel(model: string): boolean {
+    if (Buffer.byteLength(model) > 512) return false;
+    for (const char of model) {
+        const code = char.codePointAt(0) ?? 0;
+        if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+    }
+    const slash = model.indexOf("/");
+    return (
+        slash >= 0 &&
+        !RUST_BLANK.test(model.slice(0, slash)) &&
+        !RUST_BLANK.test(model.slice(slash + 1))
+    );
+}
+
+/**
+ * Memory extraction requires a summarizer chain entry that passes `validCaptureModel`, even when
+ * auto-capture is enabled.
+ */
 export function memoryExtractionNotice(config: {
     memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
     history_summarizer?: unknown;
 }): string | undefined {
     return memoryAutoCaptureEnabled(config) &&
-        normalizeSummarizerChain(config.history_summarizer).length === 0
+        !normalizeSummarizerChain(config.history_summarizer).some(validCaptureModel)
         ? MEMORY_EXTRACTION_WAITS_NOTICE
         : undefined;
 }

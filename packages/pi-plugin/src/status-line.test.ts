@@ -131,11 +131,18 @@ describe("Pi footer per-turn work", () => {
 
 describe("Pi footer memory notice", () => {
     it("paints the notice under its own key at session start and clears it at shutdown", async () => {
-        for (const notice of ["Memory extraction waits", undefined]) {
+        const thrower = () => {
+            throw new Error("unknown config key");
+        };
+        for (const [resolve, notice] of [
+            [() => "Run `eidnara setup`", "Run `eidnara setup`"],
+            [() => undefined, undefined],
+            [thrower, undefined],
+        ] as const) {
             const counting = createCountingPi();
             registerStatusLine(counting.pi as never, {
                 projectIdentity: "",
-                memoryNotice: () => notice,
+                memoryNotice: resolve,
             });
             const { ctx, statuses, keys } = statusRecordingContext("ses-footer-memory", 50_000);
             const start = counting.handlers.get("session_start") as (
@@ -146,12 +153,17 @@ describe("Pi footer memory notice", () => {
                 event: unknown,
                 context: unknown,
             ) => Promise<void>;
+            const memory = () =>
+                keys
+                    .map((key, index) => [key, statuses[index]] as const)
+                    .filter(([key]) => key === MEMORY_STATUS_KEY);
             await start({}, ctx);
-            expect(keys.at(-1)).toBe(MEMORY_STATUS_KEY);
-            expect(statuses.at(-1)).toBe(notice);
+            expect(memory()).toEqual([[MEMORY_STATUS_KEY, notice]]);
             await shutdown({}, ctx);
-            expect(keys.at(-1)).toBe(MEMORY_STATUS_KEY);
-            expect(statuses.at(-1)).toBeUndefined();
+            expect(memory()).toEqual([
+                [MEMORY_STATUS_KEY, notice],
+                [MEMORY_STATUS_KEY, undefined],
+            ]);
         }
     });
 });

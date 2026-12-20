@@ -7,13 +7,13 @@ sessions, and a long session keeps working inside its context window.
 
 ## What it does
 
-- **Project memory.** After each turn the plugin has the session's model extract what the user stated: standing
-  rules, open work, and the documents the user named. A later session of the same project starts with those
-  statements, word for word, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is
-  over its budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing
-  rule or open work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries
-  left out. Dropped file and document lines raise no notice, and a budget too small for the notice beside one
-  entry gives none, so a block without the notice can still leave entries out.
+- **Project memory.** After each turn the configured summarizer model (`eidnara setup` asks for it) extracts what
+  the user stated: standing rules, open work, and the documents the user named. A later session of the same project
+  starts with those statements, word for word, in a `<project-memory>` block of at most 4,000 tokens by default.
+  When the block is over its budget it admits standing rules ahead of remarks about one piece of work. When it
+  leaves out a standing rule or open work and room remains for a notice, it ends with a notice that
+  `eidnara_search` returns the entries left out. Dropped file and document lines raise no notice, and a budget too
+  small for the notice beside one entry gives none, so a block without the notice can still leave entries out.
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -99,11 +99,13 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
-For Pi, register the installed package by its path and let `doctor` write the default configuration:
+For Pi, register the installed package by its path, let `doctor` write the default configuration, and let `setup`
+ask for the summarizer model that memory extraction needs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
+eidnara setup --harness pi
 ```
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
@@ -125,14 +127,16 @@ harness it runs model calls with.
 
 What a fresh install does:
 
-- Memory is on. A statement made in one session is delivered at the start of the next.
+- Memory is on. Once a summarizer model is configured, a statement made in one session is extracted and can reach the
+  `<project-memory>` block of a later session. Until then no model reads captured turns: the harness keeps them and
+  offers them again once a summarizer is set (lifecycle checkpoints up to 48 hours back), and the plugin's status
+  names `eidnara setup`. Extraction uses the summarizer chain, and a statement or change reading uses
+  `memory.statement_reading.model` when that is set.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
   passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
-- Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, and the plugin's status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
@@ -192,7 +196,7 @@ user is most likely to change:
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
-| `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
+| `history_summarizer.module_model` | unset | the model the daemon summarizes history with and extracts memory with |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -201,7 +205,7 @@ Keys marked user-only in the schema are read from the user file alone.
 | Call | When | Model |
 |---|---|---|
 | Memory extraction | after a turn, in the background | the summarizer chain |
-| Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
+| Standing or remark sorting | on a drained capture queue; up to 40 statements a call | the first chain entry |
 | History summarization | when a session's history is folded | `history_summarizer.module_model` |
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting

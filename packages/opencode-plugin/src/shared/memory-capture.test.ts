@@ -11,6 +11,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     piCaptureMessages,
+    validCaptureModel,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -47,11 +48,38 @@ describe("memory extraction notice", () => {
             { model: "provider/summarizer" },
             { module_model: "provider/summarizer" },
             { fallback_models: ["provider/fallback"] },
+            { model: "bare-model", fallback_models: ["provider/fallback"] },
         ]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBeUndefined();
         }
         expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
         expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
+    });
+
+    it("counts a chain whose entries the daemon cannot name as empty", () => {
+        for (const model of ["bare-model", "provider/", "/model", "provider/\u3000", "p/m\u0085"]) {
+            expect(memoryExtractionNotice({ history_summarizer: { model } })).toBe(
+                MEMORY_EXTRACTION_WAITS_NOTICE,
+            );
+        }
+    });
+
+    it("accepts a model reference by the daemon's capture predicate", () => {
+        const cases: Array<[string, boolean]> = [
+            ["provider/model", true],
+            ["provider/model/variant", true],
+            ["\ufeff/model", true],
+            [`p/${"m".repeat(510)}`, true],
+            [`p/${"m".repeat(511)}`, false],
+            ["no-slash", false],
+            [" /model", false],
+            ["provider/\t", false],
+            ["provider/mo\u0007del", false],
+            ["provider/mo\u009fdel", false],
+        ];
+        for (const [model, valid] of cases) {
+            expect([model, validCaptureModel(model)]).toEqual([model, valid]);
+        }
     });
 });
 

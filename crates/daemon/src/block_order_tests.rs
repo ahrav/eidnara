@@ -11,7 +11,7 @@ use host_runtime::model_execution::protocol::ErrorScope;
 
 const WRITER: u16 = 61;
 const SWITCHED_OFF: u16 = 62;
-const NO_CHAIN: u16 = 63;
+const BARE: u16 = 63;
 const OTHER_HARNESS: u16 = 64;
 const MODEL: &str = "custom-native/model";
 const CHAIN_MODEL: &str = "test/model";
@@ -970,17 +970,14 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     assert_eq!(stored_marks(&handler, &project).len(), 1);
 }
 
-/// On a drained queue, a judging run requires a nonempty `model_chain`, and
-/// the run names the chain's first entry whatever model the request names.
+/// On a drained queue, a judging run requires a nonempty user-tier chain at
+/// request time and uses its first entry.
 #[tokio::test]
 async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
     let (handler, producer, _dir, project) = project().await;
     seed(&handler, &project, 0..1);
-    let no_chain = DaemonConfig {
-        model_chain: Vec::new(),
-        ..capture_config()
-    };
-    bind(&handler, NO_CHAIN, &project, "bare", no_chain);
+    bind(&handler, BARE, &project, "bare", capture_config());
+    set_capture_models(&handler, &[], Default::default());
     script(&producer, "1 standing\n");
     for request in [
         json!({"method": "memory.capture.next", "session_id": "bare"}),
@@ -988,7 +985,7 @@ async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
     ] {
         let reply = body(
             handler
-                .handle_native_capture_next(test_route(NO_CHAIN), &request)
+                .handle_native_capture_next(test_route(BARE), &request)
                 .await,
         );
         assert_eq!(reply["state"], "ready", "{reply}");
@@ -998,7 +995,18 @@ async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
     assert!(attempts(&producer).is_empty());
     assert!(mark_records(&handler, &project).is_empty());
 
-    drained_next(&handler).await;
+    let no_chain = DaemonConfig {
+        model_chain: Vec::new(),
+        ..capture_config()
+    };
+    bind(&handler, BARE, &project, "bare", no_chain);
+    set_capture_models(
+        &handler,
+        &[CHAIN_MODEL, "fallback/model"],
+        Default::default(),
+    );
+    let reply = next(&handler, BARE, "bare").await;
+    assert_eq!(reply["state"], "ready", "{reply}");
     settle(&handler).await;
     let calls = attempts(&producer);
     assert_eq!(calls.len(), 1);

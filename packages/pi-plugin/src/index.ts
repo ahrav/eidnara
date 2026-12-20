@@ -45,6 +45,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    MEMORY_EXTRACTION_WAITS_FOOTER,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
@@ -634,14 +635,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
-                memoryNotice: memoryExtractionNotice(cfg),
+                memoryNotice: identity ? memoryExtractionNotice(cfg) : undefined,
             };
         },
     });
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) => {
+            const deps = resolveCurrentProjectDeps(ctx);
+            return deps.projectIdentity && memoryExtractionNotice(deps.config)
+                ? MEMORY_EXTRACTION_WAITS_FOOTER
+                : undefined;
+        },
     });
     pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
     info("registered eidnara status line");
@@ -1212,8 +1218,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 }
 
 /**
- * The session model as the capture hint, `provider/id`. A Pi virtual model routes each request
- * to a physical model, so it names no model a capture can run and gives no hint.
+ * The session model, `provider/id`, which a capture request carries; the host validates its form
+ * and names work models from the user's summarizer chain. A Pi virtual model routes each request to
+ * a physical model and gives no hint.
  */
 function captureModelHint(model: ExtensionContext["model"]): string | undefined {
     return model && !isVirtualModel(model) ? `${model.provider}/${model.id}` : undefined;
