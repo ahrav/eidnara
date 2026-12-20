@@ -17,6 +17,10 @@ pub const WAIT: Duration = Duration::from_secs(60);
 /// `stderr_text` quotes at most the final 16 KiB of standard error.
 const STDERR_TAIL: u64 = 16 * 1024;
 
+/// The most standard error `finish` returns whole; the gateway writes one line for each request, so a log past this
+/// bound is a fault of the process and fails the test with its tail alone.
+const STDERR_CAP: u64 = 1024 * 1024;
+
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
     child: Child,
@@ -111,21 +115,44 @@ impl GatewayProcess {
         }
     }
 
-    /// Closes the input and waits for the exit: the status, the answer lines no call took, and standard error.
+    /// Closes the input, waits for the exit, and returns the exit code, the answer lines no call took, and the whole
+    /// of standard error read strictly as UTF-8, which the callers' log checks need. It panics, quoting only the
+    /// bounded tail of standard error, where the process ended by a signal, standard output failed to read, or
+    /// standard error passed [`STDERR_CAP`] or is not UTF-8.
     pub fn finish(mut self) -> (i32, Vec<String>, String) {
         drop(self.input.take());
         let status = self.wait_for_exit("the process never exited");
+        let Some(code) = status.code() else {
+            panic!(
+                "the process ended by {status}; standard error: {}",
+                self.stderr_text()
+            )
+        };
         let left: Vec<String> = self
             .answers
             .iter()
             .map(|line| {
-                line.unwrap_or_else(|error| panic!("standard output was not read ({error})"))
+                line.unwrap_or_else(|error| {
+                    panic!(
+                        "standard output was not read ({error}); standard error: {}",
+                        self.stderr_text()
+                    )
+                })
             })
             .collect();
-        let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
-        let code = status
-            .code()
-            .unwrap_or_else(|| panic!("the process ended by {status}; standard error: {stderr}"));
+        let length = std::fs::metadata(self.stderr.path()).map_or(0, |metadata| metadata.len());
+        assert!(
+            length <= STDERR_CAP,
+            "standard error passed {STDERR_CAP} bytes ({length}); its tail: {}",
+            self.stderr_text()
+        );
+        let bytes = std::fs::read(self.stderr.path()).expect("standard error reads");
+        let stderr = String::from_utf8(bytes).unwrap_or_else(|_| {
+            panic!(
+                "standard error is not UTF-8; its tail: {}",
+                self.stderr_text()
+            )
+        });
         (code, left, stderr)
     }
 
@@ -191,9 +218,14 @@ pub fn read(request_id: &str, handle: &str, key: &str, revision: u64) -> Value {
         "revision": revision, "deadline_ms": 5000}})
 }
 
-/// The handle of a bound answer to the request `request_id`.
+/// The handle of a bound answer to the request `request_id`; an answer that carries a refusal is refused, whatever
+/// else it holds.
 pub fn handle_of(answer: &Value, request_id: &str) -> String {
     assert_eq!(answer["request_id"], request_id, "{answer}");
+    assert!(
+        answer.get("refusal").is_none(),
+        "Bind was refused: {answer}"
+    );
     answer["handle"]
         .as_str()
         .unwrap_or_else(|| panic!("Bind was refused: {answer}"))

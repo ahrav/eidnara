@@ -261,7 +261,8 @@ async fn lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving
         process.exchange(&read("r-1", &handle, "k", 1)),
         json!({"request_id": "r-1", "outcome": "missing"})
     );
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
 /// ID1: two processes answer equal Bind requests with different handles, and each denies the other's handle.
@@ -288,7 +289,11 @@ async fn a_handle_of_one_process_is_denied_by_another() {
             json!({"source": "memory", "outcome": "complete", "freshness": "current"})
         )
     );
-    assert_eq!((first.finish().0, second.finish().0), (0, 0));
+    let (first, second) = (first.finish(), second.finish());
+    assert_eq!(
+        ((first.0, first.1), (second.0, second.1)),
+        ((0, Vec::<String>::new()), (0, Vec::<String>::new()))
+    );
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file
@@ -427,7 +432,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let big_key = big_written["object_id"].as_str().unwrap();
     let content = process.exchange(&read("r-4", &handle, big_key, 1));
     assert_eq!(content["content"]["summary"], big.as_str());
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
