@@ -4,7 +4,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use portable_contract::{BindRequest, Refusal, Request, decode_request};
+use portable_contract::{BindRequest, Malformed, Refusal, Request, decode_request};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -62,8 +62,13 @@ pub(crate) fn new_handle() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// What a Bind request states about its workspace's identity.
-pub(crate) enum Identity<'a> {
+/// A Bind request the contract's decoder accepts, and what it states about its workspace's identity.
+pub(crate) struct Identity<'a> {
+    request: &'a BindRequest,
+    statement: Statement<'a>,
+}
+
+enum Statement<'a> {
     /// The workspace is the existing project at this directory.
     Mapped(&'a Path),
     /// The workspace has an identity of its own; a `directory` without the statement plays no part in it.
@@ -71,26 +76,35 @@ pub(crate) enum Identity<'a> {
 }
 
 impl<'a> Identity<'a> {
-    /// Reads the statement of a request the contract crate's `decode_request` accepts. A request built in code is
-    /// encoded and decoded again, so it is held to the decoder's rules and an identity no decoded Bind reaches is
-    /// never derived: a relative directory never resolves against the process's working directory. A statement of
-    /// `false` is none.
-    pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Refusal> {
+    /// Reads the statement of a request the contract crate's `decode_request` accepts, or answers the decoder's
+    /// refusal with the request id it found valid. A request built in code is encoded and decoded again, so it is
+    /// held to the decoder's rules and an identity no decoded Bind reaches is never derived: a relative directory
+    /// never resolves against the process's working directory. A statement of `false` is none.
+    pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Malformed> {
         let line = serde_json::to_vec(&Request::Bind(request.clone()))
-            .map_err(|_| Refusal::MalformedRequest)?;
-        decode_request(&line).map_err(|_| Refusal::MalformedRequest)?;
-        Ok(
-            match (request.existing_project, request.directory.as_deref()) {
-                (true, Some(directory)) => Self::Mapped(Path::new(directory)),
-                _ => Self::Unmapped(&request.workspace),
-            },
+            .map_err(|_| Malformed { request_id: None })?;
+        decode_request(&line)?;
+        // The decoder refuses a statement without a directory, so every other request is unmapped.
+        let statement = match (request.existing_project, request.directory.as_deref()) {
+            (true, Some(directory)) => Statement::Mapped(Path::new(directory)),
+            _ => Statement::Unmapped(&request.workspace),
+        };
+        Ok(Self { request, statement })
+    }
+
+    /// The internal session of the request's workspace, principal and host session.
+    pub(crate) fn session(&self) -> String {
+        internal_session(
+            &self.request.workspace,
+            &self.request.principal,
+            &self.request.host_session,
         )
     }
 
     /// Refuses an unmapped identity while anything stands at the configured probe.
     pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
-        match self {
-            Self::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
+        match self.statement {
+            Statement::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
             }
             _ => Ok(()),
@@ -99,11 +113,11 @@ impl<'a> Identity<'a> {
 
     /// The root the daemon's route is opened with, or `directory_unresolved`.
     pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
-        match *self {
-            Self::Mapped(directory) => {
+        match self.statement {
+            Statement::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
-            Self::Unmapped(workspace) => Ok(unmapped_root(workspace)),
+            Statement::Unmapped(workspace) => Ok(unmapped_root(workspace)),
         }
     }
 }
@@ -112,18 +126,18 @@ impl<'a> Identity<'a> {
 /// does not resolve to a directory, its root is not UTF-8, as the daemon's routes take it, or its real path or its
 /// root is the home directory's real path.
 ///
-/// The search starts at the real path and takes the first directory that holds an entry named `.git` that
-/// exists through links, as the plugins' `existsSync` tests it: a link named `.git` whose target is absent is no
-/// entry, and the search goes on above it.
+/// A `..` component is applied to the spelling before any link is followed, as the plugins' `path.resolve` does
+/// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
+/// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
+/// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
+/// above it.
 fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    // `mapped_root` treats `..` lexically, so `link/..` names the link's parent.
     let mut lexical = PathBuf::new();
     for component in directory.components() {
         match component {
             Component::ParentDir => {
                 lexical.pop();
             }
-            Component::CurDir => {}
             other => lexical.push(other),
         }
     }

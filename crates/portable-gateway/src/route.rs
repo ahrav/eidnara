@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use host_runtime::{
     Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
 };
-use portable_contract::{BindRequest, Refusal};
+use portable_contract::Refusal;
 use serde_json::Value;
 
 use crate::GatewayConfig;
-use crate::identity::{Identity, internal_session};
+use crate::identity::Identity;
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
@@ -38,9 +38,9 @@ pub(crate) struct Route {
 }
 
 impl Route {
-    /// Opens a route on the daemon at the configured connection file with the root and the session `request`
-    /// derives, `identity` being its statement. It answers Bind's refusals for the identity first, then
-    /// `daemon_unreachable` when the connection or the route fails.
+    /// Opens a route on the daemon at the configured connection file with the root and the session `identity`'s
+    /// request derives. It answers Bind's refusals for the identity first, then `daemon_unreachable` when the
+    /// connection or the route fails.
     ///
     /// The identity is derived once more behind the daemon's resolution, and the route is closed and refused where
     /// it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for a mapped
@@ -49,15 +49,13 @@ impl Route {
     pub(crate) async fn open(
         config: &GatewayConfig,
         identity: &Identity<'_>,
-        request: &BindRequest,
     ) -> Result<Self, Refusal> {
-        identity.check_reserved(config)?;
-        let project_root = identity.project_root(config)?;
-        let session = internal_session(
-            &request.workspace,
-            &request.principal,
-            &request.host_session,
-        );
+        let derive = || {
+            identity.check_reserved(config)?;
+            identity.project_root(config)
+        };
+        let project_root = derive()?;
+        let session = identity.session();
         let client = Client::connect(&config.connection_file)
             .await
             .map_err(|_| Refusal::DaemonUnreachable)?;
@@ -89,16 +87,13 @@ impl Route {
             session,
         };
         config.between_resolutions();
-        let again = identity
-            .check_reserved(config)
-            .and_then(|()| identity.project_root(config));
-        match again {
-            Ok(again) if again.as_os_str() == route.project_root.as_os_str() => Ok(route),
-            again => {
-                route.close().await;
-                Err(again.err().unwrap_or(Refusal::DirectoryUnresolved))
-            }
-        }
+        let refusal = match derive() {
+            Ok(root) if root.as_os_str() == route.project_root.as_os_str() => return Ok(route),
+            Ok(_moved) => Refusal::DirectoryUnresolved,
+            Err(refusal) => refusal,
+        };
+        route.close().await;
+        Err(refusal)
     }
 
     /// The root the route was opened with.

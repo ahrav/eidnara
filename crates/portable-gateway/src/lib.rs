@@ -9,11 +9,20 @@
 //! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code that it
 //! would accept; a request built in code outside those rules is refused with `malformed_request`.
 //!
-//! Bind, [`seed`] and [`Gateway::close`] run on a Tokio runtime with its I/O and time drivers enabled; outside one
-//! they panic rather than refuse. A bound gateway holds one daemon connection until [`Gateway::close`] or its drop,
-//! and each [`seed`] call holds one while it runs. The daemon admits a bounded number of connections, shared with
-//! the plugins' clients and retiring none for idleness, and a Bind or a seed that finds them all taken is refused
-//! with `daemon_unreachable`.
+//! # Runtime and connections
+//!
+//! A Bind, a [`seed`] call or a [`Gateway::close`] that reaches the daemon runs on a Tokio runtime with its I/O and
+//! time drivers enabled, and panics outside one; a refusal decided before the connection, and closing an unbound
+//! gateway, need none. A successful Bind starts its client's tasks on the runtime that polled it, which must keep
+//! running until the binding is closed or dropped: where it stops first, the daemon connection ends while
+//! [`Gateway::binding`] still answers.
+//!
+//! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
+//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing, dropping and the
+//! return of a seed start the connection's end, which the daemon completes on its own side afterwards. The daemon
+//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
+//! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
+//! `daemon_unreachable`.
 //!
 //! # Identity
 //!
@@ -205,9 +214,10 @@ impl Binding {
         &self.scope
     }
 
-    /// The root the binding's route was opened with. The daemon forms the scope id for the binding's rows as
-    /// `project:` followed by the SHA-256 of this path's bytes when all components of a mapped root remain stable
-    /// throughout the resolution window.
+    /// The root the gateway resolved and sent when the binding's route opened. The daemon's scope id for the
+    /// binding's rows is `project:` followed by the SHA-256 of the root the daemon resolves from it, which is this
+    /// path's bytes while the daemon sees the file system as the gateway does; the crate's section on the resolution
+    /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
         self.route.project_root()
     }
@@ -259,8 +269,8 @@ impl Gateway {
     ///
     /// # Panics
     ///
-    /// Panics when the operating system's random source fails, since no handle can then be made, and outside a
-    /// Tokio runtime with its I/O and time drivers.
+    /// Panics when the operating system's random source fails, since no handle can then be made, and where a Bind
+    /// that reaches the daemon runs outside a Tokio runtime with its I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
         let refused = |refusal, versions| BindAnswer {
@@ -269,7 +279,15 @@ impl Gateway {
         };
         let identity = match Identity::of(request) {
             Ok(identity) => identity,
-            Err(refusal) => return refused(refusal, None),
+            Err(malformed) => {
+                return BindAnswer {
+                    request_id: malformed.request_id,
+                    body: BindBody::Refused {
+                        refusal: Refusal::MalformedRequest,
+                        versions: None,
+                    },
+                };
+            }
         };
         if self.binding.is_some() {
             return refused(Refusal::AlreadyBound, None);
@@ -277,7 +295,7 @@ impl Gateway {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let route = match Route::open(&self.config, &identity, request).await {
+        let route = match Route::open(&self.config, &identity).await {
             Ok(route) => route,
             Err(refusal) => return refused(refusal, None),
         };
@@ -322,6 +340,10 @@ impl Gateway {
     }
 
     /// Ends the binding's route and its daemon client.
+    ///
+    /// # Panics
+    ///
+    /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
         if let Some(binding) = self.binding {
             binding.route.close().await;

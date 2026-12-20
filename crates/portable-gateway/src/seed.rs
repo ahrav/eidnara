@@ -76,11 +76,12 @@ pub struct Written {
 /// Why a statement may not have been written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
-    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
+    /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
+    /// identity or the daemon connection refused; no commit was sent.
     Refused(Refusal),
     /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
     Rejected(String),
-    /// The commit may have taken effect.
+    /// The commit may have taken effect; sending the same statement again can settle it, as [`seed`] says.
     Unknown(String),
 }
 
@@ -89,10 +90,19 @@ pub enum SeedError {
 ///
 /// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
 /// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
-/// session and the statement, so a repeated statement replays the first commit, and one that reuses a name with
-/// other content is rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its
-/// answer holds also where that memory has since been corrected or retired. A correct whose predecessor stands at
-/// the contract's highest revision is rejected before anything is sent.
+/// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
+/// is kept in the store of the project the daemon admitted, and the repeat reaches that store under the same root
+/// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
+/// first write. A mapped directory is resolved again on every call, so under another root a repeated Put writes a
+/// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
+/// first root's project, is rejected. A statement that keeps its name but changes its content or its writer is
+/// rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
+/// where that memory has since been corrected or retired. A correct whose predecessor stands at the contract's
+/// highest revision is rejected before anything is sent.
+///
+/// # Panics
+///
+/// Panics where a call that reaches the daemon runs outside a Tokio runtime with its I/O and time drivers.
 pub async fn seed(
     config: &GatewayConfig,
     bind: &BindRequest,
@@ -103,8 +113,8 @@ pub async fn seed(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    let identity = Identity::of(bind).map_err(SeedError::Refused)?;
-    let route = Route::open(config, &identity, bind)
+    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
+    let route = Route::open(config, &identity)
         .await
         .map_err(SeedError::Refused)?;
     let commit = commit_of(&route, statement);
@@ -228,24 +238,44 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
     outcome_of(route.request(&body).await)
 }
 
-/// An `available` state confirms the commit only when `receipt.commit_seq` is a `u64` and `receipt.replayed` is a
-/// boolean; an `unavailable`, `conflict` or `invalid` state with its reason is a rejection, and every other
-/// answer leaves the outcome unknown.
+/// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
+/// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
+/// answers a commit and its replay. One that folded the predecessor into a live decision (`merged` not an empty
+/// array) kept that decision's content and not the statement's, so its outcome is unknown. A `conflict` or
+/// `invalid` state with its reason is a rejection, save `invalid: internal` and one that also carries a receipt. An
+/// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
+/// and then fail to read it, and so does every other answer.
 fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(code),
         Failure::Unknown(code) => SeedError::Unknown(code),
     })?;
     let state = &answer["state"];
-    let receipt = &answer["receipt"];
+    let sequence = answer["receipt"]["commit_seq"].as_u64();
+    let confirmed = sequence.is_some()
+        && answer["receipt"]["replayed"].is_boolean()
+        && answer["known_as_of"].as_u64() == sequence
+        && answer["tokens"].as_array().is_some_and(|tokens| {
+            tokens
+                .iter()
+                .all(|token| token["known_as_of"].as_u64() == sequence)
+        });
+    let folded = match &answer["merged"] {
+        Value::Null => false,
+        Value::Array(merged) => !merged.is_empty(),
+        _ => true,
+    };
+    let receipt = !answer["receipt"].is_null();
     match (state["kind"].as_str(), state["reason"].as_str()) {
-        (Some("available"), _)
-            if receipt["commit_seq"].is_u64() && receipt["replayed"].is_boolean() =>
+        (Some("available"), _) if folded => Err(SeedError::Unknown("merged".to_owned())),
+        (Some("available"), _) if confirmed => Ok(()),
+        (Some(kind @ ("conflict" | "invalid")), Some(reason))
+            if reason != "internal" && !receipt =>
         {
-            Ok(())
-        }
-        (Some(kind @ ("unavailable" | "conflict" | "invalid")), Some(reason)) => {
             Err(SeedError::Rejected(format!("{kind}: {reason}")))
+        }
+        (Some("unavailable"), Some(reason)) => {
+            Err(SeedError::Unknown(format!("unavailable: {reason}")))
         }
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
@@ -255,34 +285,83 @@ fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
 mod tests {
     use super::*;
 
+    /// A commit's answer as the daemon shapes it, at sequence 7.
+    fn committed(replayed: Value, tokens: Value) -> Value {
+        json!({
+            "state": {"kind": "available"},
+            "receipt": {"commit_seq": 7, "replayed": replayed},
+            "known_as_of": 7,
+            "tokens": tokens,
+            "merged": [],
+        })
+    }
+
     #[test]
     fn only_a_receipt_shows_a_write_and_only_a_defined_state_shows_none() {
-        let available = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false}});
-        assert_eq!(outcome_of(Ok(available)), Ok(()));
-        let reused = json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}});
+        let touched = json!([{"object_id": "mem_a", "known_as_of": 7}]);
         assert_eq!(
-            outcome_of(Ok(reused)),
-            Err(SeedError::Rejected(
-                "invalid: operation_key_reused".to_owned()
-            ))
+            outcome_of(Ok(committed(json!(false), touched.clone()))),
+            Ok(())
         );
-        let unknown = || Err(SeedError::Unknown("unrecognized_answer".to_owned()));
+        assert_eq!(outcome_of(Ok(committed(json!(true), json!([])))), Ok(()));
+        for (kind, reason) in [
+            ("invalid", "operation_key_reused"),
+            ("conflict", "superseded"),
+        ] {
+            let answer = json!({"state": {"kind": kind, "reason": reason}});
+            assert_eq!(
+                outcome_of(Ok(answer)),
+                Err(SeedError::Rejected(format!("{kind}: {reason}")))
+            );
+        }
+        let mut later = committed(json!(false), touched.clone());
+        later["known_as_of"] = json!(8);
+        let other_token = committed(
+            json!(false),
+            json!([{"object_id": "mem_a", "known_as_of": 8}]),
+        );
+        let mut unparsed_seq = committed(json!(false), touched.clone());
+        unparsed_seq["receipt"]["commit_seq"] = json!(-1);
+        let mut no_tokens = committed(json!(false), touched.clone());
+        no_tokens.as_object_mut().unwrap().remove("tokens");
+        let unknown = |word: &str| Err(SeedError::Unknown(word.to_owned()));
         for answer in [
+            later,
+            other_token,
+            unparsed_seq,
+            no_tokens,
+            committed(Value::Null, touched.clone()),
+            committed(json!("false"), touched.clone()),
             json!({"state": {"kind": "available"}}),
-            json!({"state": {"kind": "available"}, "receipt": {"commit_seq": -1, "replayed": false}}),
             json!({"state": {"kind": "invalid"}}),
+            json!({"state": {"kind": "invalid", "reason": "internal"}}),
+            json!({
+                "state": {"kind": "invalid", "reason": "not_found"},
+                "receipt": {"commit_seq": 7, "replayed": true},
+            }),
             json!({"state": {"kind": "stale", "reason": "lag"}}),
             json!({"receipt": {"commit_seq": 7, "replayed": false}}),
         ] {
-            assert_eq!(outcome_of(Ok(answer.clone())), unknown(), "{answer}");
+            assert_eq!(
+                outcome_of(Ok(answer.clone())),
+                unknown("unrecognized_answer"),
+                "{answer}"
+            );
         }
+        let mut folded = committed(json!(false), touched);
+        folded["merged"] = json!(["mem_b"]);
+        assert_eq!(outcome_of(Ok(folded.clone())), unknown("merged"));
+        folded["merged"] = json!("mem_b");
+        assert_eq!(outcome_of(Ok(folded)), unknown("merged"));
+        let busy = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
+        assert_eq!(outcome_of(Ok(busy)), unknown("unavailable: store_busy"));
         assert_eq!(
             outcome_of(Err(Failure::NoEffect("host.server_busy".to_owned()))),
             Err(SeedError::Rejected("host.server_busy".to_owned()))
         );
         assert_eq!(
             outcome_of(Err(Failure::Unknown("deadline_expired".to_owned()))),
-            Err(SeedError::Unknown("deadline_expired".to_owned()))
+            unknown("deadline_expired")
         );
     }
 }
