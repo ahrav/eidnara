@@ -847,6 +847,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "input", text: "/release", source: "interactive" },
                 ctx,
             );
+            await Bun.sleep(2);
             await handlerOf(registrations, "agent_settled")({}, ctx);
             branch.push(userEntry("released", "The release template's body."));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -1017,6 +1018,47 @@ describe("Pi daemon transport across runtime teardown", () => {
             ).toEqual([
                 { entry: "failed", text: "/release v1" },
                 { entry: "quit", text: "/release v2" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps the records after a failed write in order, tried once a pairing, until one is written", async () => {
+        const { call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const pi = registrations.pi as unknown as Record<string, unknown>;
+            const append = pi.appendEntry as (customType: string, data: unknown) => void;
+            let failing = true;
+            let attempts = 0;
+            pi.appendEntry = (customType: string, data: unknown) => {
+                attempts += 1;
+                if (failing) throw new Error("EIO");
+                append(customType, data);
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            await Bun.sleep(2);
+            branch.push(
+                userEntry("first", "The first template's body."),
+                userEntry("second", "The second template's body."),
+            );
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            expect(attempts).toBe(1);
+            failing = false;
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(
+                branch
+                    .filter((entry) => (entry as { type: string }).type === "custom")
+                    .map((entry) => (entry as { data: unknown }).data),
+            ).toEqual([
+                { entry: "first", text: "/release v1" },
+                { entry: "second", text: "/release v2" },
             ]);
         } finally {
             call.mockRestore();

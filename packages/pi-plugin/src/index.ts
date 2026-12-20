@@ -636,7 +636,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         runStartedAt?: number;
         /** The text each user entry offers, `null` for nothing; the oldest pairings drop first. */
         paired: BoundedSessionMap<string | null>;
-        /** Records whose write failed, written again at the next pairing. */
+        /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
         /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
         own: string[];
