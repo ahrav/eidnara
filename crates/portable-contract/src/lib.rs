@@ -43,7 +43,7 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// The versions a provider built on this crate serves.
 pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
 
-/// The most bytes a request line or an answer line holds, counting its newline.
+/// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 
 /// The fewest and most bytes of a request id.
@@ -71,7 +71,7 @@ pub const MAX_QUERY_BYTES: usize = 4096;
 /// The fewest and most results a Find asks for.
 pub const LIMIT: (u32, u32) = (1, 32);
 
-/// The shortest and longest deadline, in milliseconds.
+/// The shortest and longest deadline, in milliseconds of an elapsed clock that setting the date does not move.
 pub const DEADLINE_MS: (u32, u32) = (1, 5000);
 
 /// The fewest and most bytes of a key.
@@ -98,9 +98,11 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
+/// The client answers a pending Find or Read `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
+/// milliseconds from when it wrote the line, and drops a later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
+/// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
 /// The highest version both lists hold, or `None` when they share none.
