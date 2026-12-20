@@ -1171,9 +1171,9 @@ async fn a_reattach_polled_with_its_cancel_and_its_connect_ready_records_no_conn
 /// of the two spawned arms of `maybe_spawn_reattach`.
 #[tokio::test(flavor = "current_thread")]
 async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_untouched() {
-    for phase in [
-        HistorySummarizerPhase::AwaitingProducer,
-        HistorySummarizerPhase::Firing,
+    for (phase, spawned_label) in [
+        (HistorySummarizerPhase::AwaitingProducer, "reattaching"),
+        (HistorySummarizerPhase::Firing, "recovering"),
     ] {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, project) =
@@ -1191,9 +1191,13 @@ async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_
             &projection,
             now_ms(),
         );
+        assert_eq!(spawned, Some(spawned_label), "{phase:?}");
         assert!(
-            matches!(spawned, Some("reattaching" | "recovering")),
-            "{phase:?}: {spawned:?}"
+            handler
+                .reattaching_sessions
+                .lock()
+                .unwrap()
+                .contains_key("ses")
         );
 
         store
