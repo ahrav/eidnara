@@ -90,15 +90,8 @@ async fn large_rows(
 }
 
 impl Daemon {
-    async fn page(&self, root: &Path, object_ids: Option<&[&str]>) -> (Vec<String>, bool) {
-        let read = self.read(root, object_ids).await;
-        let ids = read["rows"]
-            .as_array()
-            .expect("an available read holds rows")
-            .iter()
-            .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
-            .collect();
-        (ids, read["truncated"] == true)
+    async fn truncated(&self, root: &Path, object_ids: Option<&[&str]>) -> bool {
+        self.read(root, object_ids).await["truncated"] == true
     }
 }
 
@@ -194,7 +187,7 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
 
     let beta_rows = large_rows(&config, "ws-beta", "release checklist ", LARGE_ROWS).await;
     assert!(
-        daemon.page(beta, None).await.1,
+        daemon.truncated(beta, None).await,
         "the other workspace's rows pass one page"
     );
     let with_foreign = find(&gateway, &request).await;
@@ -257,7 +250,7 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let handle = bound(&mut beta_gateway, "b-3", "ws-beta").await;
     let heads: Vec<&str> = beta_rows.iter().map(|row| row.object_id.as_str()).collect();
     assert!(
-        daemon.page(beta, Some(&heads)).await.1,
+        daemon.truncated(beta, Some(&heads)).await,
         "the heads pass one answer"
     );
     let tip = daemon.tip().await;
@@ -422,7 +415,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     .await;
     let doomed = insert_decision("alpha-doomed", "alpha beta, to reject", json!({}));
     daemon.commit(alpha, "doomed", vec![doomed]).await;
-    assert!(daemon.page(alpha, None).await.1);
+    assert!(daemon.truncated(alpha, None).await);
     let limits = Arc::new(Mutex::new(Vec::new()));
     let newer = Arc::new(Mutex::new(None));
     let seam = Between {
@@ -544,8 +537,9 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
 
 /// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
 /// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
-#[derive(Clone, Copy)]
 enum Shape {
+    /// Leave the daemon's answers as they are.
+    Plain,
     /// Let the whole budget pass while the read of the heads, the Find's last call, is answered.
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
@@ -615,27 +609,19 @@ impl Seam for Shaped {
     }
 }
 
-/// The answer of one Find for `alpha` at limit 1 over a store of one seeded memory, through a seam of `shape`, or
-/// of the plain wire where `shape` is `None`.
-async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
+/// The answer of one Find for `alpha` at limit 1 over a store of one seeded memory, through a seam of `shape`.
+async fn shaped_find(daemon: &Daemon, shape: Shape) -> Value {
     let elapsed_ms = Arc::new(AtomicU64::new(0));
     let clock = Arc::clone(&elapsed_ms);
     let seam = Shaped {
         wire: Wire::at(&daemon.fixture.connection_file()),
-        shape: shape.unwrap_or(Shape::HeadsUnlabeled),
+        shape,
         elapsed_ms,
     };
     let now = move || start() + Duration::from_millis(clock.load(Ordering::SeqCst));
-    let answer = if shape.is_some() {
-        let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(now);
-        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
-        find(&gateway, &find_request(&handle, "alpha", 1)).await
-    } else {
-        let mut gateway = frozen(daemon);
-        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
-        find(&gateway, &find_request(&handle, "alpha", 1)).await
-    };
-    decoded(&answer)
+    let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(now);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    decoded(&find(&gateway, &find_request(&handle, "alpha", 1)).await)
 }
 
 /// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
@@ -652,16 +638,16 @@ async fn the_answer_follows_the_budget_the_page_and_the_tip() {
         &put("alpha", "alpha, the one memory"),
     )
     .await;
-    let plain = shaped_find(&daemon, None).await;
+    let plain = shaped_find(&daemon, Shape::Plain).await;
     assert_eq!(plain, found(vec![result(&memory.object_id, 1)], complete()));
 
-    let late = shaped_find(&daemon, Some(Shape::BudgetEndsAtTheHeads)).await;
+    let late = shaped_find(&daemon, Shape::BudgetEndsAtTheHeads).await;
     assert_eq!(late, found(vec![], partial("deadline")));
 
-    let broken = shaped_find(&daemon, Some(Shape::RowWithoutDecision)).await;
+    let broken = shaped_find(&daemon, Shape::RowWithoutDecision).await;
     assert_eq!(broken, found(vec![], unavailable()));
 
-    let unlabeled = shaped_find(&daemon, Some(Shape::HeadsUnlabeled)).await;
+    let unlabeled = shaped_find(&daemon, Shape::HeadsUnlabeled).await;
     let mut bare = result(&memory.object_id, 1);
     bare.as_object_mut().unwrap().remove("label");
     assert_eq!(unlabeled, found(vec![bare], complete()));
