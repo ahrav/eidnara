@@ -5,7 +5,9 @@
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records.
 //! It differs from a real build where the contract is silent: its keys have another shape, and its revisions
 //! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
-//! holds outlives the process.
+//! holds outlives the process. It holds no request to its deadline: it counts no elapsed time, and a Find or a
+//! Read that passes the checks is answered in full however long the work takes. The deadline's cases are the
+//! gateway tickets'.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
