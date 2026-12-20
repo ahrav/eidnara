@@ -1686,7 +1686,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// The tip read determines the result's mark even when the scanned row carries a different mark.
+/// The tip read determines the result's mark even when the scanned row carries a different mark, where the head's mark
+/// and its `labeled` flag agree.
 #[tokio::test]
 async fn a_result_carries_the_mark_served_at_the_tip() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1702,6 +1703,25 @@ async fn a_result_carries_the_mark_served_at_the_tip() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     let plain = json!({"source": "memory", "key": "first-m-2", "revision": 1});
     assert_eq!(found, answer(vec![plain, result("m-1")], complete()));
+    fixture.calls();
+
+    // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head
+    // leaves its result out.
+    let contradicted = |seq, id, summary| {
+        let mut row = memory(seq, id, summary);
+        row["labeled"] = json!(false);
+        row
+    };
+    let mut served = heads(0, &["m-2"]);
+    served.body.as_mut().unwrap()["rows"][0] = contradicted(SCANNED, "m-2", "the head");
+    let scanned = vec![contradicted(3, "m-3", "alpha"), memory(2, "m-2", "alpha")];
+    fixture.script(vec![
+        read(0, page(scanned, false)),
+        lookup(0, &["m-2"]),
+        served,
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
 }
 
 /// Only scanned rows the contract serves count toward the result limit: a row within the byte bounds for its source
