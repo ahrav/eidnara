@@ -10,31 +10,23 @@ use std::path::Path;
 
 use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
-    FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_DIRECTORY_BYTES, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
-    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
-    decode_request,
+    FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version, decode_request,
 };
 use serde::Serialize;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, Needed, ReadCall,
-    ReadExpect, ReadWord, Step, load_cases,
+    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
+    ReadCall, ReadExpect, ReadWord, Step, load_cases,
 };
-use crate::provider::{Memory, Provider, ProviderError, Sent, Statement, Stored};
+use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
 
 /// The handle the suite sends on a gateway that holds no binding. No provider issues it.
 pub const NO_BINDING: &str = "conformance-no-binding";
 
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
-
-/// The source of every memory a case puts.
-const MEMORY_SOURCE: &str = "memory";
-
-/// The longest root a provider may open: room for `/` and a directory name of at most 255 bytes, the case
-/// format's bound, within the contract's directory bound.
-const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - 255;
 
 /// A run's report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -202,8 +194,21 @@ fn echoed(expected: Option<&str>, answered: Option<&str>) -> Result<(), String> 
     }
 }
 
-fn pair_in_range(key: &str, revision: u64) -> bool {
-    (KEY_BYTES.0..=KEY_BYTES.1).contains(&key.len()) && revision <= MAX_REVISION
+/// The contract's bound that a key and a revision a provider gave leave, by its name.
+fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
+    let (fewest, most) = KEY_BYTES;
+    if !(fewest..=most).contains(&key.len()) {
+        let bytes = key.len();
+        Err(format!(
+            "a key of {bytes} bytes, outside KEY_BYTES, {fewest} to {most} bytes"
+        ))
+    } else if revision > MAX_REVISION {
+        Err(format!(
+            "the revision {revision}, over MAX_REVISION, {MAX_REVISION}"
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 impl Run<'_> {
@@ -315,11 +320,14 @@ impl Run<'_> {
                     rationale: correct.rationale.clone(),
                 };
                 let Stored { key, revision } = self.stored(&statement)?;
-                if key != memory.key || revision == memory.latest {
+                if key != memory.key {
                     return Err(
-                        "the correction did not keep the key and give the memory another revision"
+                        "a correction keeps its key, and the provider gave the memory another"
                             .into(),
                     );
+                }
+                if revision == memory.latest {
+                    return Err("a correction gives the memory another revision, and the provider kept its own".into());
                 }
                 memory.latest = revision;
                 let content = &mut memory.memory.content;
@@ -352,11 +360,9 @@ impl Run<'_> {
             .seed(statement)
             .map_err(failed)?
             .ok_or_else(|| "the provider stored the memory under no key and revision".to_owned())?;
-        if pair_in_range(&stored.key, stored.revision) {
-            Ok(stored)
-        } else {
-            Err("the provider stored the memory under a key or revision out of bounds".into())
-        }
+        pair_bounds(&stored.key, stored.revision)
+            .map_err(|bound| format!("the provider stored the memory under {bound}"))?;
+        Ok(stored)
     }
 }
 
@@ -402,8 +408,22 @@ impl Run<'_> {
                         "the binding's version {bound} is not the expected one"
                     ));
                 }
-                if !(HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len()) {
-                    return Err("the binding's handle is not 1 to 128 bytes".into());
+                let (fewest, most) = HANDLE_BYTES;
+                if !(fewest..=most).contains(&handle.len()) {
+                    let bytes = handle.len();
+                    return Err(format!(
+                        "the binding's handle holds {bytes} bytes, outside HANDLE_BYTES, {fewest} to {most}"
+                    ));
+                }
+                let (fewest, most) = NAME_BYTES;
+                let names = [&scope.workspace, &scope.principal];
+                if names
+                    .iter()
+                    .any(|name| !(fewest..=most).contains(&name.len()))
+                {
+                    return Err(format!(
+                        "the binding's scope holds a name outside NAME_BYTES, {fewest} to {most} bytes"
+                    ));
                 }
                 let named = BindingScope {
                     workspace: request.workspace,
@@ -587,11 +607,9 @@ fn found(
     if results.iter().any(|result| !searched(&result.source)) {
         return Err("a result names a source that its report does not show searched".into());
     }
-    if results
-        .iter()
-        .any(|result| !pair_in_range(&result.key, result.revision))
-    {
-        return Err("a result's key or revision is out of bounds".into());
+    for result in results {
+        pair_bounds(&result.key, result.revision)
+            .map_err(|bound| format!("a result names {bound}"))?;
     }
     if let Some(count) = expect.count
         && results.len() != count
@@ -754,7 +772,7 @@ fn read_met(
         }
         (ReadOutcome::Changed { key, revision }, ReadWord::Changed, Some(memory)) => {
             if *key != memory.key {
-                Err("the changed answer names another key than the memory's".into())
+                Err("a correction keeps its key, and the changed answer names another".into())
             } else if *revision != memory.latest {
                 Err("the changed answer names another revision than the memory's latest".into())
             } else {
@@ -785,7 +803,7 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
                 && provenance.source_kind.len() <= MAX_SOURCE_KIND_BYTES
                 && provenance.lineage.len() <= MAX_LINEAGE_BYTES
         }
-        ReadOutcome::Changed { key, revision } => pair_in_range(key, *revision),
+        ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
         _ => true,
     }
 }

@@ -151,6 +151,8 @@ fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
         (Fault::SharedKey, PASSES, 2),
         (Fault::StoresNoPair, PASSES, 1),
         (Fault::RevisionOutOfBounds, PASSES, 1),
+        (Fault::LongKey, PASSES, 1),
+        (Fault::LongScope, PASSES, 4),
     ];
     for (fault, name, step) in broken {
         let report = run(&mut faulty(fault), &cases, HOST_REVISION);
@@ -170,6 +172,82 @@ fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
     let failed =
         |case: &portable_conformance::CaseReport| matches!(case.result, CaseResult::Fail { .. });
     assert!(report.cases.iter().all(failed), "{report:?}");
+}
+
+#[test]
+fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
+    let cases = passing_cases();
+    let named = [
+        (Fault::Rekeys, CHANGED, "a correction keeps its key"),
+        (
+            Fault::ChangedOtherKey,
+            CHANGED,
+            "a correction keeps its key",
+        ),
+        (
+            Fault::KeepsRevision,
+            CHANGED,
+            "gives the memory another revision",
+        ),
+        (
+            Fault::LongKey,
+            PASSES,
+            "a key of 513 bytes, outside KEY_BYTES, 1 to 512 bytes",
+        ),
+        (Fault::RevisionOutOfBounds, PASSES, "over MAX_REVISION"),
+        (
+            Fault::ResultOutOfBounds,
+            PASSES,
+            "a result names the revision",
+        ),
+        (
+            Fault::EmptyHandle,
+            PASSES,
+            "holds 0 bytes, outside HANDLE_BYTES, 1 to 128",
+        ),
+        (
+            Fault::LongHandle,
+            PASSES,
+            "holds 129 bytes, outside HANDLE_BYTES",
+        ),
+        (
+            Fault::LongScope,
+            PASSES,
+            "outside NAME_BYTES, 1 to 256 bytes",
+        ),
+    ];
+    for (fault, name, words) in named {
+        let report = run(&mut faulty(fault), &cases, HOST_REVISION);
+        assert!(
+            matches!(result(&report, name), CaseResult::Fail { reason, .. } if reason.contains(words)),
+            "{fault:?}: {:?}",
+            result(&report, name)
+        );
+    }
+}
+
+#[test]
+fn a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_served() {
+    let setup_only = r#"{"name": "setup", "steps": [{"workspace": {"name": "a"}}]}"#;
+    let empty = r#"{"name": "empty", "steps": []}"#;
+    let cases: Vec<Case> = [TWO_BINDS, setup_only, empty]
+        .iter()
+        .map(|text| serde_json::from_str(text).unwrap())
+        .collect();
+    let mut stub = Stub::new(|_| vec![]);
+    let report = run(&mut stub, &cases, HOST_REVISION);
+    assert!(matches!(
+        report.cases[0].result,
+        CaseResult::NotServed { .. }
+    ));
+    for case in &report.cases[1..] {
+        assert!(
+            matches!(&case.result, CaseResult::Fail { step: None, reason } if reason.contains("makes no call")),
+            "{report:?}"
+        );
+    }
+    assert!(!report.passed, "{report:?}");
+    assert_eq!(stub.calls, 4, "the not-served case's own calls alone");
 }
 
 fn alone(stub: &mut Stub, case: &str) -> CaseResult {
@@ -381,20 +459,55 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
 
 #[test]
 fn a_refused_case_file_fails_the_suite_before_any_call() {
-    for dir in [
+    let mut dirs: Vec<(PathBuf, &str)> = [
         "unknown-statement",
         "unknown-field",
         "unknown-word",
         "unmeetable",
         "no-accepted-bind",
-    ] {
+    ]
+    .map(|dir| (cases(dir), ""))
+    .into();
+    let valid = std::fs::read_to_string(cases("unknown-field").join("a-valid.json")).unwrap();
+    let capability = r#""capability": {"source": "Memory", "operation": "find"}, "steps""#;
+    let refused = [
+        (
+            "no-call",
+            r#"{"name": "t", "steps": [{"workspace": {"name": "a"}}]}"#.to_owned(),
+            "makes no call",
+        ),
+        (
+            "no-source-name",
+            valid.replacen(r#""steps""#, capability, 1),
+            "is no source name",
+        ),
+        (
+            "member-twice",
+            valid.replacen(
+                r#""find"]"#,
+                r#""find"], "extra": {"user": "u", "user": "v"}"#,
+                1,
+            ),
+            "twice",
+        ),
+    ];
+    for (name, text, reason) in refused {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("suite-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a-valid.json"), &valid).unwrap();
+        std::fs::write(dir.join("b-refused.json"), text).unwrap();
+        dirs.push((dir, reason));
+    }
+    for (dir, reason) in dirs {
         let mut stub = Stub::new(memory_only);
-        let error = run_dir(&mut stub, &cases(dir), HOST_REVISION)
-            .expect_err(&format!("the cases of {dir} are refused"));
-        assert!(error.file.ends_with("b-refused.json"), "{dir}: {error}");
+        let error = run_dir(&mut stub, &dir, HOST_REVISION)
+            .expect_err(&format!("the cases of {} are refused", dir.display()));
+        let named = error.file.ends_with("b-refused.json") && error.reason.contains(reason);
+        assert!(named, "{error}");
         assert_eq!(
             stub.calls, 0,
-            "{dir}: no provider call precedes the refusal"
+            "{error}: no provider call precedes the refusal"
         );
     }
 }

@@ -83,6 +83,8 @@ pub enum Fault {
     SharedKey,
     StoresNoPair,
     RevisionOutOfBounds,
+    LongKey,
+    LongScope,
     DropsRefusalIds,
 }
 
@@ -160,6 +162,7 @@ impl Stub {
 
     fn key(&mut self) -> String {
         let key = match self.issued_keys.len() {
+            _ if self.is(Fault::LongKey) => "k".repeat(513),
             0 if self.unwritten_keys => UNWRITTEN_KEY.to_owned(),
             n if self.unwritten_keys => format!("{UNWRITTEN_KEY}-{n}"),
             n => format!("stub-key-{n}"),
@@ -268,6 +271,7 @@ impl Provider for Stub {
                 rationale,
             } => {
                 self.row(key, *held)?;
+                let rekeys = self.is(Fault::Rekeys);
                 let revision = if self.is(Fault::KeepsRevision) {
                     *held
                 } else {
@@ -277,12 +281,13 @@ impl Provider for Stub {
                 row.revision = revision;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
-                let key = if self.is(Fault::Rekeys) {
-                    format!("{key}-rekeyed")
-                } else {
-                    key.clone()
-                };
-                Ok(Some(Stored { key, revision }))
+                if rekeys {
+                    row.key = format!("{key}-rekeyed");
+                }
+                Ok(Some(Stored {
+                    key: row.key.clone(),
+                    revision,
+                }))
             }
             Statement::Retire { key, revision } => {
                 self.row(key, *revision)?.live = false;
@@ -361,10 +366,10 @@ impl Provider for Stub {
             listed: listed.clone(),
         };
         self.gateways.insert(gateway.into(), binding);
-        let principal = if self.is(Fault::WrongPrincipal) {
-            "another".into()
-        } else {
-            request.principal.clone()
+        let principal = match self.fault {
+            Some(Fault::WrongPrincipal) => "another".into(),
+            Some(Fault::LongScope) => "p".repeat(257),
+            _ => request.principal.clone(),
         };
         Ok(answer(BindBody::Bound {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
