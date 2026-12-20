@@ -480,8 +480,9 @@ impl Client {
             bridge: Mutex::new(BridgeJoin::Thread(bridge)),
             bridge_wake,
         });
-        // The owner exists before the tasks, so every way out of this function,
-        // a drop at either slot await among them, retires the generation.
+        // The owner exists before the tasks, so every way out of this function
+        // short of the `Ok` return, a drop at either slot await among them,
+        // retires the generation.
         let client = Self {
             inner: Arc::clone(&inner),
         };
