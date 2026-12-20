@@ -1,5 +1,5 @@
 import * as childProcess from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
@@ -12,6 +12,7 @@ import {
     resolveModelRefForPi,
 } from "@eidnara/opencode/shared/harness-provider-map";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import type {
     SubagentProgressEvent,
     SubagentRunner,
@@ -114,9 +115,14 @@ const TERMINAL_DRAIN_GRACE_MS = 2_000;
 
 export const EIDNARA_PI_SUBAGENT_ENV = "EIDNARA_PI_SUBAGENT";
 
+const MAX_MANIFEST_BYTES = 256 * 1024;
+
 function packageRootIsOmp(packageRoot: string): boolean {
     try {
-        const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf-8")) as {
+        // A manifest is read only where it is a regular file of bounded size.
+        const manifest = JSON.parse(
+            readRegularFileSync(join(packageRoot, "package.json"), MAX_MANIFEST_BYTES),
+        ) as {
             name?: unknown;
         };
         return manifest.name === "@oh-my-pi/pi-coding-agent";
