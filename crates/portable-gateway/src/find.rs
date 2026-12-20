@@ -153,6 +153,13 @@ impl Row {
                     && text(&decision.payload.rationale)
             })
     }
+
+    /// The label Find and Read answer the row with: `inferred` for a row the read marks, and none for any other.
+    /// The read's mark does not say which caution the store holds the record under, so a stale or a disputed
+    /// record is answered `inferred` as well.
+    pub(crate) fn label(&self) -> Option<Label> {
+        self.labeled.then_some(Label::Inferred)
+    }
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -247,13 +254,20 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .collect()
 }
 
-/// The time a Find has left at the clock's present instant.
+/// The time a Find or a Read has left at the clock's present instant.
 pub(crate) struct Budget<'a> {
-    pub(crate) deadline: Instant,
-    pub(crate) clock: &'a Clock,
+    deadline: Instant,
+    clock: &'a Clock,
 }
 
-impl Budget<'_> {
+impl<'a> Budget<'a> {
+    /// The one budget of a request received at `received` on `clock`, which ends `deadline_ms` later; `None` where
+    /// the clock holds no such instant.
+    pub(crate) fn starting(received: Instant, deadline_ms: u32, clock: &'a Clock) -> Option<Self> {
+        let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
+        Some(Self { deadline, clock })
+    }
+
     pub(crate) fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
     }
@@ -289,13 +303,9 @@ pub(crate) async fn search<D: Daemon>(
     if terms.is_empty() {
         return (Vec::new(), COMPLETE);
     }
-    let Some(deadline) = received
-        .at
-        .checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock) else {
         return (Vec::new(), Coverage::Unavailable);
     };
-    let budget = Budget { deadline, clock };
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
@@ -363,8 +373,8 @@ pub(crate) async fn search<D: Daemon>(
     (results, gap.map_or(COMPLETE, partial))
 }
 
-/// The daemon was lost during a Find: a call's connection ended while the budget lasted, or the daemon no longer
-/// accepts the route's root. The whole Find then answers
+/// The daemon was lost during a Find or a Read: a call's connection ended while the budget lasted, or the daemon no
+/// longer accepts the route's root. The whole operation then answers
 /// `unavailable`, on a later call as on the first.
 pub(crate) struct Lost;
 
@@ -478,11 +488,11 @@ async fn keys<D: Daemon>(
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(Some(labeled)) => results.push(FindResult {
+            Some(Some(label)) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label: labeled.then_some(Label::Inferred),
+                label,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
         }
@@ -513,8 +523,9 @@ pub(crate) async fn lookup<D: Daemon>(
 struct Keyed {
     memory: Memory,
     first_id: String,
-    /// A read by id determines whether the daemon serves the head.
-    served: Option<Option<bool>>,
+    /// What a read by id says of the head: nothing yet, that the daemon no longer serves it as it was scanned, or
+    /// the label it is served with.
+    served: Option<Option<Option<Label>>>,
 }
 
 async fn served<D: Daemon>(
@@ -559,7 +570,7 @@ async fn served<D: Daemon>(
             };
             let revision = u64::try_from(head.object.source_revision);
             let same = head.in_contract() && revision == Ok(keyed.memory.revision);
-            keyed.served = Some(same.then_some(head.labeled));
+            keyed.served = Some(same.then(|| head.label()));
             progressed = true;
         }
         if !heads.truncated || !progressed {

@@ -3,11 +3,9 @@
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use portable_contract::{
-    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
-};
+use portable_contract::{KEY_BYTES, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope};
 
 use crate::find::{Budget, Chain, Clock, Row, lookup, page};
 use crate::route::{Daemon, Rows};
@@ -21,11 +19,9 @@ pub(crate) async fn read<D: Daemon>(
     request: &ReadRequest,
     received: Instant,
 ) -> ReadOutcome {
-    let Some(deadline) = received.checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let Some(budget) = Budget::starting(received, request.deadline_ms, clock) else {
         return ReadOutcome::Unavailable;
     };
-    let budget = Budget { deadline, clock };
     answer(daemon, route, &budget, request)
         .await
         .filter(|_| !budget.left().is_zero())
@@ -145,7 +141,7 @@ async fn resolve<D: Daemon>(
 /// another revision; else the content of that same row.
 fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
     let revision = u64::try_from(row.object.source_revision).ok();
-    let label = row.labeled.then_some(Label::Inferred);
+    let label = row.label();
     let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
