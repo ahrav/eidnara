@@ -6,6 +6,7 @@ import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -222,6 +223,21 @@ describe("Pi status dialog", () => {
             expect(text()).toContain("HistorySummarizer: idle");
         } finally {
             dispose();
+        }
+    });
+
+    it("renders the memory notice its project settings carry, and none without one", async () => {
+        const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
+        for (const memoryNotice of [notice, undefined]) {
+            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
+            expect(text()).toContain("AWS credentials:");
         }
     });
 
