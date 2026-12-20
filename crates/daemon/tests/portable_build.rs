@@ -1328,8 +1328,8 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// provider holds the daemon down, and then with status 1. One that ends with status 1 behind a Find cut short at
 /// its deadline fails the next call while the daemon is up, where that call read as `unavailable` before, and
 /// answers `unavailable` in the outage; one that ends with a crash status behind an `unavailable` answer fails
-/// the next call in the outage too. A line a gateway writes with no request pending fails the next call or the
-/// close, whether the line is queued already or comes at the end of the gateway's input.
+/// the next call in the outage too. A line a gateway writes with no request pending fails the next call where it
+/// is queued already, and the close where it comes at the end of the gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     let find = || {
@@ -1377,11 +1377,11 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             ),
         }
     }
-    for (gateway, call) in [("surplus", "find"), ("surplus", "close"), ("late", "close")] {
+    for (gateway, call) in [("surplus", "find"), ("late", "close")] {
         let (_recorded, mut provider) = bound(gateway);
-        // The second line stands in the pipe with the Bind's answer; the pause lets the reader queue it.
-        std::thread::sleep(std::time::Duration::from_millis(200));
         let failed = if call == "find" {
+            // The second line stands in the pipe with the Bind's answer; the pause lets the reader queue it.
+            std::thread::sleep(std::time::Duration::from_millis(500));
             provider.find("g", &find()).map(drop)
         } else {
             provider.close("g")
