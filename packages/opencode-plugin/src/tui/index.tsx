@@ -779,6 +779,12 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
+            {s().memoryNotice && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().warning}>{s().memoryNotice}</text>
+                </box>
+            )}
+
             {/* Error (full width, conditional) */}
             {s().lastTransformError && (
                 <box marginTop={1} width="100%">
