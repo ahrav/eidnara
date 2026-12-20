@@ -308,6 +308,38 @@ describe("Pi status dialog", () => {
         expect(text()).not.toContain("42.0%");
     });
 
+    it("labels the history block's budget as history compression on its own row", async () => {
+        // A 100,000-token limit and a 0.15 history share give 13,500 tokens at 90% and 9,750 at 65%.
+        for (const [executeThresholdPercentage, row] of [
+            [90, /^│ History compression budget ~13\.5K tok \(50% used\) +│$/],
+            [65, /^│ History compression budget ~9\.8K tok \(69% used\) +│$/],
+        ] as const) {
+            const { ctx, rows } = renderingContext("ses-status-compression-budget", 78);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), executeThresholdPercentage, historyBudgetPercentage: 0.15 },
+                daemonSource({ ...DAEMON_STATUS, history_segment_tokens: 6_750 }),
+            );
+            const budgetRows = rows().filter((line) => line.includes("budget ~"));
+            expect(budgetRows).toHaveLength(1);
+            expect(budgetRows[0]).toMatch(row);
+            expect(rows().some((line) => line.includes("Budget ~"))).toBe(false);
+        }
+    });
+
+    it("omits the history compression budget row when no context limit is known", async () => {
+        const { ctx, rows, text } = renderingContext("ses-status-no-compression-budget", 78);
+        await showStatusDialog(
+            fakePi,
+            { ...ctx, getContextUsage: () => undefined } as never,
+            deps(),
+        );
+        expect(text()).toContain("0 / ? tokens");
+        expect(rows().some((line) => line.includes("History block ~0 tok"))).toBe(true);
+        expect(rows().some((line) => line.includes("History compression budget"))).toBe(false);
+    });
+
     it("scales estimated buckets so the legend never exceeds the reported input total", () => {
         const sessionId = "ses-status-bucket-overflow";
         // A long system prompt estimates to far more than the 100 reported input tokens.
