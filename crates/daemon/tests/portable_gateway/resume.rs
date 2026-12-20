@@ -710,3 +710,278 @@ async fn a_find_of_a_held_scan_sends_no_page_that_its_time_left_cannot_hold() {
         "each page asked once"
     );
 }
+
+/// The snapshot every page of [`InMemory`] is read at.
+const AS_OF: u64 = 90;
+
+/// A store held in memory behind the seam: rows in the daemon's wire shape and serving order, served
+/// `page_rows` to a page, each object the head of its own chain under the key `key-<id>`. It counts the rows it
+/// serves to scans.
+#[derive(Clone)]
+struct InMemory {
+    rows: Arc<Vec<Value>>,
+    page_rows: usize,
+    scanned: Arc<AtomicUsize>,
+}
+
+impl InMemory {
+    fn place(row: &Value) -> (u64, &str) {
+        let object = &row["object"];
+        (
+            object["created_commit_seq"].as_u64().unwrap(),
+            object["object_id"].as_str().unwrap(),
+        )
+    }
+
+    fn page(rows: Vec<Value>, truncated: bool) -> Vec<u8> {
+        let page = json!({
+            "gated": false,
+            "known_as_of": AS_OF,
+            "rows": rows,
+            "state": {"kind": "available"},
+            "tip": AS_OF,
+            "truncated": truncated,
+        });
+        serde_json::to_vec(&page).unwrap()
+    }
+
+    /// The page of a scan that begins at `from`.
+    fn scan(&self, from: usize) -> Vec<u8> {
+        let to = self.rows.len().min(from + self.page_rows);
+        self.scanned.fetch_add(to - from, Ordering::SeqCst);
+        Self::page(self.rows[from..to].to_vec(), to < self.rows.len())
+    }
+}
+
+impl Seam for InMemory {
+    type Route = ();
+
+    async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+        Ok(())
+    }
+
+    async fn read(
+        &self,
+        _route: &(),
+        rows: Rows<'_>,
+        _limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        Ok(match rows {
+            Rows::Tip => self.scan(0),
+            Rows::Next(next) => {
+                assert_eq!(
+                    next.as_of, AS_OF,
+                    "a later page reads the first page's snapshot"
+                );
+                let behind = |row: &Value| {
+                    let (seq, id) = Self::place(row);
+                    seq < next.created_commit_seq
+                        || (seq == next.created_commit_seq && id > next.object_id.as_str())
+                };
+                let from = self.rows.iter().position(behind);
+                self.scan(from.unwrap_or(self.rows.len()))
+            }
+            Rows::Objects { ids, .. } => {
+                let asked = |row: &&Value| ids.contains(&Self::place(row).1);
+                Self::page(self.rows.iter().filter(asked).cloned().collect(), false)
+            }
+        })
+    }
+
+    async fn chain(
+        &self,
+        _route: &(),
+        ids: &[&str],
+        _limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let chains: Vec<Value> = ids
+            .iter()
+            .map(|id| {
+                json!({
+                    "state": "resolved",
+                    "first_id": format!("key-{id}"),
+                    "head_id": id,
+                    "head_first_id": format!("key-{id}"),
+                    "head_revision": 1,
+                    "head_live": true,
+                })
+            })
+            .collect();
+        let answer = json!({"chains": chains, "state": {"kind": "available"}});
+        Ok(serde_json::to_vec(&answer).unwrap())
+    }
+}
+
+/// A generator of the test's own: SplitMix64, so a failing case is named by its number alone.
+struct Generated(u64);
+
+impl Generated {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    /// A number from `low` to `high`, both among them.
+    fn within(&mut self, low: usize, high: usize) -> usize {
+        low + usize::try_from(self.next() % u64::try_from(high - low + 1).unwrap()).unwrap()
+    }
+}
+
+/// One generated memory, as the model below ranks it.
+struct Modelled {
+    id: String,
+    seq: u64,
+    terms: usize,
+}
+
+/// On 400 generated stores, each with its own page size, scan bound and limit: the resumed Finds are as many as
+/// the store's memories over the bound, rounded up; the answer of each is the top, by a ranking written here, of
+/// the memories the scan has read by then, `partial` with `scan_bound` until the last and `complete` there; the
+/// last equals today's Find with no bound; and the scans were served no more rows than the store holds and one
+/// page for each Find beside them.
+///
+/// The stores hold rows of one commit and of several, memories of no term, and rows that are no memory, which a
+/// bound does not count. Rejects, beside the defects of the tests above: a scan that counts every row toward the
+/// bound; a scan that goes on a page too far or a row too early.
+#[tokio::test]
+async fn resumed_finds_answer_the_top_of_the_rows_read_so_far_on_generated_stores() {
+    let scratch = tempfile::tempdir().unwrap();
+    let config = || {
+        GatewayConfig::new(scratch.path().join("connection.json"))
+            .with_home(None)
+            .with_reserved_probe(scratch.path().join("no-reserved-path"))
+    };
+    let words = ["alpha", "beta", "gamma"];
+    let (mut stores_past_a_bound, mut stores_of_other_rows) = (0, 0);
+    for case in 0..400u64 {
+        let mut generated = Generated(case);
+        let count = generated.within(0, 40);
+        let mut seq = 80u64;
+        let mut rows = Vec::new();
+        let mut memories: Vec<Modelled> = Vec::new();
+        for index in 0..count {
+            seq -= u64::try_from(generated.within(0, 1)).unwrap();
+            let id = format!("m{index:03}");
+            let held: Vec<&str> = words
+                .iter()
+                .copied()
+                .filter(|_| generated.within(0, 2) == 0)
+                .collect();
+            let text = format!("row {}", held.join(" "));
+            let memory = generated.within(0, 6) != 0;
+            rows.push(json!({
+                "decision": {"decision_kind": "DECISION", "payload": {"rationale": "", "summary": text}},
+                "labeled": true,
+                "object": {
+                    "created_commit_seq": seq,
+                    "domain_id": if memory { "memory" } else { "other" },
+                    "invalidated_commit_seq": null,
+                    "object_id": id,
+                    "object_kind": "decision",
+                    "sensitivity": "normal",
+                    "source_id": "eidnara_memory",
+                    "source_kind": "assistant",
+                    "source_revision": 1,
+                    "superseded_by": null,
+                },
+                "scope_id": "project:scope",
+                "token": {"known_as_of": AS_OF, "object_id": id},
+                "visibility": "labeled",
+            }));
+            if memory {
+                memories.push(Modelled {
+                    id,
+                    seq,
+                    terms: held.len(),
+                });
+            }
+        }
+        let bound = generated.within(1, memories.len() + 1);
+        let limit = generated.within(1, 4);
+        let store = InMemory {
+            rows: Arc::new(rows),
+            page_rows: generated.within(1, 7),
+            scanned: Arc::new(AtomicUsize::new(0)),
+        };
+        // The model: the memories read so far that hold a term, more terms first, then the newer commit, then the
+        // lower id, cut at the limit.
+        let top = |read: usize| {
+            let mut ranked: Vec<&Modelled> =
+                memories[..read].iter().filter(|m| m.terms > 0).collect();
+            ranked.sort_by(|a, b| (b.terms, b.seq, &a.id).cmp(&(a.terms, a.seq, &b.id)));
+            ranked
+                .into_iter()
+                .take(limit)
+                .map(|m| json!({"source": "memory", "key": format!("key-{}", m.id), "revision": 1, "label": "inferred"}))
+                .collect::<Vec<_>>()
+        };
+
+        let mut gateway = Gateway::with_daemon(config(), store.clone())
+            .with_clock(start)
+            .with_scan_bound(bound);
+        let handle = handle_of(
+            &gateway
+                .bind(&bind_request("b-1", &[1], WORKSPACE, "p-1"))
+                .await,
+        );
+        let request = request(&handle, "alpha beta gamma", u32::try_from(limit).unwrap());
+        let received = Received {
+            at: start(),
+            ..Received::now()
+        };
+        let mut answers = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let (answer, next) = gateway
+                .find_resumable(&request, received, token.as_deref())
+                .await;
+            answers.push(value(&answer));
+            token = next;
+            if token.is_none() {
+                break;
+            }
+            assert!(answers.len() <= count, "case {case}: the scan does not end");
+        }
+        let finds = memories.len().div_ceil(bound).max(1);
+        assert_eq!(answers.len(), finds, "case {case}");
+        for (index, answer) in answers.iter().enumerate() {
+            let read = memories.len().min((index + 1) * bound);
+            let report = if index + 1 == finds {
+                complete()
+            } else {
+                partial("scan_bound")
+            };
+            assert_eq!(
+                answer,
+                &found(top(read), report),
+                "case {case}, Find {index}"
+            );
+        }
+        let served = store.scanned.load(Ordering::SeqCst);
+        assert!(
+            served <= count + finds * store.page_rows,
+            "case {case}: {served} rows served of {count}"
+        );
+
+        let mut unbounded = Gateway::with_daemon(config(), store.clone()).with_clock(start);
+        let handle = handle_of(
+            &unbounded
+                .bind(&bind_request("b-1", &[1], WORKSPACE, "p-1"))
+                .await,
+        );
+        let whole = value(
+            &unbounded
+                .find(&request_of(&handle, &request), received)
+                .await,
+        );
+        assert_eq!(&whole, answers.last().unwrap(), "case {case}");
+        stores_past_a_bound += usize::from(finds > 1);
+        stores_of_other_rows += usize::from(memories.len() < count);
+    }
+    // The states the property needs occur: scans of more than one Find, and rows the bound does not count.
+    assert!(stores_past_a_bound >= 100, "{stores_past_a_bound}");
+    assert!(stores_of_other_rows >= 100, "{stores_of_other_rows}");
+}
