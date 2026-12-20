@@ -369,10 +369,6 @@ fn bind_refuses_what_its_fields_do_not_allow() {
         bind_with(r#"["memory"]"#, r#"["m\u00e9moire"]"#),
         bind_with(r#"["find","read"]"#, r#"["find",""]"#),
         bind_with(r#""s-3""#, r#""s-3","existing_project":true"#),
-        bind_with(
-            r#""s-3""#,
-            r#""s-3","directory":"/w","existing_project":false"#,
-        ),
         bind_with(r#""s-3""#, r#""s-3","directory":"work/app""#),
         bind_with(r#""s-3""#, r#""s-3","directory":"/a\u0000b""#),
         bind_with(
@@ -554,4 +550,61 @@ fn candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes(
         panic!("a Find line decodes as Find")
     };
     assert_eq!(find.candidates.map(|candidates| candidates.len()), Some(2));
+}
+
+#[test]
+fn a_false_statement_reads_as_absent_and_maps_nothing() {
+    let unmapped = decode_request(BIND.as_bytes()).unwrap();
+    let with_false = BIND.replace(r#""s-3""#, r#""s-3","existing_project":false"#);
+    assert_eq!(decode_request(with_false.as_bytes()), Ok(unmapped));
+    let directory = BIND.replace(r#""s-3""#, r#""s-3","directory":"/w""#);
+    let directory_and_false = BIND.replace(
+        r#""s-3""#,
+        r#""s-3","directory":"/w","existing_project":false"#,
+    );
+    let Ok(Request::Bind(bind)) = decode_request(directory_and_false.as_bytes()) else {
+        panic!("{directory_and_false} is refused")
+    };
+    assert!(!bind.existing_project);
+    assert_eq!(Request::Bind(bind), decoded(&directory));
+    refused_echoing(
+        &BIND.replace(
+            r#""s-3""#,
+            r#""s-3","existing_project":false,"existing_project":false"#,
+        ),
+        "b-1",
+    );
+}
+
+#[test]
+fn an_escape_of_a_surrogate_outside_a_pair_is_no_text() {
+    let Request::Find(find) = decoded(&find_with("1", "10", r"\ud83d\ude00")) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.query, "\u{1f600}");
+    assert_eq!(find.query.len(), 4);
+    let pairs = r"\ud83d\ude00".repeat(1024);
+    decoded(&find_with("1", "10", &pairs));
+    refused_with_id(&find_with("1", "10", &format!("{pairs}q")));
+    // In a value the id is still read; in the id or in a member name of either object it is not.
+    refused_with_id(&find_with("1", "10", r"q\ud800"));
+    refused_with_id(&find_with("1", "10", r"\ude00q"));
+    refused_without_id(&READ.replace("r-1", r"r-1\ud800"));
+    refused_without_id(&READ.replace(r#""key":"k""#, r#""key":"k","x\ud800":1"#));
+    refused_without_id(&READ.replace(r#"{"read":"#, r#"{"re\ud800ad":"#));
+}
+
+#[test]
+fn white_space_and_a_carriage_return_before_the_line_feed_are_allowed() {
+    for line in [
+        format!("{READ}\r\n"),
+        format!("{READ} \t\n"),
+        format!("{READ}\r"),
+    ] {
+        assert_eq!(
+            decode_request(line.as_bytes()),
+            decode_request(READ.as_bytes()),
+            "{line:?}"
+        );
+    }
 }

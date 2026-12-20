@@ -8,7 +8,8 @@
 //! fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
-//! within one version. A release of this crate that adds a public field raises its minor version.
+//! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
+//! of the version never sends it. A release of this crate that adds a public field raises the minor version.
 
 #![forbid(unsafe_code)]
 

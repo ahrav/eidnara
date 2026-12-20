@@ -212,6 +212,8 @@ pub struct BindAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BindBody {
+    /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
+    /// meanings in every version, so a host of any version learns from them which versions a build serves.
     Refused {
         #[serde(deserialize_with = "word")]
         refusal: Refusal,
@@ -294,19 +296,22 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The results match a read of every source record visible to the binding.
+    /// The results are those that the provider's own ranking of every source record visible to the binding
+    /// gives at the request's limit.
     Complete {
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// `gap` names the reason some visible records remain unread, so more records may match.
+    /// The provider does not vouch that its results equal a full read's, for the one reason `gap` names, so
+    /// more records may match.
     Partial {
-        #[serde(default = "unrecognized_gap", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         gap: Gap,
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// The binding does not allow the source, or the build does not serve it.
+    /// Bind's `sources` does not list the source, the build does not serve it, or the build serves it for
+    /// another operation than Find.
     Denied,
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
@@ -320,8 +325,7 @@ pub enum Gap {
     ScanBound,
     Deadline,
     ReadInterrupted,
-    /// Decoded from a gap word this crate does not know, or from a partial report with no gap; the coverage
-    /// stays partial. It is never encoded.
+    /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -331,17 +335,9 @@ pub enum Gap {
 #[non_exhaustive]
 pub enum Freshness {
     Current,
-    /// Decoded also from a freshness word this crate does not know, or from a report with none: not current.
+    /// Decoded also from a freshness word this crate does not know, which reads as not current.
     #[serde(other)]
     Stale,
-}
-
-fn unrecognized_gap() -> Gap {
-    Gap::Unrecognized
-}
-
-fn not_current() -> Freshness {
-    Freshness::Stale
 }
 
 /// The caution the store serves a record with; a record with no caution carries no label.
