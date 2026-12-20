@@ -397,9 +397,9 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
-        AdmissionEvent, AdmissionRequest, DecisionPayload, DecisionSpec, Dimension, EventKind,
-        ObservationPayload, ObservationSpec, ScopeTermFilter, ServingPosition, SourceClass,
-        Surface, TaintClass, VisibleRow,
+        AdmissionEvent, AdmissionRequest, ChunkRow, DecisionPayload, DecisionSpec, Dimension,
+        EventKind, ObservationPayload, ObservationSpec, ScopeTermFilter, ServingPosition,
+        SourceClass, Surface, TaintClass, VisibleRow,
     };
 
     fn scope_with(scope_id: &str, term: ScopeTermSpec) -> ScopeSpec {
@@ -580,13 +580,13 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     let tip = store.tip().unwrap();
 
     // Every row of the chunk reads under a project term, chunk after chunk from the last row served, each chunk
-    // within `payload_budget`.
+    // within `payload_budget`, and the number of chunks read.
     let read_within = |requested: i64, value: &str, min_rows: usize, payload_budget: u64| {
-        let mut served: Vec<VisibleRow> = Vec::new();
-        loop {
-            let after = served.last().map(|row| ServingPosition {
-                created_commit_seq: row.object.created_commit_seq,
-                object_id: &row.object.object_id,
+        let mut served: Vec<ChunkRow> = Vec::new();
+        for chunks in 1.. {
+            let after = served.last().map(|entry| ServingPosition {
+                created_commit_seq: entry.row.object.created_commit_seq,
+                object_id: &entry.row.object.object_id,
             });
             let chunk = store
                 .visible_chunk_as_of_in_scope(
@@ -601,15 +601,25 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                     }),
                 )
                 .unwrap();
+            // A chunk that leaves rows unread holds a row to continue from.
+            assert!(
+                chunk.exhausted || !chunk.rows.is_empty(),
+                "{value} {min_rows}"
+            );
             let exhausted = chunk.exhausted;
-            served.extend(chunk.rows.into_iter().map(|entry| entry.row));
+            served.extend(chunk.rows);
             if exhausted {
-                return served;
+                return (served, chunks);
             }
         }
+        unreachable!()
     };
-    let read = |requested: i64, value: &str, min_rows: usize| {
+    let read = |requested: i64, value: &str, min_rows: usize| -> Vec<VisibleRow> {
         read_within(requested, value, min_rows, u64::MAX)
+            .0
+            .into_iter()
+            .map(|entry| entry.row)
+            .collect()
     };
     let ids = |rows: &[VisibleRow]| -> Vec<String> {
         rows.iter()
@@ -666,9 +676,17 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         sorted(walked.map(str::to_string).to_vec())
     );
     // Seven rows name a scope that can match `one`. A chunk they cannot fill is read by their commits, also
-    // when a payload budget of one byte ends each chunk at its first commit; a chunk they can fill walks.
+    // when a payload budget of one byte ends each chunk at a commit; a chunk they can fill walks.
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
-    assert_eq!(ids(&read_within(tip, "one", 100, 1)), by_commits);
+    let (budgeted, chunks) = read_within(tip, "one", 100, 1);
+    assert!(chunks > 1, "{chunks}");
+    assert_eq!(
+        ids(&budgeted
+            .into_iter()
+            .map(|entry| entry.row)
+            .collect::<Vec<_>>()),
+        by_commits
+    );
     assert_eq!(ids(&read(tip, "one", 7)), by_commits);
     for min_rows in [1, 2, 3, 6] {
         assert_eq!(
@@ -677,6 +695,41 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             "min_rows {min_rows}"
         );
     }
+    // Each row read by the commits, the observation among them, is the row the walk serves, decision included.
+    let (walked_rows, _) = read_within(tip, "one", 1, u64::MAX);
+    let (commit_rows, _) = read_within(tip, "one", 100, u64::MAX);
+    assert_eq!(
+        commit_rows,
+        walked_rows
+            .into_iter()
+            .filter(|entry| by_commits.contains(&entry.row.object.object_id.as_str()))
+            .collect::<Vec<ChunkRow>>()
+    );
+    // `two` names five decisions and no observation: five rows cannot fill a chunk of five and are read by their
+    // commits; they can fill a chunk of four, which walks and serves the rows with no scope and the `branch` row.
+    assert_eq!(
+        ids(&read(tip, "two", 5)),
+        [
+            "d-two-3",
+            "d-ranged-1",
+            "d-redacted-1",
+            "d-two-2",
+            "d-two-1"
+        ]
+    );
+    assert_eq!(
+        ids(&read(tip, "two", 4)),
+        [
+            "d-two-3",
+            "d-branch-1",
+            "d-ranged-1",
+            "d-redacted-1",
+            "d-none-2",
+            "d-none-1",
+            "d-two-2",
+            "d-two-1"
+        ]
+    );
     // Before its retirement the snapshot holds `d-one-1`, the one row of its scope in its commit.
     assert_eq!(
         ids(&read(before_retirement, "one", 100)),
@@ -774,7 +827,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         }
     }
     // The 40 rows of `filler` outnumber the rest of the store, so its read walks and serves every row the full
-    // read keeps, the rows with no scope among them.
+    // read keeps: the 40, the two rows with no scope, and the `branch`, `ranged` and `redacted` rows.
     let filler = ids(&read(tip, "filler", 100));
     assert_eq!(filler.len(), 45);
     assert!(filler.contains(&"d-none-1".to_string()));

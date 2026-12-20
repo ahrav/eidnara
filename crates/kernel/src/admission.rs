@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "22b2d74e8b694c53c49f4c93dd558ce0322dd64af8a56b85db31f6c46c73e369";
+    "9191e1ee70f976d28e48dc93758ba39f3eabb2e96d718a7b9d6c931ff326a256";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3253,9 +3253,10 @@ impl KernelStore {
     ///
     /// With a `scope` term, the chunk holds, in the same order, every row whose own scope can match the term; a
     /// row with no scope, or whose scope has no term on the dimension, may be left out. Where the rows that name
-    /// a matching scope cannot fill the chunk and are no more than the store's other rows, the read visits only
-    /// the commits that created them, so its cost follows those commits whatever other commits hold, and
-    /// `exhausted` says that those commits hold no row after the chunk. Otherwise it walks every commit.
+    /// a matching scope are at most `min_rows` and no more than the store's other rows, the read visits only the
+    /// commits that created them, so its cost follows those commits whatever other commits hold: it serves a row
+    /// it may leave out only where the row shares such a commit, and `exhausted` says that those commits hold no
+    /// row after the chunk. Otherwise it walks every commit.
     pub fn visible_chunk_as_of_in_scope(
         &self,
         surface: Surface,
@@ -3812,7 +3813,7 @@ pub(crate) enum ServedSelection<'a> {
     Page(i64),
     /// [`Self::Page`] over the commits that created a decision or an observation whose scope can match the
     /// bound scope term. The statement seeks those commits in the registry's commit index, so its cost follows
-    /// the rows of those commits and not the rows of the store.
+    /// the rows of those commits and not the decisions and observations of other scopes.
     ScopedPage(i64),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
@@ -3876,54 +3877,64 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     let s_trigger = trigger_sensitivity_sql("s.trigger_object_id");
     let s_trigger_evidence = trigger_evidence_sensitivity_sql("s.trigger_object_id");
     let support_evidence = strictest_support_evidence_sql("dec.decision_id");
-    // A scope with no term on the requested dimension matches every value of it in `scope_matches`, so the filter keeps that row too.
     let matching_scopes = matching_scopes_sql();
-    // The page statement orders by the registry's commit index read backwards, so the planner walks
-    // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
-    // every index column, so the rows of one object are adjacent whatever plan serves the order.
     // A row the scope predicate keeps for a matching scope is a decision or an observation that names it, so
     // the commits that created those rows hold every such row. Rows the predicate keeps for another reason, a
     // row with no scope or a scope with no term on the dimension, are read only where they share such a commit.
-    let scoped_commits = format!(
-        "o.created_commit_seq IN (
-                    SELECT n.created_commit_seq FROM decisions nd
-                    JOIN object_registry n ON n.object_id=nd.object_id
+    // The list names its indexes and its join order, and the outer snapshot bound is no index term, so the
+    // planner lists the commits through the scope indexes and seeks each in the commit index whatever
+    // statistics a store holds.
+    let scoped_commits = || {
+        format!(
+            "o.created_commit_seq IN (
+                    SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nd.object_id
                     WHERE nd.scope_id IN ({matching_scopes})
                       AND n.created_commit_seq<=:created_at_or_before
-                    UNION
-                    SELECT n.created_commit_seq FROM observations nb
-                    JOIN object_registry n ON n.object_id=nb.object_id
+                    UNION ALL
+                    SELECT n.created_commit_seq FROM observations nb INDEXED BY idx_observations_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nb.object_id
                     WHERE nb.scope_id IN ({matching_scopes})
                       AND n.created_commit_seq<=:created_at_or_before) AND"
-    );
-    let (ids_predicate, decision_columns, order) = match selection {
-        ServedSelection::Named(_) => (
-            "o.object_id IN (SELECT value FROM json_each(:ids)) AND",
-            String::new(),
-            "",
-        ),
-        ServedSelection::All => ("", String::new(), ""),
-        ServedSelection::DomainDecisions(_) => (
-            "o.domain_id=:domain_id AND o.object_kind='decision' AND",
-            String::new(),
-            "",
-        ),
-        ServedSelection::Page(_) | ServedSelection::ScopedPage(_) => (
-            if matches!(selection, ServedSelection::ScopedPage(_)) {
-                scoped_commits.as_str()
-            } else {
-                "o.created_commit_seq<=:created_at_or_before AND"
-            },
-            format!(
-                ",dec.created_commit_seq AS dec_created_commit_seq,
+        )
+    };
+    let snapshot_column = match selection {
+        ServedSelection::ScopedPage(_) => "+o.created_commit_seq",
+        _ => "o.created_commit_seq",
+    };
+    let page_columns = || {
+        format!(
+            ",dec.created_commit_seq AS dec_created_commit_seq,
                     dec.invalidated_commit_seq AS dec_invalidated_commit_seq,
                     length(dec.decision_payload) AS dec_payload_bytes,
                     CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
                          THEN dec.decision_payload END AS dec_decision_payload,
                     dec.decision_kind AS dec_decision_kind"
-            ),
-            "ORDER BY o.created_commit_seq DESC,o.invalidated_commit_seq DESC,o.object_id DESC",
+        )
+    };
+    // The page statement orders by the registry's commit index read backwards, so the planner walks
+    // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
+    // every index column, so the rows of one object are adjacent whatever plan serves the order.
+    let page_order =
+        "ORDER BY o.created_commit_seq DESC,o.invalidated_commit_seq DESC,o.object_id DESC";
+    let (ids_predicate, decision_columns, order) = match selection {
+        ServedSelection::Named(_) => (
+            "o.object_id IN (SELECT value FROM json_each(:ids)) AND".to_string(),
+            String::new(),
+            "",
         ),
+        ServedSelection::All => (String::new(), String::new(), ""),
+        ServedSelection::DomainDecisions(_) => (
+            "o.domain_id=:domain_id AND o.object_kind='decision' AND".to_string(),
+            String::new(),
+            "",
+        ),
+        ServedSelection::Page(_) => (
+            "o.created_commit_seq<=:created_at_or_before AND".to_string(),
+            page_columns(),
+            page_order,
+        ),
+        ServedSelection::ScopedPage(_) => (scoped_commits(), page_columns(), page_order),
     };
     let (object_joins, scope_expr, cited_expr) = match selection {
         ServedSelection::DomainDecisions(_) => (
@@ -3941,6 +3952,8 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             "COALESCE(dec.evidence_id,obs.evidence_id)",
         ),
     };
+    // The scope predicate keeps a row of a matching scope, a row with no scope, and a row whose scope has no term
+    // on the requested dimension: such a scope matches every value of it in `scope_matches`.
     format!(
         "SELECT o.object_id,o.object_kind,o.domain_id,o.source_kind,o.source_id,
                     o.source_revision,o.created_commit_seq,NULL AS invalidated_commit_seq,
@@ -3993,7 +4006,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
              CROSS JOIN admission_decisions d
                ON {own_history}
              WHERE {ids_predicate}
-               o.created_commit_seq<=:governing_as_of
+               {snapshot_column}<=:governing_as_of
                AND (o.invalidated_commit_seq IS NULL
                     OR :governing_as_of<o.invalidated_commit_seq)
                AND (:scope_dimension IS NULL
@@ -4009,7 +4022,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
 
 /// The scopes whose term on `:scope_dimension` can match `:scope_value`.
 fn matching_scopes_sql() -> String {
-    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that row for the caller exactly as it keeps a row whose operator is not `exact` or `set`.
+    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that scope for the caller exactly as it keeps a scope whose operator is not `exact` or `set`.
     let exact_redacted = crate::redaction::sql_contains_redaction_placeholder("t.exact_value");
     let set_redacted = crate::redaction::sql_contains_redaction_placeholder("value");
     // A redacted context value decodes to `Uncertain` against every exact or
@@ -6527,23 +6540,22 @@ mod tests {
         );
     }
 
-    /// A page read by the commits of a scope seeks each such commit in the registry's commit index and reads
-    /// them in index order, so its cost follows the rows of the scope rather than the store's, and it stops
-    /// once the page is gathered as the unscoped page statement does.
+    /// A page read by the commits of a scope lists them through the two scope indexes, seeks each in the
+    /// registry's commit index and reads them in that index's order with no sort of its own, so it stops once
+    /// the page is gathered as the unscoped page statement does. The plan holds on a fresh store and on one
+    /// whose statistics describe many rows of few scopes, under which the planner would otherwise list the
+    /// commits by a scan of the commit index.
     #[test]
     fn a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order() {
         let directory = tempfile::tempdir().unwrap();
         KernelStore::open(directory.path()).unwrap();
-        let connection = rusqlite::Connection::open_with_flags(
-            directory.path().join("kernel.sqlite"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap();
-        let plan = |selection: ServedSelection<'_>| -> Vec<String> {
-            connection
+        let path = directory.path().join("kernel.sqlite");
+        let plan = || -> Vec<(i64, String)> {
+            rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap()
                 .prepare(&format!(
                     "EXPLAIN QUERY PLAN {}",
-                    served_classes_sql(selection)
+                    served_classes_sql(ServedSelection::ScopedPage(0))
                 ))
                 .unwrap()
                 .query_map(
@@ -6553,49 +6565,64 @@ mod tests {
                         ":scope_dimension": "project",
                         ":scope_value": "value",
                     },
-                    |row| row.get::<_, String>(3),
+                    |row| Ok((row.get::<_, i64>(1)?, row.get::<_, String>(3)?)),
                 )
                 .unwrap()
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .unwrap()
         };
-        let registry = |plan: &[String]| -> String {
-            plan.iter()
-                .find(|step| step.contains(" o ") || step.ends_with(" o"))
-                .unwrap_or_else(|| panic!("no plan step for object_registry o in {plan:?}"))
-                .clone()
+        let check = |plan: Vec<(i64, String)>| {
+            let outer: Vec<&str> = plan
+                .iter()
+                .filter(|(parent, _)| *parent == 0)
+                .map(|(_, step)| step.as_str())
+                .collect();
+            assert_eq!(
+                outer[0], "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)",
+                "{plan:?}"
+            );
+            assert!(
+                !outer.iter().any(|step| step.contains("ORDER BY")),
+                "the statement's order must come from the index: {plan:?}"
+            );
+            for step in [
+                "SEARCH nd USING INDEX idx_decisions_scope_fk (scope_id=?)",
+                "SEARCH nb USING INDEX idx_observations_scope_fk (scope_id=?)",
+            ] {
+                assert!(plan.iter().any(|(_, found)| found == step), "{plan:?}");
+            }
         };
-        let sorts = |plan: &[String]| {
-            plan.iter()
-                .filter(|step| step.contains("TEMP B-TREE FOR ORDER BY"))
-                .count()
-        };
-        let page = plan(ServedSelection::Page(0));
-        let scoped = plan(ServedSelection::ScopedPage(0));
-        assert_eq!(
-            registry(&page),
-            "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq<?)"
-        );
-        assert_eq!(
-            registry(&scoped),
-            "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)"
-        );
-        // The statement's own order is read from the index: the only sorts are those of the page statement's
-        // subqueries.
-        assert_eq!(sorts(&scoped), sorts(&page), "{scoped:?}");
-        // The commits are listed from the rows that name a matching scope, through the scope indexes.
-        for step in [
-            "SEARCH nd USING INDEX idx_decisions_scope_fk (scope_id=?)",
-            "SEARCH nb USING INDEX idx_observations_scope_fk (scope_id=?)",
-        ] {
-            assert!(scoped.iter().any(|found| found == step), "{scoped:?}");
-        }
+        check(plan());
+        // Statistics of 401,000 objects in commits of 256, 400,000 decisions in 17 scopes.
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "ANALYZE;
+                 DELETE FROM sqlite_stat1;
+                 INSERT INTO sqlite_stat1(tbl,idx,stat) VALUES
+                   ('object_registry','idx_objects_known_as_of','401000 256 256 1'),
+                   ('object_registry','sqlite_autoindex_object_registry_1','401000 1'),
+                   ('decisions','idx_decisions_scope_fk','400000 23600'),
+                   ('decisions','idx_decisions_known_as_of','400000 256 256 1'),
+                   ('decisions','sqlite_autoindex_decisions_1','400000 1'),
+                   ('decisions','sqlite_autoindex_decisions_2','400000 1'),
+                   ('observations','idx_observations_scope_fk','1000 60'),
+                   ('observations','sqlite_autoindex_observations_1','1000 1'),
+                   ('observations','sqlite_autoindex_observations_2','1000 1'),
+                   ('scope_term','sqlite_autoindex_scope_term_1','17 1 1');",
+            )
+            .unwrap();
+        drop(connection);
+        check(plan());
     }
 
     /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
-    /// store whose oldest commit holds one decision of that project and whose newer commit holds `others`
-    /// decisions of another project.
-    fn scoped_chunk_steps(others: usize, by_commits: bool) -> (usize, usize) {
+    /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
+    /// decisions of another project, four a commit. For the read by commits it also counts the rule's choice
+    /// for the first chunk of a page, and requires that the rule picks the commits.
+    fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
+        // The first chunk of a `kernel.read` page asks for 8,193 rows.
+        const MAX_CHUNK_ROWS: usize = 8193;
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         let intent = |key: &str| crate::CommitIntent {
@@ -6671,15 +6698,18 @@ mod tests {
                 Ok(String::new())
             })
             .unwrap();
-        let newest = store
-            .commit(intent("others"), |envelope| {
-                for index in 0..others {
-                    insert(envelope, format!("other-{index}"), "two")?;
-                }
-                Ok(String::new())
-            })
-            .unwrap()
-            .commit_seq;
+        let mut newest = store.tip().unwrap();
+        for (commit, objects) in (0..others).collect::<Vec<_>>().chunks(4).enumerate() {
+            newest = store
+                .commit(intent(&format!("others-{commit}")), |envelope| {
+                    for index in objects {
+                        insert(envelope, format!("other-{index}"), "two")?;
+                    }
+                    Ok(String::new())
+                })
+                .unwrap()
+                .commit_seq;
+        }
         let term = ScopeTermFilter {
             dimension: Dimension::Project,
             value: "one",
@@ -6688,6 +6718,13 @@ mod tests {
             ChunkScope::Commits(term)
         } else {
             ChunkScope::Walk(Some(term))
+        };
+        let rule = |tx: &Transaction<'_>| {
+            if by_commits {
+                scope_rows_are_few(tx, term, MAX_CHUNK_ROWS)
+            } else {
+                Ok(false)
+            }
         };
         let read = |tx: &Transaction<'_>| {
             served_chunk(
@@ -6702,7 +6739,8 @@ mod tests {
         };
         let (_, measured) = store
             .read_snapshot(newest, |tx, _| {
-                // The first read warms the query path before VM-step counting begins.
+                // The first pass warms the query path before VM-step counting begins.
+                rule(tx)?;
                 read(tx)?;
                 let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
                 let counter = std::sync::Arc::clone(&steps);
@@ -6714,32 +6752,55 @@ mod tests {
                     }),
                 )
                 .map_err(map_sqlite)?;
+                let chosen = rule(tx);
+                let rule_steps = steps.swap(0, Ordering::Relaxed);
                 let chunk = read(tx);
                 tx.progress_handler(0, None::<fn() -> bool>)
                     .map_err(map_sqlite)?;
+                assert_eq!(chosen?, by_commits, "the rule's choice");
                 let (rows, _) = chunk?;
-                Ok((steps.load(Ordering::Relaxed), rows.len()))
+                Ok(ChunkSteps {
+                    rule: rule_steps,
+                    statement: steps.load(Ordering::Relaxed),
+                    rows: rows.len(),
+                })
             })
             .unwrap();
         measured
     }
 
-    /// A chunk read by a scope's commits reads those commits alone: the rows another project keeps in another
-    /// commit add no work to it, while the walk under the same term passes each of them.
+    /// VM steps of the rule's count and of the page statement for one chunk, and the rows it returned.
+    #[derive(Debug, PartialEq)]
+    struct ChunkSteps {
+        rule: usize,
+        statement: usize,
+        rows: usize,
+    }
+
+    /// A chunk read by a scope's commits reads those commits alone: by a count of the statement's steps, and of
+    /// the rule's that chooses it, the rows another project keeps in other commits add no work to it, while the
+    /// walk under the same term passes each of them. The registry's b-tree deepens as it grows, so a seek may
+    /// take a step or two more beside many rows; a cost of each other row or commit takes hundreds more.
     #[test]
     fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
-        let (alone, alone_rows) = scoped_chunk_steps(0, true);
-        let (beside_others, rows) = scoped_chunk_steps(400, true);
-        assert_eq!((alone_rows, rows), (1, 1));
+        let alone = scoped_chunk_steps(0, true);
+        let beside = scoped_chunk_steps(400, true);
+        let beside_more = scoped_chunk_steps(4000, true);
+        assert_eq!((alone.rows, beside.rows, beside_more.rows), (1, 1, 1));
+        for (others, read) in [(400, &beside), (4000, &beside_more)] {
+            assert!(
+                read.rule <= alone.rule + 8 && read.statement <= alone.statement + 8,
+                "one row cost {alone:?} alone and {read:?} beside {others} rows of another project"
+            );
+        }
+        let walked_alone = scoped_chunk_steps(0, false);
+        let walked = scoped_chunk_steps(400, false);
+        assert_eq!(walked.rows, 1);
         assert!(
-            beside_others <= 2 * alone,
-            "one row cost {alone} VM steps alone and {beside_others} beside 400 rows of another project"
-        );
-        let (walked, rows) = scoped_chunk_steps(400, false);
-        assert_eq!(rows, 1);
-        assert!(
-            walked >= 20 * beside_others,
-            "the walk cost {walked} VM steps and the read by commits {beside_others}"
+            walked.statement - walked_alone.statement >= 20 * beside.statement,
+            "400 rows of another project added {} VM steps to the walk; the read by commits took {}",
+            walked.statement - walked_alone.statement,
+            beside.statement
         );
     }
 

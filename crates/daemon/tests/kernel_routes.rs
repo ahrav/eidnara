@@ -7180,6 +7180,15 @@ async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     let named = daemon.call(daemon.route, named).await;
     assert_state(&named, "available", None);
     assert_eq!(named["rows"], json!([read["rows"][0], read["rows"][2]]));
+    // The kernel's chunk under the project's term holds the three rows alone: it read the project's commits.
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
 
     // Eight more project rows than a page holds, newer than every row above: the project can now fill a page,
     // so its second page is read by the walk, past the decisions with no scope.
@@ -7220,7 +7229,49 @@ async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
         ]
     );
     assert_eq!(second["truncated"], false);
+    // The second page's chunk holds decisions with no scope: the kernel walked.
+    let after = (
+        last["created_commit_seq"].as_i64().unwrap(),
+        last["object_id"].as_str().unwrap(),
+    );
+    assert!(
+        project_chunk_ids(&daemon, Some(after))
+            .await
+            .iter()
+            .any(|id| id.starts_with("store-decision-object-"))
+    );
     daemon.handler.shutdown().await.unwrap();
+}
+
+/// The object ids of the kernel's first chunk of the project's page after `after`, read at the tip under the
+/// project's term with the bound of a page's first chunk, as the route reads it.
+async fn project_chunk_ids(daemon: &Daemon, after: Option<(i64, &str)>) -> Vec<String> {
+    use daemon::kernel_routes::read::MAX_READ_ROWS;
+    use kernel::{Dimension, ScopeTermFilter, ServingPosition, Surface};
+
+    let store = daemon.store();
+    let terms = store.scope_terms(&daemon.project_scope_id().await).unwrap();
+    let value = terms[0].exact_value.clone().unwrap();
+    store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            after.map(|(created_commit_seq, object_id)| ServingPosition {
+                created_commit_seq,
+                object_id,
+            }),
+            MAX_READ_ROWS + 1,
+            u64::MAX,
+            Some(ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: &value,
+            }),
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|entry| entry.row.object.object_id)
+        .collect()
 }
 
 /// Writes, in a commit of its own, a scope with one `branch` term and no project term, and one decision under it.
@@ -7254,12 +7305,10 @@ fn commit_branch_scoped_decision(store: &kernel::KernelStore, index: i64) {
         .unwrap();
 }
 
-/// A decision under another writer's scope that has no project term, in a commit that holds no row of the
-/// project, whose stored `branch` set is no JSON: the project's page is served. Its rows cannot fill a page, so
-/// the kernel reads the project's commits and never returns that decision. A walk of every commit returns it,
-/// and the route's lookup of its scope fails the page; the base tree, which walks, answers `unavailable`.
-#[tokio::test]
-async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
+/// The project's rows 1 and 2, then another writer's decision 9 under a scope with no project term in a commit
+/// of its own, then the project's row 3. The project's rows cannot fill a page, so the kernel reads the
+/// project's commits, and its chunk leaves decision 9 out.
+async fn project_beside_a_branch_scoped_decision() -> Daemon {
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
@@ -7276,6 +7325,24 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
         .commit("newest", vec![insert_decision(3)], vec![])
         .await;
     assert_state(&newest, "available", None);
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    daemon
+}
+
+/// A decision under another writer's scope that has no project term, in a commit that holds no row of the
+/// project, whose stored `branch` set is no JSON: the project's page is served, since the kernel reads the
+/// project's commits and never returns that decision. The route fails a read that meets the decision, as a read
+/// of its id shows; a walk of every commit meets it, and the base tree, which walks, answers `unavailable`.
+#[tokio::test]
+async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
     let changed = core_connection(&daemon)
         .execute(
             "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
@@ -7283,7 +7350,10 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
         )
         .unwrap();
     assert_eq!(changed, 1);
-    assert!(store.scope_terms("scope-branch").is_err());
+    assert!(matches!(
+        daemon.store().scope_terms("scope-branch"),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
 
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "available", None);
@@ -7296,19 +7366,19 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
         ]
     );
     assert_eq!(read["truncated"], false);
+    let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+    named["object_ids"] = json!(["store-decision-object-9"]);
+    let named = daemon.call(daemon.route, named).await;
+    assert_state(&named, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
 }
 
 /// The defect of [`another_writers_undecodable_scope_leaves_the_projects_page_served`] in the project's own
-/// scope, a second term whose stored `branch` set is no JSON, fails the project's page closed.
+/// scope, a second term whose stored `branch` set is no JSON, fails the project's page closed, read by the
+/// project's commits on the same store.
 #[tokio::test]
 async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
-    let daemon = Daemon::start().await;
-    seed_domain(&daemon.store());
-    let written = daemon
-        .commit("rows", vec![insert_decision(1), insert_decision(2)], vec![])
-        .await;
-    assert_state(&written, "available", None);
+    let daemon = project_beside_a_branch_scoped_decision().await;
     let scope_id = daemon.project_scope_id().await;
     core_connection(&daemon)
         .execute(
@@ -7318,6 +7388,10 @@ async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
             [&scope_id],
         )
         .unwrap();
+    assert!(matches!(
+        daemon.store().scope_terms(&scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
 
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unsupported"));
