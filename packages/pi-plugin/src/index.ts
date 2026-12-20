@@ -85,7 +85,11 @@ import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
-import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
+import {
+    configurePiSubagentExtensions,
+    EIDNARA_PI_SUBAGENT_ENV,
+    isOmpHostProcess,
+} from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
 import { registerEidnaraTools } from "./tools";
 import {
@@ -651,6 +655,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const MAX_OWN_SENDS = 8;
     const MAX_PAIRED_ENTRIES = 1024;
     const typingBySession = new Map<string, SessionTyping>();
+    const ompHost = isOmpHostProcess();
     /**
      * The early offers of `context` still in flight, by session: the run's end, a switch and the
      * shutdown await them before they read the branch or close the session's routes.
@@ -676,7 +681,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
         (text, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
-            if (!sessionId) return;
+            if (!sessionId || ompHost) return;
             const own = typingOf(sessionId, ctx.sessionManager).own;
             own.push(text);
             if (own.length > MAX_OWN_SENDS) own.shift();
@@ -918,6 +923,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
     pi.on("input", (event, ctx) => {
+        // OMP bypasses per-session `input` tracking because it fires `input` for every editor line.
+        if (ompHost) return;
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;

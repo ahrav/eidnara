@@ -137,7 +137,7 @@ function expandHomePath(value: string): string {
  * `isOmpHostProcess` requires evidence beyond `PI_CODING_AGENT_DIR`.
  * `PI_CODING_AGENT_DIR` cannot identify OMP because upstream Pi also supports it.
  */
-function isOmpHostProcess(): boolean {
+export function isOmpHostProcess(): boolean {
     const execName = basename(process.execPath).toLowerCase();
     if (/^omp(?:\.exe)?$/.test(execName)) return true;
 

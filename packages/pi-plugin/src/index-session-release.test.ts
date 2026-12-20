@@ -1005,6 +1005,39 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("offers an OMP session's user entries as stored, with no record", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
+        tempRoots.push(root);
+        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
+        const previousPackageDir = process.env.PI_PACKAGE_DIR;
+        process.env.PI_PACKAGE_DIR = root;
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v2", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                {
+                    id: "expanded",
+                    role: "user",
+                    text: "Cut the release branch from main on Tuesday.",
+                },
+            ]);
+            expect(branch).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
+            else process.env.PI_PACKAGE_DIR = previousPackageDir;
+        }
+    });
+
     it("offers nothing for an entry whose event the bound dropped", async () => {
         const { offered, call } = captureCalls();
         try {
