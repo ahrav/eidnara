@@ -1,5 +1,4 @@
 import type { MockProvider, MockUsage } from "./mock-provider/server";
-import type { PiTestHarness } from "./pi-harness";
 import type { HarnessHost, RustTestHarness } from "./rust-harness";
 
 /** Cache-read-heavy usage keeps a scripted tool turn below every execute threshold the scenarios configure. */
@@ -159,7 +158,7 @@ let piScriptedCallCounter = 0;
 
 /** Drives one Pi turn in which the mock provider calls `tool` once with `input`, and returns the provider-visible `tool_result` text. */
 export async function runScriptedPiToolCall(
-    pi: PiTestHarness,
+    pi: { mock: MockProvider; sendPrompt(text: string): Promise<unknown> },
     tool: string,
     input: Record<string, unknown>,
 ): Promise<string> {

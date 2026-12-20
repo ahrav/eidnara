@@ -60,21 +60,24 @@ Host wire and application:
 
 End-to-end host matrix that exists:
 
-- `packages/e2e-tests/tests/payload-fused-search.test.ts:101`
+- `packages/e2e-tests/tests/payload-fused-search.test.ts:80`
   `fused search through a built payload` starts a built payload host
-  (`PayloadHost`, `src/rust-runner/payload-host.ts:47`) under the OpenCode
+  (`PayloadHost`, `src/rust-runner/payload-host.ts:180`) under the OpenCode
   harness (`RustTestHarness`, `src/rust-harness.ts:229`) and a Pi harness,
   creates one memory before and one after admission in each host, and
-  asserts each ranks through `expectDenseOnly` (`:47`), whose header regex
-  requires `lanes=dense` (`:51`). The query and memory word sets are
-  disjoint by construction (`:21`), so the lexical lane contributes nothing.
+  asserts each ranks through `expectDenseOnly`
+  (`payload-fused-search.test.ts:42`), whose header regex requires
+  `lanes=dense` (`:48`). The query and memory word sets are disjoint by
+  construction (`:16`), so the lexical lane contributes nothing. These
+  lines were corrected to HEAD; the earlier ones had drifted.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1029`); `mode-manifest.json:114` (corrected from `:105`) registers it
-  in the `pi-rust` tier with the dense-lane rationale.
+  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:114` registers it
+  in the `pi-rust` tier with the dense-lane rationale. Both lines were
+  corrected to HEAD.
 
 ## Failure scenario
 
@@ -125,7 +128,7 @@ is unset.
 
 ### Q: Does any existing host test reach a lexical contribution?
 
-- Sources examined: `payload-fused-search.test.ts:21`, `:47`, `:52`;
+- Sources examined: `payload-fused-search.test.ts:16`, `:42`, `:48`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:259`.
 - Findings: the payload suite asserts `lanes=dense` exclusively and builds
