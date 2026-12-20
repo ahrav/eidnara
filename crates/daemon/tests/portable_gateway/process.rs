@@ -429,10 +429,10 @@ async fn a_handle_of_one_process_is_denied_by_another() {
     assert_eq!((first.finish().0, second.finish().0), (0, 0));
 }
 
-/// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file
-/// refuses with status 1; neither writes, as the store's tip shows. With both, a put, a correct and a retire are
-/// written under the scope a Bind of the workspace returns, by any principal, and the mode answers no line of its
-/// standard input. The serving mode takes its scan bound from its arguments.
+/// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
+/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. With both, a
+/// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
+/// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
 #[tokio::test]
 async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope() {
     let daemon = Daemon::start().await;
@@ -444,6 +444,16 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
     assert!(unflagged.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&unflagged.stderr).contains("amber"));
+    let rootless = Command::new(BIN)
+        .args(["gateway", "--seed", &statement])
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host gateway runs");
+    assert_eq!(rootless.status.code(), Some(1), "{rootless:?}");
+    assert!(rootless.stdout.is_empty(), "{rootless:?}");
+    let stderr = String::from_utf8_lossy(&rootless.stderr);
+    assert!(stderr.contains("no data directory"), "{stderr}");
     daemon.await_live_connections(1).await;
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
