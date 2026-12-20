@@ -99,6 +99,10 @@ fn lowering_follows_the_full_unicode_rules_as_javascript_does() {
     // A capital sigma at the end of a word lowers to the final sigma U+03C2, as ECMAScript's `toLowerCase` does.
     assert_eq!(query_terms("ΟΔΟΣ"), ["οδο\u{3c2}"]);
     assert_eq!(rank("ΟΔΟΣ", 5, &[entry("μια οδο\u{3c2}", 1, "a")]), [0]);
+    // A row is lowered whole too: its capital sigma at a word's end lowers to the final sigma, and before a letter
+    // to the medial one, which the term does not hold.
+    let entries = [entry("ΟΔΟΣΑ", 2, "a"), entry("ΟΔΟΣ", 1, "b")];
+    assert_eq!(rank("οδο\u{3c2}", 5, &entries), [1]);
     // U+0130 lowers to `i` and U+0307, a mark that is not alphanumeric, so the dot splits the term off.
     assert_eq!(query_terms("\u{130}STANBUL"), ["stanbul"]);
 }

@@ -21,6 +21,31 @@ fn the_category_constant_is_the_plugins_word() {
     assert_eq!(REJECTED_APPROACH, CATEGORY);
 }
 
+/// A summary as the plugins render one, written out by hand: all eleven labels, no final line feed, expiry 1.
+const RENDERED: &str = "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\n\
+                        Safer alternative: revert\nPreconditions: a shared branch\n\
+                        Attempted approach: push --force\nObserved failure: lost commits\n\
+                        Root cause: rewritten history\nRecovery: reflog\nNon-applicable when: a private branch\n\
+                        Expires at: 1";
+
+#[test]
+fn a_rendered_summary_with_every_label_parses_and_a_bad_line_after_its_expiry_still_fails() {
+    assert!(expired_at(RENDERED, 1));
+    assert!(!expired_at(RENDERED, 0));
+    for bad in [
+        "Owner: someone",
+        "Recovery: again",
+        "just words",
+        ": no label",
+    ] {
+        let text = format!("{RENDERED}\n{bad}");
+        assert!(
+            !expired_at(&text, u64::MAX),
+            "{bad:?} after the expiry fails the parse"
+        );
+    }
+}
+
 #[test]
 fn an_expiry_line_among_the_others_and_a_summary_with_no_final_line_feed_parse() {
     let text = "Trigger: deploy\nExpires at: 1000\nRejected strategy: force push\nRejection reason: loses history";

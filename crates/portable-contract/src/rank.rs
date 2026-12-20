@@ -23,8 +23,10 @@ pub struct RankEntry<'a> {
 /// here, where the plugins split it and may find no term. Most viramas, nuktas, tone marks and combining accents
 /// carry no such property and split a word in both. A letter or a number that is not Alphabetic or Numeric would
 /// split a word here and not there; Unicode defines every letter as Alphabetic and every number as Numeric, so
-/// none does. [`rank`] differs from the plugins in one more place: it breaks a tie of ids by bytes, not by
-/// locale.
+/// none does. Where the plugins split a word into shorter terms, they can match a row this function misses, and
+/// where this function keeps a word whole, the reverse. The comparison holds while both runtimes use the same
+/// version of Unicode's tables for lowering and for the two classes. [`rank`] differs from the plugins in one
+/// more place: it breaks a tie of ids by bytes, not by locale.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
@@ -52,10 +54,11 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// results so far beside the next page.
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
-/// `limit` never gives its place away; the positions then index the entries it ranked. The work grows with the
-/// count of terms times the lowered bytes of every entry, and a query of 4,096 bytes holds over a thousand terms.
-/// No setting of a provider bounds the terms, so a provider bounds that work by the entries it passes: by its scan
-/// bound on rows, and by the deadline it checks between pages.
+/// `limit` never gives its place away; the positions then index the entries it ranked. One call runs to its end
+/// and reads no clock. Its work is the count of terms times the lowered bytes of the entries it is passed,
+/// results kept from an earlier page and ranked again among them, and a query of 4,096 bytes holds over a thousand
+/// terms. A provider with a deadline bounds the bytes of text it passes to one call and checks its deadline between
+/// calls; a bound on rows, or a check between calls, does not bound a call already running.
 #[must_use]
 pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> {
     let terms = query_terms(query);
