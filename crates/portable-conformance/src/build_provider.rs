@@ -259,17 +259,18 @@ impl BuildProvider {
         })
     }
 
-    /// Ends every gateway and stops the daemon the provider started; the provider's drop does the same, and says
-    /// on standard error where it could not stop the daemon.
+    /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
+    /// or the daemon did not stop; the provider's drop does the same, and says so on standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
-        self.end_case();
-        if self.running {
-            self.stop_daemon()?;
-        }
-        Ok(())
+        let closed = self.end_case();
+        self.stop_daemon()?;
+        closed
     }
 
     fn stop_daemon(&mut self) -> Result<(), ProviderError> {
+        if !self.running {
+            return Ok(());
+        }
         self.ready = false;
         self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
@@ -279,12 +280,16 @@ impl BuildProvider {
 
 impl Drop for BuildProvider {
     fn drop(&mut self) {
-        if let Err(ProviderError(cause)) = self.stop() {
-            // The scratch directory stays, since it can hold the only launcher that stops the daemon.
-            let root = self.data_root.display();
-            let kept = std::mem::take(&mut self.scratch.path);
-            let kept = kept.display();
-            let said = format!("the daemon under {root} may still run, and {kept} stays: {cause}");
+        if let Err(ProviderError(mut said)) = self.stop() {
+            // A daemon that may still run keeps the scratch directory, which can hold the only launcher that stops it.
+            if self.running {
+                let (root, kept) = (
+                    self.data_root.display(),
+                    std::mem::take(&mut self.scratch.path),
+                );
+                let kept = kept.display();
+                said = format!("the daemon under {root} may still run, and {kept} stays: {said}");
+            }
             let _ = writeln!(std::io::stderr(), "portable-conformance: {said}");
         }
     }
@@ -362,10 +367,16 @@ impl BuildProvider {
         }
     }
 
-    fn end_case(&mut self) {
-        for (_, gateway) in self.store.gateways.drain() {
-            let _ = gateway.close();
+    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns.
+    fn end_case(&mut self) -> Result<(), ProviderError> {
+        let mut closed = Ok(());
+        for (name, gateway) in self.store.gateways.drain() {
+            let failure = gateway.close().map_err(|ProviderError(cause)| {
+                failed(&format!("the gateway {name:?} a case left open"), cause)
+            });
+            closed = closed.and(failure);
         }
+        closed
     }
 
     fn mark(&mut self) -> Result<(), ProviderError> {
@@ -501,7 +512,7 @@ impl Provider for BuildProvider {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.end_case();
+        self.end_case()?;
         if !self.ready {
             self.start()?;
         }
@@ -582,8 +593,7 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable if self.running => self.stop_daemon(),
-            StoreState::Unavailable => Ok(()),
+            StoreState::Unavailable => self.stop_daemon(),
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
         }
     }

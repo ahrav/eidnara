@@ -138,7 +138,9 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     let began = Instant::now();
     let report = run_dir(&mut provider, &fixtures_dir(), HOST_REVISION).expect("the cases load");
     let took = began.elapsed();
-    drop(provider);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
     let written = Path::new(env!("CARGO_TARGET_TMPDIR")).join("portable-build-report.json");
     let text = serde_json::to_string_pretty(&report).expect("the report encodes");
     std::fs::write(&written, text).expect("the report is written");
@@ -1090,8 +1092,9 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     );
 }
 
-/// A close fails for a gateway that ends with another status than 0 or 1, and a workspace id stated twice over a
-/// provider's life fails, since one provider serves one run.
+/// A close fails for a gateway that ends with another status than 0 or 1, also a close of a gateway the case left
+/// open, which the next `open` and the provider's `stop` return; and a workspace id stated twice over a provider's
+/// life fails, since one provider serves one run.
 #[test]
 fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
     let recorded = Recorded::new();
@@ -1109,7 +1112,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
         existing_project: false,
     };
     provider
-        .bind("g", &sent(request))
+        .bind("g", &sent(request.clone()))
         .expect("the gateway answers");
     let closed = provider.close("g").err();
     assert!(
@@ -1118,6 +1121,23 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
             .is_some_and(|error| error.0.contains("status: 3")),
         "{closed:?}"
     );
+    for end in ["open", "stop"] {
+        provider
+            .bind("h", &sent(request.clone()))
+            .expect("the gateway answers");
+        let ended = if end == "open" {
+            provider.open(None).map(drop)
+        } else {
+            provider.stop()
+        };
+        let ended = ended.err();
+        assert!(
+            ended.as_ref().is_some_and(|error| error.0.contains("left open")
+                && error.0.contains("status: 3")),
+            "{end}: {ended:?}"
+        );
+    }
+    provider.open(None).expect("the launcher starts again");
     let workspace = Statement::Workspace {
         workspace: "ws".to_owned(),
         directory: None,
