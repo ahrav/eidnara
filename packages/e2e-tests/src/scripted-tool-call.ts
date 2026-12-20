@@ -1,4 +1,5 @@
 import type { MockProvider, MockUsage } from "./mock-provider/server";
+import type { PiTestHarness } from "./pi-harness";
 import type { HarnessHost, RustTestHarness } from "./rust-harness";
 
 /** Cache-read-heavy usage keeps a scripted tool turn below every execute threshold the scenarios configure. */
@@ -152,4 +153,34 @@ export async function runScriptedToolCall(
                 ? assistantMessageId
                 : null,
     };
+}
+
+let piScriptedCallCounter = 0;
+
+/** Drives one Pi turn in which the mock provider calls `tool` once with `input`, and returns the provider-visible `tool_result` text. */
+export async function runScriptedPiToolCall(
+    pi: PiTestHarness,
+    tool: string,
+    input: Record<string, unknown>,
+): Promise<string> {
+    const callId = `toolu_scripted_pi_${++piScriptedCallCounter}`;
+    let published = false;
+    pi.mock.reset();
+    pi.mock.addMatcher((body) => {
+        if (published) return null;
+        const name = publishedToolName(body, tool);
+        if (!name) return null;
+        published = true;
+        return {
+            content: [{ type: "tool_use", id: callId, name, input }],
+            stop_reason: "tool_use" as const,
+            usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+        };
+    });
+    pi.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+    await pi.sendPrompt(`Run ${tool}.`);
+    if (!published) throw new Error(`Pi never published ${tool}`);
+    const result = findToolResultText(pi, callId);
+    if (result === null) throw new Error(`Pi returned no tool_result for ${tool}`);
+    return result;
 }
