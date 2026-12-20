@@ -5406,10 +5406,10 @@ impl HandlerCore {
         })
     }
 
-    /// Cancels every history_summarizer firing or reattach running for `session_id`.
-    ///
-    /// The tasks drop their producers at the next await and release their guards; a later
-    /// firing for a recreated session with the same id is then no longer `Busy`.
+    /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
+    /// not yet polled returns at its first poll; a task parked at an await ends there, drops its
+    /// producer and releases its guard, so a later firing for a recreated session with the same
+    /// id is no longer `Busy`. A poll already in progress runs on to its next await.
     fn cancel_history_summarizer_work(&self, session_id: &str) {
         if let Some(live) = self
             .live_history_summarizer_sessions
