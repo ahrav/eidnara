@@ -1760,27 +1760,29 @@ fn concurrent_starts_admit_exactly_one_daemon() {
     janitor.active = false;
 }
 
-/// Waits until the daemon published under `data` reports its store ready, so a gateway's Find reaches an open store.
+/// Waits until the daemon published under `data` reports its stores open, the Kernel's among them, so a gateway's
+/// seed and Find reach open stores. `root` is a directory the readiness route binds.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-async fn wait_for_storage(data: &Path) {
+async fn wait_for_storage(data: &Path, root: &Path) {
     let publication = host_runtime::runtime_dir_path(Some(data))
         .expect("runtime dir")
         .join(host_runtime::CONNECTION_FILE_NAME);
     let client = host_runtime::Client::connect(&publication)
         .await
         .expect("published daemon authenticates");
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    loop {
-        let status = client.host_status().await.expect("host status");
-        if status.metrics["components"]["context"]["metrics"]["storage_state"] == "ready" {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "storage did not become ready; last status: {status:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    std::fs::create_dir_all(root.join("project")).expect("the readiness route's project");
+    let route = client
+        .open_route(
+            host_runtime::RouteTarget {
+                module_id: "context".to_owned(),
+                kind: host_runtime::TargetKind::ToolProvider,
+            },
+            support::direct_host::identity(root, "opencode", "readiness"),
+        )
+        .await
+        .expect("context route opens");
+    support::direct_host::wait_for_store(&client, route, "readiness").await;
+    client.close_route(route).await.expect("route closes");
     client.close().await.expect("client closes");
 }
 
@@ -1805,7 +1807,7 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
 /// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable` and starts nothing.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were() {
+async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops() {
     use support::gateway_process::{
         GatewayProcess, bind, find, gateway_command, handle_of, put, read,
     };
@@ -1825,7 +1827,7 @@ async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were()
     janitor.active = true;
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "start", true, "running", "started");
-    wait_for_storage(&data).await;
+    wait_for_storage(&data, root.path()).await;
 
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
@@ -1881,8 +1883,8 @@ async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were()
     let out = run(&data, &["stop"]);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
-    janitor.active = false;
 
+    // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
     let mut command = gateway_command(&data, &[]);
     command
         .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
@@ -1897,4 +1899,13 @@ async fn a_gateway_session_leaves_the_selection_and_the_daemon_id_as_they_were()
     let out = run(&data, &["status"]);
     assert_eq!(out.code, 1);
     assert_result(&out.json(), "status", false, "stopped", "not_running");
+
+    // A plain start from here launches the staged generation, so the gateway had a start within its reach; a daemon
+    // the gateway had started would make this answer `already_running`.
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
 }

@@ -607,6 +607,7 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
         let binding = gateway.binding(&handle_of(&bound)).unwrap();
         assert_eq!(binding.project_root(), root, "{case}");
         gateway.close().await;
+        daemon.await_live_connections(1).await;
         assert_eq!(daemon.tip().await, tip, "a mapped Bind wrote: {case}");
 
         let plugin_id = format!("plugin-{case}");

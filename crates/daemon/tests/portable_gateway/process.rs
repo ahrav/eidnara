@@ -6,7 +6,7 @@
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 use portable_contract::MAX_LINE_BYTES;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, WAIT, bind, find, gateway_command, handle_of, put, read, text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, text,
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -223,19 +223,7 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
         process.answer(),
         json!({"request_id": "r-lost", "outcome": "unavailable"})
     );
-    let deadline = Instant::now() + WAIT;
-    while process
-        .child
-        .try_wait()
-        .expect("the process's status")
-        .is_none()
-    {
-        assert!(
-            Instant::now() < deadline,
-            "the process waited for input behind the loss"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    process.wait_for_exit("the process waited for input behind the loss");
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
     assert!(stderr.contains("daemon_lost"), "{stderr}");

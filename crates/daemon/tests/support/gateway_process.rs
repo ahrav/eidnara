@@ -3,7 +3,7 @@
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ pub const WAIT: Duration = Duration::from_secs(60);
 
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
-    pub child: Child,
+    child: Child,
     input: Option<ChildStdin>,
     answers: mpsc::Receiver<String>,
     stderr: tempfile::NamedTempFile,
@@ -77,17 +77,22 @@ impl GatewayProcess {
         self.answer()
     }
 
+    /// Waits up to [`WAIT`] for the exit, the input still as it is; past the bound it panics with `why`.
+    pub fn wait_for_exit(&mut self, why: &str) -> ExitStatus {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if let Some(status) = self.child.try_wait().expect("the process's status") {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "{why}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Closes the input and waits for the exit: the status, the answer lines no call took, and standard error.
     pub fn finish(mut self) -> (i32, Vec<String>, String) {
         drop(self.input.take());
-        let deadline = Instant::now() + WAIT;
-        let status = loop {
-            if let Some(status) = self.child.try_wait().expect("the process's status") {
-                break status;
-            }
-            assert!(Instant::now() < deadline, "the process never exited");
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        let status = self.wait_for_exit("the process never exited");
         let left: Vec<String> = self.answers.iter().collect();
         let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
         (status.code().expect("an exit code"), left, stderr)
