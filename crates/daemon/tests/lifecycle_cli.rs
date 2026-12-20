@@ -1784,6 +1784,7 @@ async fn wait_for_storage(data: &Path, root: &Path) {
         .await
         .expect("context route opens");
     let deadline = tokio::time::Instant::now() + BUDGET;
+    let mut status = Value::Null;
     loop {
         let body = serde_json::json!({"kind": "status", "session_id": "readiness"});
         let answer = client
@@ -1791,15 +1792,15 @@ async fn wait_for_storage(data: &Path, root: &Path) {
                 route,
                 body.to_string().into_bytes(),
                 host_runtime::RequestOptions {
-                    timeout: BUDGET,
+                    timeout: deadline.saturating_duration_since(tokio::time::Instant::now()),
                     ..host_runtime::RequestOptions::default()
                 },
             )
             .await;
-        let status = match answer {
+        status = match answer {
             Ok(response) => serde_json::from_slice(&response.body).expect("status JSON"),
-            Err(error) if error.code() == "host.store_unavailable" => Value::Null,
-            Err(error) => panic!("store readiness request failed: {error}"),
+            Err(error) if error.code() == "host.store_unavailable" => status,
+            Err(error) => panic!("store readiness request failed: {error}; last status: {status}"),
         };
         if status["store_open"] == true && status["kernel"]["kernel_state"] == "ready" {
             break;

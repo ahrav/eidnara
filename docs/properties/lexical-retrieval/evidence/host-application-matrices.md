@@ -71,7 +71,8 @@ End-to-end host matrix that exists:
   construction (`:18`), so the lexical lane contributes nothing. The later
   memory is also ranked through `expectExactRow` (`:44`), for its bare
   identifier and for that identifier beside prose. These
-  citations were checked against the tree of #1353, whose change moved them.
+  citations were checked against the tree of #1353; its change moved the
+  `payload-fused-search.test.ts` lines.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
@@ -130,7 +131,8 @@ is unset.
 
 ### Q: Does any existing host test reach a lexical contribution?
 
-- Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`;
+- Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
+  `:50`, `:51`, `:169-180`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:258`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose

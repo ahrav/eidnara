@@ -115,7 +115,7 @@ impl GatewayProcess {
     }
 
     fn stderr_text(&self) -> String {
-        std::fs::read_to_string(self.stderr.path()).expect("standard error reads")
+        String::from_utf8_lossy(&std::fs::read(self.stderr.path()).unwrap_or_default()).into_owned()
     }
 }
 
