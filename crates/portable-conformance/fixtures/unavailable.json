@@ -59,6 +59,7 @@
     {"bind": {"gateway": "w", "workspace": "d", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "unsupported_version"}}},
     {"bind": {"gateway": "w", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}},
     {"bind": {"gateway": "v", "workspace": "d", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "directory_unresolved"}}},
+    {"bind": {"gateway": "v", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}},
     {"bind": {"gateway": "v", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}}
   ]
 }
