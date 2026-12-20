@@ -121,6 +121,11 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the
 harness it runs model calls with.
 
+The portable contract's gateway, `eidnara-host gateway`, connects to a daemon that runs and never starts one. On a
+machine where a harness runs the product, let the harness make the first start. A daemon started by hand with no
+harness leaves a later harness session on the managed connection, the connection file under `$XDG_DATA_HOME/eidnara`,
+with the product off until that daemon is stopped; this is how the current release behaves.
+
 What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.

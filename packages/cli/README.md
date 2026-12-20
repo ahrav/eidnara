@@ -103,6 +103,13 @@ the daemon. `restart` is one serialized lifecycle transaction, not separate
 CLI stop and start calls. `stop` uses authenticated lifecycle control and does
 not signal a publication PID.
 
+The portable contract's gateway, `eidnara-host gateway`, connects to a daemon
+that runs and never starts one. On a machine where a harness runs the product,
+let the harness make the first start. A daemon started by hand with no harness
+leaves a later harness session on the managed connection, the connection file
+under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
+stopped; this is how the current release behaves.
+
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops
 after 45 seconds so the remaining startup stages keep their 15 seconds of
