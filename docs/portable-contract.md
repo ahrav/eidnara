@@ -608,14 +608,15 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
-the record no further than the binding it came through. Where a row says to resend a bounded number of times, the
-bound and any wait between attempts are the caller's, to fit its own time.
+the record no further than the binding it came through. Where a row says to resend a bounded number of times, or
+names a retryable refusal, the caller sends again a bounded number of times, and the bound and any wait between
+attempts are its own, to fit its own time.
 
 A refusal is retryable where the word alone says that the same request may succeed when it is sent again later,
 unchanged: `daemon_unreachable` and `daemon_busy`, and no other word of version 1. A word that says so in some of
-its cases alone is not retryable, since it does not tell those cases apart: a Bind refused with
-`directory_unresolved` because its directory did not stand still may bind once the directory stands still, and the
-same word refuses a directory that never resolves.
+the cases its row in Bind's refusal table names, and not in others, is not retryable, since it does not tell those
+cases apart: a Bind refused with `directory_unresolved` because its directory did not stand still may bind once
+the directory stands still, and the same word refuses a directory that never resolves.
 
 ## Client rules
 
@@ -825,12 +826,16 @@ Release 1 pins one build of this product. That build's gateway serves:
   and a seeding run holds one while it runs. The host's own `stop` and `restart` and an integration's `start` each
   connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and
   binds at most four gateways at a time;
-- a Bind whose connect the daemon refuses for want of a free connection, which the gateway tries again inside a
-  window of 60 ms from its first attempt, with a pause of 5 ms between attempts, and answers `daemon_busy` once
-  the window has passed. A Bind sent right after another gateway's close is bound, since the daemon releases the
-  closed connection inside that window: in the measurement the window was set by, 1,800 rounds on a release
-  build, a Bind sent at a close was bound at most 13.9 ms after the close began, and the window is four times that,
-  rounded up. A host bounds its own wait for Bind above the window.
+- a Bind whose connect a running daemon answers with no connection, in release 1 as a rule because every
+  connection is in use or the rings of one just closed are not yet released, which the gateway tries again inside
+  a window of 60 ms from its first attempt, with a pause of 5 ms between attempts, and answers `daemon_busy` once
+  the window has passed. A Bind sent right after another gateway's close is bound where no other client takes the
+  released connection first, since the daemon releases the closed connection inside that window: in the
+  measurement the window was set by, 1,800 rounds on a release build, a Bind sent at a close was bound at most
+  13.9 ms after the close began, and the window is four times that, rounded up. The window bounds when an attempt
+  starts, and an attempt that starts inside it runs to its own answer: `daemon_busy` comes after the window and one
+  pause, and a bound answer can come later by that attempt and the route's open. A host bounds its own wait for
+  Bind above the window by at least that time.
 
 ## Deployment
 

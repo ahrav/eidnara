@@ -26,16 +26,18 @@
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
 //!
-//! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
-//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
+//! Each Bind that binds and each [`seed`] call whose route opens takes one of the daemon's connections from its
+//! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
+//! drop. Closing a bound gateway,
 //! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
 //! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
 //! can then leave the daemon's connection taken. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
-//! or a seed whose connect the daemon authenticates and then refuses, as it does while they are all taken, tries
-//! the connect again after a pause, until [`BUSY_WINDOW`] has passed since its first attempt, and is then refused
-//! with `daemon_busy`; so one sent right after another's close binds once the daemon has released that connection
-//! within the window. Every other failed connect is refused with `daemon_unreachable` at once.
+//! or a seed whose connect fails behind the daemon's authentication, as it does as a rule while the daemon has no
+//! connection to give, tries the connect again after a pause, until [`BUSY_WINDOW`] has passed since its first
+//! attempt, and is then refused with `daemon_busy`; so one sent right after another's close binds once the daemon
+//! has released that connection within the window, where no other client takes it first. Every other failed connect
+//! is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
 //!

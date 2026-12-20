@@ -30,24 +30,28 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
-/// The route could not be opened. Each failed attempt is judged alone, from the internal client's failure code.
+/// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
+/// code, and a route's open by its failure alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unreachable {
-    /// A running daemon authenticated the connect and then gave it no connection, which the internal client
-    /// answers with `setup_failed`: in release 1, as a rule, every connection of the daemon is in use. Bind tries
-    /// the connect again inside [`BUSY_WINDOW`].
+    /// The connect failed with `setup_failed`, which the internal client makes behind the daemon's authentication:
+    /// as a rule, a running daemon that gave the connect no connection, in release 1 because every connection of
+    /// the daemon is in use or its rings' charge is not yet refunded; the client also makes the code for some local
+    /// setup failures, which read as busy too. A route's open, as Bind and the seeding function make it, tries the
+    /// connect again inside [`BUSY_WINDOW`].
     Busy,
     /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
-    /// or not, or the daemon did not open the route. The internal client retries a route's open itself, and its
-    /// last error does not show whether the cause passes by itself, so no attempt follows.
+    /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
+    /// does not show whether the cause passes by itself. No attempt follows.
     Down,
 }
 
-/// The time from a Bind's first connect within which a further connect may start after one the daemon refused
-/// with [`Unreachable::Busy`], attempts and pauses both counted.
+/// The time from the first connect of a route's open within which a further connect may start after one that
+/// failed with [`Unreachable::Busy`], attempts and pauses both counted. An attempt that starts inside it runs to its
+/// own answer.
 pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
-/// The pause between two connects of one Bind.
+/// The pause between two connects of one route's open.
 const PAUSE: Duration = Duration::from_millis(5);
 
 /// The failure of a connect whose internal client answered `code`.
@@ -375,9 +379,10 @@ fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::path::Path;
-    use std::sync::atomic::Ordering;
-    use std::time::Duration;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
 
     use portable_contract::{BindRequest, Refusal};
 
@@ -452,22 +457,32 @@ mod tests {
         assert_eq!(closed, CallFailed::Unanswered);
     }
 
-    /// A daemon whose route's opens fail as `script` gives, one entry for each attempt, and open once it is spent.
+    /// A daemon whose route's opens answer as `script` gives, one entry for each attempt, each after its time, and
+    /// open at once when it is spent. It records when each attempt started.
     struct Refusing {
-        script: std::sync::Mutex<std::collections::VecDeque<Unreachable>>,
-        attempts: std::sync::atomic::AtomicUsize,
+        script: Mutex<VecDeque<(Duration, Result<(), Unreachable>)>>,
+        starts: Mutex<Vec<Instant>>,
     }
 
     impl Refusing {
-        fn new(script: impl IntoIterator<Item = Unreachable>) -> Self {
+        /// Attempts that fail as `failures` give, each at once.
+        fn new(failures: impl IntoIterator<Item = Unreachable>) -> Self {
+            Self::timed(
+                failures
+                    .into_iter()
+                    .map(|failure| (Duration::ZERO, Err(failure))),
+            )
+        }
+
+        fn timed(script: impl IntoIterator<Item = (Duration, Result<(), Unreachable>)>) -> Self {
             Self {
-                script: std::sync::Mutex::new(script.into_iter().collect()),
-                attempts: std::sync::atomic::AtomicUsize::new(0),
+                script: Mutex::new(script.into_iter().collect()),
+                starts: Mutex::new(Vec::new()),
             }
         }
 
         /// Bind's route open for an unmapped workspace, and the attempts it made.
-        async fn open(&self) -> (Result<(), Refusal>, usize) {
+        async fn open_unmapped(&self) -> (Result<(), Refusal>, usize) {
             let request = BindRequest {
                 request_id: "b-1".to_owned(),
                 versions: vec![1],
@@ -482,7 +497,13 @@ mod tests {
             let identity = Identity::of(&request).ok().unwrap();
             let config = GatewayConfig::new("/no/connection/file");
             let opened = open(self, &config, &identity).await.map(|_| ());
-            (opened, self.attempts.load(Ordering::SeqCst))
+            (opened, self.starts.lock().unwrap().len())
+        }
+
+        /// How long after the first attempt each later one started.
+        fn started_after_the_first(&self) -> Vec<Duration> {
+            let starts = self.starts.lock().unwrap();
+            starts.iter().map(|start| *start - starts[0]).collect()
         }
     }
 
@@ -490,8 +511,11 @@ mod tests {
         type Route = ();
 
         async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
-            self.attempts.fetch_add(1, Ordering::SeqCst);
-            self.script.lock().unwrap().pop_front().map_or(Ok(()), Err)
+            self.starts.lock().unwrap().push(Instant::now());
+            let next = self.script.lock().unwrap().pop_front();
+            let (takes, answer) = next.unwrap_or((Duration::ZERO, Ok(())));
+            tokio::time::sleep(takes).await;
+            answer
         }
 
         async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
@@ -505,23 +529,62 @@ mod tests {
 
     /// A busy connect is tried again inside the window and binds once one passes; each attempt is judged alone, so
     /// one that fails otherwise ends the Bind with `daemon_unreachable`, and a first such failure has no second try.
-    /// Past the window no attempt starts, and the Bind answers `daemon_busy`.
+    /// Attempts and pauses both count toward the window, no attempt starts once it has passed, an attempt in flight
+    /// runs to its own answer, and the Bind answers `daemon_busy` past it.
     #[tokio::test]
     async fn bind_tries_a_busy_connect_again_inside_the_window_alone() {
         use Unreachable::{Busy, Down};
-        assert_eq!(Refusing::new([Busy, Busy]).open().await, (Ok(()), 3));
+        assert_eq!(
+            Refusing::new([Busy, Busy]).open_unmapped().await,
+            (Ok(()), 3)
+        );
         let refused = Err(Refusal::DaemonUnreachable);
-        assert_eq!(Refusing::new([Busy, Down, Busy]).open().await, (refused, 2));
-        assert_eq!(Refusing::new([Down]).open().await, (refused, 1));
-        let started = std::time::Instant::now();
-        let (opened, attempts) = Refusing::new([Busy; 1000]).open().await;
+        assert_eq!(
+            Refusing::new([Busy, Down, Busy]).open_unmapped().await,
+            (refused, 2)
+        );
+        assert_eq!(Refusing::new([Down]).open_unmapped().await, (refused, 1));
+
+        let daemon = Refusing::new([Busy; 1000]);
+        let started = Instant::now();
+        let (opened, attempts) = daemon.open_unmapped().await;
         assert_eq!(opened, Err(Refusal::DaemonBusy));
         assert!(started.elapsed() >= BUSY_WINDOW);
-        // Each pause takes at least its length, so the window holds at most one attempt more than it holds pauses.
-        let most = BUSY_WINDOW.as_millis() / PAUSE.as_millis() + 1;
+        let starts = daemon.started_after_the_first();
+        assert!(
+            starts.iter().all(|start| *start < BUSY_WINDOW),
+            "{starts:?}"
+        );
+        // Every attempt but the first starts behind a pause of at least its length.
+        let most = BUSY_WINDOW.as_millis() / PAUSE.as_millis();
         assert!(
             (2..=most).contains(&(attempts as u128)),
             "{attempts} attempts"
         );
+
+        // Busy attempts that each take 25 ms: the second starts at about 30 ms, and a third could start only at 60.
+        let slow = (Duration::from_millis(25), Err(Busy));
+        let daemon = Refusing::timed([slow; 10]);
+        assert_eq!(daemon.open_unmapped().await, (Err(Refusal::DaemonBusy), 2));
+
+        // An attempt that started inside the window and answers past it is not cut.
+        let late = (Duration::from_millis(80), Ok(()));
+        let daemon = Refusing::timed([(Duration::ZERO, Err(Busy)), late]);
+        let started = Instant::now();
+        assert_eq!(daemon.open_unmapped().await, (Ok(()), 2));
+        assert!(started.elapsed() >= Duration::from_millis(80));
+    }
+
+    /// The contract document states the window and the pause of the route's open.
+    #[test]
+    fn the_contract_document_states_the_window_and_the_pause() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let stated = format!(
+            "window of {} ms from its first attempt, with a pause of {} ms between attempts",
+            BUSY_WINDOW.as_millis(),
+            PAUSE.as_millis()
+        );
+        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(joined.contains(&stated), "the document states {stated:?}");
     }
 }

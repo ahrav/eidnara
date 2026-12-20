@@ -936,8 +936,10 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
-            BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
-                return Err("directory_unresolved comes before daemon_unreachable".into());
+            BindExpect::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy) if unresolved => {
+                return Err(
+                    "directory_unresolved comes before daemon_unreachable and daemon_busy".into(),
+                );
             }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());

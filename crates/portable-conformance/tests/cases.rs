@@ -816,6 +816,7 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
         (format!("{lost}{}", find(r#"{"includes": ["kept"]}"#)), "unavailable store finds no memory"),
         (format!("{lost}{}", read(r#"{"outcome": "content", "memory": "kept"}"#)), "neither content nor changed"),
         (format!("{unresolved}{unreachable}"), "comes before daemon_unreachable"),
+        (format!("{unresolved}{}", unreachable.replace("daemon_unreachable", "daemon_busy")), "comes before daemon_unreachable and daemon_busy"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));

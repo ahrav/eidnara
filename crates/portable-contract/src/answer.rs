@@ -228,9 +228,10 @@ pub enum Refusal {
 
 impl Refusal {
     /// Whether the word alone says that the same request may succeed when it is sent again later, unchanged:
-    /// `daemon_unreachable` and `daemon_busy`. A word that says so only in some of its cases is not retryable, since
-    /// the word does not tell those cases apart; `directory_unresolved`, whose request may bind once the directory
-    /// stands still, also refuses a directory that never resolves.
+    /// `daemon_unreachable` and `daemon_busy`. A word that says so in some of the cases its row in the document's
+    /// refusal table names, and not in others, is not retryable, since the word does not tell those cases apart;
+    /// `directory_unresolved`, whose request may bind once the directory stands still, also refuses a directory
+    /// that never resolves.
     pub fn retryable(self) -> bool {
         matches!(self, Self::DaemonUnreachable | Self::DaemonBusy)
     }

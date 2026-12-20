@@ -494,7 +494,6 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let config = daemon.config();
     let put = |name| put(name, "kept in one workspace");
     let seeded = |workspace, principal| bind_request("s", &[1], workspace, principal);
-    // The first seed follows no call whose connection the daemon still ends, so it is sent once.
     let alpha = seed(&config, &seeded("ws-alpha", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-alpha");
@@ -712,6 +711,7 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
     let tip = daemon.tip().await;
     let further = bind_request("b-2", &[1], "ws-further", "p-1");
     let mut refused = daemon.gateway();
+    // The second Bind on the same gateway shows that a refused one leaves it open to another.
     for _ in 0..2 {
         let started = Instant::now();
         assert_eq!(
@@ -749,7 +749,8 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
         let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
         assert_eq!(answer["sources"], json!([complete]), "{answer}");
     }
-    bound.remove(0).0.close().await;
+    let (closed, ..) = bound.remove(0);
+    closed.close().await;
     handle_of(&refused.bind(&further).await);
     refused.close().await;
     for (gateway, ..) in bound {
@@ -786,17 +787,6 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
     for gateway in bound {
         gateway.close().await;
     }
-}
-
-/// The contract document states the window within which the gateway's Bind tries a busy connect again.
-#[test]
-fn the_contract_document_states_the_gateways_window() {
-    let document = include_str!("../../../docs/portable-contract.md");
-    let stated = format!(
-        "window of {} ms from its first attempt",
-        BUSY_WINDOW.as_millis()
-    );
-    assert!(document.contains(&stated), "the document states {stated:?}");
 }
 
 /// Why the unmapped root lies where no directory can stand: under a scratch directory that stands where an

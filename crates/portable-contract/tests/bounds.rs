@@ -76,18 +76,14 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let most = |most: usize| format!("at most {} bytes", grouped(most as u64));
     let list = c::MAX_LIST_ENTRIES;
     assert_eq!(c::MAX_REVISION, 2_u64.pow(53) - 1);
-    // A version is a `u32`, so the ceiling of each entry is 2^32.
-    assert_eq!(u64::from(u32::MAX) + 1, 2_u64.pow(32));
+    // A version is a `u32`, whose ceiling the decoder's tests in `requests.rs` hold at 2^32.
+    let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
         ("request_id", bytes(id), 3),
         ("handle", bytes(handle), 3),
         ("versions", format!("1 to {list}"), 2),
-        (
-            "versions",
-            format!("1 to {list} distinct entries, each a positive integer below 2^32"),
-            1,
-        ),
+        ("versions", ceiling.clone(), 1),
         ("workspace", bytes(name), 1),
         ("principal", bytes(name), 1),
         ("host_session", bytes(name), 1),
@@ -148,9 +144,12 @@ fn the_document_states_each_bound_with_the_constants_value() {
     ] {
         assert_eq!(stated(other, "limit", "1 to 32"), 0, "{other}");
     }
-    let (field, bound, count) = &rows[3];
     let narrowed = document.replace("below 2^32", "below 2^31");
-    assert_ne!(stated(&narrowed, field, bound), *count, "{field}");
+    assert_eq!(
+        stated(&narrowed, "versions", &ceiling),
+        0,
+        "the ceiling's row"
+    );
     let text = c::MAX_TEXT_FIELD_BYTES as u64;
     let line = c::MAX_LINE_BYTES as u64;
     assert_eq!(
