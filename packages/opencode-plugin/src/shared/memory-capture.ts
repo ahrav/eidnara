@@ -148,14 +148,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const paired = message.role === "user" ? options.typed?.(entry.id) : undefined;
-        const text =
-            paired !== undefined
-                ? paired
-                : message.role === "user" && records.has(entry.id)
-                  ? records.get(entry.id)
-                  : stored;
+        const text = message.role === "user" ? userOffer(entry.id, stored) : stored;
         if (text?.trim()) yield { id: entry.id, role: message.role, text };
+    }
+    /** The pairing kept in this process outranks a record, which outranks the stored text. */
+    function userOffer(id: string, stored: string): string | null | undefined {
+        const paired = options.typed?.(id);
+        if (paired !== undefined) return paired;
+        return records.has(id) ? records.get(id) : stored;
     }
 }
 
@@ -185,27 +185,32 @@ export function* openCodeCaptureMessages(
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
         if (tooOld(openCodeCreatedAtMs(info), options.notBefore)) continue;
+        const parts = message.parts.flatMap((part: unknown) => {
+            const block = sourceTextPart(part);
+            return block ? [block] : [];
+        });
         const marked =
             info.role === "user"
-                ? message.parts
-                      .map((part: unknown) => record(record(part)?.metadata))
+                ? parts
+                      .map((part) => record(part.metadata))
                       .find((metadata) => metadata !== undefined && TYPED_RECORD in metadata)
                 : undefined;
         const text = marked
             ? typedText(marked[TYPED_RECORD])
-            : message.parts
-                  .flatMap((part: unknown) => {
-                      const block = record(part);
-                      return block?.type === "text" &&
-                          block.ignored !== true &&
-                          block.synthetic !== true &&
-                          typeof block.text === "string"
-                          ? [block.text]
-                          : [];
-                  })
-                  .join("\n");
+            : parts.map((part) => part.text).join("\n");
         if (text?.trim()) yield { id: info.id, role: info.role, text };
     }
+}
+
+/** A text part that is the message's own text: neither synthetic nor ignored. */
+function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
+    const part = record(value);
+    return part?.type === "text" &&
+        part.ignored !== true &&
+        part.synthetic !== true &&
+        typeof part.text === "string"
+        ? (part as Record<string, unknown> & { text: string })
+        : undefined;
 }
 
 /**
@@ -220,9 +225,8 @@ export function markOpenCodeCommandParts(
 ): void {
     const typed = `/${command}${args?.trim() ? ` ${args}` : ""}`;
     for (const value of parts) {
-        const part = record(value);
-        if (part?.type !== "text" || part.synthetic === true || part.ignored === true) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: typed };
+        const part = sourceTextPart(value);
+        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: typed };
     }
 }
 

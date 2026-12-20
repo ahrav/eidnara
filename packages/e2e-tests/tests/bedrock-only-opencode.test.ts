@@ -227,6 +227,19 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
         );
         expect(offered).toMatchObject({ role: "user", text: COMMAND_TYPED });
+        // Every later checkpoint of the message has run once the queue holds nothing pending.
+        await waitFor(
+            "a drained capture queue",
+            async () => {
+                const status = await host.contextRequest(identity(), {
+                    method: "memory.capture.status",
+                    session_id: sessionId,
+                });
+                return status.pending === 0 ? status : undefined;
+            },
+            120_000,
+            diagnostics,
+        );
         expect(
             offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
         ).toEqual([]);

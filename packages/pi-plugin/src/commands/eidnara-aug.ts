@@ -14,7 +14,7 @@
  * The augmentation does not persist as a prefix change.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -56,11 +56,11 @@ type ResolveContextResearcherConfig = (ctx: {
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
-    sent?: (text: string) => void,
+    sent?: (text: string, ctx: ExtensionCommandContext) => void,
 ): void {
     const runner = new PiSubagentRunner();
-    const send = (text: string): void => {
-        sent?.(text);
+    const send = (text: string, ctx: ExtensionCommandContext): void => {
+        sent?.(text, ctx);
         pi.sendUserMessage(text);
     };
 
@@ -132,7 +132,7 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
                 );
-                send(prompt);
+                send(prompt, ctx);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
@@ -177,7 +177,7 @@ export function registerCtxAugCommand(
                         "warning",
                     );
                 }
-                send(prompt);
+                send(prompt, ctx);
                 return;
             }
 
@@ -188,12 +188,12 @@ export function registerCtxAugCommand(
             );
 
             if (isEmptyContextResearcherResult(context_researcherText)) {
-                send(prompt);
+                send(prompt, ctx);
                 return;
             }
 
             const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            send(augmentedPrompt);
+            send(augmentedPrompt, ctx);
         },
     });
 }

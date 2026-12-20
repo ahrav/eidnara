@@ -288,6 +288,75 @@ describe("capture native source adapters", () => {
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
     });
 
+    it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
+        const user = (id: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content: "Cut release branches from main every Tuesday." },
+        });
+        const record = (entry: string, data: Record<string, unknown>) => ({
+            type: "custom",
+            id: `record-${entry}`,
+            customType: "eidnara-typed",
+            data: { entry, ...data },
+        });
+        const entries = [
+            user("paired-none"),
+            record("paired-none", { text: "/release" }),
+            user("paired-text"),
+            record("paired-text", { text: "/release v1" }),
+            user("recorded"),
+            record("recorded", { text: "/release v2" }),
+            user("recorded-none"),
+            record("recorded-none", {}),
+            user("recorded-blank"),
+            record("recorded-blank", { text: "  " }),
+            user("stored"),
+            // A record of another product's type names nothing.
+            {
+                type: "custom",
+                id: "other",
+                customType: "other",
+                data: { entry: "stored", text: "x" },
+            },
+        ];
+        const typed = (id: string) =>
+            id === "paired-none" ? null : id === "paired-text" ? "/release v3" : undefined;
+        expect([...piCaptureMessages(entries, { typed })]).toEqual([
+            { id: "paired-text", role: "user", text: "/release v3" },
+            { id: "recorded", role: "user", text: "/release v2" },
+            { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
+        ]);
+    });
+
+    it("offers an OpenCode message's mark once, read from its own text parts alone", () => {
+        const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
+        const messages = [
+            {
+                info: { id: "command", role: "user" },
+                parts: [
+                    { type: "text", text: "First half of the body.", ...mark("/release v2") },
+                    { type: "text", text: "Second half.", ...mark("/release v2") },
+                ],
+            },
+            {
+                info: { id: "blank-mark", role: "user" },
+                parts: [{ type: "text", text: "The body.", ...mark("") }],
+            },
+            {
+                info: { id: "synthetic-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed words." },
+                    { type: "text", text: "A reminder.", synthetic: true, ...mark("/forged") },
+                ],
+            },
+        ];
+        expect([...openCodeCaptureMessages(messages)]).toEqual([
+            { id: "command", role: "user", text: "/release v2" },
+            { id: "synthetic-mark", role: "user", text: "Typed words." },
+        ]);
+    });
+
     it("advances the transcript watermark only past final messages and slices tails after it", () => {
         const user = { info: { id: "u1", role: "user" }, parts: [] };
         const done = { info: { id: "a1", role: "assistant", time: { completed: 5 } }, parts: [] };

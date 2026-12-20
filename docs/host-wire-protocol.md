@@ -908,8 +908,8 @@ own native row's role are both `assistant`. A transform of another serializer
 profile, one that carries no native rows, and one whose native rows and
 messages differ in number each yield no source. The native role names the kind
 of Pi entry; it does not show who composed the text of a `user` entry, so the
-user's text reaches capture from the Pi plugin alone, which reads what was
-typed from Pi's own input event.
+user's text reaches memory capture from the Pi plugin alone, which reads what
+was typed from Pi's own input event.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.

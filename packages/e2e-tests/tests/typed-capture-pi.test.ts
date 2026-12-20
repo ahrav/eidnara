@@ -122,13 +122,17 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             ended = true;
         });
         let early: CaptureJob[] = [];
+        let answered = false;
         const deadline = Date.now() + 60_000;
         while (!ended && Date.now() < deadline) {
+            // Read before the queue, so a source seen below was queued while the model call was open.
+            answered = h.mock.requests()[0]?.responseCompletedAt !== undefined;
             early = captureJobs(dataDir, sessionId).filter((job) => job.role === "user");
             if (early.length > 0) break;
             await Bun.sleep(100);
         }
         expect(ended, "the user's source was queued before the run ended").toBe(false);
+        expect(answered, "the user's source was queued before the first model answer").toBe(false);
         expect(early.map((job) => job.text)).toEqual([TYPED]);
         const result = await turn;
         expect(result.assistantText).toBe("Release notes drafted.");

@@ -389,6 +389,7 @@ describe("eidnara hook", () => {
                 { command: "release", sessionID: SESSION, arguments: "  " },
                 { parts } as never,
             );
+            expect(parts[1]).not.toHaveProperty("metadata");
             // The transcript as OpenCode stores and returns it: bytes, read back by another process.
             const created = Date.now();
             const transcript = JSON.parse(

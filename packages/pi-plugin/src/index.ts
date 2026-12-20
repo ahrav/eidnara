@@ -37,6 +37,7 @@ import {
     type HostModuleClient,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
+import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -51,7 +52,6 @@ import {
     memoryAutoCaptureEnabled,
     piCaptureMessages,
     piMessageText,
-    piTypedRecords,
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
 import {
@@ -611,12 +611,59 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             : "registered todowrite overlay: DISABLED (todowrite.enabled=false or todowrite.overlay=false)",
     );
 
+    /**
+     * What the user typed, read from Pi's `input` event: Pi fires it with the submitted text and
+     * its source before it expands a skill or a prompt template into the message it stores. The
+     * sources `interactive` and `rpc` type; `extension` does not, except for a text the product's
+     * own `/eidnara-aug` sends. An unused event waits until a run settles with no message left
+     * in Pi's queue, and at most `MAX_UNUSED_INPUTS` wait, the oldest dropped first.
+     */
+    interface TypingEvent {
+        text: string;
+        typed: boolean;
+        at: number;
+    }
+    interface SessionTyping {
+        unused: TypingEvent[];
+        /** The last entry the pairing read. */
+        read?: string;
+        /** The text each user entry offers, `null` for nothing; the oldest pairings drop first. */
+        paired: BoundedSessionMap<string | null>;
+        /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
+        own: string[];
+    }
+    const MAX_UNUSED_INPUTS = 64;
+    const MAX_OWN_SENDS = 8;
+    const MAX_PAIRED_ENTRIES = 1024;
+    const typingBySession = new Map<string, SessionTyping>();
+    /**
+     * The early offers of `context` still in flight, by session. A session's release keeps them:
+     * the run's end and the shutdown that follow a switch await them before the transport closes.
+     */
+    const typedOffers = new Map<string, Promise<void>>();
+    function typingOf(sessionId: string, reader: PiBranchReader): SessionTyping {
+        let typing = typingBySession.get(sessionId);
+        if (!typing) {
+            // The pairing reads the entries appended after the leaf this first use found.
+            typing = {
+                unused: [],
+                paired: new BoundedSessionMap(MAX_PAIRED_ENTRIES),
+                own: [],
+                read: reader.getLeafId() ?? undefined,
+            };
+            typingBySession.set(sessionId, typing);
+        }
+        return typing;
+    }
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
-        (text) => {
-            ownSends.push(text);
-            if (ownSends.length > MAX_UNUSED_INPUTS) ownSends.shift();
+        (text, ctx) => {
+            const sessionId = sessionIdFromContext(ctx);
+            if (!sessionId) return;
+            const own = typingOf(sessionId, ctx.sessionManager).own;
+            own.push(text);
+            if (own.length > MAX_OWN_SENDS) own.shift();
         },
     );
     info(
@@ -780,8 +827,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     pi.on("agent_settled", (_event, ctx) => {
         runPromptModes.delete(ctx.sessionManager);
-        const sessionId = sessionIdFromContext(ctx);
-        if (sessionId) typingBySession.get(sessionId)?.unused.splice(0);
+        // A message Pi still holds in its queue keeps its event for the run that delivers it.
+        const typing = typingBySession.get(sessionIdFromContext(ctx) ?? "");
+        if (typing && !ctx.hasPendingMessages()) typing.unused.splice(0);
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -814,16 +862,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
     });
     /**
-     * Entries after the checkpointed leaf, read from the end through the session's branch
-     * index; without a checkpointed leaf on the branch, the read stops at the first entry older
-     * than `notBefore`, the oldest entry capture keeps.
-     */
-    function entriesAfterCheckpoint(sessionId: string, reader: PiBranchReader, notBefore: number) {
-        return entriesAfter(sessionId, reader, checkpointedLeafBySession.get(sessionId), notBefore);
-    }
-    /**
-     * The entries of the branch after `leaf`; where `leaf` is not on the branch, the read stops at
-     * the first entry older than `notBefore`.
+     * The entries of the branch after `leaf`, read from the end through the session's branch
+     * index; where `leaf` is not on the branch, the read stops at the first entry older than
+     * `notBefore`.
      */
     function entriesAfter(
         sessionId: string,
@@ -842,48 +883,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
-    /**
-     * What the user typed, read from Pi's `input` event: Pi fires it with the submitted text and
-     * its source before it expands a skill or a prompt template into the message it stores. The
-     * sources `interactive` and `rpc` type; `extension` does not, except for the text the
-     * product's own `/eidnara-aug` sends. Unused events last one run: they are dropped when it
-     * settles, and at most `MAX_UNUSED_INPUTS` wait, the oldest dropped first.
-     */
-    interface TypingEvent {
-        text: string;
-        typed: boolean;
-        at: number;
-    }
-    interface SessionTyping {
-        unused: TypingEvent[];
-        /** The last entry the pairing read. */
-        read?: string;
-        /** The text each user entry offers, `null` for nothing; the oldest pairings drop first. */
-        paired: Map<string, string | null>;
-        /** The early offer of `context` still in flight. */
-        offer?: Promise<void>;
-    }
-    const MAX_UNUSED_INPUTS = 64;
-    const MAX_PAIRED_ENTRIES = 1024;
-    const typingBySession = new Map<string, SessionTyping>();
-    /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
-    const ownSends: string[] = [];
     pi.on("input", (event, ctx) => {
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
-            let typing = typingBySession.get(sessionId);
-            if (!typing) {
-                // The pairing reads the entries appended after the leaf the first event found.
-                typing = {
-                    unused: [],
-                    paired: new Map(),
-                    read: ctx.sessionManager.getLeafId() ?? undefined,
-                };
-                typingBySession.set(sessionId, typing);
-            }
-            const own = event.source === "extension" ? ownSends.indexOf(event.text) : -1;
-            if (own >= 0) ownSends.splice(own, 1);
+            const typing = typingOf(sessionId, ctx.sessionManager);
+            const own = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
+            if (own >= 0) typing.own.splice(own, 1);
             typing.unused.push({
                 text: event.text,
                 typed: event.source === "interactive" || event.source === "rpc" || own >= 0,
@@ -895,57 +901,65 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
     /**
-     * Pairs each user entry appended since the last read once: with the waiting event whose text
-     * the entry stores, else with the oldest one. An event later than the entry pairs with none,
-     * and an entry no event pairs with offers its stored text. Where the entry's offer is not its
-     * stored text, a custom entry beside it records the typed text, or no text for an extension's
-     * message, so that a later read in any process offers the same. Returns the paired entries.
+     * Pairs each user entry appended since the last read once: with a waiting event whose text
+     * the entry stores, else with the oldest waiting event, in both cases one not later than the
+     * entry; an entry whose time does not parse may follow any. An entry no event pairs with
+     * offers its stored text. Where an entry's offer is not its stored text, a custom entry
+     * beside it records the typed text, or no text for an extension's message, so that a later
+     * read in any process offers the same. Returns the entries paired, in branch order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
         const oldest = typing?.unused[0];
         if (!typing || !oldest) return [];
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.read, oldest.at);
-        typing.read = leaf ?? typing.read;
-        const records = piTypedRecords(entries);
-        const unpaired = entries.filter(
+        const users = entries.filter(
             (entry): entry is SessionEntry & { type: "message" } =>
                 entry.type === "message" &&
                 entry.message.role === "user" &&
-                !typing.paired.has(entry.id) &&
-                !records.has(entry.id),
+                !typing.paired.has(entry.id),
         );
-        const paired: SessionEntry[] = [];
-        const pair = (entry: (typeof unpaired)[number], sameText: boolean): void => {
+        const pair = (entry: (typeof users)[number], sameText: boolean): boolean => {
             const appended = Date.parse(entry.timestamp);
             const stored = piMessageText(entry.message as unknown as Record<string, unknown>);
-            const input = typing.unused.find(
-                (candidate) =>
-                    !(candidate.at > appended) && (!sameText || candidate.text === stored),
+            const index = typing.unused.findIndex(
+                (input) =>
+                    (Number.isNaN(appended) || input.at <= appended) &&
+                    (!sameText || input.text === stored),
             );
-            if (!input) return;
-            typing.unused.splice(typing.unused.indexOf(input), 1);
+            const input = typing.unused[index];
+            if (!input) return false;
             const offer = input.typed ? input.text : null;
-            typing.paired.set(entry.id, offer);
-            if (typing.paired.size > MAX_PAIRED_ENTRIES) {
-                const first = typing.paired.keys().next().value;
-                if (first !== undefined) typing.paired.delete(first);
-            }
+            // The record is written first: where the write throws, the entry stays unpaired.
             if (offer !== stored)
                 pi.appendEntry(
                     TYPED_RECORD,
                     offer === null ? { entry: entry.id } : { entry: entry.id, text: offer },
                 );
-            paired.push(entry);
+            typing.unused.splice(index, 1);
+            typing.paired.set(entry.id, offer);
+            return true;
         };
         // An entry that stores an event's text takes that event before the others take the oldest.
-        for (const entry of unpaired) pair(entry, true);
-        for (const entry of unpaired) if (!typing.paired.has(entry.id)) pair(entry, false);
-        return paired;
+        for (const entry of users.filter((entry) => !pair(entry, true))) pair(entry, false);
+        typing.read = leaf ?? typing.read;
+        return users.filter((entry) => typing.paired.has(entry.id));
+    }
+    /** Pairs the session's new user entries; a failure leaves them to the next read. */
+    function pairTypedSafely(
+        sessionId: string | undefined,
+        reader: PiBranchReader,
+    ): SessionEntry[] {
+        try {
+            return sessionId ? pairTyped(sessionId, reader) : [];
+        } catch (error) {
+            warn("typed input not paired:", error);
+            return [];
+        }
     }
     function typedFor(sessionId: string) {
         const paired = typingBySession.get(sessionId)?.paired;
-        return (entryId: string) => paired?.get(entryId);
+        return (entryId: string) => paired?.peek(entryId);
     }
     /**
      * Ahead of a model call, while an `input` waits, offers the user entries it pairs, so that a
@@ -954,26 +968,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * and the checkpoint's receipts then skip the same message.
      */
     function offerTypedEarly(sessionId: string, ctx: ExtensionContext): void {
-        const typing = typingBySession.get(sessionId);
-        if (!typing?.unused.length) return;
+        if (!typingBySession.get(sessionId)?.unused.length) return;
+        const entries = pairTypedSafely(sessionId, ctx.sessionManager);
         try {
-            const entries = pairTyped(sessionId, ctx.sessionManager);
             const scope = captureScope(ctx);
             if (!scope || entries.length === 0) return;
-            const previous = typing.offer;
-            typing.offer = (async () => {
+            // The offer's texts are read now, while this process holds the pairing.
+            const messages = [...piCaptureMessages(entries, { typed: typedFor(sessionId) })];
+            const previous = typedOffers.get(sessionId);
+            const offer = (async () => {
                 await previous;
                 try {
-                    await captureCheckpoint({
-                        ...scope,
-                        messages: piCaptureMessages(entries, { typed: typedFor(sessionId) }),
-                    });
+                    await captureCheckpoint({ ...scope, messages });
                 } catch (error) {
                     warn("memory capture of typed input pending:", error);
                 }
             })();
+            typedOffers.set(sessionId, offer);
+            void offer.then(() => {
+                if (typedOffers.get(sessionId) === offer) typedOffers.delete(sessionId);
+            });
         } catch (error) {
-            warn("typed input not paired:", error);
+            warn("memory capture of typed input not offered:", error);
         }
     }
     function setCaptureStatus(ctx: ExtensionContext, status: string | undefined): void {
@@ -1070,13 +1086,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         let scope: MemoryCaptureScope | undefined;
         try {
             const sessionId = sessionIdFromContext(ctx);
-            if (sessionId) await typingBySession.get(sessionId)?.offer;
+            if (sessionId) await typedOffers.get(sessionId);
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const { entries, leaf } = entriesAfterCheckpoint(
+            const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
+                checkpointedLeafBySession.get(scope.sessionId),
                 notBefore,
             );
             const accepted = await captureCheckpoint({
@@ -1108,11 +1125,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx);
         if (ended) offered.delete(ended);
-        try {
-            if (ended) pairTyped(ended, ctx.sessionManager);
-        } catch (error) {
-            warn("typed input not paired:", error);
-        }
+        pairTypedSafely(ended, ctx.sessionManager);
         try {
             await checkpointAndDrainMemory(ctx);
         } finally {
@@ -1338,7 +1351,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
         // The transport disconnects below, so no drain starts here.
+        pairTypedSafely(sessionIdFromContext(ctx), ctx.sessionManager);
         await checkpointMemory(ctx);
+        // Every early offer, those of sessions switched away from among them, lands first.
+        await Promise.all(typedOffers.values());
         // Closing cancels the batch in flight and releases its lease on the still-connected
         // transport; the disconnect below waits for that, so nothing redials afterwards.
         await Promise.all([...captureByProject.values()].map((capture) => capture.drain.close()));
@@ -1366,6 +1382,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const outgoingSessionId = sessionIdFromContext(ctx);
             if (outgoingSessionId) {
                 reviewClassifier.pump?.stop(outgoingSessionId);
+                // The outgoing run may still end after the switch; its entries are paired now.
+                pairTypedSafely(outgoingSessionId, ctx.sessionManager);
                 releaseSessionResources(outgoingSessionId);
             }
         } catch {
