@@ -7559,6 +7559,78 @@ async fn a_project_term_of_the_projects_own_scope_that_is_not_canonical_fails_it
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A damaged own scope fails a page that the kernel reads by the walk, also a page past every row of that scope.
+/// The project's six rows outnumber the store's other rows, so the walk serves the project; a cursor page past
+/// them holds the alternate scope's row alone, before the damage and, once the own scope holds a stored `branch`
+/// set that is no JSON, refuses.
+#[tokio::test]
+async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
+    use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
+
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    commit_alias_scoped_decision(&daemon, 1);
+    let created = daemon
+        .commit("own", (1..=6).map(insert_decision).collect(), vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let first = daemon.read("explicit_search", None).await;
+    assert_eq!(served_order(&first).len(), 7);
+    let last_own = first["rows"][5].clone();
+    let scope_id = last_own["scope_id"].as_str().unwrap().to_string();
+    assert_eq!(last_own["object"]["object_id"], "decision-object-6");
+    let position = (
+        last_own["object"]["created_commit_seq"].as_i64().unwrap(),
+        "decision-object-6",
+    );
+    let value = store.scope_terms(&scope_id).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    let chunk = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            Some(kernel::ServingPosition {
+                created_commit_seq: position.0,
+                object_id: position.1,
+            }),
+            MAX_READ_ROWS + 1,
+            MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(!chunk.scope_commits);
+    let past_own = || {
+        let mut request = read_request(
+            &daemon.project,
+            SESSION,
+            "explicit_search",
+            first["known_as_of"].as_i64(),
+        );
+        request["before"] = json!({
+            "created_commit_seq": position.0,
+            "object_id": position.1,
+        });
+        daemon.call(daemon.route, request)
+    };
+    let healthy = past_own().await;
+    assert_state(&healthy, "available", None);
+    assert_eq!(served_order(&healthy), ["store-decision-object-1"]);
+
+    add_undecodable_branch_term(&daemon, &scope_id);
+    let refused = past_own().await;
+    assert_state(&refused, "unavailable", Some("store_unsupported"));
+    assert!(refused.get("rows").is_none(), "{refused}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// The project's page beside a scope at the project's reserved id that names another project and holds a
 /// `branch` term, and an alternate scope that names the project with one admitted decision. `damage` runs on the
 /// reserved scope's stored terms, with that scope's id as its one parameter, before the read.
