@@ -4549,9 +4549,10 @@ fn a_tool_rerun_leaves_exactly_one_live_generation() {
 /// C8 (`sc-rerun-exactly-one-live-generation`) past one inventory page: one screened window of 32 re-runs of distinct calls, against one more window of live `raw_tool_spans` descriptors than one inventory page examines, publishes every unit fresh, leaves each re-run call its successor as its one live descriptor, and leaves as many live descriptors as before the re-run. The window re-runs the 16 calls whose descriptors end the re-run lookup's first page in object-id order and the 16 that begin its second, so a lookup that stops after its first page, one that keeps only its last page's rows, or a batch that retires only its first re-run, leaves a call two live descriptors.
 #[test]
 fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live_descriptor() {
-    use daemon::harness_sources::publish_batch;
-    // `INVENTORY_PAGE_ROWS` of `crates/daemon/src/harness_sources.rs`: the live descriptors one page of the re-run lookup examines. That constant is private; another page size there can leave the window inside one page, so the two change together.
-    const INVENTORY_PAGE_ROWS: usize = 2048;
+    // The live descriptors one page of the re-run lookup examines, read from the code under test so the window spans two pages whatever its page size.
+    use daemon::harness_sources::{
+        INVENTORY_PAGE_ROWS_FOR_TEST as INVENTORY_PAGE_ROWS, publish_batch,
+    };
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.seed();
