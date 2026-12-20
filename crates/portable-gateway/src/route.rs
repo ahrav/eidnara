@@ -30,8 +30,6 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
-const DEADLINE_EXPIRED: &str = "deadline_expired";
-
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
@@ -39,22 +37,46 @@ pub struct Unreachable;
 /// A call that gave no page or chain answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
-    /// The call failed while the connection to the daemon stands: the daemon answered it with an error, or its time limit passed.
+    /// The call failed while the connection to the daemon stands: the daemon answered it with an error, or its time
+    /// limit passed.
     Answered,
     /// The connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
+/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
+/// route it closes, the internal client's for a connection it retired or a route no longer live, and the codes the
+/// client settles a connection's pending calls with when it retires the connection.
+const ROUTE_ENDED: [&str; 18] = [
+    "host.unknown_channel",
+    "host.cancelled",
+    "connection_retired",
+    "client_closed",
+    "generation_retired",
+    "route_not_live",
+    "route_gone",
+    "eof",
+    "write_failed",
+    "connection_goodbye",
+    "protocol_violation",
+    "invalid_route_response",
+    "correlations_exhausted",
+    "control_capacity_exhausted",
+    "stranded_route_cleanup_failed",
+    "route_close_timeout",
+    "shutdown_timeout",
+    "owner_drop",
+];
+
 impl From<Failure> for CallFailed {
-    /// A terminal error of the host is the daemon's answer, but for the channel it no longer knows, which is a
-    /// route the daemon has lost; a passed time limit leaves the connection standing; every other failure is the client's own and got no answer.
+    /// A call whose route or connection has ended got no answer; every other failure, a passed time limit, an error
+    /// of the host and a refusal of the client for this call alone among them, leaves the connection standing.
     fn from(failure: Failure) -> Self {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
-        if code == DEADLINE_EXPIRED || (code.starts_with("host.") && code != "host.unknown_channel")
-        {
-            Self::Answered
-        } else {
+        if ROUTE_ENDED.contains(&code.as_str()) {
             Self::Unanswered
+        } else {
+            Self::Answered
         }
     }
 }
@@ -320,6 +342,16 @@ mod tests {
         assert_eq!(kind("host.server_busy"), CallFailed::Answered);
         assert_eq!(kind("host.unknown_channel"), CallFailed::Unanswered);
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
+        assert_eq!(kind("eof"), CallFailed::Unanswered);
+        assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
+        for refused in [
+            "writer_queue_full",
+            "pending_capacity",
+            "body_too_large",
+            "unexpected_stream",
+        ] {
+            assert_eq!(kind(refused), CallFailed::Answered, "{refused}");
+        }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
     }
