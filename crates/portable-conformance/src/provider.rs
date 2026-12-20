@@ -28,6 +28,11 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
 /// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
 /// decoded answer still fails the case.
+///
+/// A call that returns `ProviderError` fails its case at that step (`Fault::FailsFinds` in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`), so a provider that bounds its wait returns
+/// one at its bound. A provider in process refuses with `malformed_request` each request whose [`Sent::line`]
+/// `decode_request` refuses: the same test fails a case whose malformed Find or Read is answered.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
@@ -91,7 +96,10 @@ pub enum Statement {
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },
-    /// A correction of the memory stored under this pair: it keeps its category and takes new text.
+    /// A correction of the memory stored under this pair: it keeps its category and takes new text. It keeps its
+    /// key, workspace, writer and lineage too: `changed.json` fails on a stub that gives it another key
+    /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`), and reads the corrected text with the put's
+    /// category, writer and lineage.
     Correct {
         key: String,
         revision: u64,
