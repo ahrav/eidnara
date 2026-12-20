@@ -63,8 +63,7 @@ pub struct BuildProvider {
     data_root: PathBuf,
     identity: String,
     scratch: Scratch,
-    /// Whether a daemon of the provider may run, so that a `stop` is owed: set ahead of each `start`, cleared by a
-    /// `stop` that reads `stopped`.
+    /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
     /// Whether the daemon is up with its store ready, so that `open` starts no other.
     ready: bool,
@@ -105,9 +104,8 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 }
 
 impl BuildProvider {
-    /// A provider that starts `launch` under `data_root`. The provider resolves a bare launcher filename against the
-    /// working directory and uses the launcher's SHA-256 digest as the build identity, which remains valid while the
-    /// launcher's contents match the bytes hashed at construction.
+    /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
+    /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
@@ -292,9 +290,7 @@ impl BuildProvider {
         Ok(())
     }
 
-    /// A ready store answers `search status` with the lifecycle record and status 0, or with `unavailable` and
-    /// status 1. Once a JSON object reports a `state.reason` other than `store_starting`, any other answer and exit
-    /// status fails the start.
+    /// A ready store answers `search status` with the lifecycle record and status 0, or `unavailable` and status 1.
     fn wait_ready(&self) -> Result<(), ProviderError> {
         let deadline = Instant::now() + READY_WAIT;
         loop {
@@ -374,9 +370,8 @@ impl BuildProvider {
         }
     }
 
-    /// Sends `line` on the gateway `name` and waits at most `wait` for its answer. If output ends before the answer,
-    /// `call` returns `None` only if `reported_loss` is set and `gateway.lost()` succeeds, and an error otherwise.
-    /// The gateway starts at its first call, and with `restart_ended` again once it has ended.
+    /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
+    /// and waits at most `wait`: `None` where the output ended behind a reported loss and a lost daemon's status.
     fn call(
         &mut self,
         name: &str,
@@ -539,6 +534,12 @@ impl Provider for BuildProvider {
     ) -> Result<BindAnswer, ProviderError> {
         let line = request.line();
         let deadline = Instant::now() + RESEND_WINDOW;
+        // A refusal on a gateway whose Bind was accepted is that gateway's answer: it is never resent or closed.
+        let held = self
+            .store
+            .gateways
+            .get(gateway)
+            .is_some_and(|held| held.bound);
         let mut replaced = false;
         loop {
             let Some(answered) = self.call(gateway, true, &line, READY_WAIT)? else {
@@ -550,11 +551,12 @@ impl Provider for BuildProvider {
                 continue;
             };
             let answer: BindAnswer = decoded(&answered)?;
-            // Each Bind retry uses a fresh gateway.
+            let gateway_state = self.store.gateways.get_mut(gateway).expect("called");
+            gateway_state.bound |= matches!(answer.body, BindBody::Bound { .. });
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
             let refused = echoed
                 && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
-            if !(refused && self.ready && Instant::now() < deadline) {
+            if held || !(refused && self.ready && Instant::now() < deadline) {
                 return Ok(answer);
             }
             self.close(gateway)?;
@@ -638,8 +640,9 @@ struct Gateway {
     lines: Option<SyncSender<Vec<u8>>>,
     /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
     answers: Receiver<Option<Vec<u8>>>,
-    /// `reported_loss` permits gateway exit status 1 as well as 0.
+    /// `reported_loss` permits gateway exit status 1 as well as 0; `bound` that its Bind was accepted.
     reported_loss: bool,
+    bound: bool,
 }
 
 impl Gateway {
@@ -659,6 +662,7 @@ impl Gateway {
             lines: Some(lines),
             answers,
             reported_loss: false,
+            bound: false,
         };
         spawn(move || {
             for line in queue {
@@ -673,8 +677,7 @@ impl Gateway {
             loop {
                 let mut line = Vec::new();
                 let read = output.by_ref().take(bound).read_until(b'\n', &mut line);
-                // The reader accepts an unterminated final line shorter than `bound` bytes; at `bound` bytes, the line
-                // must end in a line feed.
+                // An unterminated last line shorter than `bound` is an answer; one of `bound` bytes is not.
                 let over =
                     matches!(read, Ok(read) if read as u64 == bound) && !line.ends_with(b"\n");
                 let ended = matches!(read, Ok(0) | Err(_));
@@ -686,9 +689,8 @@ impl Gateway {
         Ok(gateway)
     }
 
-    /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended
-    /// first. An answer queued before the send, a full writer queue, an oversized answer, or a timeout makes
-    /// `exchange` close the input queue, request gateway termination, and return an error.
+    /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended first.
+    /// A line queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway.
     fn exchange(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
         let Some(lines) = &self.lines else {
             return Ok(None);
@@ -725,9 +727,8 @@ impl Gateway {
         }
     }
 
-    /// Closes the input and reaps the gateway, which must end with status 0 at the end of its input, or with 1 where
-    /// `reported_loss` is set, within [`CLOSE_WAIT`]. A trailing answer line makes `close` fail whatever the exit
-    /// status.
+    /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `reported_loss` is set,
+    /// and no trailing answer line.
     fn close(mut self) -> Result<(), ProviderError> {
         self.lines = None;
         let status = wait_for(&mut self.child, CLOSE_WAIT)?;
@@ -773,9 +774,8 @@ fn wait_for(child: &mut Child, wait: Duration) -> Result<ExitStatus, ProviderErr
     }
 }
 
-/// `finish` waits up to [`COMMAND_WAIT`] for the child to exit, then up to [`CLOSE_WAIT`] in all for both streams,
-/// which detached threads read. If a grandchild keeps a stream open past the shared deadline, `finish` returns an
-/// empty buffer for that stream.
+/// `finish` waits up to [`COMMAND_WAIT`] for the child, then up to [`CLOSE_WAIT`] for both streams on detached
+/// threads; a stream a grandchild keeps open past that comes back empty.
 fn finish(command: &mut Command) -> Result<Output, ProviderError> {
     fn collect(
         pipe: Option<impl Read + Send + 'static>,

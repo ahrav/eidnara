@@ -631,7 +631,7 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for a head and any other
 /// word for the standard error line `SAY_<word>` holds. A served gateway, by `GATEWAY`, reads one line and answers
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
-/// (`exit3`), or never reads (`deaf`).
+/// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` (`rebind`), or never reads (`deaf`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
 # The next word of the list in the variable $1, counted in the file $2 under the data root.
@@ -665,6 +665,12 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
+      if [ "$GATEWAY" = rebind ]; then
+        echo '{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+        read -r line
+        echo '{"request_id":"b","refusal":"daemon_unreachable"}'
+        read -r line
+      fi
       exit 0
     fi
     answer=$(next SEED_ANSWERS sends)
@@ -931,6 +937,55 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
+}
+
+/// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
+/// nothing and keeps the child that holds the binding.
+#[test]
+fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "rebind")]);
+    provider.open(None).expect("the launcher starts");
+    let request = || {
+        sent(BindRequest {
+            request_id: "b".to_owned(),
+            versions: vec![1],
+            workspace: "ws".to_owned(),
+            principal: "p".to_owned(),
+            host_session: "s".to_owned(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned()],
+            directory: None,
+            existing_project: false,
+        })
+    };
+    let first = provider.bind("g", &request()).expect("the first Bind");
+    assert!(matches!(first.body, BindBody::Bound { .. }), "{first:?}");
+    let began = Instant::now();
+    let second = provider.bind("g", &request()).expect("the second Bind");
+    assert!(
+        matches!(
+            second.body,
+            BindBody::Refused {
+                refusal: Refusal::DaemonUnreachable,
+                ..
+            }
+        ),
+        "{second:?}"
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(2),
+        "no resend"
+    );
+    let gateways = recorded
+        .calls()
+        .iter()
+        .filter(|call| *call == "gateway")
+        .count();
+    assert_eq!(gateways, 1, "the child that holds the binding stays");
+    provider
+        .close("g")
+        .expect("the gateway ends at the end of its input");
 }
 
 /// A close fails for a gateway that ends with another status than 0 or 1, and a workspace id stated twice over a
