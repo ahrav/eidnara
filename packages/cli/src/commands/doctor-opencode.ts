@@ -56,6 +56,7 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { type DaemonStorageObservation, harnessStorageCheck, observeDaemonStorage } from "./daemon";
 import {
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
@@ -99,6 +100,14 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
                 reason: error instanceof Error ? error.message : String(error),
             },
         };
+    }
+}
+
+function configuredConnectionFile(cwd: string): string | undefined {
+    try {
+        return loadPluginConfigDetailed(cwd).config.host?.connection_file;
+    } catch {
+        return undefined;
     }
 }
 
@@ -282,7 +291,12 @@ function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
 }
 
 export async function runDoctor(
-    options: { force?: boolean; issue?: boolean; cwd?: string } = {},
+    options: {
+        force?: boolean;
+        issue?: boolean;
+        cwd?: string;
+        daemonStorage?: DaemonStorageObservation;
+    } = {},
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
     if (options.issue) {
@@ -290,6 +304,10 @@ export async function runDoctor(
     }
 
     intro("Eidnara Doctor");
+    const storage = await harnessStorageCheck(
+        options.daemonStorage ?? observeDaemonStorage(),
+        configuredConnectionFile(cwd),
+    );
 
     let fixed = 0;
     let passCount = 0;
@@ -535,8 +553,6 @@ export async function runDoctor(
     log.info(
         `A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, ${RESTART_OTHER_INSTANCES_STEP}. If an OpenCode instance started the daemon from a different configuration root, ${DAEMON_RESTART_STEP}.`,
     );
-    // With `enabled: false` the plugin skips every hook, so nothing here would
-    // replace native compaction, DCP, or the OMO hooks; they are left in place.
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
     let conflictDetectionError: string | null = null;
     if (enabled && authority.kind !== "unresolved") {
@@ -564,7 +580,7 @@ export async function runDoctor(
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {
         pass(
-            "Eidnara is disabled (enabled: false); native compaction, DCP, and OMO hooks are left in place",
+            "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
@@ -687,6 +703,11 @@ export async function runDoctor(
     if (paths.omoConfig) {
         log.info(`OMO config found: ${paths.omoConfig}`);
     }
+
+    if (storage?.status === "pass") pass(storage.message);
+    else if (storage?.status === "warn") warn(storage.message);
+    else if (storage?.status === "fail") fail(storage.message);
+    else if (storage !== undefined) log.info(storage.message);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

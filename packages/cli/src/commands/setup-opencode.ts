@@ -66,7 +66,6 @@ export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
 }
 
-/** With `enabled: false` the plugin skips every hook at startup, so native compaction must stay on. */
 function resolveWriterModes(
     sharedConfigPath: string,
     directory: string,
@@ -75,7 +74,7 @@ function resolveWriterModes(
     const modes = readEidnaraModes(sharedConfigPath);
     if (!modes.enabled) {
         log.warn(
-            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's native compaction on.`,
+            `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
@@ -707,7 +706,7 @@ export async function runSetup(
           : NATIVE_FOLDS_COMPACTION;
 
     let conflictFix: ConflictResult | null = null;
-    // A declined fix covers the native compaction flags too; the writer must not apply them anyway.
+    // When the user declines conflict fixes, setup preserves OpenCode's compaction flags if `compactionAuto`, `compactionPrune`, or `noFoldAuthority` is true.
     let keepNativeCompaction = false;
     if (hadExistingSetup && enabled) {
         const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
@@ -735,7 +734,9 @@ export async function runSetup(
                 const { compactionAuto, compactionPrune, noFoldAuthority } = conflicts.conflicts;
                 keepNativeCompaction = compactionAuto || compactionPrune || noFoldAuthority;
                 log.warn(
-                    "Skipped automatic conflict fixes — the fold authority stays as configured and OpenCode's settings stay as they are",
+                    keepNativeCompaction
+                        ? "Skipped automatic conflict fixes: the fold authority stays as configured and OpenCode's compaction settings stay as they are"
+                        : "Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
                 );
             }
         }
@@ -975,7 +976,7 @@ async function pickSummarizer(
     existingChain: readonly string[],
 ): Promise<SummarizerChoice> {
     const choice = await io.selectOne("History summarizer", [
-        { label: "Choose a summarizer model (Eidnara folds)", value: "model", recommended: true },
+        { label: "Choose a summarizer model", value: "model", recommended: true },
         {
             label:
                 existingChain.length > 0
@@ -984,7 +985,7 @@ async function pickSummarizer(
             value: "keep",
         },
         {
-            label: "No summarizer: remove every summarizer model field (OpenCode's native compaction folds)",
+            label: "No summarizer: remove every summarizer model field",
             value: "remove",
         },
     ]);

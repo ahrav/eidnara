@@ -14059,3 +14059,112 @@ pub(super) fn offered_id(rows: &[Value], text: &str, work: Option<bool>) -> Stri
     );
     row["id"].as_str().unwrap().to_owned()
 }
+
+/// Records the failed runs `runs` of `cargo test`, numbered across the
+/// project, as passes of the sessions that hold them: a session holds 64 runs,
+/// the most records it writes.
+async fn fail_cargo_test(handler: &Handler, project: &Path, runs: std::ops::Range<usize>) {
+    let mut next = runs.start;
+    while next < runs.end {
+        let session = next / 64;
+        let end = runs.end.min((session + 1) * 64);
+        let window: Vec<Run> = (next..end)
+            .map(|run| {
+                failed_run(
+                    format!("call-{run}").leak(),
+                    "cargo test",
+                    1_000 + run as i64,
+                )
+            })
+            .collect();
+        assert_eq!(
+            record_failures(handler, project, &format!("failing-{session}"), &window).await,
+            end - next,
+            "runs {next}..{end}"
+        );
+        next = end;
+    }
+}
+
+/// `kernel.chain`'s entries for `ids`, as the route answers them.
+async fn chain_entries_of(handler: &Handler, project: &Path, ids: &[&str]) -> Value {
+    let mut request = kernel_route_fixtures::route_request("kernel.chain", "s2", project);
+    request["ids"] = json!(ids);
+    let mut body = body(
+        handler
+            .dispatch_value_for_test(test_route(SECOND), request)
+            .await,
+    );
+    assert_eq!(body["state"]["kind"], "available", "{body}");
+    body["chains"].take()
+}
+
+/// The recorder writes each later failure it records for one command line in
+/// place of the command's live record, through `supersede_decision`, so while
+/// that record stays live a command's records are one supersession chain that
+/// grows by a link for each recorded failure, 64 a session and without a
+/// bound across sessions. After 1,026 recorded failures, in seventeen
+/// sessions, the chain is 1,025 links long: the record is the one row
+/// `kernel.read` serves for the command on explicit search, and
+/// `kernel.chain` resolves it and the first record, whose id is the key a host
+/// stored while the chain was short.
+///
+/// The wrong implementation this rejects: a hop bound of 1,024 links or fewer
+/// on the first-id walk. The expected values are worked by hand from the
+/// recorder's rule: the first record's id is the chain's first id, and the
+/// live record's revision is the count of failed runs.
+#[tokio::test]
+async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves() {
+    /// The links of a chain that a hop bound of 1,024 still holds.
+    const LINKS: usize = 1_024;
+
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    // The command's one row on explicit search: its id, revision and label.
+    let served = async || {
+        let rows = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(rows.len(), 1, "one row is live per command line");
+        let row = &rows[0];
+        assert_eq!(row["decision"]["decision_kind"], "TOOL_FAILURE");
+        (
+            row["object"]["object_id"].as_str().unwrap().to_owned(),
+            row["object"]["source_revision"].as_i64().unwrap(),
+            row["visibility"].as_str().unwrap().to_owned(),
+        )
+    };
+    let resolved = |first: &str, head: &str, revision: i64| {
+        json!({
+            "state": "resolved",
+            "first_id": first,
+            "head_id": head,
+            "head_first_id": first,
+            "head_revision": revision,
+            "head_live": true,
+        })
+    };
+
+    fail_cargo_test(&handler, &project, 0..1).await;
+    let (first, ..) = served().await;
+    fail_cargo_test(&handler, &project, 1..LINKS + 1).await;
+    let links = LINKS as i64 + 1;
+    let (live, revision, _) = served().await;
+    assert_eq!(revision, links);
+    let current = resolved(&first, &live, links);
+    assert_eq!(
+        chain_entries_of(&handler, &project, &[&live, &first]).await,
+        json!([current, current])
+    );
+
+    // One failed run more, in the seventeenth session of the project.
+    fail_cargo_test(&handler, &project, LINKS + 1..LINKS + 2).await;
+    let (live, revision, visibility) = served().await;
+    assert_eq!((revision, visibility.as_str()), (links + 1, "labeled"));
+    // The live record, and the first record, whose id is the key a host
+    // stored while the chain was short.
+    let current = resolved(&first, &live, links + 1);
+    assert_eq!(
+        chain_entries_of(&handler, &project, &[&live, &first]).await,
+        json!([current, current]),
+        "the live and the first record of a command that failed {} times",
+        LINKS + 2
+    );
+}

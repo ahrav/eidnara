@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
-import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-client";
 import { evaluateCompatibility } from "./compatibility";
 import {
     awsCredentialsObservation,
@@ -15,6 +15,7 @@ import {
     local_embeddingsReadiness,
     type ManagedCompatibilityClient,
     managedProbes,
+    probeManagedStorage,
     readCompatibilitySnapshot,
 } from "./managed-policy";
 import { STORAGE_HARD_BUDGET_MS } from "./policy";
@@ -487,6 +488,38 @@ describe("managed payload discovery", () => {
 });
 
 describe("managed probes", () => {
+    test("the production storage probe rejects a failed read before its deadline", async () => {
+        const connect = spyOn(HostClient, "connect");
+        const statusClient = (hostStatus: () => Promise<unknown>) =>
+            ({ authenticated: null, hostStatus, closeAsync: async () => {} }) as never;
+        try {
+            connect.mockRejectedValueOnce(new Error("setup socket refused"));
+            await expect(probeManagedStorage("/srv/x", 1_000)).rejects.toThrow(
+                "setup socket refused",
+            );
+
+            connect.mockResolvedValueOnce(
+                statusClient(async () => {
+                    throw new Error("host.status timed out");
+                }),
+            );
+            await expect(probeManagedStorage("/srv/x", 1_000)).rejects.toThrow(
+                "host.status timed out",
+            );
+
+            connect.mockResolvedValueOnce(
+                statusClient(async () => ({
+                    health: "degraded",
+                    metrics: {
+                        components: { context: { metrics: { storage_state: "unavailable" } } },
+                    },
+                })),
+            );
+            expect(await probeManagedStorage("/srv/x", 1_000)).toBe("unavailable");
+        } finally {
+            connect.mockRestore();
+        }
+    });
     const daemon = (id: number) => new Uint8Array([id]);
     const result = (daemonId: Uint8Array, storage: string | null): CompatibilityProbeResult => ({
         snapshot: {
