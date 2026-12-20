@@ -2881,9 +2881,10 @@ mod tests {
         );
     }
 
-    /// A COMMIT refused in the `Io` class appends a settling frame, for a full device as for a
-    /// failed sync; one refused in another class leaves the log as it was. Each refusal returns
-    /// its own class.
+    /// The settling helper, handed a constructed error of the kernel's `Io` class (a failed sync,
+    /// a full device, an allocation failure), appends a settling frame to a healthy log; handed
+    /// one of another class, it leaves the log as it was. Each call returns the error's own class.
+    /// No COMMIT is refused and no device is full here.
     #[test]
     fn a_refusal_settles_the_log_for_the_io_class_alone() {
         use crate::KernelError::{Busy, Conflict, Deadline, Io};
@@ -2894,6 +2895,7 @@ mod tests {
         for (code, class, settles) in [
             (ffi::SQLITE_IOERR_FSYNC, Io, true),
             (ffi::SQLITE_FULL, Io, true),
+            (ffi::SQLITE_NOMEM, Io, true),
             (ffi::SQLITE_BUSY, Busy, false),
             (ffi::SQLITE_CONSTRAINT, Conflict, false),
             (ffi::SQLITE_INTERRUPT, Deadline, false),

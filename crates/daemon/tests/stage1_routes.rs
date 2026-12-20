@@ -10,8 +10,8 @@ use support::kernel_daemon::{
 };
 
 fn install_faults() {
-    // SAFETY: this test binary registers no VFS and frees none, so SQLite's own VFSes stand
-    // under the built-in names for the life of each test process.
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes
+    // stand under the built-in names for the life of each test process.
     unsafe { install_log_sync_faults() }
 }
 

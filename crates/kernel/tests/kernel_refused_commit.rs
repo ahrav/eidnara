@@ -1,8 +1,9 @@
 #![cfg(unix)]
 //! A commit refused at a failed log sync, at the store. The storage crate's test file layer fails
 //! the log's sync and keeps the written frames. A dropped `KernelStore` closes its writer ahead of
-//! its read-only readers, so the last close neither checkpoints nor removes the log, and the next
-//! open recovers from the same bytes. `settle_refusal` states what a reopen can still recover.
+//! its read-only readers; while one of them has read the database, that close and the last one
+//! neither checkpoint nor remove the log, and the next open recovers from the same bytes.
+//! `settle_refusal` states what a reopen can still recover.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -17,8 +18,8 @@ mod canonical_state;
 use canonical_state::{Profile, digest};
 
 fn install_faults() {
-    // SAFETY: this test binary registers no VFS and frees none, so SQLite's own VFSes stand
-    // under the built-in names for the life of each test process.
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes
+    // stand under the built-in names for the life of each test process.
     unsafe { install_log_sync_faults() }
 }
 
@@ -198,7 +199,7 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
             "{count}: the refused commit is unseen"
         );
         assert_eq!(files.records_and_fence(), (records, fence), "{count}");
-        let resent = insert_domain(&store, "b", 2).unwrap();
+        let resent = insert_domain(&store, B.0, B.1).unwrap();
         assert!(!resent.replayed, "{count}: the resend is no replay");
         assert_eq!(resent.commit_seq, tip + 1, "{count}");
 
@@ -206,7 +207,7 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
         let store = KernelStore::open(root).unwrap();
         assert_eq!(store.tip().unwrap(), tip + 1, "{count}");
         assert_eq!(files.records_and_fence().0, records + 1, "{count}");
-        let again = insert_domain(&store, "b", 2).unwrap();
+        let again = insert_domain(&store, B.0, B.1).unwrap();
         assert!(again.replayed, "{count}: the resent commit replays");
     }
 }
