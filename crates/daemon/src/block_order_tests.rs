@@ -970,8 +970,10 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     assert_eq!(stored_marks(&handler, &project).len(), 1);
 }
 
+/// On a drained queue, a judging run requires a nonempty `model_chain`, and
+/// the run names the chain's first entry whatever model the request names.
 #[tokio::test]
-async fn a_run_names_the_chain_model_or_else_the_model_of_the_request() {
+async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
     let (handler, producer, _dir, project) = project().await;
     seed(&handler, &project, 0..1);
     let no_chain = DaemonConfig {
@@ -979,37 +981,36 @@ async fn a_run_names_the_chain_model_or_else_the_model_of_the_request() {
         ..capture_config()
     };
     bind(&handler, NO_CHAIN, &project, "bare", no_chain);
-    let request = json!({"method": "memory.capture.next", "session_id": "bare"});
-    let reply = body(
-        handler
-            .handle_native_capture_next(test_route(NO_CHAIN), &request)
-            .await,
-    );
-    assert_eq!(reply["state"], "ready", "{reply}");
-    settle(&handler).await;
-    assert_eq!(connects(&producer), 0, "no model is known");
-
     script(&producer, "1 standing\n");
-    let reply = next(&handler, NO_CHAIN, "bare").await;
-    assert_eq!(reply["state"], "ready", "{reply}");
-    settle(&handler).await;
-    let calls = attempts(&producer);
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].model, MODEL, "the request's model");
+    for request in [
+        json!({"method": "memory.capture.next", "session_id": "bare"}),
+        json!({"method": "memory.capture.next", "session_id": "bare", "model": MODEL}),
+    ] {
+        let reply = body(
+            handler
+                .handle_native_capture_next(test_route(NO_CHAIN), &request)
+                .await,
+        );
+        assert_eq!(reply["state"], "ready", "{reply}");
+        settle(&handler).await;
+        assert_eq!(connects(&producer), 0, "{request}");
+    }
+    assert!(attempts(&producer).is_empty());
+    assert!(mark_records(&handler, &project).is_empty());
 
-    seed(&handler, &project, 1..2);
-    script(&producer, "1 episode\n");
     drained_next(&handler).await;
     settle(&handler).await;
     let calls = attempts(&producer);
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[1].model, CHAIN_MODEL, "the chain's first entry");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].model, CHAIN_MODEL,
+        "the chain's first entry, whatever model the request names"
+    );
     let models: Vec<Value> = mark_records(&handler, &project)
         .into_iter()
         .map(|(_, _, rationale)| rationale["model"].clone())
         .collect();
-    assert_eq!(models.len(), 2);
-    assert!(models.contains(&json!(MODEL)) && models.contains(&json!(CHAIN_MODEL)));
+    assert_eq!(models, [json!(CHAIN_MODEL)]);
 }
 
 #[tokio::test]
