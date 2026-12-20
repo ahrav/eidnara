@@ -239,8 +239,9 @@ Environment:
 - The same variable runs `tests/payload-gateway-memory.test.ts`, which starts
   the payload daemon with no harness, writes one memory with each plugin's
   `eidnara_memory` tool in one Git repository, and finds and reads both
-  through a `gateway` process of the payload's launcher. It needs `git` on
-  `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+  through a `gateway` process of the payload's launcher, whose Find must leave
+  out a memory of another workspace that the launcher's seeding mode wrote. It
+  needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
 
 ### Production search in the direct-host fixture
 
