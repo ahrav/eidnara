@@ -221,7 +221,8 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// RT1 and O1.4: the reference client, with no harness and no model, binds a workspace the provider seeded, finds
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
 /// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
-/// refused `daemon_unreachable` and it exits with 1.
+/// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
+/// answers with no content exit with 1, and a usage error with 2.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
     let client = reference_client();
@@ -337,6 +338,34 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
         6,
         "four Reads: {output:?}"
     );
+    // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
+    // usage error exits with 2.
+    let missing = format!(
+        r#"{bound}
+read -r l; echo '{{"request_id":"c3","outcome":"missing"}}'; read -r l"#
+    );
+    let refused = format!(
+        r#"{}
+read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#,
+        bound.lines().next().expect("the Bind's line")
+    );
+    for (script, answers) in [(&missing, 3), (&refused, 2)] {
+        let output = Command::new(&client)
+            .args([workspace, "lantern", "sh", "-c", script])
+            .output()
+            .expect("the reference client runs");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).lines().count(),
+            answers,
+            "{output:?}"
+        );
+    }
+    let usage = Command::new(&client)
+        .arg(workspace)
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(usage.status.code(), Some(2), "a usage error: {usage:?}");
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
@@ -396,14 +425,15 @@ fn a_statement_longer_than_one_argument_is_seeded_in_parts() {
 }
 
 /// A memory corrected twice is corrected on its latest head, not on the object id of its key: the second correction
-/// is read under the first write's key, and the first revision reads `changed`.
+/// is read under the first write's key, and the first revision reads `changed`. The texts carry white space at
+/// their ends, which a Read returns byte for byte.
 #[test]
 fn a_memory_corrected_twice_reads_its_latest_text_under_its_first_key() {
-    let correct = |rationale: &str| serde_json::json!({"correct": {"memory": "kept", "summary": "hotel", "rationale": rationale}});
+    let correct = |rationale: &str| serde_json::json!({"correct": {"memory": "kept", "summary": "\thotel  ", "rationale": rationale}});
     let steps = serde_json::json!([
-        put("kept", "hotel", "the first text"),
+        put("kept", " hotel\n", "the first text"),
         correct("the second text"),
-        correct("the third text"),
+        correct(" the third text \n"),
         bind_g(),
         {"find": {"gateway": "g", "query": "hotel", "sources": ["memory"], "limit": 5, "deadline_ms": 5000,
             "expect": {"count": 1, "includes": ["kept"]}}},
@@ -424,6 +454,37 @@ fn sent<T>(request: T) -> Sent<T> {
         request,
         extra: serde_json::Map::new(),
     }
+}
+
+/// Each case gets a root of its own, so a directory name that two cases of one run map to a project names a
+/// project of each: the second case finds its own memory alone, where a root shared by the cases would have it
+/// find the first case's memory too.
+#[test]
+fn a_directory_name_two_cases_map_reaches_a_project_of_each() {
+    let case = |name: &str| -> portable_conformance::Case {
+        let case = serde_json::json!({"name": name, "steps": [
+            {"workspace": {"name": "a", "directory": "project", "existing_project": true}},
+            {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "november",
+                "rationale": "", "writer": "assistant", "lineage": name}},
+            {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+                "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+            {"find": {"gateway": "g", "query": "november", "sources": ["memory"], "limit": 5, "deadline_ms": 5000,
+                "expect": {"count": 1, "includes": ["kept"]}}}
+        ]});
+        serde_json::from_value(case).expect("a case")
+    };
+    let build = Build::new();
+    let report = run(
+        &mut build.provider(),
+        &[case("first"), case("second")],
+        HOST_REVISION,
+    );
+    let results: Vec<&CaseResult> = report.cases.iter().map(|case| &case.result).collect();
+    assert_eq!(
+        results,
+        [&CaseResult::Pass, &CaseResult::Pass],
+        "{report:?}"
+    );
 }
 
 /// Behind the outage, a gateway that found its daemon lost has exited with status 1: a later Find on it answers
@@ -493,6 +554,10 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
     });
     let answer = provider.read("g", &read).expect("a Read");
     assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+    // The gateway is reaped by now, and a Find still answers from it: a new gateway would hold no binding and
+    // answer `denied`.
+    let answer = provider.find("g", &find).expect("a Find");
+    assert_eq!(answer.body, unavailable);
     let answer = provider
         .bind("g", &bind())
         .expect("a Bind on a new gateway");
@@ -732,6 +797,7 @@ case "$1" in
     [ "$SEARCH" = flood ] && head -c 2000000 /dev/zero | tr '\0' x
     [ "$SEARCH" = held ] && { sleep 30 & }
     [ "$SEARCH" = bare ] && echo '{"terminal":"unavailable"}' && exit 1
+    [ "$SEARCH" = starting ] && [ -n "$(next STARTING searches)" ] && echo '{"kind":"status","state":{"reason":"store_starting"}}' && exit 0
     echo '{"kind":"status"}' ;;
   gateway)
     if [ "$2" != --seed ]; then
@@ -743,6 +809,13 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && exit 0
+      found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
+      case "$GATEWAY" in
+        partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
+        lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit 3 ;;
+        surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
+        late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
+      esac
       [ "$GATEWAY" = refuse ] && echo '{"request_id":"b","refusal":"daemon_unreachable"}' && read -r line
       if [ "$GATEWAY" = rebind ]; then
         echo "$bound"
@@ -797,7 +870,6 @@ impl Recorded {
         calls.lines().map(str::to_owned).collect()
     }
 }
-    [ "$SEARCH" = starting ] && [ -n "$(next STARTING searches)" ] && echo '{"kind":"status","state":{"reason":"store_starting"}}' && exit 0
 
 /// A start that fails is followed at once by a `stop`, since it can leave a daemon behind, and the next `open`
 /// starts again; one daemon then serves every later case. A start that finds a daemon running already fails and
@@ -809,13 +881,6 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     let starts = |calls: &[String]| calls.iter().filter(|call| *call == "start").count();
     let stops = |calls: &[String]| calls.iter().filter(|call| *call == "stop").count();
 
-      found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
-      case "$GATEWAY" in
-        partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
-        lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit 3 ;;
-        surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
-        late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
-      esac
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("START", "refused")]);
     assert!(provider.open(None).is_err());
@@ -1221,6 +1286,11 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
             "{end}: {ended:?}"
         );
     }
+    assert_eq!(
+        recorded.calls().last().map(String::as_str),
+        Some("stop"),
+        "a stop whose gateway fails to close still stops the daemon"
+    );
     provider.open(None).expect("the launcher starts again");
     let workspace = Statement::Workspace {
         workspace: "ws".to_owned(),
@@ -1237,76 +1307,6 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
             .is_some_and(|error| error.0.contains("stated twice")),
         "{again:?}"
     );
-}
-
-/// A release's build file, the base32 text of a `tar.xz`, is decoded and unpacked: the provider starts the
-/// launcher inside it with the payload directory inside it, where the manifest stands, and the SHA-256 of the
-/// payload manifest without one trailing newline, names the file's SHA-256 as the build, and stops the launcher at
-/// its end; a path that leaves the archive is refused.
-#[test]
-fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let tree = scratch.path().join("tree");
-    std::fs::create_dir_all(tree.join("bin")).expect("the archive's bin directory");
-    std::fs::create_dir_all(tree.join("payload")).expect("the archive's payload directory");
-    std::fs::write(tree.join("bin/launcher"), RECORDING_LAUNCHER).expect("the launcher");
-    std::fs::set_permissions(
-        tree.join("bin/launcher"),
-        std::fs::Permissions::from_mode(0o755),
-    )
-    .expect("the launcher's mode");
-    let manifest = b"{\"schema\":\"a manifest\"}\n\n";
-    std::fs::write(tree.join("payload/payload-manifest.json"), manifest).expect("the manifest");
-    // Links that leave the tree, to a file and to a directory with a manifest, and one that stays in it.
-    let outside = scratch.path().join("outside");
-    std::fs::create_dir(&outside).expect("a directory outside the tree");
-    std::fs::write(outside.join("payload-manifest.json"), manifest).expect("a manifest outside");
-    std::os::unix::fs::symlink(tree.join("bin/launcher"), tree.join("bin/outside"))
-        .expect("a link out of the tree");
-    std::os::unix::fs::symlink(&outside, tree.join("out")).expect("a link out of the tree");
-    std::os::unix::fs::symlink("launcher", tree.join("bin/inner")).expect("a link in the tree");
-    let archive = scratch.path().join("build.tar.xz");
-    let mut packed = Command::new("tar");
-    packed
-        .arg("-cJf")
-        .arg(&archive)
-        .arg("-C")
-        .arg(&tree)
-        .args(["bin", "payload", "out"]);
-    assert!(packed.status().expect("tar runs").success());
-    let encoded = Command::new("base32")
-        .arg(&archive)
-        .output()
-        .expect("base32 runs");
-    assert!(encoded.status.success());
-    let build_file = scratch.path().join("build.txt");
-    std::fs::write(&build_file, &encoded.stdout).expect("the build file");
-    let data = scratch.path().join("data");
-    std::fs::create_dir(&data).expect("the data root");
-    std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
-    let from_file = |file: &str, launcher: &str, payload: &str| {
-        BuildProvider::from_build_file(
-    assert_eq!(
-        recorded.calls().last().map(String::as_str),
-        Some("stop"),
-        "a stop whose gateway fails to close still stops the daemon"
-    );
-            &scratch.path().join(file),
-            Path::new(launcher),
-            Path::new(payload),
-            Vec::new(),
-            &data,
-        )
-    };
-    let from = |launcher: &str, payload: &str| from_file("build.txt", launcher, payload);
-    let said = |made: Result<BuildProvider, ProviderError>| {
-        made.err().map(|error| error.0).unwrap_or_default()
-    };
-    // A path with a parent or root component is refused before extraction: the broken build file never unpacks.
-    for (launcher, payload) in [
-        ("../bin/launcher", "payload"),
-        ("/bin/launcher", "payload"),
-        ("bin/../bin/launcher", "payload"),
 
     // Where a gateway fails to close and the daemon fails to stop, `stop` names both failures.
     let recorded = Recorded::new();
@@ -1406,6 +1406,71 @@ fn open_reads_the_status_again_while_the_store_is_starting() {
         .filter(|call| *call == "search status")
         .count();
     assert_eq!(reads, 3, "two reads of store_starting, then the ready one");
+}
+
+/// A release's build file, the base32 text of a `tar.xz`, is decoded and unpacked: the provider starts the
+/// launcher inside it with the payload directory inside it, where the manifest stands, and the SHA-256 of the
+/// payload manifest without one trailing newline, names the file's SHA-256 as the build, and stops the launcher at
+/// its end; a path that leaves the archive is refused.
+#[test]
+fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let tree = scratch.path().join("tree");
+    std::fs::create_dir_all(tree.join("bin")).expect("the archive's bin directory");
+    std::fs::create_dir_all(tree.join("payload")).expect("the archive's payload directory");
+    std::fs::write(tree.join("bin/launcher"), RECORDING_LAUNCHER).expect("the launcher");
+    std::fs::set_permissions(
+        tree.join("bin/launcher"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("the launcher's mode");
+    let manifest = b"{\"schema\":\"a manifest\"}\n\n";
+    std::fs::write(tree.join("payload/payload-manifest.json"), manifest).expect("the manifest");
+    // Links that leave the tree, to a file and to a directory with a manifest, and one that stays in it.
+    let outside = scratch.path().join("outside");
+    std::fs::create_dir(&outside).expect("a directory outside the tree");
+    std::fs::write(outside.join("payload-manifest.json"), manifest).expect("a manifest outside");
+    std::os::unix::fs::symlink(tree.join("bin/launcher"), tree.join("bin/outside"))
+        .expect("a link out of the tree");
+    std::os::unix::fs::symlink(&outside, tree.join("out")).expect("a link out of the tree");
+    std::os::unix::fs::symlink("launcher", tree.join("bin/inner")).expect("a link in the tree");
+    let archive = scratch.path().join("build.tar.xz");
+    let mut packed = Command::new("tar");
+    packed
+        .arg("-cJf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&tree)
+        .args(["bin", "payload", "out"]);
+    assert!(packed.status().expect("tar runs").success());
+    let encoded = Command::new("base32")
+        .arg(&archive)
+        .output()
+        .expect("base32 runs");
+    assert!(encoded.status.success());
+    let build_file = scratch.path().join("build.txt");
+    std::fs::write(&build_file, &encoded.stdout).expect("the build file");
+    let data = scratch.path().join("data");
+    std::fs::create_dir(&data).expect("the data root");
+    std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
+    let from_file = |file: &str, launcher: &str, payload: &str| {
+        BuildProvider::from_build_file(
+            &scratch.path().join(file),
+            Path::new(launcher),
+            Path::new(payload),
+            Vec::new(),
+            &data,
+        )
+    };
+    let from = |launcher: &str, payload: &str| from_file("build.txt", launcher, payload);
+    let said = |made: Result<BuildProvider, ProviderError>| {
+        made.err().map(|error| error.0).unwrap_or_default()
+    };
+    // A path with a parent or root component is refused before extraction: the broken build file never unpacks.
+    for (launcher, payload) in [
+        ("../bin/launcher", "payload"),
+        ("/bin/launcher", "payload"),
+        ("bin/../bin/launcher", "payload"),
         ("bin/launcher", "/payload"),
         ("bin/launcher", "payload/../payload"),
     ] {
