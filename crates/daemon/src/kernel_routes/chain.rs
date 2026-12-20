@@ -11,7 +11,7 @@
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessor};
+use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessors};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -43,6 +43,10 @@ pub const MAX_CHAIN_HOPS: usize = 1024;
 /// the total.
 pub const MAX_CHAIN_ROWS: usize = MAX_CHAIN_IDS * 4 * MAX_CHAIN_HOPS;
 
+/// `MAX_CHAIN_REPLY_BYTES` caps the bytes per reply for JSON-encoded entries
+/// from `Ok` results of `resolve`.
+pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
+
 /// How long the route waits for a pooled reader.
 const READER_WAIT: Duration = Duration::from_secs(5);
 
@@ -66,9 +70,13 @@ pub(crate) enum ChainEntry {
     /// walks read pass the total.
     Unresolved,
     Resolved {
+        /// The first id of the named id's own chain.
         first_id: String,
+        /// The final id in the named id's supersession chain.
         head_id: String,
+        /// The first id of the head's chain.
         head_first_id: String,
+        /// The head's `source_revision`.
         head_revision: i64,
         head_live: bool,
     },
@@ -98,10 +106,12 @@ enum Direction {
     Backward,
 }
 
-/// The walks' bounds: hops for each walk, and the rows left to the request.
+/// The walks' bounds: hops for each walk, the rows left to the request, and
+/// the bytes left for JSON-encoded entries from `Ok` results of `resolve`.
 pub(crate) struct Bounds {
     pub(crate) max_hops: usize,
     pub(crate) rows: usize,
+    pub(crate) reply_bytes: usize,
 }
 
 /// The object when it passes the bound project's scope test, else `None`. The
@@ -133,15 +143,26 @@ fn walk(
     loop {
         let next = match direction {
             Direction::Forward => current.object.superseded_by.clone(),
-            Direction::Backward => match envelope.sole_supersession_predecessor(
-                &current.object.object_id,
-                current.object.created_commit_seq,
-                &mut bounds.rows,
-            )? {
-                SupersessionPredecessor::Sole(previous) => Some(previous),
-                SupersessionPredecessor::NotSole => None,
-                SupersessionPredecessor::RowsSpent => return Err(Stop::RowsSpent),
-            },
+            Direction::Backward => {
+                let SupersessionPredecessors::Read(predecessors) = envelope
+                    .supersession_predecessors(
+                        &current.object.object_id,
+                        current.object.created_commit_seq,
+                        &mut bounds.rows,
+                    )?
+                else {
+                    return Err(Stop::RowsSpent);
+                };
+                match <[String; 1]>::try_from(predecessors) {
+                    Ok([previous]) => Some(previous),
+                    Err(merged) => {
+                        for object_id in &merged {
+                            member(envelope, filter, bounds, object_id)?;
+                        }
+                        None
+                    }
+                }
+            }
         };
         let Some(next) = next else {
             return Ok(current);
@@ -149,10 +170,19 @@ fn walk(
         if hops == bounds.max_hops {
             return Err(Stop::HopBound);
         }
-        bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
         hops += 1;
-        current = in_project(envelope, filter, &next)?.ok_or(Stop::Outside)?;
+        current = member(envelope, filter, bounds, &next)?;
     }
+}
+
+fn member(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    bounds: &mut Bounds,
+    object_id: &str,
+) -> Result<ObjectState, Stop> {
+    bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
+    in_project(envelope, filter, object_id)?.ok_or(Stop::Outside)
 }
 
 /// The resolved entry of `named`: its head, then its own first id, then the
@@ -202,15 +232,26 @@ pub(crate) fn chain_entries(
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            match resolve(envelope, filter, &mut bounds, named) {
-                Ok(entry) => Ok(entry),
-                Err(Stop::Outside) => Ok(ChainEntry::Absent),
-                Err(Stop::HopBound) => Ok(ChainEntry::Unresolved),
+            let entry = match resolve(envelope, filter, &mut bounds, named) {
+                Ok(entry) => entry,
+                Err(Stop::Outside) => return Ok(ChainEntry::Absent),
+                Err(Stop::HopBound) => return Ok(ChainEntry::Unresolved),
                 Err(Stop::RowsSpent) => {
+                    spent = true;
+                    return Ok(ChainEntry::Unresolved);
+                }
+                Err(Stop::Kernel(error)) => return Err(error),
+            };
+            let encoded = serde_json::to_vec(&entry).map_or(usize::MAX, |bytes| bytes.len());
+            match bounds.reply_bytes.checked_sub(encoded) {
+                Some(left) => {
+                    bounds.reply_bytes = left;
+                    Ok(entry)
+                }
+                None => {
                     spent = true;
                     Ok(ChainEntry::Unresolved)
                 }
-                Err(Stop::Kernel(error)) => Err(error),
             }
         })
         .collect()
@@ -239,6 +280,7 @@ impl HandlerCore {
             let bounds = Bounds {
                 max_hops: MAX_CHAIN_HOPS,
                 rows: MAX_CHAIN_ROWS,
+                reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
                 chain_entries(preview, &mut filter, &parsed.ids, bounds)

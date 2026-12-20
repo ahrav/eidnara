@@ -93,10 +93,20 @@ impl Fixture {
 
     /// The entries project `a`'s route would answer under `max_hops` and `rows`.
     fn lookup(&self, ids: &[&str], max_hops: usize, rows: usize) -> Vec<ChainEntry> {
+        self.lookup_within(
+            ids,
+            Bounds {
+                max_hops,
+                rows,
+                reply_bytes: PLENTY,
+            },
+        )
+    }
+
+    fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let mut filter = ScopeFilter::new(&ProjectBinding::new(Path::new(&self.project_a)));
         let deadline = Instant::now() + Duration::from_secs(5);
-        let bounds = Bounds { max_hops, rows };
         self.store
             .preview(deadline, |preview| {
                 chain_entries(preview, &mut filter, &ids, bounds)
@@ -157,6 +167,9 @@ fn the_forward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
 /// A survivor whose one creating predecessor belongs to another project
 /// answers `absent`, also for an id folded into it later, whose own walks
 /// stay in the project: the head's backward walk tests what it steps onto.
+/// A survivor `t` created from one predecessor of each project answers
+/// `absent` too: the head's backward walk reaches an out-of-project
+/// predecessor. Lookup still resolves `r` after the five `absent` entries.
 #[test]
 fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     let fixture = Fixture::new();
@@ -164,9 +177,43 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     fixture.correct("p", "s", 2, &fixture.scope_a);
     fixture.insert("f", 1, &fixture.scope_a);
     fixture.correct("f", "s", 2, &fixture.scope_a);
+    fixture.insert("m", 1, &fixture.scope_a);
+    fixture.insert("q", 1, &fixture.scope_b);
+    fixture.write("merge", |envelope| {
+        envelope.correct_decision("m", spec("t", 2, &fixture.scope_a))?;
+        envelope.correct_decision("q", spec("t", 2, &fixture.scope_a))?;
+        Ok(())
+    });
+    fixture.insert("r", 1, &fixture.scope_a);
     assert_eq!(
-        fixture.lookup(&["f", "s", "p"], 4, PLENTY),
-        [ChainEntry::Absent, ChainEntry::Absent, ChainEntry::Absent]
+        fixture.lookup(&["f", "s", "p", "t", "m", "r"], 4, PLENTY),
+        [
+            ChainEntry::Absent,
+            ChainEntry::Absent,
+            ChainEntry::Absent,
+            ChainEntry::Absent,
+            ChainEntry::Absent,
+            resolved("r", "r", "r", 1)
+        ]
+    );
+}
+
+/// Lookup returns `absent` for the named id when its walk reaches an
+/// out-of-project member two hops away: forward from `z0`, backward from
+/// `y2`.
+#[test]
+fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
+    let fixture = Fixture::new();
+    let (a, b) = (&fixture.scope_a, &fixture.scope_b);
+    fixture.insert("z0", 1, a);
+    fixture.correct("z0", "z1", 2, a);
+    fixture.correct("z1", "z2", 3, b);
+    fixture.insert("y0", 1, b);
+    fixture.correct("y0", "y1", 2, a);
+    fixture.correct("y1", "y2", 3, a);
+    assert_eq!(
+        fixture.lookup(&["z0", "y2"], 4, PLENTY),
+        [ChainEntry::Absent, ChainEntry::Absent]
     );
 }
 
@@ -213,7 +260,8 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     fixture.correct("c0", "c1", 2, scope);
     fixture.correct("c1", "c2", 3, scope);
     fixture.insert("s", 1, scope);
-    fixture.insert("x", 1, &fixture.scope_b);
+    fixture.insert("x0", 1, &fixture.scope_b);
+    fixture.correct("x0", "x", 2, &fixture.scope_b);
     let entry = resolved("c0", "c2", "c0", 3);
     let single = resolved("s", "s", "s", 1);
     let ids = ["c0", "x", "never", "c0", "s"];
@@ -246,5 +294,49 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
             ChainEntry::Unresolved,
             ChainEntry::Unresolved
         ]
+    );
+}
+
+/// `S_ENTRY.len()` is the exact byte budget for one resolved `s` entry.
+const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true}"#;
+
+/// An entry that exceeds the remaining byte budget and all later project ids
+/// return `unresolved`. An unwritten id before the cutoff returns `absent`.
+#[test]
+fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
+    let fixture = Fixture::new();
+    let long = "l".repeat(200);
+    fixture.insert("s", 1, &fixture.scope_a);
+    fixture.insert(&long, 1, &fixture.scope_a);
+    let bounds = |reply_bytes| Bounds {
+        max_hops: 4,
+        rows: PLENTY,
+        reply_bytes,
+    };
+    let single = resolved("s", "s", "s", 1);
+    let ids = ["s", "never", "s", long.as_str(), "s"];
+    assert_eq!(
+        fixture.lookup_within(&ids, bounds(2 * S_ENTRY.len())),
+        [
+            single.clone(),
+            ChainEntry::Absent,
+            single.clone(),
+            ChainEntry::Unresolved,
+            ChainEntry::Unresolved
+        ]
+    );
+    assert_eq!(
+        fixture.lookup_within(&ids, bounds(2 * S_ENTRY.len() - 1)),
+        [
+            single,
+            ChainEntry::Absent,
+            ChainEntry::Unresolved,
+            ChainEntry::Unresolved,
+            ChainEntry::Unresolved
+        ]
+    );
+    assert_eq!(
+        fixture.lookup_within(&[long.as_str(), "s"], bounds(S_ENTRY.len() + 10)),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
 }

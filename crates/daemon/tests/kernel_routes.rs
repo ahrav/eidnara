@@ -8044,9 +8044,10 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// The route's row total: a survivor with 4,097 rows folded into it reads
-/// 4,097 rows on its backward step, so 63 copies of its id fit the 262,144
-/// rows of one request and the 64th answers `unresolved`.
+/// The survivor's backward step reads all 4,096 folded rows, so 64 copies of
+/// its id exhaust the 262,144-row request budget and resolve. A folded id
+/// costs one row more, its step onto the survivor, so behind 63 copies it
+/// answers `unresolved`.
 #[tokio::test]
 async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
     let daemon = Daemon::start().await;
@@ -8060,7 +8061,7 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
     store
         .commit(intent("fold-sources"), |envelope| {
             envelope.insert_decision(survivor.clone())?;
-            for index in 0..4097 {
+            for index in 0..4096 {
                 envelope.insert_decision(chain_spec("f", index, &scope_a))?;
             }
             Ok(String::new())
@@ -8068,16 +8069,63 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
         .unwrap();
     store
         .commit(intent("folds"), |envelope| {
-            for index in 0..4097 {
+            for index in 0..4096 {
                 envelope.correct_decision(&format!("chain-f-{index}"), survivor.clone())?;
             }
             Ok(String::new())
         })
         .unwrap();
-    let chains = daemon.chain(&["chain-f-5000"; 64]).await;
     let entry = resolved("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001, true);
+    let full = daemon.chain(&["chain-f-5000"; 64]).await;
+    assert_eq!(full["chains"], json!(vec![entry.clone(); 64]));
+    let mut ids = vec!["chain-f-5000"; 63];
+    ids.push("chain-f-0");
+    let past = daemon.chain(&ids).await;
     let mut expected = vec![entry; 63];
     expected.push(json!({"state": "unresolved"}));
+    assert_eq!(past["chains"], json!(expected));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Each resolved entry of `chain-w-1` carries its 48 KiB first id twice and
+/// its 48 KiB head once, about 144 KiB, so 56 of them fit the reply's 8 MiB
+/// cap and the 57th and each later one answer `unresolved`.
+#[tokio::test]
+async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let first = "a".repeat(48 * 1024);
+    let head = "h".repeat(48 * 1024);
+    let mut specs = [0, 1, 2].map(|index| chain_spec("w", index, &scope_a));
+    specs[0].object_id.clone_from(&first);
+    specs[2].object_id.clone_from(&head);
+    let [start, middle, end] = specs;
+    store
+        .commit(intent("wide-0"), |envelope| {
+            envelope.insert_decision(start)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("wide-1"), |envelope| {
+            envelope.correct_decision(&first, middle)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("wide-2"), |envelope| {
+            envelope.correct_decision("chain-w-1", end)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let chains = daemon.chain(&["chain-w-1"; 64]).await;
+    let mut expected = vec![resolved(&first, &head, &first, 3, true); 56];
+    expected.extend(vec![json!({"state": "unresolved"}); 8]);
     assert_eq!(chains["chains"], json!(expected));
     daemon.handler.shutdown().await.unwrap();
 }
