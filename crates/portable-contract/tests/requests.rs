@@ -503,7 +503,14 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
     refused_with_id(&with(&entry(&"k".repeat(513), "0", r#"["f"]"#)));
     refused_with_id(&with(&entry("n-1", "9007199254740992", r#"["f"]"#)));
     for revision in ["-0", "1.0", "1e1", r#""0""#, "null"] {
-        refused_with_id(&with(&entry("n-1", revision, r#"["f"]"#)));
+        let line = with(&entry("n-1", revision, r#"["f"]"#));
+        refused_with_id(&line);
+        // The derive refuses each by its JSON type, so the refusal does not rest on the check of the encoded form
+        // alone: a derive that read a quoted number or `null` as a revision would pass the line above.
+        assert!(
+            serde_json::from_str::<Request>(&line).is_err(),
+            "the derive reads {revision} as a revision"
+        );
     }
     decoded(&with(&entry(
         &"k".repeat(512),
