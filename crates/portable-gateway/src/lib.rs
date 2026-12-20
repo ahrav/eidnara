@@ -1,13 +1,17 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
-//! of one workspace or with one refusal word, and seeds test memory through the daemon's commit.
+//! of one workspace or with one refusal word, answers Find over the workspace's memory, and seeds test memory
+//! through the daemon's commit.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log. It never starts a daemon and sends
 //! no start request: it connects to the connection file its caller names, and every route it opens is on the
 //! module `context` with harness `cli`, which takes no part in the daemon's background work.
 //!
-//! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code to the
-//! same bounds; they check again only the fields that decide the workspace's identity.
+//! Bind, Find and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code to
+//! the same bounds; they check again only the fields that decide the workspace's identity.
+//!
+//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find
+//! the pages of `kernel.read` and one `kernel.chain`. [`Wire`] is the seam over the internal client.
 //!
 //! # Identity
 //!
@@ -40,24 +44,28 @@
 // The library writes no log line: no print or debug macro passes the repository's clippy run.
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
+mod find;
 mod identity;
 mod route;
 mod seed;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Operation, Refusal,
-    SERVED_VERSIONS, choose_version,
+    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindRequest, Operation, Refusal, SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
+pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use route::{CallFailed, Daemon, NextPage, Route, Unreachable, Wire};
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
+use find::Clock;
 use identity::Identity;
-use route::Route;
 
 /// The one source a build of release 1 serves: the workspace's memory.
 pub const MEMORY_SOURCE: &str = "memory";
@@ -122,16 +130,17 @@ impl GatewayConfig {
 pub struct Denied;
 
 /// The binding a Bind grants: one workspace, as one principal, served what both the host and the build allow.
-pub struct Binding {
+pub struct Binding<D: Daemon = Wire> {
     handle: String,
     version: u32,
     scope: BindingScope,
     /// The operations of [`MEMORY_SOURCE`] the host allowed and the build serves.
     served: Vec<Operation>,
-    route: Route,
+    project_root: PathBuf,
+    route: D::Route,
 }
 
-impl fmt::Debug for Binding {
+impl<D: Daemon> fmt::Debug for Binding<D> {
     /// Leaves out the handle, which names the binding to anyone who holds it, the scope and the workspace's root.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Binding")
@@ -140,7 +149,7 @@ impl fmt::Debug for Binding {
     }
 }
 
-impl Binding {
+impl<D: Daemon> Binding<D> {
     /// The contract version of the binding.
     pub fn version(&self) -> u32 {
         self.version
@@ -154,7 +163,7 @@ impl Binding {
     /// The root the binding's route was opened with. The daemon's scope id for the binding's rows is `project:`
     /// and the SHA-256 of this path's bytes.
     pub fn project_root(&self) -> &Path {
-        self.route.project_root()
+        &self.project_root
     }
 
     /// Whether the binding serves `operation` on `source`: the host allowed both, and the build serves them.
@@ -172,13 +181,16 @@ pub fn capabilities() -> Vec<Capability> {
     }]
 }
 
-/// A gateway: one daemon connection file, and at most one binding.
-pub struct Gateway {
+/// A gateway: one daemon, reached through the seam `D`, and at most one binding.
+pub struct Gateway<D: Daemon = Wire> {
     config: GatewayConfig,
-    binding: Option<Binding>,
+    daemon: D,
+    clock: Clock,
+    scan_bound: usize,
+    binding: Option<Binding<D>>,
 }
 
-impl fmt::Debug for Gateway {
+impl<D: Daemon> fmt::Debug for Gateway<D> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Gateway")
             .field("binding", &self.binding)
@@ -187,11 +199,57 @@ impl fmt::Debug for Gateway {
 }
 
 impl Gateway {
-    /// An unbound gateway. Nothing reaches the daemon before a Bind.
+    /// An unbound gateway on the daemon at the configured connection file, reading at most
+    /// [`DEFAULT_SCAN_BOUND`] rows a Find. Nothing reaches the daemon before a Bind.
     pub fn new(config: GatewayConfig) -> Self {
+        let daemon = Wire::new(config.connection_file());
+        Self::on(config, daemon)
+    }
+
+    /// Ends the binding's route and its daemon client.
+    pub async fn close(self) {
+        if let Some(binding) = self.binding {
+            binding.route.close().await;
+        }
+    }
+}
+
+impl<D: Daemon> Gateway<D> {
+    fn on(config: GatewayConfig, daemon: D) -> Self {
         Self {
             config,
+            daemon,
+            clock: Arc::new(std::time::Instant::now),
+            scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+        }
+    }
+
+    /// An unbound gateway that reaches the daemon through `daemon`, so a test can script the daemon's answers.
+    #[cfg(feature = "test-support")]
+    pub fn with_daemon(config: GatewayConfig, daemon: D) -> Self {
+        Self::on(config, daemon)
+    }
+
+    /// The same gateway measuring its deadlines on `clock`, so a test can make time pass as a call takes it. The
+    /// instants a caller passes in [`Received`] are then instants of `clock`.
+    #[cfg(feature = "test-support")]
+    pub fn with_clock(
+        self,
+        clock: impl Fn() -> std::time::Instant + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            clock: Arc::new(clock),
+            ..self
+        }
+    }
+
+    /// The same gateway reading at most `rows` rows a Find, counted page by page: a scan that has read `rows`
+    /// rows or more and has more to read stops with the gap `scan_bound`. The bound is no promise about time.
+    pub fn with_scan_bound(self, rows: usize) -> Self {
+        Self {
+            scan_bound: rows,
+            ..self
         }
     }
 
@@ -220,8 +278,8 @@ impl Gateway {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let route = match Route::open(&self.config, request).await {
-            Ok(route) => route,
+        let (route, project_root) = match route::open(&self.daemon, &self.config, request).await {
+            Ok(opened) => opened,
             Err(refusal) => return refused(refusal, None),
         };
         let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
@@ -242,6 +300,7 @@ impl Gateway {
             version,
             scope: scope.clone(),
             served,
+            project_root,
             route,
         });
         BindAnswer {
@@ -257,17 +316,69 @@ impl Gateway {
 
     /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup
     /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
-    pub fn binding(&self, handle: &str) -> Result<&Binding, Denied> {
+    pub fn binding(&self, handle: &str) -> Result<&Binding<D>, Denied> {
         self.binding
             .as_ref()
             .filter(|binding| bool::from(binding.handle.as_bytes().ct_eq(handle.as_bytes())))
             .ok_or(Denied)
     }
 
-    /// Ends the binding's route and its daemon client.
-    pub async fn close(self) {
-        if let Some(binding) = self.binding {
-            binding.route.close().await;
+    /// Answers a Find received at `received`, checked in the contract's order: a request that carries
+    /// `candidates` is refused with `malformed_request`, since no source of this build takes them; an unknown
+    /// handle, a Find before Bind and a binding that does not allow Find answer `denied` for every requested
+    /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
+    /// searched. Nothing is sent to the daemon before the search.
+    ///
+    /// The search reads the explicit-search surface of the binding's project page by page at the first page's
+    /// snapshot, keeps the memory decisions whose stored revision is at most 2^53-1 and that have not expired at
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, and takes each
+    /// result's key from one chain lookup. The whole Find has one budget, `deadline_ms` from `received`, and each
+    /// call to the daemon gets what is left of it as its time limit. Find writes nothing and keeps no row beyond
+    /// its answer, which holds no store position, score or count of rows read.
+    pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        let request_id = Some(request.request_id.clone());
+        if request.candidates.is_some() {
+            return FindAnswer {
+                request_id,
+                body: FindBody::Refused {
+                    refusal: Refusal::MalformedRequest,
+                },
+            };
+        }
+        let binding = self
+            .binding(&request.handle)
+            .ok()
+            .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
+        let searched = match binding {
+            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => Some(
+                find::search(
+                    &self.daemon,
+                    &binding.route,
+                    &self.clock,
+                    request,
+                    received,
+                    self.scan_bound,
+                )
+                .await,
+            ),
+            _ => None,
+        };
+        let (results, coverage) = searched.unwrap_or((Vec::new(), Coverage::Denied));
+        let sources = request
+            .sources
+            .iter()
+            .map(|source| SourceReport {
+                source: source.clone(),
+                coverage: if source == MEMORY_SOURCE {
+                    coverage
+                } else {
+                    Coverage::Denied
+                },
+            })
+            .collect();
+        FindAnswer {
+            request_id,
+            body: FindBody::Found { results, sources },
         }
     }
 }

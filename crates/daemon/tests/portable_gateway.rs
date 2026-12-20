@@ -9,6 +9,11 @@
 
 mod support;
 
+#[path = "portable_gateway/find.rs"]
+mod find;
+#[path = "portable_gateway/scripted.rs"]
+mod scripted;
+
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;

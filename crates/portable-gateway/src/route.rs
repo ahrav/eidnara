@@ -1,12 +1,18 @@
-//! The gateway's one way to the daemon: a route on a client of its own, opened for a workspace's identity.
+//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, a page of `kernel.read`
+//! and a chain lookup through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
+//!
+//! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
+//! contract reaches, sends its commit through a [`Route`] of [`Wire`] of its own.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use host_runtime::{
     Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
 };
 use portable_contract::{BindRequest, Refusal};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::GatewayConfig;
 use crate::identity::{Identity, internal_session};
@@ -17,8 +23,140 @@ const MODULE: &str = "context";
 /// The harness every route of the gateway is bound with, as any command-line client binds.
 const HARNESS: &str = "cli";
 
+/// The surface every page of a scan reads: the one the plugins' explicit search reads.
+const SURFACE: &str = "explicit_search";
+
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
+
+/// The route could not be opened: no daemon answered at the connection file, or it refused the route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unreachable;
+
+/// A call gave no answer within its time limit, or the daemon could not be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallFailed;
+
+/// Where a later page of a scan continues: the first page's snapshot, and the last row read so far in serving
+/// order, by its `created_commit_seq` and `object_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextPage<'a> {
+    pub as_of: i64,
+    pub created_commit_seq: i64,
+    pub object_id: &'a str,
+}
+
+/// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
+/// answer is the daemon's response body, which the gateway decodes.
+pub trait Daemon: Sync {
+    /// A route bound to one project root and session.
+    type Route: Send + Sync;
+
+    /// Opens a route on the module `context` with harness `cli`, at `root` with `session`.
+    fn open(
+        &self,
+        root: &Path,
+        session: &str,
+    ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
+
+    /// One page of the ungated `kernel.read` of the explicit-search surface: the tip for the first page, else the
+    /// page that `next` names.
+    fn read(
+        &self,
+        route: &Self::Route,
+        next: Option<NextPage<'_>>,
+        limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// `kernel.chain` for `ids`, at most 64 of them.
+    fn chain(
+        &self,
+        route: &Self::Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+}
+
+/// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wire {
+    connection_file: PathBuf,
+}
+
+impl Wire {
+    /// The daemon whose connection file is `connection_file`.
+    pub fn new(connection_file: &Path) -> Self {
+        Self {
+            connection_file: connection_file.to_path_buf(),
+        }
+    }
+}
+
+impl Daemon for Wire {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        let client = Client::connect(&self.connection_file)
+            .await
+            .map_err(|_| Unreachable)?;
+        let target = RouteTarget {
+            module_id: MODULE.to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let route_identity = RouteIdentity {
+            project_root: root.to_path_buf(),
+            harness: HARNESS.to_owned(),
+            session: session.to_owned(),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+        };
+        match client.open_route(target, route_identity).await {
+            Ok(route) => Ok(Route {
+                client,
+                route,
+                project_root: root.to_path_buf(),
+                session: session.to_owned(),
+            }),
+            Err(_) => {
+                let _ = client.close().await;
+                Err(Unreachable)
+            }
+        }
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        next: Option<NextPage<'_>>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.read");
+        body["surface"] = json!(SURFACE);
+        body["gated"] = json!(false);
+        if let Some(next) = next {
+            body["as_of"] = json!(next.as_of);
+            body["before"] = json!({
+                "created_commit_seq": next.created_commit_seq,
+                "object_id": next.object_id,
+            });
+        }
+        route.send(&body, limit).await.map_err(|_| CallFailed)
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.chain");
+        body["ids"] = json!(ids);
+        route.send(&body, limit).await.map_err(|_| CallFailed)
+    }
+}
 
 /// Why a request through a route gave no answer to read.
 pub(crate) enum Failure {
@@ -28,69 +166,49 @@ pub(crate) enum Failure {
     Unknown(String),
 }
 
-/// One route to the daemon, bound to a workspace's root and session. The client inside holds the daemon's key,
-/// and nothing here hands the client out.
-pub(crate) struct Route {
+/// One route of [`Wire`], bound to a workspace's root and session. The client inside holds the daemon's key, and
+/// nothing here hands the client out.
+pub struct Route {
     client: Client,
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
 }
 
+/// Derives the root and the session `request` names and opens a route with them through `daemon`. It answers
+/// Bind's refusals for the identity first, then `daemon_unreachable` when the route does not open.
+///
+/// For an unmapped workspace the reserved path is probed once more behind the daemon's resolution, and the route
+/// is dropped, which ends it, and refused where the path is present, so a directory that appeared during the open
+/// is caught unless it also left again.
+pub(crate) async fn open<D: Daemon>(
+    daemon: &D,
+    config: &GatewayConfig,
+    request: &BindRequest,
+) -> Result<(D::Route, PathBuf), Refusal> {
+    let identity = Identity::of(request)?;
+    let project_root = identity.project_root(config)?;
+    let session = internal_session(
+        &request.workspace,
+        &request.principal,
+        &request.host_session,
+    );
+    let route = daemon
+        .open(&project_root, &session)
+        .await
+        .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
+    identity.check_reserved(config)?;
+    Ok((route, project_root))
+}
+
 impl Route {
-    /// Derives the root and the session `request` names and opens a route with them on the daemon at the
-    /// configured connection file. It answers Bind's refusals for the identity first, then `daemon_unreachable`
-    /// when the connection or the route fails.
-    ///
-    /// For an unmapped workspace the reserved path is probed once more behind the daemon's resolution, and the
-    /// route is closed and refused where it is present, so a directory that appeared during the open is caught
-    /// unless it also left again.
+    /// A route of [`Wire`] at the connection file `config` names, opened as [`open`] opens one.
     pub(crate) async fn open(
         config: &GatewayConfig,
         request: &BindRequest,
     ) -> Result<Self, Refusal> {
-        let identity = Identity::of(request)?;
-        let project_root = identity.project_root(config)?;
-        let session = internal_session(
-            &request.workspace,
-            &request.principal,
-            &request.host_session,
-        );
-        let client = Client::connect(&config.connection_file)
-            .await
-            .map_err(|_| Refusal::DaemonUnreachable)?;
-        let target = RouteTarget {
-            module_id: MODULE.to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route_identity = RouteIdentity {
-            project_root: project_root.clone(),
-            harness: HARNESS.to_owned(),
-            session: session.clone(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
-        let route = match client.open_route(target, route_identity).await {
-            Ok(route) => route,
-            Err(_) => {
-                let _ = client.close().await;
-                return Err(Refusal::DaemonUnreachable);
-            }
-        };
-        let route = Self {
-            client,
-            route,
-            project_root,
-            session,
-        };
-        if let Err(refusal) = identity.check_reserved(config) {
-            route.close().await;
-            return Err(refusal);
-        }
-        Ok(route)
+        let wire = Wire::new(config.connection_file());
+        open(&wire, config, request).await.map(|(route, _)| route)
     }
 
     /// The root the route was opened with.
@@ -103,16 +221,25 @@ impl Route {
         &self.session
     }
 
-    /// Sends one request body and decodes its JSON answer. A failure names the client's code and whether the
-    /// request may have taken effect.
-    pub(crate) async fn request(&self, body: &Value) -> Result<Value, Failure> {
+    /// A request body of `method` for the route's session and root.
+    fn body(&self, method: &str) -> Value {
+        json!({
+            "method": method,
+            "session_id": self.session,
+            "project_root": self.project_root.to_string_lossy(),
+        })
+    }
+
+    /// Sends one request body with `limit` as the total budget of the call. A failure names the client's code and
+    /// whether the request may have taken effect.
+    async fn send(&self, body: &Value, limit: Duration) -> Result<Vec<u8>, Failure> {
+        let options = RequestOptions {
+            timeout: limit,
+            ..RequestOptions::default()
+        };
         let response = self
             .client
-            .request(
-                self.route,
-                body.to_string().into_bytes(),
-                RequestOptions::default(),
-            )
+            .request(self.route, body.to_string().into_bytes(), options)
             .await
             .map_err(|error| {
                 let code = error.code().to_owned();
@@ -124,8 +251,13 @@ impl Route {
                     Failure::Unknown(code)
                 }
             })?;
-        serde_json::from_slice(&response.body)
-            .map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
+        Ok(response.body)
+    }
+
+    /// Sends one request body under the client's default budget and decodes its JSON answer.
+    pub(crate) async fn request(&self, body: &Value) -> Result<Value, Failure> {
+        let body = self.send(body, RequestOptions::default().timeout).await?;
+        serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
     }
 
     /// Ends the route and its client.
