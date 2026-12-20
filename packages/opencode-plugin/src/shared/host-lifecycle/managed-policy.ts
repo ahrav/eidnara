@@ -188,7 +188,7 @@ function assertStorageProbePeer(
 /**
  *
  */
-async function probeManagedStorage(
+export async function probeManagedStorage(
     root: string,
     budgetMs: number,
     expectedDaemonId?: Uint8Array,

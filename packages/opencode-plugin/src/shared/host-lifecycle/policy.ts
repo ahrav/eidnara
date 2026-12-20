@@ -745,22 +745,6 @@ export class HostLifecyclePolicy {
                 reject(new WaiterDetachedError(kind));
             };
             const onAbort = (): void => detach("aborted");
-            if (signal) {
-                if (signal.aborted) {
-                    detach("aborted");
-                    return;
-                }
-                signal.addEventListener("abort", onAbort, { once: true });
-            }
-            if (deadlineAt !== undefined) {
-                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
-                const delayMs = deadlineAt - monotonicNow();
-                if (delayMs <= 0) {
-                    detach("deadline");
-                    return;
-                }
-                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
-            }
             shared.then(
                 (value) => {
                     if (settled) return;
@@ -784,9 +768,25 @@ export class HostLifecyclePolicy {
                     settled = true;
                     if (timer !== null) clearTimeout(timer);
                     signal?.removeEventListener("abort", onAbort);
-                    reject(error instanceof Error ? error : new Error(String(error)));
+                    reject(error);
                 },
             );
+            if (signal) {
+                if (signal.aborted) {
+                    detach("aborted");
+                    return;
+                }
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            if (deadlineAt !== undefined) {
+                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
+                const delayMs = deadlineAt - monotonicNow();
+                if (delayMs <= 0) {
+                    detach("deadline");
+                    return;
+                }
+                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+            }
         });
     }
 

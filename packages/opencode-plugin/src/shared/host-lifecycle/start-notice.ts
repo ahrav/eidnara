@@ -132,9 +132,9 @@ export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
     "Run `eidnara daemon doctor`, and find the `store open failed` line in the daemon log, " +
-    "<data home>/.eidnara-coordination/eidnara.log, for the cause. Only a store created under an earlier baseline " +
-    "needs the Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md, " +
-    "which discards every project's stored memories.";
+    "<data home>/.eidnara-coordination/eidnara.log, for the cause. The Memory Store reset in section 5 of " +
+    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md applies to a store created under " +
+    "an earlier baseline and discards the Memory Store's stored memories for every project.";
 
 export function managedStartNotice(
     reason: string,

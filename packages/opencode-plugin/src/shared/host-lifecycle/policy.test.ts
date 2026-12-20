@@ -2645,6 +2645,62 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
+    test("a storage probe that rejects after its waiter detached raises no unhandled rejection", async () => {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        process.on("unhandledRejection", onUnhandled);
+        const root = tempDir("eidnara-policy-storage-late-reject-");
+        const { binary } = fakeBinary(root);
+        const laterRejection = () =>
+            new Promise<never>((_resolve, reject) => {
+                setTimeout(() => reject(new Error("host.status did not answer")), 20);
+            });
+        try {
+            const controller = new AbortController();
+            const aborted = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    controller.abort();
+                    return laterRejection();
+                },
+            });
+            await expect(
+                aborted.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    signal: controller.signal,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "aborted" });
+
+            const expired = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    const until = performance.now() + 1_200;
+                    while (performance.now() < until) {
+                        // spin
+                    }
+                    return laterRejection();
+                },
+            });
+            await expect(
+                expired.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    deadlineMs: 1_000,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "deadline" });
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        } finally {
+            process.off("unhandledRejection", onUnhandled);
+            rmSync(root, { recursive: true, force: true });
+        }
+        expect(unhandled).toEqual([]);
+    }, 20_000);
+
     test("a storage probe that answers after the caller deadline still detaches", async () => {
         const root = tempDir("eidnara-policy-storage-at-deadline-");
         const { binary } = fakeBinary(root);

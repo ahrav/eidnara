@@ -133,9 +133,9 @@ What a fresh install does:
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
-  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`. Only a store created under an earlier baseline needs the Memory
-  Store reset in section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md), which
-  discards every project's stored memories.
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`. The Memory Store reset in section 5 of
+  [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
+  earlier baseline and discards the Memory Store's stored memories for every project.
 
 ## Configuration
 
