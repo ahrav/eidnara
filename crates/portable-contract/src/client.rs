@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 use crate::answer::{Members, Shape, known_members};
 use crate::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest,
-    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_answer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
+    ReadAnswer, ReadRequest, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -252,15 +252,9 @@ impl Client {
     /// [`BindReply::UnofferedVersion`] and ends the gateway.
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
         next_request(&mut request.request_id);
-        let offered = request.versions.clone();
-        match self.exchange(&Request::Bind(request), wait) {
-            Outcome::Answer(BindAnswer {
-                body: BindBody::Bound { version, .. },
-                ..
-            }) if !offered.contains(&version) => {
-                self.end();
-                BindReply::UnofferedVersion
-            }
+        // The offer is checked against this request's own list, in `unoffered`, ahead of the typed decode.
+        let request = Request::Bind(request);
+        match self.exchange(&request, wait) {
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
                 self.end();
