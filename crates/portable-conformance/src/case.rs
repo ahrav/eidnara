@@ -822,7 +822,7 @@ impl Case {
                     let one_list = (found_both && forced) || needs_found;
                     if clash(&call.reply(), &reply)
                         || (one_list && call.sources != find.sources)
-                        || (needs_found && !found_both)
+                        || (needs_found && (!found_both || held.refused.is_some()))
                     {
                         return Err(
                             "a Find equals an answer its request's form or sources rule out".into(),

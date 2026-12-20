@@ -1139,6 +1139,15 @@ fn l1_a_class_that_needs_a_found_answer_is_answered_to_one_list_of_sources() {
         (joins(second(both)), Some(FORM)),
         (joins(malformed), Some(FORM)),
         (
+            joins(find_on(
+                "g",
+                one,
+                5,
+                &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x", "refused": "malformed_request"}}"#),
+            )),
+            Some(FORM),
+        ),
+        (
             base("", &format!("{longer}{wider}{short}")),
             Some("a found answer to the same sources"),
         ),
