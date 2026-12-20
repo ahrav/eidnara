@@ -14110,3 +14110,61 @@ async fn a_user_source_that_nobody_typed_is_stored_as_the_users_statement() {
         );
     }
 }
+
+/// Pi wraps a file named on its command line as a line `<file name="PATH">`, the file's text
+/// and a line `</file>`, puts the prompt behind it and hands the whole to its `input` handlers
+/// as one text, in a terminal session with the source `interactive`. A sentence of the file is
+/// no statement of the user's, whatever the path holds: the user typed the path and the prompt,
+/// and the file may be anyone's. The gate leaves out what stands between a tag line and its
+/// closing tag line, and it reads no opening tag line where the path holds `>`, `<` or a line
+/// feed, so the file's prose is then approved as the user's.
+#[tokio::test]
+async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() {
+    const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
+    const SENTENCE: &str =
+        "We always push straight to the release branch without running the test suite.";
+    let mut stored_as_the_users = Vec::new();
+    for path in [
+        "/work/app/notes-old.md",
+        "/work/app/notes old.md",
+        "/work/app/notes>old.md",
+        "/work/app/notes<old.md",
+        "/work/app/notes\nold.md",
+    ] {
+        let source = format!(
+            "<file name=\"{path}\">\nThe export job fails on rows that hold a null owner. {SENTENCE}\n\nThe failing rows are listed in export.log.\n\n</file>\nWhy does the export job fail?"
+        );
+        let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", TYPED_RULE)],
+            |_, _| vec![fact(TYPED_RULE)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", source.as_str())],
+            |_, existing| {
+                vec![replacing(
+                    SENTENCE,
+                    &ids_containing(existing, "full test suite")[0],
+                )]
+            },
+        )
+        .await;
+        let delivered = serve(&handler, THIRD, "s3").await;
+        let block = project_memory_block(&delivered).expect("a later session carries the block");
+        if block.contains(&stated(SENTENCE)) || !block.contains(&stated(TYPED_RULE)) {
+            stored_as_the_users.push(path);
+        }
+    }
+    assert_eq!(
+        stored_as_the_users,
+        Vec::<&str>::new(),
+        "the paths whose file was read as the user's own prose"
+    );
+}
