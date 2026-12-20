@@ -3,7 +3,8 @@
 //! [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of [`Wire`] of its own.
+//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
+//! of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -186,32 +187,7 @@ impl Daemon for Wire {
         let client = Client::connect(&self.connection_file)
             .await
             .map_err(|_| Unreachable)?;
-        let target = RouteTarget {
-            module_id: MODULE.to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route_identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: HARNESS.to_owned(),
-            session: session.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
-        match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Route {
-                client,
-                route,
-                project_root: root.to_path_buf(),
-                session: session.to_owned(),
-            }),
-            Err(_) => {
-                let _ = client.close().await;
-                Err(Unreachable)
-            }
-        }
+        Route::opened(client, root, session).await
     }
 
     async fn read(
@@ -283,14 +259,25 @@ pub(crate) async fn open<D: Daemon>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
+    open_with(config, identity, async |root: &Path, session: &str| {
+        daemon.open(root, session).await
+    })
+    .await
+}
+
+/// [`open`] with `open_route` in place of a daemon's open.
+pub(crate) async fn open_with<R>(
+    config: &GatewayConfig,
+    identity: &Identity<'_>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable>,
+) -> Result<(R, PathBuf), Refusal> {
     let derive = || {
         identity.check_reserved(config)?;
         identity.project_root(config)
     };
     let project_root = derive()?;
     let session = identity.session();
-    let route = daemon
-        .open(&project_root, &session)
+    let route = open_route(&project_root, &session)
         .await
         .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
     config.between_resolutions();
@@ -302,6 +289,41 @@ pub(crate) async fn open<D: Daemon>(
 }
 
 impl Route {
+    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`; the client is
+    /// closed where the route does not open.
+    pub(crate) async fn opened(
+        client: Client,
+        root: &Path,
+        session: &str,
+    ) -> Result<Self, Unreachable> {
+        let target = RouteTarget {
+            module_id: MODULE.to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let route_identity = RouteIdentity {
+            project_root: root.to_path_buf(),
+            harness: HARNESS.to_owned(),
+            session: session.to_owned(),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+        };
+        match client.open_route(target, route_identity).await {
+            Ok(route) => Ok(Self {
+                client,
+                route,
+                project_root: root.to_path_buf(),
+                session: session.to_owned(),
+            }),
+            Err(_) => {
+                let _ = client.close().await;
+                Err(Unreachable)
+            }
+        }
+    }
+
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root

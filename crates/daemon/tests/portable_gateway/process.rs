@@ -803,7 +803,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
 /// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
 /// above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
-/// an absent one and one that does not decode, and one that names another directory's setup socket.
+/// an absent one and one that does not decode, and one that names another directory's setup socket; a relative
+/// managed directory with its relative connection file passes it.
 #[tokio::test]
 async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -829,12 +830,12 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let foreign = Err(portable_gateway::SeedError::Rejected(
         "seeding_publication_foreign".to_owned(),
     ));
-    let publish = |bytes: &[u8]| {
-        std::fs::write(&connection_file, bytes).unwrap();
+    let publish = |file: &Path, bytes: &[u8]| {
+        std::fs::write(file, bytes).unwrap();
         let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
-        std::fs::set_permissions(&connection_file, owner_only).unwrap();
+        std::fs::set_permissions(file, owner_only).unwrap();
     };
-    let naming = |setup_socket: &Path| {
+    let naming_at = |file: &Path, setup_socket: &Path| {
         let info = host_runtime::ConnectionInfo {
             setup_socket: setup_socket.to_str().unwrap().to_owned(),
             key: vec![7; host_runtime::KEY_LEN],
@@ -842,10 +843,11 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             pid: std::process::id(),
             daemon_ver: "eidnara-host/0.0.0".to_owned(),
         };
-        publish(&serde_json::to_vec(&info).unwrap());
+        publish(file, &serde_json::to_vec(&info).unwrap());
     };
+    let naming = |setup_socket: &Path| naming_at(&connection_file, setup_socket);
     assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
-    publish(b"{");
+    publish(&connection_file, b"{");
     assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
     naming(&other.path().join("setup.sock"));
     assert_eq!(
@@ -861,6 +863,69 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             portable_contract::Refusal::DaemonUnreachable
         ))
     );
+    // C5: a relative managed directory with the matching relative connection file is the root's own too, since the
+    // publication's absolute socket is compared with the one of the directory made absolute.
+    let here = tempfile::tempdir_in(".").unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let relative = here.path().strip_prefix(cwd).unwrap().join("eidnara");
+    assert!(relative.is_relative(), "{relative:?}");
+    let relative_runtime = relative.join(host_runtime::RUNTIME_DIR_NAME);
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&relative_runtime)
+        .unwrap();
+    std::fs::write(relative.join("portable-seeding.marker"), b"").unwrap();
+    let relative_file = relative_runtime.join(host_runtime::CONNECTION_FILE_NAME);
+    naming_at(
+        &relative_file,
+        &std::path::absolute(&relative_runtime)
+            .unwrap()
+            .join("setup.sock"),
+    );
+    let config = portable_gateway::GatewayConfig::new(&relative_file);
+    assert_eq!(
+        statement.seed(&config, &relative).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        ))
+    );
+}
+
+/// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind
+/// the marker, here by another daemon's, is the one the client's discovery reads: it names another setup socket,
+/// so the statement is refused with `seeding_publication_foreign`, and neither daemon's store moves. Once the
+/// marked root's own publication stands again, the same statement writes to its daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "swapped")).unwrap();
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Rejected(
+            "seeding_publication_foreign".to_owned()
+        ))
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+    assert_eq!(marked.tip().await, tip, "the marked daemon was written");
+
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    let config = portable_gateway::GatewayConfig::new(&publication);
+    let written = statement.seed(&config, &managed).await;
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through

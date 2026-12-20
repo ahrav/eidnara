@@ -157,6 +157,8 @@ pub struct GatewayConfig {
     home: Option<PathBuf>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
+    #[cfg(feature = "test-support")]
+    behind_the_latch: Option<Hook>,
 }
 
 /// A test's step between the gateway's two resolutions of a workspace's identity.
@@ -181,6 +183,8 @@ impl GatewayConfig {
             home: std::env::home_dir(),
             #[cfg(feature = "test-support")]
             between_resolutions: None,
+            #[cfg(feature = "test-support")]
+            behind_the_latch: None,
         }
     }
 
@@ -198,6 +202,24 @@ impl GatewayConfig {
     fn between_resolutions(&self) {
         #[cfg(feature = "test-support")]
         if let Some(Hook(hook)) = &self.between_resolutions {
+            hook();
+        }
+    }
+
+    /// The same configuration running `hook` once the seeding mode has found its marker and before it connects, so
+    /// a test can change the marked root's publication behind the mode's checks.
+    #[cfg(feature = "test-support")]
+    pub fn with_behind_the_latch(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            behind_the_latch: Some(Hook(std::sync::Arc::new(hook))),
+            ..self
+        }
+    }
+
+    /// Runs the test's step behind the seeding mode's marker, where one is set.
+    fn behind_the_latch(&self) {
+        #[cfg(feature = "test-support")]
+        if let Some(Hook(hook)) = &self.behind_the_latch {
             hook();
         }
     }
