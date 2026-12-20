@@ -53,6 +53,7 @@ pub enum Fault {
     CurrentWhenBehind,
     ServesMalformedFind,
     RefusesFind,
+    MisjudgesCandidates,
     OtherFindRefusal,
     SwapsReports,
     PartialWhenCut,
@@ -461,8 +462,14 @@ impl Provider for Stub {
             request_id: request_id.clone(),
             body,
         };
+        let listed = (self.listing)(0);
+        let takes = |source: &String| (listed.iter()).any(|c| c.source == *source && c.candidates);
+        let passes = request.candidates.as_ref().is_none_or(|candidates| {
+            request.sources.iter().any(takes) && candidates.iter().all(|entry| takes(&entry.source))
+        });
+        let misjudged = request.candidates.is_some() && self.is(Fault::MisjudgesCandidates);
         if (malformed && !self.is(Fault::ServesMalformedFind))
-            || request.candidates.is_some()
+            || passes == misjudged
             || self.is(Fault::RefusesFind)
         {
             let refusal = if self.is(Fault::OtherFindRefusal) {
@@ -479,8 +486,29 @@ impl Provider for Stub {
         let mut ranked = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
-            let coverage = match binding {
-                Some(binding) if binding.serves(source, Operation::Find) => {
+            let coverage = match (binding, &request.candidates) {
+                (Some(binding), Some(candidates))
+                    if takes(source) && binding.serves(source, Operation::Find) =>
+                {
+                    let own = candidates.iter().filter(|entry| entry.source == *source);
+                    for (number, entry) in own.enumerate() {
+                        let matches =
+                            |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
+                        let (key, revision) = (entry.key.clone(), entry.revision);
+                        let (source, label) = (source.clone(), None);
+                        let result = FindResult {
+                            source,
+                            key,
+                            revision,
+                            label,
+                        };
+                        ranked.push((terms.iter().filter(matches).count(), number, result));
+                    }
+                    ranked.retain(|(matched, _, _)| *matched > 0);
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
+                (Some(binding), _) if binding.serves(source, Operation::Find) => {
                     self.scan(binding, source, &terms, request.limit as usize, &mut ranked)
                 }
                 _ => Coverage::Denied,

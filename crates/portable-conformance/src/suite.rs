@@ -164,6 +164,8 @@ struct CaseState {
     handles: HashMap<String, String>,
     /// The Bind request of each gateway's binding, whose sources and operations the binding allows.
     grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
+    /// The sources that the case's accepted Bind answers list with `candidates`, once there is one.
+    takes: Option<HashSet<String>>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
@@ -261,6 +263,7 @@ impl Run<'_> {
             memories: HashMap::new(),
             handles: HashMap::new(),
             grants: HashMap::new(),
+            takes: None,
             finds: HashMap::new(),
             reads: HashMap::new(),
         };
@@ -477,6 +480,11 @@ impl Run<'_> {
                 let offered = listed(&capabilities);
                 let grant = (granted, offered.clone());
                 state.grants.insert(bind.gateway.clone(), grant);
+                let taking = capabilities
+                    .iter()
+                    .filter(|capability| capability.candidates);
+                let taking = taking.map(|capability| capability.source.clone());
+                state.takes.get_or_insert_default().extend(taking);
                 self.listed.extend(offered.iter().cloned());
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
@@ -605,15 +613,30 @@ impl Run<'_> {
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
+        // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
+        let request = &sent.request;
+        let passes = request.candidates.as_ref().zip(state.takes.as_ref());
+        let passes = passes.map(|(candidates, takes)| {
+            request.sources.iter().any(|source| takes.contains(source))
+                && candidates.iter().all(|entry| takes.contains(&entry.source))
+        });
         match &answer.body {
             FindBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
                 return Err(format!("the Find is refused with {refusal:?}"));
             }
-            FindBody::Refused { .. } if !malformed && sent.request.candidates.is_none() => {
+            FindBody::Refused { .. } if !malformed && request.candidates.is_none() => {
                 return Err("a well-formed Find with no candidates is refused".into());
+            }
+            FindBody::Refused { .. } if !malformed && passes == Some(true) => {
+                return Err("a Find with candidates that the build takes is refused".into());
             }
             FindBody::Found { .. } if malformed => {
                 return Err("a malformed Find is answered".into());
+            }
+            FindBody::Found { .. } if passes == Some(false) => {
+                return Err(
+                    "a Find with candidates that the build does not take is answered".into(),
+                );
             }
             _ => {}
         }

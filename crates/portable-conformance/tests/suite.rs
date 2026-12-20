@@ -631,6 +631,61 @@ fn a_binding_is_at_the_expected_version_and_at_the_highest_that_a_refusal_showed
     assert_eq!(alone(&mut serving(lowest), &case(&any)), CaseResult::Pass);
 }
 
+#[test]
+fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_sources() {
+    fn with_notes(_bind: usize) -> Vec<Capability> {
+        let mut notes = capability("notes");
+        (notes.operations, notes.candidates) = (vec![Operation::Find], true);
+        vec![capability("memory"), notes]
+    }
+    let bind = BIND.replace(r#"["memory"]"#, r#"["memory", "notes"]"#);
+    let find = |source: &str, expect: &str| {
+        format!(
+            r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {bind}, {{"find": {{"gateway": "g",
+              "query": "q", "sources": ["{source}"], "limit": 5, "deadline_ms": 1000, "candidates":
+              [{{"source": "{source}", "key": "n-1", "revision": 0, "fields": ["q r"]}}], "expect": {expect}}}}}]}}"#
+        )
+    };
+    let (refused, found) = (r#"{"refused": "malformed_request"}"#, r#"{"count": 1}"#);
+    let misjudging = |listing| {
+        let mut stub = Stub::new(listing);
+        stub.fault = Some(Fault::MisjudgesCandidates);
+        stub
+    };
+    let fails = |result: CaseResult, words: &str| {
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            "{words}: {result:?}"
+        );
+    };
+    // No source of this stub takes candidates: the Find is refused, whatever the case expects.
+    let (mut honest, mut wrong) = (Stub::new(memory_only), misjudging(memory_only));
+    assert_eq!(
+        alone(&mut honest, &find("memory", refused)),
+        CaseResult::Pass
+    );
+    fails(
+        alone(&mut honest, &find("memory", found)),
+        "the answer refuses",
+    );
+    fails(
+        alone(&mut wrong, &find("memory", refused)),
+        "does not take is answered",
+    );
+    // This stub's `notes` takes them: the Find is answered from the candidates alone.
+    let (mut honest, mut wrong) = (Stub::new(with_notes), misjudging(with_notes));
+    assert_eq!(alone(&mut honest, &find("notes", found)), CaseResult::Pass);
+    fails(
+        alone(&mut honest, &find("notes", refused)),
+        "expected the refusal",
+    );
+    fails(alone(&mut wrong, &find("notes", found)), "takes is refused");
+    // A candidate of a source that takes none refuses the Find, though the Find asks `notes` too.
+    let mixed = find("memory", refused)
+        .replace(r#"["memory"], "limit""#, r#"["notes", "memory"], "limit""#);
+    assert_eq!(alone(&mut honest, &mixed), CaseResult::Pass);
+}
+
 fn put_as(memory: &str, summary: &str) -> String {
     format!(
         r#"{{"put": {{"memory": "{memory}", "workspace": "a", "category": "c", "summary": "{summary}",
