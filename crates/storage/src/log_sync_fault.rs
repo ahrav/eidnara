@@ -116,34 +116,18 @@ pub unsafe fn install_log_sync_faults() {
     let layer = layer();
     REGISTERED.call_once(|| {
         let unix = layer.default;
-        // SAFETY: `unix` is the built-in `unix` VFS, registered for the process's life. The copy
-        // reads only the fields SQLite leaves unchanged after a registration, and sets its own
-        // list link because SQLite writes the original `pNext` when it registers another VFS.
+        // SAFETY: `unix` is the built-in `unix` VFS, registered for the process's life. The record
+        // update copies the fields it does not name, which SQLite leaves unchanged after a
+        // registration; it names `pNext`, so it never reads the list link that SQLite writes
+        // when it registers another VFS.
         let vfs = unsafe {
             ffi::sqlite3_vfs {
-                iVersion: (*unix).iVersion,
                 szOsFile: c_int::try_from(layer.slot + std::mem::size_of::<LogSlot>())
                     .expect("a file size that fits"),
-                mxPathname: (*unix).mxPathname,
                 pNext: std::ptr::null_mut(),
                 zName: c"eidnara-log-sync-fault".as_ptr(),
-                pAppData: (*unix).pAppData,
                 xOpen: Some(open),
-                xDelete: (*unix).xDelete,
-                xAccess: (*unix).xAccess,
-                xFullPathname: (*unix).xFullPathname,
-                xDlOpen: (*unix).xDlOpen,
-                xDlError: (*unix).xDlError,
-                xDlSym: (*unix).xDlSym,
-                xDlClose: (*unix).xDlClose,
-                xRandomness: (*unix).xRandomness,
-                xSleep: (*unix).xSleep,
-                xCurrentTime: (*unix).xCurrentTime,
-                xGetLastError: (*unix).xGetLastError,
-                xCurrentTimeInt64: (*unix).xCurrentTimeInt64,
-                xSetSystemCall: (*unix).xSetSystemCall,
-                xGetSystemCall: (*unix).xGetSystemCall,
-                xNextSystemCall: (*unix).xNextSystemCall,
+                ..*unix
             }
         };
         let vfs = Box::leak(Box::new(vfs));
@@ -225,7 +209,8 @@ fn take_failure(path: &Path) -> bool {
 ///
 /// # Safety
 ///
-/// `file` is a buffer of the layer's `szOsFile` bytes, as SQLite allocates it.
+/// `file` is a buffer of the layer's `szOsFile` bytes whose base is aligned for a [`LogSlot`], as
+/// SQLite allocates a log's file; the slot's rounded offset keeps that alignment.
 unsafe fn log_slot(file: *mut ffi::sqlite3_file) -> *mut LogSlot {
     // SAFETY: the slot lies inside the buffer the layer sized, aligned for a `LogSlot`.
     unsafe { file.cast::<u8>().add(layer().slot).cast() }

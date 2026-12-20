@@ -1,4 +1,8 @@
 #![cfg(unix)]
+//! A commit refused at a failed log sync, at the store. The storage crate's test file layer fails
+//! the log's sync and keeps the written frames. A dropped `KernelStore` closes its writer ahead of
+//! its read-only readers, so the last close neither checkpoints nor removes the log, and the next
+//! open recovers from the same bytes. `settle_refusal` states what a reopen can still recover.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -68,17 +72,13 @@ impl Files {
     fn records_and_fence(&self) -> (i64, i64) {
         let connection =
             Connection::open_with_flags(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        let records = connection
-            .query_row("SELECT count(*) FROM commit_log", [], |row| row.get(0))
-            .unwrap();
-        let fence = connection
+        connection
             .query_row(
-                "SELECT writer_epoch FROM writer_fence WHERE id=0",
+                "SELECT (SELECT count(*) FROM commit_log), writer_epoch FROM writer_fence WHERE id=0",
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .unwrap();
-        (records, fence)
+            .unwrap()
     }
 }
 
