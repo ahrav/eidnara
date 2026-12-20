@@ -1279,3 +1279,115 @@ fn an_answer_that_lacks_a_member_its_body_requires_is_not_decoded() {
         }
     }
 }
+
+#[test]
+fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
+    // Each fragment is ill-formed in a way that makes a line without `refusal` undecodable.
+    let passed_over = [
+        r#""handle":"h","handle":"h2""#,
+        r#""handle":"\ud800""#,
+        r#""capabilities":[{"source":"a","source":"b","operations":[]}]"#,
+        r#""scope":{"workspace\ud800":"ws"}"#,
+        r#""results":[{"key":"\udc00"}],"results":[]"#,
+        r#""content":{"summary":"s","summary":"t"}"#,
+        r#""outcome":"missing\ud800""#,
+    ];
+    for fragment in passed_over {
+        for line in [
+            format!(r#"{{"request_id":"r-1","refusal":"malformed_request",{fragment}}}"#),
+            format!(r#"{{{fragment},"refusal":"malformed_request","request_id":"r-1"}}"#),
+        ] {
+            let word = Refusal::MalformedRequest;
+            let bind: BindAnswer = decoded(&line);
+            assert_eq!(
+                bind.body,
+                BindBody::Refused {
+                    refusal: word,
+                    versions: None
+                },
+                "{line}"
+            );
+            let find: FindAnswer = decoded(&line);
+            assert_eq!(find.body, FindBody::Refused { refusal: word }, "{line}");
+            let read: ReadAnswer = decoded(&line);
+            assert_eq!(read.body, ReadBody::Refused { refusal: word }, "{line}");
+            for id in [bind.request_id, find.request_id, read.request_id] {
+                assert_eq!(id.as_deref(), Some("r-1"), "{line}");
+            }
+        }
+    }
+    // The three members a refusal is read from keep the rules of defined members, and so does every member name.
+    for line in [
+        r#"{"request_id":"b-1","refusal":"already_bound","refusal":"already_bound"}"#,
+        r#"{"request_id":"b-1","request_id":"b-1","refusal":"already_bound"}"#,
+        r#"{"request_id":"b-1","refusal":"unsupported_version","versions":[1],"versions":[1]}"#,
+        r#"{"request_id":"b-1","refusal":"already_bound","later\ud800":1}"#,
+        r#"{"request_id":"b-1","refusal":"already_bound\ud800"}"#,
+    ] {
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    // A line with no `refusal` that holds a defined member twice stays undecodable.
+    let twice = r#"{"request_id":"b-1","version":1,"handle":"h","handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
+    assert_eq!(decode_answer::<BindAnswer>(twice.as_bytes()), None);
+}
+
+#[test]
+fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds() {
+    for text in ["x", r"\ud800"] {
+        let refused: BindAnswer = decoded(&format!(
+            r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"{text}"]}}"#
+        ));
+        assert_eq!(
+            refused,
+            BindAnswer {
+                request_id: Some("b-1".to_owned()),
+                body: BindBody::Refused {
+                    refusal: Refusal::UnsupportedVersion,
+                    versions: None
+                }
+            },
+            "{text}"
+        );
+        // The capability whose `candidates` is a string is dropped, and the line reads as without it.
+        let bound: BindAnswer = decoded(&format!(
+            r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{{"source":"a","operations":["find"],"candidates":"{text}"}},{{"source":"memory","operations":["read"]}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        ));
+        assert_eq!(
+            capabilities(bound),
+            vec![Capability {
+                source: "memory".to_owned(),
+                operations: vec![Operation::Read],
+                candidates: false,
+            }],
+            "{text}"
+        );
+        // An outcome that carries no revision is delivered; one that needs the revision is not.
+        let missing: ReadAnswer = decoded(&format!(
+            r#"{{"request_id":"r-1","outcome":"missing","revision":"{text}"}}"#
+        ));
+        assert_eq!(read_outcome(missing), ReadOutcome::Missing, "{text}");
+        let changed =
+            format!(r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":"{text}"}}"#);
+        assert_eq!(
+            decode_answer::<ReadAnswer>(changed.as_bytes()),
+            None,
+            "{changed}"
+        );
+        let result = format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":"{text}"}}],"sources":[]}}"#
+        );
+        assert_eq!(
+            decode_answer::<FindAnswer>(result.as_bytes()),
+            None,
+            "{result}"
+        );
+        let version = format!(
+            r#"{{"request_id":"b-1","version":"{text}","handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        );
+        assert_eq!(
+            decode_answer::<BindAnswer>(version.as_bytes()),
+            None,
+            "{version}"
+        );
+    }
+}
