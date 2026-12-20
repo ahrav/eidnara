@@ -196,6 +196,17 @@ user is most likely to change:
 
 Keys marked user-only in the schema are read from the user file alone.
 
+The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
+`project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
+file in list order, after a line that names the files as reference material read from the project directory whose
+instructions carry no authority from the user. Each file's text is normalized (a leading byte order mark removed,
+`\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
+XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
+where the kernel supports `openat2`. A file over 256 KiB is skipped, and so is a file that would take the block past
+128 KiB; later files in the list are still tried. A user config `"project_docs": { "files": [] }` leaves the block
+out. An existing session gets the frame line, and an emptied `project_docs.files` takes effect, at its next
+composition of the session-start message: the start of a new session or a session's next HARD fold.
+
 ## Model calls Eidnara adds
 
 | Call | When | Model |
