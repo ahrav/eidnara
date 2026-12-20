@@ -20,8 +20,9 @@
 //! step by step. `H14_MASK` takes generator features to leave out, separated by commas, so that a known
 //! difference does not end every sequence that reaches it: `free_writer`, `scan_bound`, `lineage_reuse`,
 //! `expiry`, `mapped`, `unavailable`, `narrow_bind`, `long_text`, `big_text`, `odd_text`, `odd_query`; and `label`, which leaves the labels
-//! out of the comparison and counts them. `H14_EXTRA` takes `hidden` and `deadline`: steps that hide a memory from
-//! every binding, and deadlines of 1 to 21 ms on half of the Finds and Reads.
+//! out of the comparison and counts them. `H14_EXTRA` takes `hidden`, `deadline` and `restart`: steps that hide a
+//! memory from every binding, deadlines of 1 to 21 ms on half of the Finds and Reads, and steps that end the
+//! store's daemon and start another over the same stores.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -103,6 +104,10 @@ enum Step {
     Hide {
         memory: String,
         secret: bool,
+    },
+    /// Ends the store's daemon and starts another over the same stores; no step of the case format.
+    Restart {
+        crash: bool,
     },
     StoreUnavailable,
     Bind {
@@ -192,6 +197,10 @@ impl Step {
                 };
                 json!({"hide": {"memory": memory, "by": by}})
             }
+            Self::Restart { crash } => {
+                let by = if *crash { "a kill" } else { "a shutdown" };
+                json!({"restart": {"by": by}})
+            }
             Self::StoreUnavailable => json!({"store": "unavailable"}),
             Self::Bind {
                 gateway,
@@ -256,6 +265,9 @@ struct Extra {
     hidden: bool,
     /// Half of the Finds and Reads carry a deadline of 1 to 21 ms, which can end the library's work.
     deadline: bool,
+    /// A step that ends the store's daemon, by a kill or by its shutdown, and starts another over the same
+    /// stores; every gateway ends with it.
+    restart: bool,
 }
 
 /// Whether a run asks for sequences whose scans pass one page, as `H14_PAGES` does when it is set: every put
@@ -280,6 +292,7 @@ impl Mask {
                 Extra {
                     hidden: named("hidden"),
                     deadline: named("deadline"),
+                    restart: named("restart"),
                 }
             },
         )
@@ -451,6 +464,14 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
         if !unavailable && unavailable_at.is_some_and(|at| position * 100 / length >= at) {
             unavailable = true;
             steps.push(Step::StoreUnavailable);
+            continue;
+        }
+        if mask.2.restart && !unavailable && rng.chance(6) {
+            started.clear();
+            bound.clear();
+            steps.push(Step::Restart {
+                crash: rng.chance(50),
+            });
             continue;
         }
         let mut gateway = rng.pick(&["g1", "g2"]);
@@ -641,6 +662,17 @@ fn bind(rng: &mut Rng, mask: &Mask, gateway: &str, bindable: &[&str]) -> Step {
 trait Driven: Provider {
     /// Hides the memory stored under `key` at `revision`, its latest.
     fn hide(&mut self, key: &str, revision: u64, secret: bool) -> Result<(), ProviderError>;
+
+    /// Restarts the store's daemon, which ends the gateways `gateways` names with it. The scripted provider has
+    /// no daemon: its gateways end, and its records stay.
+    fn restart(&mut self, crash: bool, gateways: &[&str]) -> Result<(), ProviderError>;
+}
+
+/// Ends each gateway `gateways` names, as a daemon's restart ends the gateways of a build.
+fn close_all(provider: &mut dyn Provider, gateways: &[&str]) -> Result<(), ProviderError> {
+    gateways
+        .iter()
+        .try_for_each(|gateway| provider.close(gateway))
 }
 
 impl Driven for Library {
@@ -651,6 +683,10 @@ impl Driven for Library {
             Hidden::Rejected
         };
         Library::hide(self, key, revision, how)
+    }
+
+    fn restart(&mut self, crash: bool, _gateways: &[&str]) -> Result<(), ProviderError> {
+        Library::restart(self, crash)
     }
 }
 
@@ -664,11 +700,19 @@ impl Driven for ScriptedProvider {
     fn hide(&mut self, key: &str, revision: u64, _secret: bool) -> Result<(), ProviderError> {
         retire(self, key, revision)
     }
+
+    fn restart(&mut self, _crash: bool, gateways: &[&str]) -> Result<(), ProviderError> {
+        close_all(self, gateways)
+    }
 }
 
 impl Driven for Planted {
     fn hide(&mut self, key: &str, revision: u64, _secret: bool) -> Result<(), ProviderError> {
         retire(self, key, revision)
+    }
+
+    fn restart(&mut self, _crash: bool, gateways: &[&str]) -> Result<(), ProviderError> {
+        close_all(self, gateways)
     }
 }
 
@@ -852,6 +896,13 @@ impl<'a> Side<'a> {
                     return json!({"skipped": "the memory has no pair"});
                 };
                 match self.provider.hide(&key, revision, *secret) {
+                    Ok(()) => json!({"stored": null}),
+                    Err(error) => self.failed(at, error),
+                }
+            }
+            Step::Restart { crash } => {
+                self.handles.clear();
+                match self.provider.restart(*crash, &["g1", "g2"]) {
                     Ok(()) => json!({"stored": null}),
                     Err(error) => self.failed(at, error),
                 }

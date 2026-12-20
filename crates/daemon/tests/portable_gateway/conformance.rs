@@ -40,6 +40,8 @@ struct Kept {
 /// One case's store: a fixture daemon of its own, the directory its case directories stand in, and its gateways.
 struct Store {
     daemon: Daemon,
+    /// The directory the daemon's stores stand in, which outlives a daemon so that another can start over them.
+    state: tempfile::TempDir,
     _root: tempfile::TempDir,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Workspace>,
@@ -147,6 +149,63 @@ impl Library {
     }
 }
 
+impl Library {
+    /// Ends the store's daemon, by SIGKILL where `crash` holds and by its own shutdown otherwise, and starts
+    /// another over the same stores. Every gateway of the store ends with its daemon, as a gateway of release 1
+    /// ends once it finds its daemon lost.
+    pub(super) fn restart(&mut self, crash: bool) -> Result<(), ProviderError> {
+        let Some(store) = self.store.take() else {
+            return Err(ProviderError("no store is open".to_owned()));
+        };
+        let Store {
+            daemon,
+            state,
+            _root,
+            gateways,
+            workspaces,
+            memories,
+            scan_bound,
+            puts,
+            bound: _,
+            killed,
+        } = store;
+        let stores = state.path().to_path_buf();
+        let daemon = self.runtime.block_on(async move {
+            for (_, gateway) in gateways {
+                gateway.close().await;
+            }
+            let Daemon {
+                mut fixture,
+                client,
+                scratch: _,
+            } = daemon;
+            let _ = client.close().await;
+            if crash || killed {
+                if !killed {
+                    fixture.kill();
+                }
+                drop(fixture);
+            } else {
+                fixture.shutdown();
+            }
+            Daemon::start_at(stores).await
+        });
+        self.store = Some(Store {
+            daemon,
+            state,
+            _root,
+            gateways: HashMap::new(),
+            workspaces,
+            memories,
+            scan_bound,
+            puts,
+            bound: HashSet::new(),
+            killed: false,
+        });
+        Ok(())
+    }
+}
+
 impl Drop for Library {
     fn drop(&mut self) {
         self.end_store();
@@ -196,11 +255,13 @@ impl Provider for Library {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.end_store();
-        let daemon = self.runtime.block_on(Daemon::start());
+        let state = tempfile::tempdir().map_err(|error| failed("a state root", error))?;
+        let daemon = (self.runtime).block_on(Daemon::start_at(state.path().to_path_buf()));
         let root = tempfile::tempdir().map_err(|error| failed("a root", error))?;
         let path = root.path().to_str().expect("a UTF-8 root").to_owned();
         self.store = Some(Store {
             daemon,
+            state,
             _root: root,
             gateways: HashMap::new(),
             workspaces: HashMap::new(),

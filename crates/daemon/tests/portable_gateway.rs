@@ -65,7 +65,16 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
-        let fixture = FixtureProcess::start();
+        Self::over(FixtureProcess::start()).await
+    }
+
+    /// A fixture daemon over the stores under `root`, which the caller keeps, so that a test can end the daemon
+    /// and start another over the same stores.
+    async fn start_at(root: std::path::PathBuf) -> Self {
+        Self::over(FixtureProcess::start_at(root)).await
+    }
+
+    async fn over(fixture: FixtureProcess) -> Self {
         let client = fixture.client().await;
         let route = fixture
             .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
