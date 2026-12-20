@@ -7519,6 +7519,32 @@ async fn the_projects_own_scope_counts_from_the_commit_that_created_it() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A project term of the project's own scope that loads as stored but is no canonical term, an `exact` term with
+/// no value, fails the project's page closed. The route's scope filter reads that scope as one that names no
+/// project and drops its row, so without the check's canonical decode the page would answer `available` with no
+/// rows.
+#[tokio::test]
+async fn a_project_term_of_the_projects_own_scope_that_is_not_canonical_fails_its_page() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon.commit("own", vec![insert_decision(1)], vec![]).await;
+    assert_state(&created, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET exact_value=NULL WHERE scope_id=?1 AND dimension='project'",
+            [&scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(daemon.store().scope_terms(&scope_id).is_ok());
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
+    assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// The project's page beside a scope at the project's reserved id that names another project and holds a
 /// `branch` term, and an alternate scope that names the project with one admitted decision. `damage` runs on the
 /// reserved scope's stored terms, with that scope's id as its one parameter, before the read.

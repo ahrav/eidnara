@@ -351,8 +351,9 @@ impl super::KernelStore {
     }
 
     /// Checks the scope `scope_id` as the snapshot at `requested` holds it, in one read transaction: where the
-    /// scope was created at or before `requested`, its stored terms must load, and their error is returned. A
-    /// scope created after `requested`, or none, passes. With a `term`, the scope's terms on `term.dimension` are
+    /// scope was created at or before `requested`, its stored terms must load and decode as a canonical scope
+    /// ([`CanonicalScope::from_term_specs`]); a load answers its own error and a decode
+    /// [`KernelError::CorruptCanonicalRow`]. A scope created after `requested`, or none, passes. With a `term`, the scope's terms on `term.dimension` are
     /// read first, and a scope whose readable, unredacted exact or set term there excludes `term.value` for
     /// certain passes with its other terms unread: it is another value's scope.
     pub fn check_scope_as_of(
@@ -403,7 +404,8 @@ pub(crate) fn check_scope_at(
             return Ok(());
         }
     }
-    stored_scope_terms(tx, scope_id, None)?;
+    CanonicalScope::from_term_specs(&stored_scope_terms(tx, scope_id, None)?)
+        .map_err(|_| KernelError::CorruptCanonicalRow)?;
     Ok(())
 }
 
