@@ -443,6 +443,18 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
     let correct_big = r#", {"correct": {"memory": "big", "summary": "s2", "rationale": "r2"}}"#;
     let refused = [
         (
+            format!(
+                r#", {{"find": {{{FIND}, "name": "one", "expect": {{"count": 1}}}}}}, {{"find": {{{FIND}, "expect": {{"count": 0, "equal_to": "one"}}}}}}"#
+            ),
+            "another answer than the earlier one it equals".into(),
+        ),
+        (
+            format!(
+                r#", {{"read": {{{READ}, "key": "unwritten", "name": "one", "expect": {{"outcome": "missing"}}}}}}, {{"read": {{{READ}, "key": "unwritten", "expect": {{"outcome": "unavailable", "equal_to": "one"}}}}}}"#
+            ),
+            "another answer than the earlier one it equals".into(),
+        ),
+        (
             find(r#"{"includes": ["lost"]}"#),
             "\"lost\" is not declared".to_owned(),
         ),
