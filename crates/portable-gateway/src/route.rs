@@ -32,6 +32,9 @@ const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
 const DEADLINE_EXPIRED: &str = "deadline_expired";
 
+/// The rows the daemon's own page of `kernel.read` holds at most.
+pub(crate) const DAEMON_PAGE_ROWS: usize = 8192;
+
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
@@ -102,6 +105,19 @@ pub trait Daemon: Sync {
         rows: Rows<'_>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// [`read`](Self::read) for a page of at most `max_rows` rows, where the daemon takes such a bound. A seam
+    /// that takes none answers the daemon's own page.
+    fn read_at_most(
+        &self,
+        route: &Self::Route,
+        rows: Rows<'_>,
+        max_rows: usize,
+        limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        let _ = max_rows;
+        self.read(route, rows, limit)
+    }
 
     /// `kernel.chain` for `ids`. The answer holds one entry per id, in the order of `ids`, and Find pairs entries
     /// with ids by position.
@@ -176,9 +192,23 @@ impl Daemon for Wire {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
+        self.read_at_most(route, rows, DAEMON_PAGE_ROWS, limit)
+            .await
+    }
+
+    async fn read_at_most(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        max_rows: usize,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
+        if max_rows < DAEMON_PAGE_ROWS && !matches!(rows, Rows::Objects { .. }) {
+            body["max_rows"] = json!(max_rows);
+        }
         match rows {
             Rows::Tip => {}
             Rows::Next(next) => {

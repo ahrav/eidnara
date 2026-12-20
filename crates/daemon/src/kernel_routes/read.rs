@@ -48,6 +48,10 @@ pub(crate) struct ReadRequest {
     /// Whether the serving policy judges freshness before rows are returned.
     #[serde(default)]
     gated: bool,
+    /// The rows an unfiltered page holds at most, from 1 to [`MAX_READ_ROWS`]; `None` reads up to that cap. A
+    /// caller with little time asks for a short first page and longer ones behind it.
+    #[serde(default)]
+    max_rows: Option<usize>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -292,6 +296,7 @@ fn newest_page(
     surface: Surface,
     as_of: Option<i64>,
     before: Option<ReadCursor>,
+    max_rows: usize,
 ) -> Result<Page, KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
@@ -312,14 +317,14 @@ fn newest_page(
             surface,
             requested,
             position.map(ReadCursor::position),
-            (MAX_READ_ROWS + 1 - rows).max(MIN_CHUNK_ROWS),
+            (max_rows + 1 - rows).max(MIN_CHUNK_ROWS.min(max_rows)),
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
             Some(scope),
         )
     };
     let mut chunk = read_chunk(position.as_ref(), 0, 0)?;
     let tip = chunk.tip;
-    rows.reserve(chunk.rows.len().min(MAX_READ_ROWS));
+    rows.reserve(chunk.rows.len().min(max_rows));
     let truncated = 'page: loop {
         let last = chunk.rows.last().map(|entry| ReadCursor {
             created_commit_seq: entry.row.object.created_commit_seq,
@@ -329,7 +334,7 @@ fn newest_page(
             if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
-            if rows.len() == MAX_READ_ROWS {
+            if rows.len() == max_rows {
                 break 'page true;
             }
             let mut content = None;
@@ -723,6 +728,9 @@ impl HandlerCore {
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
+        let max_rows = parsed
+            .max_rows
+            .map_or(MAX_READ_ROWS, |rows| rows.clamp(1, MAX_READ_ROWS));
         let result = blocking(move || {
             // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
             let page = match object_ids.as_deref() {
@@ -740,7 +748,7 @@ impl HandlerCore {
                     )?
                     .into()
                 }
-                None => newest_page(&store, &project, surface, as_of, before)?,
+                None => newest_page(&store, &project, surface, as_of, before, max_rows)?,
             };
             Ok::<_, KernelError>(encode_page(&page, gated))
         })

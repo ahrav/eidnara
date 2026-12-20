@@ -18,7 +18,7 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::route::{CallFailed, Daemon, NextPage, Rows};
+use crate::route::{CallFailed, DAEMON_PAGE_ROWS, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at most, and stops with `scan_bound` at the next one.
@@ -51,6 +51,11 @@ impl Received {
 
 /// The clock the gateway measures its deadlines on.
 pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
+
+/// The rows a scan asks of its first page; each later page asks twice the rows of the one before it, up to the
+/// daemon's own page, as a TCP sender opens its window, so a short budget reads some rows where the daemon's own
+/// page would outlast it.
+const FIRST_PAGE_ROWS: usize = 512;
 
 /// The least the bound of [`Taken`] stands over its smoothed time, beside a quarter of that time: what a process
 /// may lose between two readings of its clock, as the timer's sum has the clock's granularity as its floor.
@@ -335,6 +340,8 @@ pub(crate) async fn search<D: Daemon>(
     let budget = Budget { deadline, clock };
     let mut scan = Budget { deadline, clock };
     let mut longest = Duration::ZERO;
+    // The rows the next page asks for, and how many times the rows of the longest page so far that is.
+    let (mut page_rows, mut growth) = (FIRST_PAGE_ROWS, 1u32);
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
@@ -342,11 +349,13 @@ pub(crate) async fn search<D: Daemon>(
     let gap = loop {
         let rows = match &cursor {
             None => Rows::Tip,
-            Some(_) if scan.left() < longest + longest / 4 => break Some(Gap::Deadline),
+            Some(_) if scan.left() < (longest + longest / 4) * growth => {
+                break Some(Gap::Deadline);
+            }
             Some(next) => Rows::Next(next),
         };
         let sent = clock();
-        let Ok(page) = page(daemon, route, &budget, scan.left(), rows).await else {
+        let Ok(page) = page(daemon, route, &budget, scan.left(), page_rows, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
@@ -356,6 +365,15 @@ pub(crate) async fn search<D: Daemon>(
             break Some(scan.gap());
         };
         longest = longest.max(clock().saturating_duration_since(sent));
+        // A page that held all the rows asked of it was cut by that bound, so twice the rows take about twice the
+        // time; a page the daemon bounds otherwise says nothing of a longer one.
+        let wider = (page_rows * 2).min(DAEMON_PAGE_ROWS);
+        growth = if page.rows.len() == page_rows && wider > page_rows {
+            2
+        } else {
+            1
+        };
+        page_rows = wider;
         if cursor.is_none() {
             let measured = answers
                 .lock()
@@ -426,12 +444,13 @@ async fn page<D: Daemon>(
     route: &D::Route,
     budget: &Budget<'_>,
     limit: Duration,
+    max_rows: usize,
     rows: Rows<'_>,
 ) -> Result<Option<Page>, Lost> {
     if limit.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, limit).await;
+    let answer = daemon.read_at_most(route, rows, max_rows, limit).await;
     decoded(budget, answer, Page::well_formed)
 }
 
@@ -578,7 +597,7 @@ async fn served<D: Daemon>(
             ids: &unread,
             as_of,
         };
-        let Some(heads) = page(daemon, route, budget, budget.left(), rows)
+        let Some(heads) = page(daemon, route, budget, budget.left(), DAEMON_PAGE_ROWS, rows)
             .await?
             .filter(|heads| as_of.is_none_or(|as_of| as_of == heads.known_as_of))
         else {
