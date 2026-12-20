@@ -14059,3 +14059,117 @@ pub(super) fn offered_id(rows: &[Value], text: &str, work: Option<bool>) -> Stri
     );
     row["id"].as_str().unwrap().to_owned()
 }
+
+/// Records the failed runs `runs` of `cargo test`, numbered across the
+/// project, as passes of the sessions that hold them: a session holds 64 runs,
+/// the most records it writes.
+async fn fail_cargo_test(handler: &Handler, project: &Path, runs: std::ops::Range<usize>) {
+    let mut next = runs.start;
+    while next < runs.end {
+        let session = next / 64;
+        let end = runs.end.min((session + 1) * 64);
+        let window: Vec<Run> = (next..end)
+            .map(|run| {
+                failed_run(
+                    format!("call-{run}").leak(),
+                    "cargo test",
+                    1_000 + run as i64,
+                )
+            })
+            .collect();
+        assert_eq!(
+            record_failures(handler, project, &format!("failing-{session}"), &window).await,
+            end - next,
+            "runs {next}..{end}"
+        );
+        next = end;
+    }
+}
+
+/// `kernel.chain`'s entries for `ids`, as the route answers them.
+async fn chain_entries_of(handler: &Handler, project: &Path, ids: &[&str]) -> Value {
+    let mut request = kernel_route_fixtures::route_request("kernel.chain", "s2", project);
+    request["ids"] = json!(ids);
+    let mut body = body(
+        handler
+            .dispatch_value_for_test(test_route(SECOND), request)
+            .await,
+    );
+    assert_eq!(body["state"]["kind"], "available", "{body}");
+    body["chains"].take()
+}
+
+/// Outside seat h05 (attack, review), on `kernel.chain` (#1328).
+///
+/// The recorder writes each later failed run of one command line in place of
+/// the command's live record, through `supersede_decision`, so a command's
+/// records are one supersession chain that grows by a link for each failed
+/// run, 64 a session and without a bound across sessions. `kernel.chain`
+/// walks at most `MAX_CHAIN_HOPS` links back from a head to its first id. The
+/// record of a command that failed `MAX_CHAIN_HOPS + 2` times is the one row
+/// `kernel.read` serves for the command on explicit search, and `kernel.chain`
+/// answers `unresolved` for it from then on, since its chain only grows: no
+/// key can name it, so the contract's Find reports a `read_interrupted` gap
+/// each time it ranks the record, and a Read of the key a host stored while
+/// the chain was short answers `unavailable`, where the contract tells the
+/// caller to resend later.
+///
+/// The wrong implementation this rejects: a hop bound on the first-id walk
+/// that a product writer's own chain passes. The expected values are worked
+/// by hand from the recorder's rule: the first record's id is the chain's
+/// first id, and the live record's revision is the count of failed runs.
+#[tokio::test]
+async fn the_record_of_a_command_that_failed_past_the_hop_bound_is_served_and_resolves() {
+    use kernel_routes::chain::MAX_CHAIN_HOPS;
+
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    // The command's one row on explicit search: its id, revision and label.
+    let served = async || {
+        let rows = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(rows.len(), 1, "one row is live per command line");
+        let row = &rows[0];
+        assert_eq!(row["decision"]["decision_kind"], "TOOL_FAILURE");
+        (
+            row["object"]["object_id"].as_str().unwrap().to_owned(),
+            row["object"]["source_revision"].as_i64().unwrap(),
+            row["visibility"].as_str().unwrap().to_owned(),
+        )
+    };
+    let resolved = |first: &str, head: &str, revision: i64| {
+        json!({
+            "state": "resolved",
+            "first_id": first,
+            "head_id": head,
+            "head_first_id": first,
+            "head_revision": revision,
+            "head_live": true,
+        })
+    };
+
+    fail_cargo_test(&handler, &project, 0..1).await;
+    let (first, ..) = served().await;
+    // `MAX_CHAIN_HOPS` links: the last chain the bound holds.
+    fail_cargo_test(&handler, &project, 1..MAX_CHAIN_HOPS + 1).await;
+    let at_bound = MAX_CHAIN_HOPS as i64 + 1;
+    let (live, revision, _) = served().await;
+    assert_eq!(revision, at_bound);
+    let current = resolved(&first, &live, at_bound);
+    assert_eq!(
+        chain_entries_of(&handler, &project, &[&live, &first]).await,
+        json!([current, current])
+    );
+
+    // One failed run more, in the seventeenth session of the project.
+    fail_cargo_test(&handler, &project, MAX_CHAIN_HOPS + 1..MAX_CHAIN_HOPS + 2).await;
+    let (live, revision, visibility) = served().await;
+    assert_eq!((revision, visibility.as_str()), (at_bound + 1, "labeled"));
+    // The live record, and the first record, whose id is the key a host
+    // stored while the chain was short.
+    let current = resolved(&first, &live, at_bound + 1);
+    assert_eq!(
+        chain_entries_of(&handler, &project, &[&live, &first]).await,
+        json!([current, current]),
+        "the live and the first record of a command that failed {} times",
+        MAX_CHAIN_HOPS + 2
+    );
+}
