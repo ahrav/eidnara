@@ -562,7 +562,8 @@ fn assert_no_git_above(tree: &Path) {
 
 /// ID2: a workspace mapped to a directory reaches the project a plugin binds there: the nearest directory at or
 /// above the directory's real path that holds `.git` as a directory or a file, past a `.git` link whose target
-/// is absent, or the real path itself where no `.git` stands at or above it.
+/// is absent, or the real path itself where no `.git` stands at or above it. ID5: a mapped Bind leaves the store's
+/// tip as it was.
 #[tokio::test]
 async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let daemon = Daemon::start().await;
@@ -600,11 +601,13 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     ];
     for (case, directory, root) in cases {
         let workspace = format!("ws-{case}");
+        let tip = daemon.tip().await;
         let mut gateway = daemon.gateway();
         let bound = gateway.bind(&mapped("b-1", &workspace, &directory)).await;
         let binding = gateway.binding(&handle_of(&bound)).unwrap();
         assert_eq!(binding.project_root(), root, "{case}");
         gateway.close().await;
+        assert_eq!(daemon.tip().await, tip, "a mapped Bind wrote: {case}");
 
         let plugin_id = format!("plugin-{case}");
         daemon.plugin_put(&root, &plugin_id).await;
