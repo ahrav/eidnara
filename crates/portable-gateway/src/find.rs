@@ -105,9 +105,11 @@ enum Chain {
         head_id: String,
         head_live: bool,
     },
-    /// `absent` and `unresolved`: the id leads to no key.
+    /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
+    Unresolved,
+    /// `absent`: the id leads to no key.
     #[serde(other)]
-    Unkeyed,
+    Absent,
 }
 
 /// The state word of an answer the daemon served.
@@ -332,14 +334,15 @@ fn decoded<T: DeserializeOwned>(
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
 /// label, as long as its record is still served.
 ///
-/// One chain lookup gives each memory's first id and its chain's head; a read at the tip of the heads by id, on the
-/// surface the scan read, tells which heads are served. That read is one call unless the heads pass the byte
-/// budget of one answer: a truncated answer is followed by a read of the heads it left out, while it served one.
-/// A memory the lookup leaves no key for, whose first id is no key of the contract's length, whose head is not
-/// live or whose head no read serves is left out with the gap `read_interrupted`; a call the daemon fails or
-/// that outlasts the budget leaves out all of them, with that gap or `deadline`, after the first cause met, and
-/// a call that gets no answer with time left is [`Lost`]. A memory corrected since it was read keeps its own first
-/// id and the revision it was read at.
+/// One chain lookup gives each memory's first id and its chain's head, and the ids it answers `unresolved` are
+/// asked again in one request of their own, since the lookup's row total counts the ids asked beside them; a read
+/// at the tip of the heads by id, on the surface the scan read, tells which heads are served. That read is one call
+/// unless the heads pass the byte budget of one answer: a truncated answer is followed by a read of the heads it
+/// left out, while it served one. A memory the lookups leave no key for, whose first id is no key of the contract's
+/// length, whose head is not live or whose head no read serves is left out with the gap `read_interrupted`; a first
+/// lookup or a read of the heads that the daemon fails or that outlasts the budget leaves out all of them, with
+/// that gap or `deadline`, after the first cause met, and a call that gets no answer with time left is [`Lost`]. A
+/// memory corrected since it was read keeps its own first id and the revision it was read at.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -353,20 +356,23 @@ async fn keys<D: Daemon>(
         .iter()
         .map(|memory| memory.object_id.as_str())
         .collect();
-    let chains = match budget.left() {
-        left if left.is_zero() => None,
-        left => decoded(
-            budget,
-            daemon.chain(route, &ids, left).await,
-            |answer: &Chains| answer.state.kind == AVAILABLE && answer.chains.len() == ids.len(),
-        )?,
-    };
-    let Some(answer) = chains else {
+    let Some(mut chains) = lookup(daemon, route, budget, &ids).await? else {
         return Ok((Vec::new(), Some(budget.gap())));
     };
+    let unresolved: Vec<usize> = (0..chains.len())
+        .filter(|&position| matches!(chains[position], Chain::Unresolved))
+        .collect();
+    if !unresolved.is_empty() {
+        let again: Vec<&str> = unresolved.iter().map(|&position| ids[position]).collect();
+        if let Some(answers) = lookup(daemon, route, budget, &again).await? {
+            for (position, chain) in unresolved.into_iter().zip(answers) {
+                chains[position] = chain;
+            }
+        }
+    }
     let mut gap = None;
     let mut keyed = Vec::with_capacity(kept.len());
-    for (memory, chain) in kept.into_iter().zip(answer.chains) {
+    for (memory, chain) in kept.into_iter().zip(chains) {
         match chain {
             Chain::Resolved {
                 first_id,
@@ -424,6 +430,25 @@ async fn keys<D: Daemon>(
         }
     }
     Ok((results, gap))
+}
+
+/// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
+/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
+async fn lookup<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    ids: &[&str],
+) -> Result<Option<Vec<Chain>>, Lost> {
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let answer = daemon.chain(route, ids, left).await;
+    let chains = decoded(budget, answer, |answer: &Chains| {
+        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
+    })?;
+    Ok(chains.map(|answer| answer.chains))
 }
 
 /// A memory the chain lookup gave a key and a live head, and whether a read at the tip served that head.
