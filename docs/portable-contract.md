@@ -651,8 +651,9 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a scan that reads every visible record up to its scan bound: it answers `complete` where it read them all, and
   `partial` with `scan_bound` past the bound;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
-  explicit search serves it. The provenance of release 1 holds no member for the class: the label is the mark of
-  a row's visibility, and the class adds none. A record of the class `secret` and a rejected record are hidden;
+  explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
+  the provider read for the record, and the class adds none. A record of the class `secret` and a rejected record
+  are hidden;
 - no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that reads past the rows other workspaces keep in the same store, so a Find's time grows with the size

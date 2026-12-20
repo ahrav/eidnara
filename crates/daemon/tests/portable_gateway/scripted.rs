@@ -392,23 +392,28 @@ fn edited<T>(rows: Vec<Value>, edit: impl FnOnce(&mut Value) -> T) -> Option<Val
     body
 }
 
-/// The answer of `kernel.chain` for `ids`: a resolved entry's head has the caution `inferred`, as a memory the
-/// memory tool writes has, below verified.
+/// The answer of `kernel.chain` for `ids`: a resolved entry's live head has the caution `inferred`, as a memory
+/// the memory tool writes has, below verified; a head that is not live has none, as the route answers it.
 fn chains(ids: &[&str]) -> Option<Value> {
     let chains: Vec<Value> = ids
         .iter()
         .map(|id| match *id {
             "absent" => json!({"state": "absent"}),
             "unresolved" => json!({"state": "unresolved"}),
-            id => json!({
-                "state": "resolved",
-                "first_id": first_id(id),
-                "head_id": if id == "moved" { "moved-head" } else { id },
-                "head_first_id": format!("head-first-{id}"),
-                "head_revision": 1,
-                "head_live": id != "dead",
-                "caution": "inferred",
-            }),
+            id => {
+                let mut entry = json!({
+                    "state": "resolved",
+                    "first_id": first_id(id),
+                    "head_id": if id == "moved" { "moved-head" } else { id },
+                    "head_first_id": format!("head-first-{id}"),
+                    "head_revision": 1,
+                    "head_live": id != "dead",
+                });
+                if id != "dead" {
+                    entry["caution"] = json!("inferred");
+                }
+                entry
+            }
         })
         .collect();
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
@@ -1798,13 +1803,21 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
                 took: limit_ms(300),
                 ..head_rows(vec![])
             },
-            chain(second_lookup_ms, chain_to("h-2", "k", true)),
+            with_caution(
+                chain(second_lookup_ms, chain_to("h-2", "k", true)),
+                0,
+                Some("disputed"),
+            ),
             head_rows(vec![head("h-2", 1)]),
         ]
     };
     fixture.script(retried(0));
     let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        read["provenance"]["label"], "disputed",
+        "the moved head takes the caution of the lookup that resolved it"
+    );
     assert_eq!(
         fixture.calls(),
         [

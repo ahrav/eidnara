@@ -5,7 +5,7 @@
 //! workspace's disputed memory with the same text changes no byte of this workspace's answers.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, ReadAnswer, ReadRequest};
@@ -30,10 +30,15 @@ async fn put(config: &GatewayConfig, workspace: &str, name: &str, text: &str) ->
         memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     };
+    seeded(config, workspace, &statement).await
+}
+
+/// Seeds `statement` in the unmapped workspace `workspace`.
+async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
     admitted(
         config,
         &bind_request("s", &[1], workspace, "p-1"),
-        &statement,
+        statement,
     )
     .await
     .expect("seeded")
@@ -99,15 +104,26 @@ fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
     }
 }
 
-/// The bytes of a Find's answer, received now.
+/// The instant every Find and Read of these tests is received at, and where the gateways' clock stands, so the
+/// fixture's own work, a dispute a seam makes among it, spends none of a request's budget.
+fn start() -> Instant {
+    static START: OnceLock<Instant> = OnceLock::new();
+    *START.get_or_init(Instant::now)
+}
+
+/// The bytes of a Find's answer, received at [`start`].
 async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let answer: FindAnswer = gateway.find(request, Received::now()).await;
+    let received = Received {
+        at: start(),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(request, received).await;
     serde_json::to_vec(&answer).unwrap()
 }
 
-/// The bytes of a Read's answer, received now.
+/// The bytes of a Read's answer, received at [`start`].
 async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Vec<u8> {
-    let answer: ReadAnswer = gateway.read(request, Instant::now()).await;
+    let answer: ReadAnswer = gateway.read(request, start()).await;
     serde_json::to_vec(&answer).unwrap()
 }
 
@@ -146,6 +162,7 @@ async fn bound_on<D: Seam>(
     workspace: &str,
 ) -> (Gateway<D>, String) {
     daemon.await_live_connections(1).await;
+    gateway = gateway.with_clock(start);
     let handle = handle_of(
         &gateway
             .bind(&bind_request("b-1", &[1], workspace, "p-1"))
@@ -157,6 +174,8 @@ async fn bound_on<D: Seam>(
 /// Each state once, through Find and Read: a memory the memory tool wrote is `inferred`, one marked stale
 /// `outdated`, one disputed `disputed`, and one verified by the fixture's control command has no label. The rows a
 /// Find scans carry the store's one labeled mark for the first three alike, so only the caution tells them apart.
+/// A corrected memory whose successor is disputed is found and read under its first key `disputed`: the caution is
+/// the head's, not that of the object the key names.
 #[tokio::test]
 async fn each_caution_is_found_and_read_with_its_word() {
     let daemon = Daemon::start().await;
@@ -177,6 +196,27 @@ async fn each_caution_is_found_and_read_with_its_word() {
     daemon
         .dispose(alpha, &disputed.object_id, "mark_disputed", "disputed")
         .await;
+    let corrected = put(
+        &config,
+        "ws-alpha",
+        "corrected",
+        "release caution, to correct",
+    )
+    .await;
+    let correction = SeedStatement::Correct {
+        predecessor: &corrected,
+        memory: SeedMemory::tool("DECISION", "release caution, corrected and disputed"),
+        writer: "agent:test",
+    };
+    let successor = seeded(&config, "ws-alpha", &correction).await;
+    daemon
+        .dispose(alpha, &successor.object_id, "mark_disputed", "disputed")
+        .await;
+    let corrected = Written {
+        revision: successor.revision,
+        ..corrected
+    };
+    assert_eq!(corrected.revision, 2);
     let verified = Written {
         object_id: format!("mem_{}", "0b".repeat(16)),
         revision: 1,
@@ -203,6 +243,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         decoded(&answer),
         found(vec![
             result(&verified, None),
+            result(&corrected, Some("disputed")),
             result(&disputed, Some("disputed")),
             result(&stale, Some("outdated")),
             result(&inferred, Some("inferred")),
@@ -212,6 +253,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         (&inferred, Some("inferred")),
         (&stale, Some("outdated")),
         (&disputed, Some("disputed")),
+        (&corrected, Some("disputed")),
         (&verified, None),
     ];
     for (written, label) in labels {
@@ -316,22 +358,32 @@ async fn answers(gateway: &Gateway, handle: &str, written: &[&Written]) -> Vec<V
     answers
 }
 
-/// O2.3: another workspace's memories, among them a disputed one with the same text as this workspace's memory,
-/// change no label and no byte of this workspace's Find and Read answers. The other workspace's own Find answers
-/// its memory `disputed`, so the dispute took effect where it was made.
+/// O2.3: another workspace's memories, among them a disputed one with the same text as this workspace's memories,
+/// change no label and no byte of this workspace's Find and Read answers. This workspace holds the text twice, once
+/// `inferred` and once verified with no label, so a foreign record that added a caution to either would show. The
+/// other workspace's own Find answers its memories `outdated` and `disputed`, so its dispositions took effect.
 #[tokio::test]
 async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
     let text = "release caution, the same text in both workspaces";
     let own = put(&config, "ws-alpha", "twin", text).await;
+    let verified = Written {
+        object_id: format!("mem_{}", "0c".repeat(16)),
+        revision: 1,
+    };
+    daemon.verified(&own.object_id, &verified.object_id, text);
     let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
-    let before = answers(&gateway, &handle, &[&own]).await;
+    let before = answers(&gateway, &handle, &[&own, &verified]).await;
     assert_eq!(
         decoded(&before[0]),
-        found(vec![result(&own, Some("inferred"))])
+        found(vec![
+            result(&verified, None),
+            result(&own, Some("inferred")),
+        ])
     );
     assert_eq!(read_label(&before[1]).as_deref(), Some("inferred"));
+    assert_eq!(read_label(&before[2]), None);
     gateway.close().await;
 
     let beta = Path::new(BETA_ROOT);
@@ -361,7 +413,7 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     gateway.close().await;
 
     let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
-    let after = answers(&gateway, &handle, &[&own]).await;
+    let after = answers(&gateway, &handle, &[&own, &verified]).await;
     assert_eq!(after, before);
     gateway.close().await;
 }

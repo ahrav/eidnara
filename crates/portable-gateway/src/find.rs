@@ -169,8 +169,9 @@ pub(crate) enum Chain {
         head_first_id: String,
         head_live: bool,
         /// The head's caution as the lookup read it at the tip, decoded into the contract's label; absent for a head
-        /// with no caution. A word this gateway does not know decodes as `disputed`, as the contract crate decodes
-        /// one.
+        /// with no caution. Reading an absent member as no caution assumes a daemon of the gateway's own build, whose
+        /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
+        /// as the contract crate decodes one.
         #[serde(default)]
         caution: Option<Label>,
     },
