@@ -264,13 +264,15 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
         "operations": operations,
         "source_kind": SOURCE_KIND,
     });
-    outcome_of(route.request(&body).await)
+    outcome_of(route.request(&body).await, &commit.written.object_id)
 }
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
 /// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
-/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One that folded the
+/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. A fresh commit
+/// (`replayed` false) holds a token that names `object_id`, the statement's memory, which the daemon lists for
+/// every write it makes. One that folded the
 /// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
@@ -279,21 +281,24 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
 /// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer.
-fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
+fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(code),
         Failure::Unknown(code) => SeedError::Unknown(code),
     })?;
     let state = &answer["state"];
     let sequence = answer["receipt"]["commit_seq"].as_u64();
+    let replayed = answer["receipt"]["replayed"].as_bool();
     let confirmed = sequence.is_some()
-        && answer["receipt"]["replayed"].is_boolean()
+        && replayed.is_some()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
             !tokens.is_empty()
                 && tokens
                     .iter()
                     .all(|token| token["known_as_of"].as_u64() == sequence)
+                && (replayed == Some(true)
+                    || tokens.iter().any(|token| token["object_id"] == object_id))
         });
     let folded = match &answer["merged"] {
         Value::Null => None,
@@ -408,11 +413,19 @@ mod tests {
 
     #[test]
     fn only_a_receipt_shows_a_write_and_only_a_defined_state_shows_none() {
+        // The statement's memory is `mem_a` throughout.
+        let outcome_of = |answer| outcome_of(answer, "mem_a");
         let touched = json!([{"object_id": "mem_a", "known_as_of": 7}]);
         assert_eq!(
             outcome_of(Ok(committed(json!(false), touched.clone()))),
             Ok(())
         );
+        // A correct's fresh answer names its predecessor beside the memory it wrote.
+        let superseded = json!([
+            {"object_id": "mem_0", "known_as_of": 7},
+            {"object_id": "mem_a", "known_as_of": 7},
+        ]);
+        assert_eq!(outcome_of(Ok(committed(json!(false), superseded))), Ok(()));
         assert_eq!(
             outcome_of(Ok(committed(json!(true), touched.clone()))),
             Ok(())
@@ -458,6 +471,18 @@ mod tests {
             other_token,
             unparsed_seq,
             no_tokens,
+            // A fresh commit names the statement's memory: one that names another is not that write.
+            committed(
+                json!(false),
+                json!([{"object_id": "mem_b", "known_as_of": 7}]),
+            ),
+            // A receipt with no sequence shows no commit, also where no `known_as_of` stands beside it.
+            json!({
+                "state": {"kind": "available"},
+                "receipt": {"replayed": true},
+                "tokens": [{"object_id": "mem_a"}],
+                "merged": [],
+            }),
             // An answer with no token, fresh or replayed, is the daemon's for a receipt it cannot read.
             committed(json!(false), json!([])),
             committed(json!(true), json!([])),
