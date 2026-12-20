@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, Request, decode_answer,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest,
+    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -44,6 +44,10 @@ pub enum BindReply {
     /// holds, so an `unsupported_version` refusal can come with no `versions`: the line gave none in a form that
     /// decodes.
     Answer(BindAnswer),
+    /// The gateway bound a version the Bind did not offer. The client takes no such binding and treats the
+    /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
+    /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
+    UnofferedVersion,
     /// The gateway gave no answer within the caller's wait, or the caller cancelled. The client treats the
     /// gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
@@ -95,12 +99,14 @@ impl Canceller {
 /// other request of this process carries, and it sends no request twice. A request the contract refuses, a value
 /// out of its range or a line over the bound, it answers `malformed_request` itself and never writes. It delivers
 /// an answer only to the pending request whose id the answer carries, and only when the answer decodes and is
-/// neither late nor behind a cancel; every other line is discarded and the pending request runs on. Version 1 has
-/// no cancel message, so cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the
-/// deadline. When the gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind
-/// [`BindReply::NoAnswer`], and every later request answers `unavailable`; no later line is written. The caller
-/// keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys the
-/// answers name, and no field of a later build that Bind did not list.
+/// neither late nor behind a cancel; every other line is discarded and the pending request runs on. It takes a
+/// binding only of a version its Bind offered: a Bind bound to another version answers
+/// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
+/// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
+/// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
+/// and every later request answers `unavailable`; no later line is written. The caller keeps the other client
+/// rules: at most three follows of `changed` for one Read of its own, whatever keys the answers name, and no
+/// field of a later build that Bind did not list.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
@@ -233,10 +239,20 @@ impl Client {
 
     /// Sends a Bind under a request id of the client's own and waits for its answer at most `wait` from when it
     /// hands the line to its writer, since Bind carries no deadline. With no answer in that time it returns
-    /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound.
+    /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound. A binding
+    /// of a version the request's `versions` do not list is not taken: the call returns
+    /// [`BindReply::UnofferedVersion`] and ends the gateway.
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
         next_request(&mut request.request_id);
+        let offered = request.versions.clone();
         match self.exchange(&Request::Bind(request), wait) {
+            Outcome::Answer(BindAnswer {
+                body: BindBody::Bound { version, .. },
+                ..
+            }) if !offered.contains(&version) => {
+                self.end();
+                BindReply::UnofferedVersion
+            }
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
                 self.end();
@@ -263,8 +279,8 @@ impl Client {
     }
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
-    /// gateway as ended, by the end of its output, a failed write or a Bind with no answer, and `false` at every
-    /// other call.
+    /// gateway as ended, by the end of its output, a failed write, a Bind with no answer or a binding of a version
+    /// its Bind did not offer, and `false` at every other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
