@@ -4546,7 +4546,7 @@ fn a_tool_rerun_leaves_exactly_one_live_generation() {
     );
 }
 
-/// C8 (`sc-rerun-exactly-one-live-generation`) past one inventory page: one screened window of 32 re-runs of distinct calls, against one more window of live `raw_tool_spans` descriptors than one inventory page examines, publishes every unit fresh and leaves each re-run call its successor as its one live descriptor. The window re-runs the 16 calls whose descriptors end the re-run lookup's first page in object-id order and the 16 that begin its second, so a lookup that stops after its first page, one that keeps only its last page's rows, or a batch that retires only its first re-run, leaves a call two live descriptors.
+/// C8 (`sc-rerun-exactly-one-live-generation`) past one inventory page: one screened window of 32 re-runs of distinct calls, against one more window of live `raw_tool_spans` descriptors than one inventory page examines, publishes every unit fresh, leaves each re-run call its successor as its one live descriptor, and leaves as many live descriptors as before the re-run. The window re-runs the 16 calls whose descriptors end the re-run lookup's first page in object-id order and the 16 that begin its second, so a lookup that stops after its first page, one that keeps only its last page's rows, or a batch that retires only its first re-run, leaves a call two live descriptors.
 #[test]
 fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live_descriptor() {
     use daemon::harness_sources::publish_batch;
@@ -4588,16 +4588,19 @@ fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live
                AND instr(observation_payload, ?1) > 0",
         )
         .unwrap();
+    let live_descriptors = || -> usize {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM observations
+                 WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        usize::try_from(count).unwrap()
+    };
     // The seeded descriptors are every live descriptor of the store, so the lookup's pages break where this order does.
-    let live_descriptors: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM observations
-             WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(usize::try_from(live_descriptors).unwrap(), names.len());
+    assert_eq!(live_descriptors(), names.len());
 
     let window: Vec<SourceUnit> = boundary
         .iter()
@@ -4622,6 +4625,8 @@ fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live
             "{call} keeps one live descriptor, its successor"
         );
     }
+    // Each successor replaces one predecessor, so a retirement past the window's predecessors leaves fewer live descriptors than the seeding did.
+    assert_eq!(live_descriptors(), names.len());
 }
 
 fn cited_evidence_id(corpus: &Corpus, descriptor_object_id: &str) -> String {
