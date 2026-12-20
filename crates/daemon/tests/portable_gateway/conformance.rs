@@ -267,8 +267,10 @@ impl Provider for Library {
         match state {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
-                store.daemon.fixture.kill();
-                store.killed = true;
+                if !store.killed {
+                    store.daemon.fixture.kill();
+                    store.killed = true;
+                }
                 Ok(())
             }
             StoreState::Behind { .. } => Err(ProviderError(
@@ -419,4 +421,16 @@ fn every_case_file_runs_through_the_library() {
     assert_eq!(reported, unserved);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
+}
+
+#[test]
+fn a_store_stated_unavailable_twice_stays_unavailable() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    library
+        .set_store(&StoreState::Unavailable)
+        .expect("the first statement");
+    library
+        .set_store(&StoreState::Unavailable)
+        .expect("the second statement");
 }
