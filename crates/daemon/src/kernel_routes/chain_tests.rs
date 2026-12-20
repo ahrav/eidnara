@@ -16,7 +16,7 @@ const PLENTY: usize = 1 << 20;
 
 /// A store holding the scopes of two projects, `a` and `b`.
 struct Fixture {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     store: KernelStore,
     project_a: PathBuf,
     scope_a: String,
@@ -59,7 +59,7 @@ impl Fixture {
             })
             .unwrap();
         Self {
-            _dir: dir,
+            dir,
             store,
             project_a,
             scope_a: scopes.0,
@@ -394,4 +394,48 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
         .map(|word| serde_json::to_string(word).unwrap())
         .collect();
     assert_eq!(words, [r#""inferred""#, r#""outdated""#, r#""disputed""#]);
+}
+
+/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
+/// difference between the two heads.
+#[test]
+fn a_head_whose_id_the_redactor_flags_is_disputed() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    let db = rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
+        .unwrap();
+    db.execute(
+        "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                source_revision,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class)
+         SELECT ?1,object_kind,domain_id,source_kind,source_id,source_revision,
+                created_commit_seq,invalidated_commit_seq,superseded_by,sensitivity_class
+         FROM object_registry WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO decisions(decision_id,object_id,proposition_id,scope_id,anchor_id,
+                evidence_id,decision_kind,decision_payload,created_commit_seq,
+                invalidated_commit_seq,superseded_by,sensitivity_class)
+         SELECT ?1,?1,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,
+                decision_payload,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class
+         FROM decisions WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    let disputed = ChainEntry::Resolved {
+        first_id: flagged.to_string(),
+        head_id: flagged.to_string(),
+        head_first_id: flagged.to_string(),
+        head_revision: 1,
+        head_live: true,
+        caution: Some(Caution::Disputed),
+    };
+    assert_eq!(
+        fixture.lookup(&["s", flagged], 4, PLENTY),
+        [resolved("s", "s", "s", 1), disputed]
+    );
 }
