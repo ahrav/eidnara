@@ -197,14 +197,16 @@ operations `find` and `read`.
   to the root, the target of each link on that path, and each `.git` entry the search examines, with its link's
   target where the entry is a link. The provider and the daemon each resolve the path, and the binding names the
   project that the path names while it stands still and where the gateway and the daemon see one file system; a
-  host that cannot ensure that maps no directory.
+  host that cannot ensure that maps no directory, and its unmapped workspaces are apart from every project and from
+  each other only where the next paragraph's condition holds.
 
 A workspace that no statement maps gets an identity of its own, a function of its workspace id alone that no
-directory produces. A workspace's identity is opaque to a host. Its memory is apart from every project and from
-every other workspace. While anything stands at `/proc/eidnara-workspace` on the machine, a directory, a file or
-a link, such a Bind is refused with `reserved_path_present`, because a directory there could take the identity of
-a workspace; where `/proc` is the kernel's process file system nothing can stand at that path, and the refusal
-does not occur.
+directory produces. A workspace's identity is opaque to a host. Its memory is apart from every other workspace
+and from every project where the daemon sees the kernel's process file system at `/proc`, or nothing at
+`/proc/eidnara-workspace`. While anything stands at `/proc/eidnara-workspace` in the gateway's view of the file
+system, which is all the check covers, a directory, a file or a link, such a Bind is refused with
+`reserved_path_present`, because a directory there could take the identity of a workspace; where `/proc` is the
+kernel's process file system nothing can stand at that path, and the refusal does not occur.
 
 ### Bind's answer
 
@@ -879,7 +881,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
   session started in that directory. Memory that an integration captured under another root is not reached, as
   the section on Bind states. A mapped workspace names that project only where the gateway and the daemon see one
-  file system, and a host that cannot ensure that maps no directory.
+  file system, and a host that cannot ensure that maps no directory. An unmapped workspace is apart from every
+  project and from every other workspace only where the daemon sees the kernel's process file system at `/proc`,
+  or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
