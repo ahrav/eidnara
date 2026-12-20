@@ -346,7 +346,10 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     );
     assert_eq!(read_label(&before[1]).as_deref(), Some("inferred"));
     assert_eq!(read_label(&before[2]), None);
+    // The seeds below count the connections the daemon has ended, so this gateway's is counted first.
+    let ended = daemon.ended_connections().await;
     gateway.close().await;
+    daemon.await_ended_connections(ended + 1).await;
 
     let beta = Path::new(BETA_ROOT);
     let twin = put(&daemon, "ws-beta", "twin", text).await;
