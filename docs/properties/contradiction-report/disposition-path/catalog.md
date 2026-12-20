@@ -103,7 +103,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:14686` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:15043` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:550` and
@@ -141,7 +141,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `lib.rs:14529` dispatch; the five
+Reachability: default-production - `lib.rs:15043` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -170,18 +170,18 @@ derived classes (an `ExplicitUser`/`UserExplicit` approval, a
 `TrustedLocalCode` observation-promoted decision) disputed by an
 `assistant` or `user` source kind; a prior whose own row is inconsistent
 (`effective_maturity > historical_maturity`) is refused instead
-(`admission.rs:291-296`).
+(`admission.rs:348-353`).
 Required faults and enabling state: a live admitted decision in the bound
 project whose prior `(source_class, taint_class)` is not the caller's
 derived pair; a disposition request from a plugin `source_kind`.
 Confidence: high - [evidence](evidence/disposition-admission-copies-the-subjects-prior-classes.md).
 Read `disposition_request` (`commit.rs:700-743`), the class-equality
-refusal (`admission.rs:291-296`), and `write_admission` column binding
-(`admission.rs:1846-1847`).
+refusal (`admission.rs:348-353`), and `write_admission` column binding
+(`admission.rs:1903-1904`).
 Existing check: `crates/daemon/tests/kernel_routes.rs:4418`
 (`disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`)
 asserts disposition and outcome only; `kernel_routes.rs:5743` and `:6219`
-assert the row's classes for disputes; `admission.rs:5256`
+assert the row's classes for disputes; `admission.rs:5618`
 (`restrictive_disposition_and_origin_classification_are_sticky`) asserts
 the class-mismatch refusal at the evaluator. Status unaudited.
 Impact: if the caller's class were written, a model-filed dispute would
@@ -199,18 +199,18 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `lib.rs:14529`; every disposition event
+Reachability: default-production - `lib.rs:15043`; every disposition event
 reaches `evaluate_admission` through `record_admission`
-(`admission.rs:1005-1010`).
+(`admission.rs:1062-1067`).
 Status: active
 Exercised: partial - evaluator unit tests cover the withdrawal
-(`admission.rs:6076`, `:5657`); kernel integration tests cover
+(`admission.rs:6438`, `:6019`); kernel integration tests cover
 `MarkStale` on a `CodeObserved` subject (`kernel_admission.rs:2735`).
 PR A route tests read `maturity` and `effective_maturity` after a dispute:
 `kernel_routes.rs:5743` (historical kept, effective `candidate`) and
 `:6204` (an approval above Candidate keeps its historical maturity and
 falls to effective `candidate`); the evaluator grid
-`admission.rs:4852` covers both dispute events over every maturity pair.
+`admission.rs:5214` covers both dispute events over every maturity pair.
 No route test reads the maturity columns after `mark_stale`,
 `explicit_reject`, or `quarantine`.
 Guarantee: A disposition event never raises `maturity` or
@@ -220,8 +220,8 @@ Check: `always` - for each disposition row written at `commit_seq = c`
 with prior row `p`: `maturity == p.maturity`, `rank(effective_maturity) <=
 rank(p.effective_maturity)`, and `disposition != 'active' implies
 effective_maturity == 'candidate'`. Derived from `event_effect` returning
-`current` for all five events (`admission.rs:4470-4483`), `historical =
-current.max(target)` (`:360`), and the Candidate forcing (`:368-372`).
+`current` for all five events (`admission.rs:4827-4848`), `historical =
+current.max(target)` (`:417`), and the Candidate forcing (`:426-430`).
 Holds on every write, so `always`.
 Fault/timing angle: a subject at `Verified`, `Approved`, or `Enforced`
 effective maturity with a valid supporting approval; a subject whose
@@ -233,8 +233,8 @@ from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
 Read `evaluate_admission` lines `:344-468` and `event_can_raise_support`
 (`:4871-4882`), which lists no disposition event.
-Existing check: `admission.rs:6076`
-(`non_active_dispositions_withdraw_effective_support`), `:5657`
+Existing check: `admission.rs:6438`
+(`non_active_dispositions_withdraw_effective_support`), `:6019`
 (`an_event_that_names_a_disposition_keeps_its_own_outcome`),
 `kernel_admission.rs:2735` (`dispositions_and_sensitivity_only_reduce_
 visibility`). Status unaudited.
@@ -249,14 +249,14 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `lib.rs:14529`; `approval_object_id` is
+Reachability: default-production - `lib.rs:15043`; `approval_object_id` is
 an optional request field (`commit.rs:155-159`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
 (`kernel_routes.rs:4418`), Quarantined to Stale denied and then permitted
 with a scoped approval (`:4478`), Stale to Stale admitted (`:4571-4585`);
 evaluator tests cover Rejected/Contradicted/Quarantined to Stale/Disputed
-(`admission.rs:5552`, `:5751`). PR A drives Stale to Disputed through the
+(`admission.rs:5914`, `:6113`). PR A drives Stale to Disputed through the
 route (`kernel_routes.rs:6166`) and Rejected, Contradicted, and
 Quarantined to Disputed denied without approval (same test). Disputed to
 Stale and Disputed to Contradicted are not driven by any test.
@@ -271,7 +271,7 @@ Check: `always` - for each disposition result `r` with prior `p`: if
 cited or stored approval is invalid then `r.disposition == p.disposition
 && r.outcome == "deny" && r.denied == true` and one new
 `admission_decisions` row exists; else `r.disposition ==
-requested(event)`. Table at `admission.rs:4488-4495`, rule at `:344-353`,
+requested(event)`. Table at `admission.rs:4850-4857`, rule at `:400-409`,
 `denied` derivation at `commit.rs:767-787`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
@@ -284,8 +284,8 @@ Read the restrictiveness table, `relaxes_disposition`, and both route and
 evaluator tests.
 Existing check: `kernel_routes.rs:4478`
 (`a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`),
-`admission.rs:5552` (`leaving_a_restricted_disposition_requires_authority`),
-`admission.rs:5751` (`relaxing_a_restrictive_disposition_requires_approval`).
+`admission.rs:5914` (`leaving_a_restricted_disposition_requires_authority`),
+`admission.rs:6113` (`relaxing_a_restrictive_disposition_requires_approval`).
 Status unaudited.
 Impact: a relaxation that landed without approval would let a plugin undo
 a quarantine; a tightening that required approval would block the P4
@@ -300,7 +300,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `lib.rs:14529`; strict parsing applies
+Reachability: default-production - `lib.rs:15043`; strict parsing applies
 to every body after envelope keys are stripped (`mod.rs:487-500`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -380,7 +380,7 @@ if `e` has a secret-like substring then `InvalidInput`; else if no
 route would report as `invalid/already_exists` (`commit.rs:1084-1092`); else
 the row is written with `evidence_id = e` whether or not
 `invalidated_commit_seq IS NULL`. No liveness predicate exists between
-`admission.rs:1760-1765` and the INSERT at `:1826-1864`. Holds on every
+`admission.rs:1817-1822` and the INSERT at `:1883-1926`. Holds on every
 write, so `always`.
 Fault/timing angle: an evidence row retired by the retention sweep between
 the caller's read and the commit; a dangling id the FK rejects after the
@@ -395,7 +395,7 @@ Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
 (`schema.rs:250`, `open.rs:1043`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
-query (`validate_trigger`, `admission.rs:2814`), a different path. Status
+query (`validate_trigger`, `admission.rs:2871`), a different path. Status
 unaudited.
 Impact: PR A places the liveness check in the daemon (KTD2), so any other
 writer can still record a dispute citing retired evidence, and a reader of
@@ -447,7 +447,7 @@ Impact: its semantics (retired is `NotFound`, mapped to
 Open questions:
 - Resolved by PR A: the daemon's dispute check calls neither helper. It
   calls the new Kernel read `Envelope::evidence_cited_in`
-  (`crates/kernel/src/envelope.rs:593-660`) inside the writer transaction
+  (`crates/kernel/src/envelope.rs:597-664`) inside the writer transaction
   and answers `not_found` for a retired row, the same name this record's
   helpers give (`cited-evidence-live-at-dispute-commit` in
   [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md)).
@@ -471,19 +471,19 @@ Guarantee: An evidence object's `ObjectState.scope_id` is `None`, so
 under every project binding.
 Check: `always` - for every `evidence_meta` row `e` and its
 `object_registry` row `o`: `load_object_state(o.object_id).scope_id ==
-None` (`object_state_sql`, `envelope.rs:1993-2007`), `ScopeFilter::matches(None,
+None` (`object_state_sql`, `envelope.rs:2096-2110`), `ScopeFilter::matches(None,
 ..) == Ok(false)` (`project.rs:199-206`), and `scoped_object_state(..,
 o.object_id)` returns `Err(NotFound)`. Every evidence row, so `always`.
 Observation split (portfolio refinement R3): the route-level test observes
 `invalid(not_found)` for a request naming an evidence object id in a scoped
 position; the `scope_id == None` clause is a kernel-crate assertion, since
-`load_object_state` is `pub(super)` (`envelope.rs:2020`).
+`load_object_state` is `pub(super)` (`envelope.rs:2123`).
 Fault/timing angle: none in time; the gap is structural.
 Required faults and enabling state: a live evidence row ingested through
 `kernel.artifact.ingest.*` or the store API; a route request naming its
 `object_id` in any scoped position.
 Confidence: high - [evidence](evidence/evidence-objects-carry-no-scope-and-fail-scoped-lookup.md).
-Read `object_state_sql`, the doc comment at `envelope.rs:1954-1955`, and
+Read `object_state_sql`, the doc comment at `envelope.rs:2121-2122`, and
 `ScopeFilter::matches`. Tables with `scope_id`: `asserted_edges`,
 `decisions`, `observations`, `propositions`, `scope_term`, `scopes`
 (`schema.rs`).
@@ -506,7 +506,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `lib.rs:14529`; `disposition_request`
+Reachability: default-production - `lib.rs:15043`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -569,7 +569,7 @@ their values before it; and for a preview `P` and a commit `C` of the same
 operations against the same tip with no intervening commit, each
 `P.previews[i]` restricted to `DispositionResult` fields equals
 `C.dispositions[i]`. Preview and commit share `disposition_request` and
-`prepare_admission` (`commit.rs:843-881`; `admission.rs:1942-1953`).
+`prepare_admission` (`commit.rs:843-881`; `admission.rs:1999-2011`).
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
@@ -611,7 +611,7 @@ Check: `always` - per identity `k`: `COUNT(commit_log WHERE producer,
 operation_key = k) <= 1`; a second request with equal digest returns
 `receipt.replayed == true`, `receipt.commit_seq` equal to the first, and
 `dispositions` byte-equal to the first (`stored_receipt`,
-`envelope.rs:1457-1487`; `commit.rs:1224-1240`); a request with a
+`envelope.rs:1560-1590`; `commit.rs:1224-1240`); a request with a
 different digest returns `invalid/operation_key_reused` (`commit.rs:1063-
 1070`). Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
@@ -723,8 +723,8 @@ prior row cited `s` as `approval_object_id`, either a row
 exists with `rank(effective_maturity) <=
 rank(automatic_ceiling(d.source_class, d.taint_class))`, or `d` is counted
 in the walk's `deferred` total once `MAX_AUTHORITY_DEMOTIONS` (4,096) rows
-have been written (`with_authority_cascade`, `admission.rs:1117-1139`;
-`demote_authority_dependents`, `:1510-1548`; `approval_row_fields`
+have been written (`with_authority_cascade`, `admission.rs:1174-1196`;
+`demote_authority_dependents`, `:1567-1606`; `approval_row_fields`
 requires `disposition='active'`, `:930`). Every qualifying write, so
 `always`.
 Fault/timing angle: the cascade runs after the subject's row is written,
@@ -759,7 +759,7 @@ Open questions:
   state that the preview reports the named memory's visibility only. The
   preview still does not report the cascade.
 - How does a deferred dependent (past `MAX_AUTHORITY_DEMOTIONS`) get its
-  visibility repaired? The code comment at `admission.rs:1503-1509` calls
+  visibility repaired? The code comment at `admission.rs:1560-1566` calls
   chunking "the remaining work". (partial: validity is already withdrawn
   by `validate_approval`; the served row is not)
 
@@ -767,7 +767,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every non-replayed `kernel.commit`
-inserts one `commit_log` row (`envelope.rs:1515-1530`).
+inserts one `commit_log` row (`envelope.rs:1618-1633`).
 Status: active
 Exercised: partial - PR A's `kernel_routes.rs:5743` reads the `commit_log`
 row of two dispute commits and asserts `actor` and `cause` equal the
@@ -815,7 +815,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every admission row passes
-`write_admission` (`admission.rs:1736`); the route's reason is the
+`write_admission` (`admission.rs:1793`); the route's reason is the
 constant `"kernel.commit"` (`commit.rs:100`) for every event except the two
 disputes, which carry the `v=1` structured reason the route composes and
 caps at 4096 bytes (`commit.rs:223-229`;
@@ -830,11 +830,11 @@ Guarantee: The stored `reason` is `redact(reason).text`; a reason longer
 than 512 KiB is refused with `InvalidInput`; a blank reason is refused with
 `AdmissionPolicy`; a redaction is recorded beside the row.
 Check: `always` - for every `AdmissionRequest`: `reason.trim().is_empty()
-implies Err(AdmissionPolicy)` (`admission.rs:1626-1628`);
+implies Err(AdmissionPolicy)` (`admission.rs:1683-1685`);
 `reason.len() > MAX_REDACTABLE_BYTES implies Err(InvalidInput)`
 (`redaction.rs:72-77`); otherwise the row's `reason` equals
 `redact_lossy(reason).text` and a `durable_text_redactions` row exists for
-each detection (`record(.., "reason", ..)`, `admission.rs:1870-1877`). Every
+each detection (`record(.., "reason", ..)`, `admission.rs:1927-1934`). Every
 write, so `always`.
 Fault/timing angle: none in time; the bound is per request.
 Required faults and enabling state: a store-API caller with a long or
@@ -868,7 +868,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:108-127`); `lib.rs:14529`
+and a `source_kind` (`CommitRequest`, `commit.rs:108-127`); `lib.rs:15043`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `kernel_routes.rs:5743` sends `actor`
@@ -892,7 +892,7 @@ whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
 (`commit.rs:1137-1151`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
-(`management_binding`, `crates/daemon/src/lib.rs:6641-6676`). Holds on
+(`management_binding`, `crates/daemon/src/lib.rs:6917-6952`). Holds on
 every request, so `always`.
 Fault/timing angle: none in time; the fault is a client that claims
 another surface.
@@ -913,7 +913,7 @@ claim below `user_explicit`, so the claim cannot raise standing, but a
 reader cannot tell the command arm from a client asserting it.
 Open questions:
 - Should the route bind `actor` to `RouteScope.harness`
-  (`mod.rs:412-419`) and `source_kind` to the calling surface? (needs
+  (`mod.rs:431-438`) and `source_kind` to the calling surface? (needs
   human input)
 - The bound session is checked and then discarded; no Kernel row records
   it. PR B ([#1162](https://github.com/ahrav/eidnara/issues/1162)) adds
