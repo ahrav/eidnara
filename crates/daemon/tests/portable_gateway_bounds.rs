@@ -1,20 +1,25 @@
-//! The portable gateway over a fixture daemon at two of its bounds that no other test reaches: the daemon's
-//! connection bound, and a commit the daemon refuses at a failed sync of its commit log.
+//! The portable gateway over a fixture daemon at three of its bounds that no other test reaches: the daemon's
+//! connection bound, a commit the daemon refuses at a failed sync of its commit log, and a daemon whose store
+//! did not open when it started.
 //!
 //! The first two tests fail on the daemon's bound of five live connections, which every client of the daemon
 //! shares: a gateway holds one connection for its binding's life, and the daemon releases a closed connection a
 //! moment after the client's close returns. The third test fails on a commit that the daemon answers
-//! `unavailable` with `store_unavailable` and that a daemon started later on the same store serves.
+//! `unavailable` with `store_unavailable` and that a daemon started later on the same store serves. The fourth
+//! fails on a daemon that opens its store once, when it starts, and serves no memory for the rest of its life
+//! when that open fails.
 //!
-//! The sync fault is made in the fixture process alone: a preloaded library, built here from the source below
-//! with the C compiler the workspace's own build already needs, refuses `fsync` and `fdatasync` on the kernel
-//! store's write-ahead log while a flag file exists. Nothing outside the fixture's state root is touched.
+//! The sync fault is made in the fixture process alone: the library `support/storage_fault.c`, built here with
+//! the C compiler the workspace's own build already needs and preloaded into the fixture, refuses `fsync` and
+//! `fdatasync` under the fixture's state root while a flag file holds the word `fsync`. Nothing outside that
+//! state root is touched.
 
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
 mod support;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -24,49 +29,14 @@ use portable_contract::{BindAnswer, BindBody, BindRequest, FindRequest, Refusal}
 use portable_gateway::{Gateway, GatewayConfig, Received, SeedError, SeedStatement, Written, seed};
 use support::direct_host::{FixtureProcess, Launch, wait_for_store};
 
-/// A library that refuses a sync of the file whose path ends in `EIDNARA_TEST_SYNC_FAULT_SUFFIX` while the file
-/// named by `EIDNARA_TEST_SYNC_FAULT_FLAG` exists, with `EIO`, and passes every other call on.
-const SYNC_FAULT_SOURCE: &str = r#"
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
+/// The storage-fault library's source; its head states its words and its limits.
+const STORAGE_FAULT_SOURCE: &str = include_str!("support/storage_fault.c");
 
-static int refused(int fd) {
-    const char *flag = getenv("EIDNARA_TEST_SYNC_FAULT_FLAG");
-    const char *suffix = getenv("EIDNARA_TEST_SYNC_FAULT_SUFFIX");
-    if (!flag || !suffix || access(flag, F_OK) != 0) return 0;
-    char link[64], path[4096];
-    snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
-    ssize_t length = readlink(link, path, sizeof path - 1);
-    if (length <= 0) return 0;
-    path[length] = 0;
-    size_t tail = strlen(suffix);
-    return (size_t)length >= tail && strcmp(path + length - tail, suffix) == 0;
-}
-
-int fsync(int fd) {
-    if (refused(fd)) { errno = EIO; return -1; }
-    return ((int (*)(int))dlsym(RTLD_NEXT, "fsync"))(fd);
-}
-
-int fdatasync(int fd) {
-    if (refused(fd)) { errno = EIO; return -1; }
-    return ((int (*)(int))dlsym(RTLD_NEXT, "fdatasync"))(fd);
-}
-"#;
-
-/// The kernel store's write-ahead log under a state root.
-const KERNEL_LOG: &str = "/eidnara/context/kernel/kernel.sqlite-wal";
-
-/// Builds the sync-fault library in `directory` and answers its path.
-fn sync_fault_library(directory: &Path) -> PathBuf {
-    let source = directory.join("sync_fault.c");
-    let library = directory.join("libsync_fault.so");
-    std::fs::write(&source, SYNC_FAULT_SOURCE).expect("the library's source is written");
+/// Builds the storage-fault library in `directory` and answers its path.
+fn storage_fault_library(directory: &Path) -> PathBuf {
+    let source = directory.join("storage_fault.c");
+    let library = directory.join("libstorage_fault.so");
+    std::fs::write(&source, STORAGE_FAULT_SOURCE).expect("the library's source is written");
     let output = Command::new("cc")
         .args(["-shared", "-fPIC", "-O1", "-o"])
         .arg(&library)
@@ -76,52 +46,55 @@ fn sync_fault_library(directory: &Path) -> PathBuf {
         .expect("the C compiler runs");
     assert!(
         output.status.success(),
-        "the sync-fault library did not build:\n{}",
+        "the storage-fault library did not build:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
     library
 }
 
-/// A fixture daemon on a state root of its own, whose syncs of the kernel log fail while `flag` exists.
+/// A fixture daemon on a state root of its own, with the storage-fault library preloaded.
 struct Daemon {
     fixture: FixtureProcess,
     scratch: tempfile::TempDir,
 }
 
 impl Daemon {
-    /// Starts a daemon on the state root under `scratch` and waits until its stores are open. The test's own
-    /// client is closed again, so the daemon's connections are all free for gateways.
-    async fn start_in(scratch: tempfile::TempDir) -> Self {
+    /// Starts a daemon on the state root under `scratch`. With `ready` it waits until the daemon's stores are
+    /// open, through a client of the test's own that is closed again, so the daemon's connections are all free
+    /// for gateways.
+    async fn start_in(scratch: tempfile::TempDir, ready: bool) -> Self {
         let root = scratch.path().join("state");
         let _ = std::fs::create_dir(&root);
         let _ = std::fs::create_dir(scratch.path().join("home"));
-        let library = scratch.path().join("libsync_fault.so");
+        let library = scratch.path().join("libstorage_fault.so");
         let library = if library.is_file() {
             library
         } else {
-            sync_fault_library(scratch.path())
+            storage_fault_library(scratch.path())
         };
-        let fixture = Launch::at(root)
+        let fixture = Launch::at(root.clone())
             .env("LD_PRELOAD", library.to_str().unwrap())
             .env(
-                "EIDNARA_TEST_SYNC_FAULT_FLAG",
-                scratch.path().join("sync-fails").to_str().unwrap(),
+                "EIDNARA_TEST_FAULT_FLAG",
+                scratch.path().join("fault").to_str().unwrap(),
             )
-            .env("EIDNARA_TEST_SYNC_FAULT_SUFFIX", KERNEL_LOG)
+            .env("EIDNARA_TEST_FAULT_ROOT", root.to_str().unwrap())
             .start();
-        let client = fixture.client().await;
-        let route = fixture
-            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
-            .await;
-        wait_for_store(&client, route, "readiness").await;
-        client.close().await.expect("the readiness client closes");
-        // The daemon releases a closed connection a moment after the close returns.
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        if ready {
+            let client = fixture.client().await;
+            let route = fixture
+                .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+                .await;
+            wait_for_store(&client, route, "readiness").await;
+            client.close().await.expect("the readiness client closes");
+            // The daemon releases a closed connection a moment after the close returns.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
         Self { fixture, scratch }
     }
 
     async fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("scratch directory")).await
+        Self::start_in(tempfile::tempdir().expect("scratch directory"), true).await
     }
 
     fn config(&self) -> GatewayConfig {
@@ -130,25 +103,24 @@ impl Daemon {
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
 
-    /// Makes every sync of the kernel log fail, or pass again.
+    /// Makes every sync under the state root fail, or pass again.
     fn fail_syncs(&self, fail: bool) {
-        let flag = self.scratch.path().join("sync-fails");
+        let flag = self.scratch.path().join("fault");
         if fail {
-            std::fs::write(&flag, b"").expect("the flag is written");
+            std::fs::write(&flag, b"fsync").expect("the flag is written");
         } else {
             std::fs::remove_file(&flag).expect("the flag is removed");
         }
     }
 
-    /// Ends the daemon with SIGKILL and starts another on the same state root.
-    async fn restarted(self) -> Self {
+    /// Ends the daemon with SIGKILL and answers its scratch directory, which holds the state root.
+    fn ended(self) -> tempfile::TempDir {
         let Self {
             mut fixture,
             scratch,
         } = self;
         fixture.kill();
-        drop(fixture);
-        Self::start_in(scratch).await
+        scratch
     }
 }
 
@@ -289,10 +261,64 @@ async fn a_commit_the_daemon_refused_at_a_failed_sync_is_not_served_after_a_rest
         "the daemon that refused the commit"
     );
 
-    let daemon = daemon.restarted().await;
+    let daemon = Daemon::start_in(daemon.ended(), true).await;
     assert_eq!(
         found(&daemon, "alpha").await,
         (vec![kept.object_id], complete),
         "a daemon started on the same store after the refused commit"
+    );
+}
+
+/// Sets a directory's mode back when the test ends, so the scratch directory can be removed.
+struct Mode<'a>(&'a Path, u32);
+
+impl Drop for Mode<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(self.1));
+    }
+}
+
+/// A Find answers again once what kept the daemon's store from opening is gone. A daemon is started while the
+/// directory of its store cannot be written, as a data root whose permissions are set a moment too late, and the
+/// directory is made writable again. The caller's action for `unavailable` is to resend later, so within ten
+/// seconds a Find answers the workspace's memory.
+#[tokio::test]
+async fn a_find_answers_again_once_the_store_directory_is_writable() {
+    let daemon = Daemon::start().await;
+    let kept = put(&daemon, "kept", "alpha kept").await.expect("seeded");
+    let complete =
+        serde_json::json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    assert_eq!(
+        found(&daemon, "alpha").await,
+        (vec![kept.object_id.clone()], complete.clone())
+    );
+
+    let scratch = daemon.ended();
+    let store_directory = scratch.path().join("state/eidnara/context");
+    let writable = std::fs::metadata(&store_directory)
+        .expect("the store's directory")
+        .permissions()
+        .mode()
+        & 0o7777;
+    std::fs::set_permissions(&store_directory, std::fs::Permissions::from_mode(0o500))
+        .expect("the directory is made read-only");
+    let restore = Mode(&store_directory, writable);
+    let daemon = Daemon::start_in(scratch, false).await;
+    // The daemon's one attempt to open its store ends within this time.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    drop(restore);
+
+    let mut answer = found(&daemon, "alpha").await;
+    for _ in 0..20 {
+        if answer.1 == complete {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        answer = found(&daemon, "alpha").await;
+    }
+    assert_eq!(
+        answer,
+        (vec![kept.object_id], complete),
+        "ten seconds after the store's directory was writable again"
     );
 }
