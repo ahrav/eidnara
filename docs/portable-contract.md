@@ -393,7 +393,10 @@ becomes visible to the binding or stops being visible counts as lag of derived s
 `stale` and no build of it reaches it.
 
 `label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution.
-It is current as of the answer. A record with no caution has no `label`.
+It is current as of the answer: it is the caution the provider read from the store's latest state while it made the
+answer, which can be later than the state the provider searched, so a record whose caution changes after that read
+and before the answer is sent keeps the word that was read. `disputed` is also answered where the build cannot
+interpret the record's own disposition. A record with no caution has no `label`.
 
 A Find that is refused or denied as a whole answers no results: a refusal answers `refusal` alone, and an unknown
 handle, a Find before Bind, or a binding that does not allow Find at all answers `denied` for every requested
@@ -813,10 +816,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   deadline that ends before a page was read reports `unavailable` for `memory`, and a source denied at the
   binding check keeps `denied`;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
-  explicit search serves it. The provenance of release 1 holds no member for the class: the label is the mark of
-  a row's visibility, and the class adds none. A record of the class `secret` and a record the store marks
-  rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category, and
-  the expiry rule applies to the visible records of that category;
+  explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
+  the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
+  marks rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category,
+  and the expiry rule applies to the visible records of that category;
 - a store whose corrections stay inside one project, so no record of it leads, by its corrections, through a
   record of another project. The store itself compares no scope between a record and its correction: the
   confinement rests on the daemon's writers, whose commit route admits a correction only between records of the

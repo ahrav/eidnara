@@ -3,7 +3,8 @@
 //! [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of [`Wire`] of its own.
+//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
+//! of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,7 @@ fn connect_failed(code: &str) -> Unreachable {
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
     /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
-    /// queue or its pending calls are full and for a body past its bound.
+    /// pending calls, its queued bytes or its writer's queue are at their bound and for a body past its bound.
     Answered,
     /// The route or the connection to the daemon ended before the call got an answer.
     Unanswered,
@@ -210,32 +211,7 @@ impl Daemon for Wire {
         let client = Client::connect(&self.connection_file)
             .await
             .map_err(|error| connect_failed(error.code()))?;
-        let target = RouteTarget {
-            module_id: MODULE.to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route_identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: HARNESS.to_owned(),
-            session: session.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
-        match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Route {
-                client,
-                route,
-                project_root: root.to_path_buf(),
-                session: session.to_owned(),
-            }),
-            Err(_) => {
-                let _ = client.close().await;
-                Err(Unreachable::Down)
-            }
-        }
+        Route::opened(client, root, session).await
     }
 
     async fn read(
@@ -312,6 +288,20 @@ pub(crate) async fn open<D: Daemon>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
+    open_with(config, identity, async |root: &Path, session: &str| {
+        daemon.open(root, session).await
+    })
+    .await
+}
+
+/// [`open`] with `open_route` in place of a daemon's open. Each attempt calls a clone of `open_route`: a bound of
+/// `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing the `Send` check of
+/// the daemon's tests.
+pub(crate) async fn open_with<R>(
+    config: &GatewayConfig,
+    identity: &Identity<'_>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
+) -> Result<(R, PathBuf), Refusal> {
     let derive = || {
         identity.check_reserved(config)?;
         identity.project_root(config)
@@ -320,7 +310,7 @@ pub(crate) async fn open<D: Daemon>(
     let session = identity.session();
     let started = tokio::time::Instant::now();
     let route = loop {
-        match daemon.open(&project_root, &session).await {
+        match open_route.clone()(&project_root, &session).await {
             Ok(route) => break route,
             Err(Unreachable::Down) => return Err(Refusal::DaemonUnreachable),
             Err(Unreachable::Busy) => {
@@ -341,6 +331,41 @@ pub(crate) async fn open<D: Daemon>(
 }
 
 impl Route {
+    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`; the client is
+    /// closed where the route does not open.
+    pub(crate) async fn opened(
+        client: Client,
+        root: &Path,
+        session: &str,
+    ) -> Result<Self, Unreachable> {
+        let target = RouteTarget {
+            module_id: MODULE.to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let route_identity = RouteIdentity {
+            project_root: root.to_path_buf(),
+            harness: HARNESS.to_owned(),
+            session: session.to_owned(),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+        };
+        match client.open_route(target, route_identity).await {
+            Ok(route) => Ok(Self {
+                client,
+                route,
+                project_root: root.to_path_buf(),
+                session: session.to_owned(),
+            }),
+            Err(_) => {
+                let _ = client.close().await;
+                Err(Unreachable::Down)
+            }
+        }
+    }
+
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
@@ -468,6 +493,7 @@ mod tests {
         assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
         for refused in [
             "writer_queue_full",
+            "queued_byte_capacity",
             "pending_capacity",
             "body_too_large",
             "unexpected_stream",

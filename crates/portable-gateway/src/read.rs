@@ -3,9 +3,12 @@
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use portable_contract::{KEY_BYTES, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope};
+use portable_contract::{
+    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
+};
 
 use crate::find::{Budget, Chain, Clock, Row, lookup, page, revision_in_contract};
 use crate::route::{Daemon, Rows};
@@ -16,10 +19,11 @@ pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
+    lost: &AtomicBool,
     request: &ReadRequest,
     received: Instant,
 ) -> ReadOutcome {
-    let Some(budget) = Budget::starting(received, request.deadline_ms, clock) else {
+    let Some(budget) = Budget::starting(received, request.deadline_ms, clock, lost) else {
         return ReadOutcome::Unavailable;
     };
     answer(daemon, route, &budget, request)
@@ -36,44 +40,33 @@ pub(crate) async fn read<D: Daemon>(
 /// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
 /// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
-/// head's row at another revision than the lookup it follows names, since one id has one stored revision.
+/// head's row at another revision than the lookup it follows names, since one id has one stored revision. So does a
+/// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     request: &ReadRequest,
 ) -> Option<ReadOutcome> {
-    let Resolved::Head {
-        head_id,
-        current_key,
-        revision,
-    } = resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(head) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    if let Some(row) = head_row(daemon, route, budget, &head_id).await? {
-        return at_revision(request, current_key, revision, row);
+    if let Some(row) = head_row(daemon, route, budget, &head.id).await? {
+        return at_revision(request, head, row);
     }
-    let Resolved::Head {
-        head_id: moved,
-        current_key,
-        revision,
-    } = resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(moved) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    if moved == head_id {
+    if moved.id == head.id {
         return Some(ReadOutcome::Missing);
     }
-    if let Some(row) = head_row(daemon, route, budget, &moved).await? {
-        return at_revision(request, current_key, revision, row);
+    if let Some(row) = head_row(daemon, route, budget, &moved.id).await? {
+        return at_revision(request, moved, row);
     }
-    let Resolved::Head { head_id: again, .. } =
-        resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(again) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    (again == moved).then_some(ReadOutcome::Missing)
+    (again.id == moved.id).then_some(ReadOutcome::Missing)
 }
 
 /// `head_row` reads `head_id` at the tip. `Some(None)` means a complete page holds no row. Read answers
@@ -106,15 +99,14 @@ async fn head_row<D: Daemon>(
     }
 }
 
-/// The outcome for the head `row` that a read served after a lookup named the head at `revision`: `None` where the
-/// row stands at another revision, which no state of the store gives, else what [`compare`] answers.
-fn at_revision(
-    request: &ReadRequest,
-    current_key: String,
-    revision: i64,
-    row: Row,
-) -> Option<ReadOutcome> {
-    (row.object.source_revision == revision).then(|| compare(request, current_key, row))
+/// The outcome for the head `row` that a read served after a lookup named `head` at its `revision`: `None` where
+/// the two reads saw two states, else what [`compare`] answers. They did where the row stands at another revision,
+/// which no state of the store gives, and where the contract serves the row and it carries the labeled mark while
+/// the lookup gave no caution: the lookup read the head hidden or served with no label, and no word for its label
+/// was read.
+fn at_revision(request: &ReadRequest, head: Head, row: Row) -> Option<ReadOutcome> {
+    let unworded = head.caution.is_none() && row.labeled && row.ranks();
+    (row.object.source_revision == head.revision && !unworded).then(|| compare(request, head, row))
 }
 
 /// What one lookup of a key gives.
@@ -122,13 +114,16 @@ enum Resolved {
     /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
     /// revision lies outside the contract's range.
     Missing,
-    /// The key leads to the live head `head_id` at the stored `revision`, whose own chain's first id is
-    /// `current_key`.
-    Head {
-        head_id: String,
-        current_key: String,
-        revision: i64,
-    },
+    Head(Head),
+}
+
+/// A live head; a single lookup supplies its `id`, `current_key`, stored `revision` and `caution`.
+struct Head {
+    id: String,
+    /// The first id of the head's own chain.
+    current_key: String,
+    revision: i64,
+    caution: Option<Label>,
 }
 
 /// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
@@ -147,15 +142,17 @@ async fn resolve<D: Daemon>(
             head_first_id,
             head_revision,
             head_live: true,
+            caution,
             ..
         } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
             && revision_in_contract(head_revision) =>
         {
-            Some(Resolved::Head {
-                head_id,
+            Some(Resolved::Head(Head {
+                id: head_id,
                 current_key: head_first_id,
                 revision: head_revision,
-            })
+                caution,
+            }))
         }
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
@@ -164,11 +161,16 @@ async fn resolve<D: Daemon>(
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
-/// the request names another key or another revision; else the content of that same row. The head's own object id
-/// is no key and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
-fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
+/// the request names another key or another revision; else the content of that same row, labeled with `caution`,
+/// the word of the lookup that resolved the key to this head. The head's own object id is no key and its length is
+/// not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
+fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
+    let Head {
+        current_key,
+        caution,
+        ..
+    } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
-    let label = row.label();
     let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
@@ -188,7 +190,7 @@ fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome 
         provenance: Provenance {
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
-            label,
+            label: caution,
             scope: Scope::Workspace,
         },
     }

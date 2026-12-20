@@ -11,13 +11,16 @@ use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, REJECTED_APPROACH, ReadAnswer, ReadRequest,
+    Request,
 };
-use portable_gateway::{CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Unreachable};
+use portable_gateway::{
+    CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable, serve,
+};
 use serde_json::{Value, json};
 
 use super::{bind_request, handle_of};
@@ -473,23 +476,57 @@ fn edited<T>(rows: Vec<Value>, edit: impl FnOnce(&mut Value) -> T) -> Option<Val
     body
 }
 
+/// The answer of `kernel.chain` for `ids`: a resolved entry's live head has the caution `inferred`, as a memory
+/// the memory tool writes has, below verified; a head that is not live has none, as the route answers it.
 fn chains(ids: &[&str]) -> Option<Value> {
     let chains: Vec<Value> = ids
         .iter()
         .map(|id| match *id {
             "absent" => json!({"state": "absent"}),
             "unresolved" => json!({"state": "unresolved"}),
-            id => json!({
-                "state": "resolved",
-                "first_id": first_id(id),
-                "head_id": if id == "moved" { "moved-head" } else { id },
-                "head_first_id": format!("head-first-{id}"),
-                "head_revision": 1,
-                "head_live": id != "dead",
-            }),
+            id => resolved_entry(
+                &first_id(id),
+                if id == "moved" { "moved-head" } else { id },
+                &format!("head-first-{id}"),
+                1,
+                id != "dead",
+            ),
         })
         .collect();
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
+}
+
+fn resolved_entry(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    live: bool,
+) -> Value {
+    let mut entry = json!({
+        "state": "resolved",
+        "first_id": first_id,
+        "head_id": head_id,
+        "head_first_id": head_first_id,
+        "head_revision": revision,
+        "head_live": live,
+    });
+    if live {
+        entry["caution"] = json!("inferred");
+    }
+    entry
+}
+
+/// `step`, a lookup, with the caution of its entry at `position` set to `caution`, or taken out where it is `None`.
+fn with_caution(mut step: Step, position: usize, caution: Option<&str>) -> Step {
+    let entry = step.body.as_mut().unwrap()["chains"][position]
+        .as_object_mut()
+        .unwrap();
+    match caution {
+        Some(word) => entry.insert("caution".to_owned(), json!(word)),
+        None => entry.remove("caution"),
+    };
+    step
 }
 
 fn first_id(id: &str) -> String {
@@ -601,7 +638,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
                 false,
             ),
         ),
-        lookup(100, &ranked),
+        with_caution(lookup(100, &ranked), 3, None),
         served,
     ]);
     let found = fixture
@@ -905,7 +942,8 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(found, answer(vec![], outcome("unavailable")));
     assert_eq!(fixture.calls(), []);
 
-    // A connection that ends as the budget ends is answered by the deadline's rule, not as a lost daemon.
+    // A connection that ends as the budget ends is a lost daemon all the same, since only an ended connection gives
+    // a call no answer: it answers `unavailable`, not by the deadline's rule.
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     let ending = Step {
         took: limit_ms(1000),
@@ -914,7 +952,7 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     let first = read(0, page(vec![memory(9, "m-9", "alpha")], true));
     fixture.script(vec![first, ending]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(found, answer(vec![], outcome("unavailable")));
 
     // The bound counts the binding's memory alone: a store of rows that are not memory is read until the budget
     // ends, and the bound does not stop that scan.
@@ -1070,7 +1108,8 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.calls();
 
     // A first lookup of 400 ms leaves 600 ms, less than twice its time: no second lookup is sent, and the row the
-    // first resolved is answered. One of 300 ms leaves 700 ms, and the second is sent.
+    // first resolved is answered. One of 300 ms leaves 700 ms, and the second is sent; the retried id takes the
+    // second lookup's word.
     let slow = |took_ms| Step {
         took: limit_ms(took_ms),
         ..first()
@@ -1086,12 +1125,13 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(busy(), false)),
         slow(300),
-        lookup(0, &["busy"]),
+        with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
         heads(0, &["m-4", "busy"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let both = vec![result("m-4"), result("busy")];
-    assert_eq!(found, answer(both, complete()));
+    let mut retried = result("busy");
+    retried["label"] = json!("outdated");
+    assert_eq!(found, answer(vec![result("m-4"), retried], complete()));
     fixture.calls();
     // The reserve is the longest lookup's time: after one of 300 ms, a second of 101 ms leaves 599 ms, and no third
     // lookup is sent. A first lookup read just in time leaves no time for a second: the budget's end is the cause.
@@ -1516,6 +1556,8 @@ async fn heads_past_one_answer_are_read_again() {
         ]
     };
     let ids = ["m-3", "m-2", "m-1"];
+    let mut worded = with_caution(lookup(0, &ids), 0, Some("disputed"));
+    worded = with_caution(worded, 1, Some("outdated"));
     // The tip stands at 93, past the scan's snapshot of 90: later reads are pinned to the first heads answer.
     let tip = |mut step: Step| {
         step.body.as_mut().unwrap()["known_as_of"] = json!(93);
@@ -1523,14 +1565,17 @@ async fn heads_past_one_answer_are_read_again() {
     };
     fixture.script(vec![
         read(0, page(rows(), false)),
-        lookup(0, &ids),
+        worded,
         tip(heads_page(&["m-1"], true).asking(&ids)),
         tip(heads_page(&["m-3"], true).asking(&["m-3", "m-2"])),
         tip(heads_page(&["m-2"], false).asking(&["m-2"])),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
     let results: Vec<Value> = ids.iter().map(|id| result(id)).collect();
-    assert_eq!(found, answer(results.clone(), complete()));
+    let mut labeled = results.clone();
+    labeled[0]["label"] = json!("disputed");
+    labeled[1]["label"] = json!("outdated");
+    assert_eq!(found, answer(labeled, complete()));
     let calls = fixture.calls();
     assert_eq!(calls[2], Call::Heads(head_ids(&ids), None, limit_ms(1000)));
     assert_eq!(
@@ -1628,9 +1673,10 @@ async fn heads_past_one_answer_are_read_again() {
     );
 }
 
-/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, on a later page as on the first,
-/// and in the chain lookup or a read of the heads: no result of the pages read before is kept. A call the daemon
-/// fails while the connection stands is `read_interrupted` instead, and one that outlasts the budget `deadline`.
+/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, whatever time is left, on a later
+/// page as on the first, and in the chain lookup or a read of the heads: no result of the pages read before is
+/// kept. A call the daemon fails while the connection stands is `read_interrupted` instead, and one that outlasts
+/// the budget `deadline`.
 #[tokio::test]
 async fn a_daemon_lost_at_any_call_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1689,6 +1735,22 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         );
     }
 
+    // A connection that drops as the budget expires on the second read is a loss too: `unavailable`, where the
+    // budget's end behind a page with the connection standing is `partial` with `deadline`.
+    fixture.script(vec![
+        first(),
+        Step {
+            took: Duration::from_secs(5),
+            ..lost(Kind::Read)
+        },
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, unavailable);
+    assert_eq!(fixture.calls().len(), 2, "nothing is sent after the loss");
+    fixture.script(vec![first(), read(5000, None)]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")), "a late failure");
+
     // With the connection standing, a later page the daemon fails is `read_interrupted`.
     fixture.script(vec![
         first(),
@@ -1703,18 +1765,224 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
+/// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
+/// call `unavailable` before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
+/// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
+/// one second, or that ends as it does, makes it 1,000,000.
+#[tokio::test]
+async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
+    let mut find = find_request("h", "alpha", 2, 1000);
+    find.sources = vec!["other".to_owned(), "memory".to_owned()];
+    let found = Request::Find(find);
+    let read_line = Request::Read(read_request("h", "m-1", 1, 1000));
+    let mut unknown = read_request("not-the-handle", "m-1", 1, 1000);
+    unknown.request_id = "r-next".to_owned();
+    let unknown = Request::Read(unknown);
+    let refused_root = || Some(json!({"state": {"kind": "invalid", "reason": "project_mismatch"}}));
+    let late = || Step {
+        took: Duration::from_secs(5),
+        ..lost(Kind::Read)
+    };
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    let (at_once_us, limit_us) = (0, 1_000_000);
+    let cases = [
+        (&found, vec![lost(Kind::Read)], Served::Lost, at_once_us),
+        (
+            &read_line,
+            vec![lost(Kind::Chain)],
+            Served::Lost,
+            at_once_us,
+        ),
+        (&found, vec![late()], Served::Lost, limit_us),
+        (&found, vec![first(), late()], Served::Lost, limit_us),
+        (
+            &found,
+            vec![read(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (
+            &read_line,
+            vec![chain(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (&found, vec![read(0, None)], Served::Ended, at_once_us),
+        (&found, vec![read(5000, None)], Served::Ended, limit_us),
+        (&read_line, vec![chain(0, None)], Served::Ended, at_once_us),
+        (&read_line, vec![chain(250, None)], Served::Ended, 250_000),
+    ];
+    for (request, script, ended, took_us) in cases {
+        let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+        fixture.calls();
+        let calls = script.len();
+        fixture.script(script);
+        let line = |request: &Request| {
+            let mut value = serde_json::to_value(request).unwrap();
+            for body in value.as_object_mut().unwrap().values_mut() {
+                if body["handle"] == "h" {
+                    body["handle"] = json!(handle);
+                }
+            }
+            format!("{value}\n")
+        };
+        let input = line(request) + &line(&unknown);
+        let mut rest = input.as_bytes();
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+            .await
+            .unwrap();
+        assert_eq!(served, ended, "{input}");
+        let lost = ended == Served::Lost;
+        let unread = if lost { line(&unknown) } else { String::new() };
+        assert_eq!(rest, unread.as_bytes(), "a line after the loss was read");
+
+        let (request_id, unavailable) = match request {
+            Request::Find(_) => (
+                "f-1",
+                json!({"request_id": "f-1", "results": [], "sources": [
+                    {"source": "other", "outcome": "denied"},
+                    {"source": "memory", "outcome": "unavailable"},
+                ]}),
+            ),
+            _ => (
+                "r-1",
+                json!({"request_id": "r-1", "outcome": "unavailable"}),
+            ),
+        };
+        let mut expected = vec![unavailable];
+        let mut words = vec![("answered", Some(request_id), Some("unavailable"))];
+        if lost {
+            words.push(("daemon_lost", None, None));
+        } else {
+            expected.push(json!({"request_id": "r-next", "outcome": "denied"}));
+            words.push(("answered", Some("r-next"), Some("denied")));
+            words.push(("input_ended", None, None));
+        }
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.ends_with('\n'), "{output}");
+        let answers: Vec<Value> = output
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(answers, expected, "{input}");
+        let notes: Vec<Value> = String::from_utf8(log)
+            .unwrap()
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let logged: Vec<(&str, Option<&str>, Option<&str>)> = notes
+            .iter()
+            .map(|note| {
+                let word = |member: &str| note[member].as_str();
+                (word("event").unwrap(), word("request_id"), word("outcome"))
+            })
+            .collect();
+        assert_eq!(logged, words, "{input}");
+        assert_eq!(notes[0]["duration_us"], json!(took_us), "{input}");
+        if !lost {
+            // The line behind makes no call, so its duration starts at its own receipt.
+            assert_eq!(notes[1]["duration_us"], json!(0), "{input}");
+        }
+
+        let sent = fixture.calls();
+        assert_eq!(sent.len(), calls, "{input}");
+        let (Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit)) = &sent[0]
+        else {
+            panic!("the first call opens no route");
+        };
+        assert_eq!(*limit, limit_ms(1000), "{input}");
+
+        if lost {
+            let again = line(&unknown);
+            let (mut rest, mut output, mut log) = (again.as_bytes(), Vec::new(), Vec::new());
+            let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+                .await
+                .unwrap();
+            assert_eq!(served, Served::Lost);
+            assert_eq!(rest, again.as_bytes(), "a lost gateway read a line");
+            assert!(output.is_empty());
+            assert_eq!(log, b"{\"event\":\"daemon_lost\"}\n");
+        }
+    }
+}
+
+/// A reader that runs `before` ahead of its first read, as a host whose next line follows an event.
+struct Before<F, R>(Option<F>, R);
+
+impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(before) = self.0.take() {
+            before();
+        }
+        self.1.read(buffer)
+    }
+}
+
+/// The wall time as `serve` reads it, in milliseconds.
+fn wall_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    u64::try_from(now.as_millis()).unwrap()
+}
+
+/// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
+/// expired. Of two equal Find lines, the first finds a rejected approach that expires in an hour. The second line's
+/// page holds one that expires behind the first line's receipt and ahead of the second's, since the reader scripts
+/// it just before it hands the second line over: that line finds nothing and sends its page's read alone. A `serve`
+/// that judged the second line at the wall time of its start, or of the first line, would find the row and send a
+/// chain lookup the script does not hold.
+#[tokio::test]
+async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let scan = |expires_ms| {
+        read(
+            0,
+            page(vec![rejected(9, "x-9", "alpha", expires_ms)], false),
+        )
+    };
+    fixture.script(vec![
+        scan(wall_ms() + 3_600_000),
+        lookup(0, &["x-9"]),
+        heads(0, &["x-9"]),
+    ]);
+    let find = Request::Find(find_request(&handle, "alpha", 2, 1000));
+    let line = serde_json::to_string(&find).unwrap() + "\n";
+    let double = fixture.double.clone();
+    let expiring = move || {
+        let expires_ms = wall_ms() + 1;
+        std::thread::sleep(Duration::from_millis(2));
+        let mut script = double.script.lock().unwrap();
+        script.steps.push_back(scan(expires_ms));
+    };
+    let later = Before(Some(expiring), line.as_bytes());
+    let input = std::io::BufReader::new(std::io::Read::chain(line.as_bytes(), later));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let answers: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            answer(vec![result("x-9")], complete()),
+            answer(vec![], complete()),
+        ]
+    );
+    assert_eq!(fixture.calls().len(), 4);
+}
+
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's
-/// first id is `key`.
+/// first id is `key`; a live head's caution is `inferred`, and a head that is not live has none, as the route
+/// answers it.
 fn chain_to(head_id: &str, key: &str, revision: i64, live: bool) -> Option<Value> {
     Some(json!({
-        "chains": [{
-            "state": "resolved",
-            "first_id": "asked",
-            "head_id": head_id,
-            "head_first_id": key,
-            "head_revision": revision,
-            "head_live": live,
-        }],
+        "chains": [resolved_entry("asked", head_id, key, revision, live)],
         "state": {"kind": "available"},
     }))
 }
@@ -2031,7 +2299,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
     at_bound["visibility"] = json!("visible");
     at_bound["decision"]["payload"]["summary"] = json!("t".repeat(512 * 1024));
     fixture.script(vec![
-        chain(0, chain_to("h-1", "current", 3, true)),
+        with_caution(chain(0, chain_to("h-1", "current", 3, true)), 0, None),
         head_rows(vec![at_bound]),
     ]);
     let read = fixture
@@ -2044,7 +2312,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
     assert_eq!(
         read["provenance"].get("label"),
         None,
-        "an unlabeled row has none"
+        "a head the lookup gives no caution has none"
     );
 }
 
@@ -2190,13 +2458,21 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
                 took: limit_ms(300),
                 ..head_rows(vec![])
             },
-            chain(second_lookup_ms, chain_to("h-2", "k", 1, true)),
+            with_caution(
+                chain(second_lookup_ms, chain_to("h-2", "k", 1, true)),
+                0,
+                Some("disputed"),
+            ),
             head_rows(vec![head("h-2", 1)]),
         ]
     };
     fixture.script(retried(0));
     let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        read["provenance"]["label"], "disputed",
+        "the moved head takes the caution of the lookup that resolved it"
+    );
     assert_eq!(
         fixture.calls(),
         [
@@ -2417,23 +2693,82 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The tip read determines the result's mark even when the scanned row carries a different mark, where the head's mark
-/// and its `labeled` flag agree.
+/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
+/// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
+/// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
+/// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
+/// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
+/// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
+/// `unavailable`, whatever revision the request names, and sends no further call. A
+/// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
+/// head it leaves its result out.
 #[tokio::test]
-async fn a_result_carries_the_mark_served_at_the_tip() {
+async fn a_result_carries_the_caution_its_lookup_gave() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
-    let ids = ["m-2", "m-1"];
+    let ids = ["m-4", "m-3", "m-2", "m-1"];
     let mut served = heads(0, &ids);
-    served.body.as_mut().unwrap()["rows"][0] = unlabeled(memory(SCANNED, "m-2", "the head"));
+    served.body.as_mut().unwrap()["rows"][0] = unlabeled(memory(SCANNED, "m-4", "the head"));
+    served.body.as_mut().unwrap()["rows"][1] = unlabeled(memory(SCANNED, "m-3", "the head"));
+    served.body.as_mut().unwrap()["rows"][2] = unlabeled(memory(SCANNED, "m-2", "the head"));
     let scanned = vec![
+        memory(4, "m-4", "alpha"),
+        unlabeled(memory(3, "m-3", "alpha")),
         memory(2, "m-2", "alpha"),
         unlabeled(memory(1, "m-1", "alpha")),
     ];
-    fixture.script(vec![read(0, page(scanned, false)), lookup(0, &ids), served]);
+    let mut worded = with_caution(lookup(0, &ids), 0, None);
+    worded = with_caution(worded, 1, Some("disputed"));
+    worded = with_caution(worded, 2, Some("outdated"));
+    worded = with_caution(worded, 3, Some("superseded"));
+    fixture.script(vec![read(0, page(scanned, false)), worded, served]);
+    let found = fixture.find(&find_request(&handle, "alpha", 4, 1000)).await;
+    let labeled = |id: &str, label: &str| json!({"source": "memory", "key": first_id(id), "revision": 1, "label": label});
+    let plain = json!({"source": "memory", "key": "first-m-4", "revision": 1});
+    let results = vec![
+        plain,
+        labeled("m-3", "disputed"),
+        labeled("m-2", "outdated"),
+        labeled("m-1", "disputed"),
+    ];
+    assert_eq!(found, answer(results, complete()));
+
+    let ids = ["m-2", "m-1"];
+    let scanned = vec![memory(2, "m-2", "alpha"), memory(1, "m-1", "alpha")];
+    fixture.script(vec![
+        read(0, page(scanned, false)),
+        with_caution(lookup(0, &ids), 0, None),
+        heads(0, &ids),
+    ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let plain = json!({"source": "memory", "key": "first-m-2", "revision": 1});
-    assert_eq!(found, answer(vec![plain, result("m-1")], complete()));
+    assert_eq!(
+        found,
+        answer(vec![result("m-1")], partial("read_interrupted"))
+    );
+
+    for (caution, label) in [(None, None), (Some("outdated"), Some("outdated"))] {
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
+            head_rows(vec![unlabeled(head("h-1", 7))]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(
+            read["provenance"].get("label").and_then(Value::as_str),
+            label,
+            "{caution:?}"
+        );
+    }
+    for revision in [7, 6] {
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+            head_rows(vec![head("h-1", 7)]),
+        ]);
+        let read = fixture
+            .read(&read_request(&handle, "k", revision, 1000))
+            .await;
+        assert_eq!(read["outcome"], "unavailable", "{read}");
+    }
     fixture.calls();
 
     // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head
@@ -2660,8 +2995,9 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
 /// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
-/// failure reads as a standing connection. The retirement codes are read from the client's source, so one that the
-/// gateway's list lacks fails here.
+/// failure, and each refusal of one call by the client, `writer_queue_full` among them, reads as a standing
+/// connection. The retirement codes are read from the client's source, so one that the gateway's list lacks fails
+/// here.
 #[test]
 fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let source = include_str!("../../../host-runtime/src/client.rs");
@@ -2672,6 +3008,14 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
+    // The three codes the client refuses one call with are its source's words too.
+    for code in [
+        "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
+    ] {
+        assert!(production.contains(&format!("\"{code}\"")), "{code}");
+    }
     // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
     // and a daemon handler's for a call it ends on its route's cancellation.
     codes.extend([
@@ -2691,6 +3035,8 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         "deadline_expired",
         "host.server_busy",
         "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
         "handler_failed",
     ];
     for code in standing {
