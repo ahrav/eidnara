@@ -1,0 +1,204 @@
+#![cfg(feature = "test-support")]
+//! What a chunk of the page read holds against its payload budget.
+//!
+//! `KernelStore::visible_chunk_as_of_in_scope` takes a payload budget so that a page read holds no more decision
+//! text than its caller can serve: the route `kernel.read` passes its 8 MiB of encoded rows and says that
+//! materializing every decision of a project "would allocate gigabytes for rows the serialization budget can never
+//! carry". The budget counts `length(decision_payload)` alone. A decision's kind is read beside each payload the
+//! chunk holds and is counted nowhere, and neither are the ids and the lineage the chunk reads for every row; the
+//! store takes a kind or a lineage of 512 KiB as it takes a summary of 512 KiB.
+
+use kernel::{
+    AdmissionEvent, AdmissionRequest, CommitIntent, DecisionPayload, DecisionSpec, Dimension,
+    DomainSpec, EventKind, KernelStore, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
+    SourceClass, Surface, TaintClass, VisibleChunk,
+};
+
+/// The rows and the payload budget the route `kernel.read` asks of a page's first chunk
+/// (`MAX_READ_ROWS + 1` and `MAX_READ_ROW_BYTES` in `crates/daemon/src/kernel_routes/read.rs`).
+const PAGE_ROWS: usize = 8193;
+const PAGE_BUDGET: u64 = 8 * 1024 * 1024;
+
+/// The store's bound on one decision text field, and the portable contract's bound on a category.
+const FIELD_BYTES: usize = 512 * 1024;
+
+fn intent(key: &str) -> CommitIntent {
+    CommitIntent {
+        producer: "kernel-chunk-budget-test".to_string(),
+        operation_key: key.to_string(),
+        request_digest: "1".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    }
+}
+
+/// A store with one project scope and `rows` decisions of that scope, each in a commit of its own, with `kind` as
+/// its decision kind, `summary` as its summary and `lineage` behind its object id as its `source_id`.
+fn store_of(
+    rows: usize,
+    kind: &str,
+    summary: &str,
+    lineage: &str,
+) -> (tempfile::TempDir, KernelStore) {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    store
+        .commit(intent("setup"), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_string(),
+                object_id: "domain-object".to_string(),
+                name: "fixture".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "domain".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "one".to_string(),
+                object_id: "scope-object-one".to_string(),
+                domain_id: "domain".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope-one".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some("one".to_string()),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    for index in 0..rows {
+        let object = format!("d-{index:04}");
+        store
+            .commit(intent(&object), |envelope| {
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: format!("decision-{object}"),
+                    object_id: object.clone(),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: Some("one".to_string()),
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: kind.to_string(),
+                    payload: DecisionPayload {
+                        summary: format!("{object} {summary}"),
+                        rationale: String::new(),
+                    },
+                    source_kind: "fixture".to_string(),
+                    source_id: format!("{object}{lineage}"),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                envelope.record_admission(AdmissionRequest {
+                    candidate_id: None,
+                    subject_object_id: Some(object.clone()),
+                    source_class: Some(SourceClass::TrustedLocalCode),
+                    taint_class: Some(TaintClass::CurrentCode),
+                    event: AdmissionEvent {
+                        kind: EventKind::Other,
+                        trigger_object_id: None,
+                        approval_object_id: None,
+                        evidence_id: None,
+                        reason: "fixture".to_string(),
+                    },
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    (directory, store)
+}
+
+/// The first chunk of the project's page as the route `kernel.read` asks for it.
+fn first_chunk(store: &KernelStore) -> VisibleChunk {
+    store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            None,
+            PAGE_ROWS,
+            PAGE_BUDGET,
+            Some(ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: "one",
+            }),
+            None,
+            None,
+        )
+        .unwrap()
+}
+
+/// The rows of a chunk, and the bytes of row text it holds: each row's ids, source kind and lineage, and each held
+/// decision's kind and stored payload.
+fn held(chunk: &VisibleChunk) -> (usize, usize) {
+    let bytes = chunk
+        .rows
+        .iter()
+        .map(|entry| {
+            let object = &entry.row.object;
+            let decision = entry
+                .decision
+                .as_ref()
+                .and_then(|held| held.content.as_ref());
+            object.object_id.len()
+                + object.domain_id.len()
+                + object.source_kind.len()
+                + object.source_id.len()
+                + decision.map_or(0, |content| {
+                    content.decision_kind.len() + content.stored_payload.len()
+                })
+        })
+        .sum();
+    (chunk.rows.len(), bytes)
+}
+
+/// The control: where the weight of each decision is its payload, the chunk ends at the commit that passes its
+/// budget, and holds no more row text than the budget and that one commit's row.
+#[test]
+fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
+    // A payload at the page statement's inline bound of 64 KiB, less the JSON around the summary.
+    let summary = "s".repeat(60 * 1024);
+    let rows = 3 * PAGE_BUDGET as usize / summary.len();
+    let (_directory, store) = store_of(rows, "architecture", &summary, "");
+    let (served, bytes) = held(&first_chunk(&store));
+    assert!(
+        served < rows,
+        "the chunk ends at its budget: {served} of {rows} rows"
+    );
+    assert!(
+        bytes <= PAGE_BUDGET as usize + 64 * 1024,
+        "the chunk holds {bytes} bytes of row text under a budget of {PAGE_BUDGET}"
+    );
+}
+
+/// The same weight in each decision's kind, a field the store bounds at 512 KiB as it bounds a summary: the chunk
+/// holds no more row text than its budget and the one commit that passes it. A chunk that counts the payload
+/// alone holds every decision's kind, three times the budget here and without a bound as the project grows.
+#[test]
+fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
+    let kind = "k".repeat(FIELD_BYTES);
+    let rows = 3 * PAGE_BUDGET as usize / FIELD_BYTES;
+    let (_directory, store) = store_of(rows, &kind, "light", "");
+    let (served, bytes) = held(&first_chunk(&store));
+    assert!(
+        bytes <= PAGE_BUDGET as usize + FIELD_BYTES + 64 * 1024,
+        "the chunk holds {bytes} bytes of row text in {served} rows under a budget of {PAGE_BUDGET}"
+    );
+}
+
+/// The same weight in each row's lineage, which the chunk reads for every row it serves, a decision or not.
+#[test]
+fn a_chunk_of_heavy_lineages_holds_its_budget_and_one_commit() {
+    let lineage = "l".repeat(FIELD_BYTES - 16);
+    let rows = 3 * PAGE_BUDGET as usize / FIELD_BYTES;
+    let (_directory, store) = store_of(rows, "architecture", "light", &lineage);
+    let (served, bytes) = held(&first_chunk(&store));
+    assert!(
+        bytes <= PAGE_BUDGET as usize + FIELD_BYTES + 64 * 1024,
+        "the chunk holds {bytes} bytes of row text in {served} rows under a budget of {PAGE_BUDGET}"
+    );
+}
