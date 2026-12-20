@@ -452,11 +452,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    // A virtual model routes each request to a physical model, so a capture lease cannot name it.
+    // The daemon names capture models from the route's bound summarizer chain alone.
     it.each([
-        ["a virtual model sends no capture model", "virtual", undefined],
-        ["a physical model sends its provider/id", "physical", "physical/m"],
-    ] as const)("on the session's model, %s", async (_name, selected, hint) => {
+        "virtual",
+        "physical",
+    ] as const)("on a %s session model, capture calls carry no model", async (selected) => {
         const models = await virtualAndPhysicalModels();
         const sent: Record<string, unknown>[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -470,13 +470,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             const { agentEnd } = await agentEndHandler();
             await agentEnd({}, captureContext({ model: models[selected] }));
             await __test.settleMemoryCapture();
-            expect(sent.map((body) => [body.method, body.model])).toEqual([
-                ["memory.capture", hint],
-                ["memory.capture.next", hint],
+            expect(sent.map((body) => body.method)).toEqual([
+                "memory.capture",
+                "memory.capture.next",
             ]);
-            expect(
-                sent.every((body) => Object.hasOwn(body, "model") === (hint !== undefined)),
-            ).toBe(true);
+            expect(sent.filter((body) => Object.hasOwn(body, "model"))).toEqual([]);
         } finally {
             call.mockRestore();
         }

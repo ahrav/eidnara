@@ -970,14 +970,18 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     assert_eq!(stored_marks(&handler, &project).len(), 1);
 }
 
-/// On a drained queue, a judging run requires a nonempty user-tier chain at
-/// request time and uses its first entry.
+/// On a drained queue, a judging run names the first entry of the route's
+/// bound chain that a `session.send` request accepts, whatever model the request
+/// names; a route bound with no capture model starts none.
 #[tokio::test]
-async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
+async fn a_run_names_the_first_sendable_entry_of_the_bound_chain() {
     let (handler, producer, _dir, project) = project().await;
     seed(&handler, &project, 0..1);
-    bind(&handler, BARE, &project, "bare", capture_config());
-    set_capture_models(&handler, &[], Default::default());
+    let chained = |chain: &[&str]| DaemonConfig {
+        model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+        ..capture_config()
+    };
+    bind(&handler, BARE, &project, "bare", chained(&["no-slash"]));
     script(&producer, "1 standing\n");
     for request in [
         json!({"method": "memory.capture.next", "session_id": "bare"}),
@@ -995,25 +999,26 @@ async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
     assert!(attempts(&producer).is_empty());
     assert!(mark_records(&handler, &project).is_empty());
 
-    let no_chain = DaemonConfig {
-        model_chain: Vec::new(),
-        ..capture_config()
-    };
-    bind(&handler, BARE, &project, "bare", no_chain);
-    set_capture_models(
+    // `-dash/model` passes the capture model check, and a `session.send` request
+    // refuses a provider that starts with `-`.
+    let dashed = "-dash/model";
+    assert!(crate::memory_capture::valid_capture_model(dashed));
+    assert!(!host_runtime::model_execution::protocol::valid_send_model(
+        dashed
+    ));
+    bind(
         &handler,
-        &[CHAIN_MODEL, "fallback/model"],
-        Default::default(),
+        BARE,
+        &project,
+        "bare",
+        chained(&[dashed, CHAIN_MODEL, "fallback/model"]),
     );
     let reply = next(&handler, BARE, "bare").await;
     assert_eq!(reply["state"], "ready", "{reply}");
     settle(&handler).await;
     let calls = attempts(&producer);
     assert_eq!(calls.len(), 1);
-    assert_eq!(
-        calls[0].model, CHAIN_MODEL,
-        "the chain's first entry, whatever model the request names"
-    );
+    assert_eq!(calls[0].model, CHAIN_MODEL);
     let models: Vec<Value> = mark_records(&handler, &project)
         .into_iter()
         .map(|(_, _, rationale)| rationale["model"].clone())

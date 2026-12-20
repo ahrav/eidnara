@@ -1886,6 +1886,14 @@ pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
         && binding.config.memory_auto_capture
 }
 
+/// The summarizer chain supplies model names for new capture work.
+fn capture_chain(config: &crate::config::DaemonConfig) -> impl Iterator<Item = &String> {
+    config
+        .model_chain
+        .iter()
+        .filter(|model| valid_capture_model(model))
+}
+
 /// The source and memory consent a capture citation needs. With it off, no
 /// submit waits on a source publish and no decision is looked up.
 fn citation_consent(config: &crate::config::DaemonConfig) -> bool {
@@ -2035,10 +2043,12 @@ impl HandlerCore {
         trailing_messages: usize,
         reserve: &dyn ResidentReserve,
     ) -> Option<CaptureCheckpoint> {
-        if request.is_subagent || !capture_enabled(binding) || binding.harness != "pi" {
-            return None;
-        }
-        if self.capture_models.read().chain.is_empty() {
+        if request.is_subagent
+            || request.working_directory.is_none()
+            || !capture_enabled(binding)
+            || binding.harness != "pi"
+            || capture_chain(&binding.config).next().is_none()
+        {
             return None;
         }
         let start = request.messages.len().saturating_sub(trailing_messages);
@@ -2119,7 +2129,7 @@ impl HandlerCore {
     }
 
     /// The route owns project/session identity. The payload supplies completed
-    /// text and the current model only, never provider credentials or prompts.
+    /// text in `messages`.
     pub(crate) async fn handle_memory_capture(
         &self,
         channel: RouteHandle,
@@ -2137,10 +2147,6 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
-        // An empty capture model chain leaves the store unchanged.
-        if self.capture_models.read().chain.is_empty() {
-            return respond(json!({"state":"disabled"}));
-        }
         let messages: Vec<CaptureMessage> = match request
             .get("messages")
             .map(<Vec<CaptureMessage>>::deserialize)
@@ -2151,11 +2157,8 @@ impl HandlerCore {
         if let Err(error) = validate_capture_messages(&messages) {
             return invalid_params_error(error);
         }
-        if request
-            .get("model")
-            .is_some_and(|model| !model.as_str().is_some_and(valid_capture_model))
-        {
-            return invalid_params_error("memory.capture model must be a provider/model string");
+        if capture_chain(&binding.config).next().is_none() {
+            return respond(json!({"state":"accepted","jobs":[]}));
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
@@ -2271,9 +2274,9 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
-    /// The capture chain as the user tier stood when this work was built.
+    /// The capture chain of the route's bound configuration.
     models: Vec<String>,
-    /// The statement-reading switch and model, read with `models`.
+    /// The statement-reading switch and model of the bound configuration.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
@@ -2332,65 +2335,6 @@ impl PastedTextKey {
     }
 }
 
-/// The models capture may name for new work: the entries of the summarizer
-/// chain that pass [`valid_capture_model`], in configured order, and the
-/// statement-reading settings.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct CaptureModels {
-    pub(crate) chain: Vec<String>,
-    pub(crate) reading: crate::config::StatementReadingConfig,
-}
-
-impl CaptureModels {
-    pub(crate) fn new(chain: &[String], reading: &crate::config::StatementReadingConfig) -> Self {
-        Self {
-            chain: chain
-                .iter()
-                .filter(|model| valid_capture_model(model))
-                .cloned()
-                .collect(),
-            reading: reading.clone(),
-        }
-    }
-}
-
-/// The user tier's summarizer chain and statement-reading settings, resolved
-/// at each [`Self::read`].
-#[derive(Clone)]
-pub(crate) struct CaptureModelsKey(Arc<dyn Fn() -> CaptureModels + Send + Sync>);
-
-impl CaptureModelsKey {
-    /// Each call resolves `XDG_CONFIG_HOME` and `HOME` through `base` and
-    /// reads the user tier through [`crate::config::ConfigCache::user_tier`].
-    pub(crate) fn of_user_tier(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
-    ) -> Self {
-        let config = Mutex::new(crate::config::ConfigCache::default());
-        Self(Arc::new(move || {
-            let (xdg_config_home, home) = base();
-            let tier = config
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .user_tier(xdg_config_home.as_deref(), home.as_deref());
-            CaptureModels::new(&tier.model_chain, &tier.statement_reading)
-        }))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn of_switch(
-        switch: Arc<Mutex<(Vec<String>, crate::config::StatementReadingConfig)>>,
-    ) -> Self {
-        Self(Arc::new(move || {
-            let (chain, reading) = &*switch.lock().expect("capture models switch mutex");
-            CaptureModels::new(chain, reading)
-        }))
-    }
-
-    pub(crate) fn read(&self) -> CaptureModels {
-        (self.0)()
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
@@ -2412,7 +2356,11 @@ fn capture_retry_delay_ms(attempt: u32) -> i64 {
 
 impl CaptureWork {
     fn judge_drained(&self) {
-        let Some(model) = self.models.first() else {
+        let Some(model) = self
+            .models
+            .iter()
+            .find(|model| host_runtime::model_execution::protocol::valid_send_model(model))
+        else {
             return;
         };
         self.judging.start(crate::block_order::Run {

@@ -6,7 +6,7 @@ import {
     NativeCaptureError,
 } from "./memory-capture";
 
-const scope = { sessionId: "s", projectRoot: "/project", model: "custom/model" };
+const scope = { sessionId: "s", projectRoot: "/project" };
 const work = {
     state: "work",
     lease: "a".repeat(32),
@@ -65,6 +65,9 @@ describe("native capture exchange", () => {
             "memory.capture.next",
         ]);
         expect(calls.every((call) => !("v" in call))).toBe(true);
+        expect(
+            calls.filter((call) => call.method === "memory.capture.next" && "model" in call),
+        ).toEqual([]);
         expect(calls[1]).toMatchObject({ lease: work.lease, output: '{"version":1}' });
     });
 
@@ -326,6 +329,8 @@ describe("native capture exchange", () => {
             { max_output_tokens: 0 },
             { max_output_bytes: -1 },
             { max_duration_ms: 1.5 },
+            { model: "provider/ " },
+            { model: "provider/mo\u0007del" },
         ]) {
             const calls: Array<Record<string, unknown>> = [];
             await expect(

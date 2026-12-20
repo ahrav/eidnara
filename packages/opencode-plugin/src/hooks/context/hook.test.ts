@@ -242,6 +242,9 @@ describe("eidnara hook", () => {
         expect(fake.calls[0]?.body).toMatchObject({
             messages: [{ id: "native-user", role: "user", text: "A durable project fact." }],
         });
+        // The chat model the session named stays out of every capture call.
+        for (const call of fake.calls)
+            expect(Object.hasOwn(call.body as object, "model")).toBe(false);
     });
 
     describe("memory capture drain", () => {
@@ -590,7 +593,7 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
-        it("checkpoints and drains without a model hint when the live model is unknown", async () => {
+        it("checkpoints and drains with no model field when the live model is unknown", async () => {
             useTempDataHome("capture-unknown-model-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "pending" : "accepted",

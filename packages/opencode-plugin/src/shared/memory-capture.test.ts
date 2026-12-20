@@ -36,6 +36,9 @@ describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("summarizer model");
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("`eidnara setup`");
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(
+            "the harness reloads or a new session starts",
+        );
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,

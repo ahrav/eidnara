@@ -74,7 +74,7 @@ import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
-import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
+import { piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
@@ -789,11 +789,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const deps = resolveCurrentProjectDeps(ctx);
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
-        return {
-            sessionId,
-            projectRoot: deps.projectDir,
-            model: captureModelHint(ctx.model),
-        };
+        return { sessionId, projectRoot: deps.projectDir };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
@@ -1215,13 +1211,4 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
     return true;
-}
-
-/**
- * The session model, `provider/id`, which a capture request carries; the host validates its form
- * and names work models from the user's summarizer chain. A Pi virtual model routes each request to
- * a physical model and gives no hint.
- */
-function captureModelHint(model: ExtensionContext["model"]): string | undefined {
-    return model && !isVirtualModel(model) ? `${model.provider}/${model.id}` : undefined;
 }

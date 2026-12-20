@@ -55,10 +55,11 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 /** The footer puts `eidnara setup` first, so the command fits whenever the terminal has room for that prefix. */
-export const MEMORY_EXTRACTION_WAITS_FOOTER = "Run `eidnara setup`: memory waits for a summarizer";
+export const MEMORY_EXTRACTION_WAITS_FOOTER =
+    "Run `eidnara setup`: memory capture needs a summarizer";
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Run `eidnara setup` to configure a summarizer model. Until then turns wait, and the summarizer reads them once it is set (up to 48 hours back).";
+    "Run `eidnara setup` to configure a summarizer model. Memory capture starts after one is configured and the harness reloads or a new session starts.";
 
 /** `RUST_BLANK` matches strings composed entirely of whitespace Rust's `str::trim` removes, including the empty string. */
 const RUST_BLANK = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u;
@@ -274,8 +275,7 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
         typeof value.lease !== "string" ||
         !LEASE_PATTERN.test(value.lease) ||
         typeof value.model !== "string" ||
-        !value.model.includes("/") ||
-        value.model.length > 512 ||
+        !validCaptureModel(value.model) ||
         typeof value.system !== "string" ||
         Buffer.byteLength(value.system) > 32 * 1024 ||
         typeof value.prompt !== "string" ||
@@ -334,7 +334,7 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * An aborted `signal` stops before the next batch and cancels the batch in flight. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
-    input: { sessionId: string; projectRoot: string; model?: string },
+    input: { sessionId: string; projectRoot: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
 ): Promise<MemoryCaptureFlushResult> {
@@ -366,7 +366,7 @@ export async function flushMemoryCapture(
         ).then(stateOf, () => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const response = await call("memory.capture.next", { model: input.model });
+        const response = await call("memory.capture.next");
         const outcome = flushOutcome(stateOf(response));
         if (outcome === "failed") throw unfinished();
         if (outcome !== "work") return outcome;
@@ -433,7 +433,6 @@ export async function flushMemoryCapture(
 export interface MemoryCaptureScope {
     sessionId: string;
     projectRoot: string;
-    model?: string;
 }
 
 export interface MemoryCaptureDrainHooks {
@@ -531,7 +530,6 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     return async (input: {
         sessionId: string;
         projectRoot: string;
-        model?: string;
         messages: Iterable<CaptureMessage>;
         /** Consulted before every daemon call; a multi-batch checkpoint must not outlive its session. */
         stop?: () => boolean;
@@ -559,7 +557,6 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     method: "memory.capture",
                     session_id: input.sessionId,
                     project_root: input.projectRoot,
-                    model: input.model,
                     messages: batch,
                 },
             });

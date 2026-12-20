@@ -268,10 +268,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             warnCaptureIncomplete(scope.projectRoot);
         },
     });
-    const liveModelKey = (sessionId: string): string | undefined => {
-        const model = resolveLiveModel(sessionId);
-        return model ? `${model.providerID}/${model.modelID}` : undefined;
-    };
     const pendingUserCaptures = new BoundedSessionMap<Promise<void>>(MAX_LIVE_USAGE_SESSIONS);
     /** Every user checkpoint still running; the per-session map above evicts, this does not. */
     const activeUserCaptures = new Set<Promise<void>>();
@@ -332,11 +328,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 try {
                     const projectRoot = await sessionDirectoryFor(sessionId);
                     if (guard.stop()) return;
-                    const model = liveModelBySession.get(sessionId);
                     await captureCheckpoint({
                         sessionId,
                         projectRoot,
-                        model: model ? `${model.providerID}/${model.modelID}` : undefined,
                         messages,
                         stop: guard.stop,
                     });
@@ -368,7 +362,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         let scope: MemoryCaptureScope | undefined;
         const guard = guardCheckpoint(sessionId);
         try {
-            const model = liveModelKey(sessionId);
             // The user's message is acknowledged first, so the transcript read below does not resend it.
             await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             const projectRoot = await sessionDirectoryFor(sessionId);
@@ -376,7 +369,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (excludedFromCapture(sessionId)) return;
             // From here the user checkpoint may have queued a source, so the drain runs whatever
             // happens to the transcript read or this checkpoint.
-            scope = { sessionId, projectRoot, model };
+            scope = { sessionId, projectRoot };
             const readTranscript = async (limit?: number): Promise<unknown[]> =>
                 normalizeSDKResponse(
                     await withTimeout(

@@ -235,12 +235,11 @@ impl HandlerCore {
             .lock()
             .expect("native capture mutex")
             .waits;
-        let models = self.capture_models.read();
         CaptureWork {
             store,
             kernel: Arc::clone(&self.kernel),
-            models: models.chain,
-            reading: models.reading,
+            models: super::capture_chain(&binding.config).cloned().collect(),
+            reading: binding.config.statement_reading.clone(),
             native: Arc::clone(&self.native_capture),
             binding,
             cancel: self.cancel.clone(),
@@ -282,12 +281,6 @@ impl HandlerCore {
             > 0
         {
             return respond(json!({"state":"pending"}));
-        }
-        if request
-            .get("model")
-            .is_some_and(|model| !model.as_str().is_some_and(valid_capture_model))
-        {
-            return invalid_params_error("capture model must be a provider/model string");
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
@@ -974,11 +967,9 @@ impl CaptureWork {
         if unprepared.is_empty() {
             return Ok(None);
         }
-        // An empty summarizer chain leaves unprepared sources queued, and
-        // `claim` reports `pending` when the store reports pending work.
-        // Extraction uses a model from the configured summarizer chain.
-        let models = &self.models;
-        if models.is_empty() {
+        // A route bound with an empty capture chain leaves unprepared sources
+        // queued, and `claim` reports `pending` while the store holds them.
+        if self.models.is_empty() {
             return Ok(None);
         }
         // The model and the request shape follow the head's failures; a
@@ -996,7 +987,7 @@ impl CaptureWork {
         if failures >= 1 {
             unprepared.truncate(1);
         }
-        let model = models[failures as usize % models.len()].clone();
+        let model = self.models[failures as usize % self.models.len()].clone();
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {

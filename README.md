@@ -128,10 +128,10 @@ harness it runs model calls with.
 What a fresh install does:
 
 - Memory is on. Once a summarizer model is configured, a statement made in one session is extracted and can reach the
-  `<project-memory>` block of a later session. Until then no model reads captured turns: the harness keeps them and
-  offers them again once a summarizer is set (lifecycle checkpoints up to 48 hours back), and the plugin's status
-  names `eidnara setup`. Extraction uses the summarizer chain, and a statement or change reading uses
-  `memory.statement_reading.model` when that is set.
+  `<project-memory>` block of a later session. Until then capture stores nothing, and the plugin's status names
+  `eidnara setup`. Capture starts after a summarizer is configured and the harness reloads or a new session starts;
+  that session's first checkpoint offers its recent turns (Pi up to 48 hours back). Extraction uses the summarizer
+  chain, and a statement or change reading uses `memory.statement_reading.model` when that is set.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -196,7 +196,7 @@ user is most likely to change:
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
-| `history_summarizer.module_model` | unset | the model the daemon summarizes history with and extracts memory with |
+| `history_summarizer.model` | unset | the model the daemon summarizes history with and extracts memory with, the key `eidnara setup` writes; `history_summarizer.module_model`, when set, replaces it |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -205,7 +205,7 @@ Keys marked user-only in the schema are read from the user file alone.
 | Call | When | Model |
 |---|---|---|
 | Memory extraction | after a turn, in the background | the summarizer chain |
-| Standing or remark sorting | on a drained capture queue; up to 40 statements a call | the first chain entry |
+| Standing or remark sorting | on a drained capture queue; up to 40 statements a call | the first chain entry model execution accepts |
 | History summarization | when a session's history is folded | `history_summarizer.module_model` |
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting

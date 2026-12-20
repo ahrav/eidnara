@@ -226,24 +226,34 @@ fn parse_run_id(params: RunIdParams) -> Result<String, RequestError> {
     Ok(params.run_id)
 }
 
+fn check_send_model(provider: &str, model: &str) -> Result<(), RequestError> {
+    check_string("provider", provider, MAX_MODEL_FIELD_BYTES, true).map_err(schema)?;
+    check_string("model", model, MAX_MODEL_FIELD_BYTES, true).map_err(schema)?;
+    if provider.contains('/') {
+        return Err(schema("provider must not contain '/'"));
+    }
+    if provider.starts_with('-') {
+        return Err(schema("provider must not start with '-'"));
+    }
+    if model.starts_with('-') {
+        return Err(schema("model must not start with '-'"));
+    }
+    Ok(())
+}
+
+/// A `true` result means the `provider` and `model` halves of `canonical`
+/// satisfy `parse_send`'s model validation rules.
+pub fn valid_send_model(canonical: &str) -> bool {
+    canonical
+        .split_once('/')
+        .is_some_and(|(provider, model)| check_send_model(provider, model).is_ok())
+}
+
 fn parse_send(params: SendParams) -> Result<Request, RequestError> {
     // The body cap bounds `prompt` and `system`; `check_string` enforces nonempty, NUL-free values.
     check_string("prompt", &params.prompt, MAX_SEND_BODY_BYTES, true).map_err(schema)?;
     let model = params.model.0;
-    check_string("provider", &model.provider, MAX_MODEL_FIELD_BYTES, true).map_err(schema)?;
-    check_string("model", &model.model, MAX_MODEL_FIELD_BYTES, true).map_err(schema)?;
-    // Reject `/` in `provider` because canonical `provider/model` splits at the first slash.
-    if model.provider.contains('/') {
-        return Err(schema("provider must not contain '/'"));
-    }
-    // Reject leading `-` in `provider` and `model`: `--model provider/model` would otherwise pass request data as a CLI option.
-    // The request validator applies the leading-dash restriction before adapter argv construction so every adapter enforces it.
-    if model.provider.starts_with('-') {
-        return Err(schema("provider must not start with '-'"));
-    }
-    if model.model.starts_with('-') {
-        return Err(schema("model must not start with '-'"));
-    }
+    check_send_model(&model.provider, &model.model)?;
     let system = match params.system {
         None => None,
         Some(system) => {
