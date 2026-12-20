@@ -2,7 +2,7 @@
 //!
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
-//! error rolls back the transaction. If the settling frame write fails or the log header sync fails just after a log reset, a process exit before the next successful sync can expose a COMMIT refused in the `Io` class on reopen (`settle_refusal`).
+//! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
 //! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
@@ -2534,25 +2534,33 @@ fn operation_identity(intent: &RedactedIntent) -> String {
 }
 
 /// The caller holds the writer while settling an `Io` COMMIT failure, such as a failed log sync
-/// or a full device.
+/// or a full device. The returned mapper yields the refused COMMIT's own mapped error, whatever
+/// the fence check or the settling write did; an error outside the `Io` class wrote no commit
+/// frame and starts no settling transaction.
 ///
-/// A COMMIT whose log sync failed leaves its frames in the log file past the log's index. On
-/// reopen, the store can recover the refused commit and the operation receipt that
-/// `commit_prepared_with_writer` inserted in the refused transaction from those frames. The
-/// settling transaction sets `user_version` to the value it already holds. SQLite writes page 1
-/// for that statement whatever the value, so the log gains one commit frame at the refused
-/// commit's first position, and recovery on reopen ends at that frame, as
-/// `tests/kernel_refused_commit.rs` shows when the settling sync also fails. The settling
-/// transaction preserves all reader-visible row values. It checks the writer's fence first, and
-/// a fence that cannot be read or names another writer leaves the log as it is.
+/// A COMMIT whose final log sync failed after its frames were written leaves those frames in the
+/// log file past the log's index; a COMMIT whose log header sync failed after a log reset returns
+/// before it writes any frame, and nothing of it can be recovered. From frames left past the
+/// index, a reopen can recover the refused commit and the operation receipt that
+/// `commit_prepared_with_writer` inserted in the refused transaction. The settling transaction
+/// sets `user_version` to the value it already holds. SQLite writes page 1 for that statement
+/// whatever the value, so the log gains one commit frame: within the same log generation it
+/// replaces the refused commit's first frame and breaks the checksum chain behind it, and where
+/// the settling transaction restarts the log, the rewritten header's new salts invalidate the
+/// refused frames. The settling transaction preserves all reader-visible row values. It checks the
+/// writer's fence first, and a fence that cannot be read or names another writer leaves the log
+/// as it is.
 ///
-/// The next commit writes over an unsynced settling frame, and if the process exits while that
-/// commit's first frame equals the refused commit's first frame byte for byte, the reopened store
-/// can recover the refused commit. If the settling frame write fails or the log header sync fails
-/// just after a log reset, a process exit before the next successful sync may expose the refused
-/// commit on reopen; the store then replays the recovered receipt when the caller resends the
-/// operation. When a later sync passes, whether the device holds a page whose write-back failed
-/// at the refused commit's sync stays unknown.
+/// What a reopen recovers stays best effort. Where the settling sync also fails, recovery ends at
+/// the settling frame only while the page cache still holds that frame, as the test layer of
+/// `tests/kernel_refused_commit.rs` keeps it; after power loss, or once a cache drops a page whose
+/// write-back failed, nobody knows what the device holds. Within the same log generation, from the
+/// moment the next commit writes a first frame equal byte for byte to the refused first frame
+/// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
+/// refused commit. If the settling frame write fails, or the fence cannot be read, a process exit
+/// before the next successful sync may expose the refused commit on reopen; the store then replays
+/// the recovered receipt when the caller resends the operation. When a later sync passes, whether
+/// the device holds a page whose write-back failed at the refused commit's sync stays unknown.
 fn settle_refusal(
     writer: &mut Connection,
     lease_epoch: u64,

@@ -95,8 +95,12 @@ fn layer() -> &'static Layer {
 ///
 /// # Panics
 ///
-/// Registration requires SQLite's built-in `unix` VFS as the default: any other default panics
-/// before registration.
+/// Panics before registration when the default VFS is not the one registered as `unix`, is below
+/// version 3 (the layer forwards the version 3 methods), or does not share its open with the VFS
+/// registered as `unix-none`, the pair SQLite's built-in unix VFSes form. The check cannot detect a
+/// process that replaces both built-in names with VFSes of its own, or frees one while the layer
+/// stands; the caller keeps that precondition. Panics as well when SQLite refuses the
+/// registration, which leaves the install closed for the process, so later calls panic too.
 pub fn install_log_sync_faults() {
     static REGISTERED: Once = Once::new();
     let layer = layer();
@@ -147,9 +151,12 @@ pub fn install_log_sync_faults() {
 /// Fails the next `count` syncs of the logs under `directory`, until the guard drops.
 ///
 /// Logs under `directory` share the guard's `count` failures, and each failure consumes one, even
-/// when `count` is `usize::MAX`. Where armed directories overlap, `take_failure` takes each
-/// failure from the first armed guard, in arming order, that holds the log and has one left, and
-/// that guard's `failed` counts it.
+/// when `count` is `usize::MAX`. Every sync of such a log draws from the count: a commit's sync of
+/// its frames, the header sync that follows a log reset before the first frame (a failure there
+/// leaves no frame of that commit in the log), and a checkpoint's sync of the log. Only logs of
+/// connections opened after [`install_log_sync_faults`] are reached. Where armed directories
+/// overlap, each failure is taken from the first armed guard, in arming order, that holds the log
+/// and has one left, and that guard's `failed` counts it.
 ///
 /// # Panics
 ///
