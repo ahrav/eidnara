@@ -59,8 +59,11 @@ fn gateway(body: &str) -> (Client, String) {
     let (sender, receiver) = std::sync::mpsc::channel();
     thread::spawn(move || {
         let mut pid = String::new();
-        let _ = BufReader::new(pid_reader).read_line(&mut pid);
-        let _ = sender.send(pid);
+        let read = BufReader::new(pid_reader).read_line(&mut pid);
+        // Only a whole line counts: a read that failed or ended early sends nothing.
+        if read.is_ok() && pid.ends_with('\n') {
+            let _ = sender.send(pid);
+        }
     });
     let pid = receiver
         .recv_timeout(Duration::from_secs(5))

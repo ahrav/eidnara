@@ -270,13 +270,15 @@ impl Client {
         let encoded = request.in_range() && serde_json::to_writer(&mut line, request).is_ok();
         let mut line = line.0;
         line.push(b'\n');
-        if !encoded {
+        let mut outcome = if encoded {
+            self.answer(taken, request.request_id(), wait, line)
+        } else {
             let refusal =
                 json!({"request_id": request.request_id(), "refusal": "malformed_request"});
-            return Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"));
-        }
-        let mut outcome = self.answer(taken, request.request_id(), wait, line);
-        // A cancel that lands after the client last looked turns its answer into a cancel.
+            Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"))
+        };
+        // A cancel that lands after the client last looked turns its answer, its own refusal among them, into a
+        // cancel.
         if self.is_cancelled(taken) && matches!(outcome, Outcome::Answer(_)) {
             outcome = Outcome::Cancelled;
         }
