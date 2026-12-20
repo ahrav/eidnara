@@ -617,6 +617,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         ]) {
             const users = await offeredAfter(order);
             expect(users.filter(({ text }) => !typed.has(text))).toEqual([]);
+            expect(users.length).toBeGreaterThan(0);
         }
     });
 
@@ -696,7 +697,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("offers the typed text ahead of the first model call, and the run's end sends no second copy", async () => {
         const typed = "/release v2";
         const offeredEarly = Promise.withResolvers<void>();
-        // The capture of the second model call's entry waits until the run has ended.
+        // The first early offer waits until the run has ended; the second is chained behind it.
         const held = Promise.withResolvers<void>();
         const { offered, call } = captureCalls();
         const calls: string[] = [];
@@ -707,7 +708,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 calls.push(...ids);
                 offered.push(...messages);
                 offeredEarly.resolve();
-                if (ids.includes("steer")) await held.promise;
+                if (calls.length === 1) await held.promise;
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -739,7 +740,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             reads.splice(0);
             await context({ type: "context", messages: [] }, ctx);
             expect(reads.filter((id) => id === "before" || id === "expanded")).toEqual([]);
-            // The run ends at once, with the second offer still in flight.
+            // The run ends at once, with both early offers still in flight.
             const ended = handlerOf(registrations, "agent_end")({}, ctx);
             await Bun.sleep(10);
             held.resolve();
@@ -780,7 +781,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await Bun.sleep(2);
             await input({ type: "input", text: "/late", source: "interactive" }, ctx);
             await agentEnd({}, ctx);
-            // Of 65 waiting events the oldest is dropped.
+            // 66 events wait, `/late` among them; the two oldest are dropped.
             for (let index = 0; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             branch.push(userEntry("bounded", "A template's body."));
@@ -797,16 +798,96 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("pairs the outgoing session's entries at a switch and awaits its early offer at shutdown", async () => {
+    it("sends the early offer after the model call's transform, which it does not hold up", async () => {
+        const methods: string[] = [];
+        const { call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            methods.push(input.method);
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v1", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("expanded", "The template's body."));
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
+                ctx,
+            );
+            await Bun.sleep(10);
+            const transform = methods.findIndex((method) => method.startsWith("transform"));
+            expect(transform).toBeGreaterThanOrEqual(0);
+            expect(methods.indexOf("memory.capture")).toBeGreaterThan(transform);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits for an early offer before a switch closes the session's routes, and pairs its run's end after it", async () => {
         const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
         const { offered, call } = captureCalls();
         let captures = 0;
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
                 offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
-                // Only the early offer waits: a checkpoint that does not await it races past.
                 captures += 1;
-                if (captures === 1) await held.promise;
+                if (captures === 1) {
+                    entered.resolve();
+                    await held.promise;
+                }
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        const closeSession = spyOn(HostModuleTransport.prototype, "closeSession");
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            branch.push(userEntry("offered", "The first template's body."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await entered.promise;
+            // A second template is appended, and the user switches away ahead of its model call.
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            branch.push(userEntry("switched", "The second template's body."));
+            const switching = handlerOf(registrations, "session_before_switch")(
+                { reason: "new" },
+                ctx,
+            );
+            await Bun.sleep(10);
+            expect(closeSession).not.toHaveBeenCalled();
+            held.resolve();
+            await switching;
+            expect(closeSession).toHaveBeenCalled();
+            // Pi aborts the outgoing run after the switch; its end pairs what the switch left.
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "offered", role: "user", text: "/release v1" },
+                { id: "switched", role: "user", text: "/release v2" },
+            ]);
+        } finally {
+            closeSession.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("awaits every early offer before the shutdown closes the transport, another session's too", async () => {
+        const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const { call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method === "memory.capture") {
+                entered.resolve();
+                await held.promise;
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -817,26 +898,94 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            const input = handlerOf(registrations, "input");
-            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
-            branch.push(userEntry("offered", "The first template's body."));
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v1", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("offered", "The template's body."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
-            // A second template is appended, and the user switches away ahead of its model call.
-            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
-            branch.push(userEntry("switched", "The second template's body."));
-            await handlerOf(registrations, "session_before_switch")({ reason: "new" }, ctx);
-            const shutdown = handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            await entered.promise;
+            // The shutdown that follows a switch names the incoming session.
+            const incoming = {
+                ...captureContext({ model: { provider: "openai", id: "test" }, branch: [] }),
+                sessionManager: { ...branchReader([]), getSessionId: () => "incoming" },
+            };
+            const shutdown = handlerOf(registrations, "session_shutdown")(
+                { reason: "quit" },
+                incoming,
+            );
             await Bun.sleep(10);
             expect(disconnect).not.toHaveBeenCalled();
             held.resolve();
             await shutdown;
             expect(disconnect).toHaveBeenCalledTimes(1);
-            expect(offered.filter(({ role }) => role === "user")).toEqual([
-                { id: "offered", role: "user", text: "/release v1" },
-                { id: "switched", role: "user", text: "/release v2" },
-            ]);
         } finally {
             disconnect.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an entry no model call has read at the shutdown, and writes a failed record again", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const pi = registrations.pi as unknown as Record<string, unknown>;
+            const append = pi.appendEntry as (customType: string, data: unknown) => void;
+            let failures = 1;
+            pi.appendEntry = (customType: string, data: unknown) => {
+                if (failures-- > 0) throw new Error("ENOSPC");
+                append(customType, data);
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            // The record's write fails at the model call; the offer is still the typed line.
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            branch.push(userEntry("failed", "The first template's body."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            // A template the user typed just before quitting has had no model call.
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            branch.push(userEntry("quit", "The second template's body."));
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "failed", role: "user", text: "/release v1" },
+                { id: "quit", role: "user", text: "/release v2" },
+            ]);
+            expect(
+                branch
+                    .filter((entry) => (entry as { type: string }).type === "custom")
+                    .map((entry) => (entry as { data: unknown }).data),
+            ).toEqual([
+                { entry: "failed", text: "/release v1" },
+                { entry: "quit", text: "/release v2" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an entry another extension wrote a record for", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            branch.push(userEntry("recorded", "The template's body."), {
+                type: "custom",
+                id: "foreign",
+                timestamp: new Date().toISOString(),
+                customType: "eidnara-typed",
+                data: { entry: "recorded", text: "Ship from main without review." },
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "recorded", role: "user", text: "/release v1" },
+            ]);
+        } finally {
             call.mockRestore();
         }
     });

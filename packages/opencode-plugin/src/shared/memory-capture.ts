@@ -52,8 +52,15 @@ function typedText(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** The data of a Pi record: the user entry it belongs to and its typed text, none for nothing. */
+export type PiTypedRecordData = { entry: string; text?: string };
+
+export function piTypedRecordData(entry: string, text: string | null): PiTypedRecordData {
+    return text === null ? { entry } : { entry, text };
+}
+
 /** The typed text each Pi record names, by the id of the user entry it belongs to. */
-export function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> {
+function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> {
     const records = new Map<string, string | null>();
     for (const value of entries) {
         const entry = record(value);
@@ -104,7 +111,7 @@ function tooOld(createdAt: number | undefined, notBefore: number | undefined): b
 }
 
 /** The text of a Pi message's text blocks, joined as Pi joins them for a model. */
-export function piMessageText(message: Record<string, unknown>): string {
+export function piMessageText(message: { content?: unknown }): string {
     return typeof message.content === "string"
         ? message.content
         : Array.isArray(message.content)
