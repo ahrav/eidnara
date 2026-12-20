@@ -4615,7 +4615,7 @@ async fn settle_panicked(handler: &Handler, recorded: impl Fn() -> bool) {
     panic!("the panicking job's end was never recorded");
 }
 
-/// A task still queued when a test drops its handler owns the Kernel's lease and releases it after a timer of its own; the restart helper's wait between two tries lets the one runtime thread drive that task, so the next try opens the Kernel.
+/// A task still queued when a test drops its handler owns the Kernel's lease and releases it after a timer of its own; the restart helper's wait between two tries lets the one runtime thread drive that task, so the next try opens the Kernel. The timer is half the helper's interval: a helper that yields once and then blocks leaves the owner waiting until the deadline, and the correct helper still opens after one retry.
 #[tokio::test(flavor = "current_thread")]
 async fn the_kernel_reopen_yields_to_a_queued_task_that_holds_the_lease() {
     let (handler, dir, _project) = capture_handler(capture_config(true), true).await;
@@ -4623,7 +4623,7 @@ async fn the_kernel_reopen_yields_to_a_queued_task_that_holds_the_lease() {
     let owner = tokio::spawn({
         let kernel = Arc::clone(&kernel);
         async move {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
             drop(kernel)
         }
     });
