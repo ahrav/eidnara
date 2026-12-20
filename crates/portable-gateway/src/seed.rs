@@ -79,7 +79,9 @@ pub enum SeedError {
     /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
     /// identity or the daemon connection refused; no commit was sent.
     Refused(Refusal),
-    /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
+    /// Nothing was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes; the
+    /// words say what it answered. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon
+    /// could not finish may still be served after its next start.
     Rejected(String),
     /// The commit may have taken effect; sending the same statement again can settle it, as [`seed`] says.
     Unknown(String),
