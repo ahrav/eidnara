@@ -739,7 +739,7 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         assert!(output.stdout.is_empty());
         assert!(
             stderr.contains(
-                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... |"
+                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
             )
         );
         assert!(
