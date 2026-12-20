@@ -974,6 +974,38 @@ async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neith
     assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
+/// CF3, C2: the dial takes the publication the latch judged. The marked root's own publication is judged, and the
+/// other daemon's replaces it behind that judgment, before the dial: the statement is written to the marked
+/// daemon, and the other daemon's store does not move. A mode that read the publication again to dial would write
+/// to the other daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let steps = std::sync::atomic::AtomicUsize::new(0);
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            // The second step runs behind the judgment.
+            if steps.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+                std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+            }
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
+    let written = statement.seed(&config, &managed).await;
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+}
+
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through
 /// normal dependencies; the contract and the conformance crates do not.
 #[test]

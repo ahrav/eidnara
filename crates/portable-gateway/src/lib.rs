@@ -206,8 +206,9 @@ impl GatewayConfig {
         }
     }
 
-    /// The same configuration running `hook` once the seeding mode has found its marker and before it connects, so
-    /// a test can change the marked root's publication behind the mode's checks.
+    /// The same configuration running `hook` once the seeding mode has found its marker, before it connects, and
+    /// once more behind the judgment of the publication its connect read, before the dial, so a test can change the
+    /// marked root's publication ahead of that one read and behind it.
     #[cfg(feature = "test-support")]
     pub fn with_behind_the_latch(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
@@ -216,7 +217,7 @@ impl GatewayConfig {
         }
     }
 
-    /// Runs the test's step behind the seeding mode's marker, where one is set.
+    /// Runs the test's step of the seeding mode's latch, where one is set.
     fn behind_the_latch(&self) {
         #[cfg(feature = "test-support")]
         if let Some(Hook(hook)) = &self.behind_the_latch {

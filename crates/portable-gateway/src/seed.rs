@@ -780,6 +780,7 @@ impl SeedLine {
         let accept = |info: &ConnectionInfo| {
             let own = Path::new(&info.setup_socket) == own_socket;
             accepted.store(own, Ordering::Relaxed);
+            config.behind_the_latch();
             own
         };
         let written = seed_on(
