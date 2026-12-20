@@ -32,6 +32,21 @@ fn source_report(answer: FindAnswer) -> Coverage {
     sources[0].coverage
 }
 
+/// The object serde_json's raw-value marker reads a quoted word from.
+fn marker(word: &str) -> String {
+    format!(
+        r#"{{"$serde_json::private::RawValue":{}}}"#,
+        serde_json::to_string(&format!("\"{word}\"")).unwrap()
+    )
+}
+
+fn capabilities(answer: BindAnswer) -> Vec<Capability> {
+    let BindBody::Bound { capabilities, .. } = answer.body else {
+        panic!("{answer:?} is a bound answer")
+    };
+    capabilities
+}
+
 fn read_outcome(answer: ReadAnswer) -> ReadOutcome {
     let ReadBody::Answered(outcome) = answer.body else {
         panic!("{answer:?} is answered")
@@ -262,7 +277,26 @@ fn unknown_fields_and_capabilities_are_ignored() {
     let found: FindAnswer = decoded(
         r#"{"request_id":"r-1","took":3,"results":[{"source":"memory","key":"k","revision":1,"rank_hint":2}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","lag":0}]}"#,
     );
-    assert!(matches!(found.body, FindBody::Found { results, .. } if results.len() == 1));
+    assert_eq!(
+        found,
+        FindAnswer {
+            request_id: Some("r-1".to_owned()),
+            body: FindBody::Found {
+                results: vec![FindResult {
+                    source: "memory".to_owned(),
+                    key: "k".to_owned(),
+                    revision: 1,
+                    label: None,
+                }],
+                sources: vec![SourceReport {
+                    source: "memory".to_owned(),
+                    coverage: Coverage::Complete {
+                        freshness: Freshness::Current
+                    },
+                }],
+            },
+        }
+    );
     assert_eq!(
         read_outcome(decoded(
             r#"{"request_id":"r-1","outcome":"missing","why":"later"}"#
@@ -484,10 +518,7 @@ fn a_word_that_is_not_a_string_is_no_word() {
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":[{"find":null},"read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
-    let BindBody::Bound { capabilities, .. } = bound.body else {
-        panic!("a bound answer decodes as bound")
-    };
-    assert_eq!(capabilities[0].operations, vec![Operation::Read]);
+    assert_eq!(capabilities(bound)[0].operations, vec![Operation::Read]);
     for refusal in [r#"{"current":null}"#, "null"] {
         let line = format!(r#"{{"request_id":"r-1","refusal":{refusal}}}"#);
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
@@ -591,23 +622,21 @@ fn an_answer_object_written_as_a_json_array_is_no_object() {
     let provenance = r#"{"source_kind":"k","lineage":"l","scope":"workspace"}"#;
     for (content, provenance) in [
         (r#"["c","s","r"]"#, provenance),
-        (content, r#"["k","l",null,"workspace"]"#),
+        (content, r#"["k","l","outdated","workspace"]"#),
     ] {
         let line = format!(
             r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{content},"provenance":{provenance}}}"#
         );
         assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
     }
+    let named: ReadAnswer = decoded(&format!(
+        r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{content},"provenance":{{"source_kind":"k","lineage":"l","label":"outdated","scope":"workspace"}}}}"#
+    ));
+    assert!(matches!(read_outcome(named), ReadOutcome::Content { .. }));
 }
 
 #[test]
 fn a_word_is_read_from_the_value_on_the_line_and_never_from_an_object_that_names_one() {
-    let marker = |word: &str| {
-        format!(
-            r#"{{"$serde_json::private::RawValue":{}}}"#,
-            serde_json::to_string(&format!("\"{word}\"")).unwrap()
-        )
-    };
     let read: ReadAnswer = decoded(&format!(
         r#"{{"request_id":"r-1","outcome":{}}}"#,
         marker("missing")
@@ -682,12 +711,22 @@ fn a_refusal_word_of_bind_alone_reads_as_unknown_on_find_and_read() {
         "already_bound",
         "unsupported_version",
         "directory_unresolved",
+        "reserved_path_present",
+        "daemon_unreachable",
     ] {
         let line = format!(r#"{{"request_id":"r-1","refusal":"{word}"}}"#);
         let find: FindAnswer = decoded(&line);
         assert_eq!(
             find.body,
             FindBody::Refused {
+                refusal: Refusal::Unrecognized
+            },
+            "{word}"
+        );
+        let read: ReadAnswer = decoded(&line);
+        assert_eq!(
+            read.body,
+            ReadBody::Refused {
                 refusal: Refusal::Unrecognized
             },
             "{word}"
@@ -711,6 +750,8 @@ fn each_example_line_of_the_document_decodes() {
     let document = include_str!("../../../docs/portable-contract.md");
     let mut in_json = false;
     let mut lines = 0;
+    let mut bound = 0;
+    let mut requests = Vec::new();
     for line in document.lines() {
         let line = line.trim();
         if line.starts_with("```") {
@@ -721,24 +762,31 @@ fn each_example_line_of_the_document_decodes() {
             continue;
         }
         lines += 1;
-        let request = ["{\"bind\":", "{\"find\":", "{\"read\":"]
-            .iter()
-            .any(|operation| line.starts_with(operation));
-        if request {
-            assert!(
-                portable_contract::decode_request(line.as_bytes()).is_ok(),
-                "{line}"
-            );
+        let value: Value = serde_json::from_str(line).unwrap();
+        let object = value.as_object().unwrap();
+        let operation = object.keys().next().map(String::as_str);
+        if object.len() == 1 && matches!(operation, Some("bind" | "find" | "read")) {
+            let request = portable_contract::decode_request(line.as_bytes()).unwrap();
+            requests.push(request.request_id().to_owned());
         } else {
-            assert!(
-                decode_answer::<BindAnswer>(line.as_bytes()).is_some()
-                    || decode_answer::<FindAnswer>(line.as_bytes()).is_some()
-                    || decode_answer::<ReadAnswer>(line.as_bytes()).is_some(),
-                "{line}"
-            );
+            let bind: BindAnswer = round_trip(line);
+            if let BindBody::Bound { .. } = bind.body {
+                assert_eq!(bind.request_id, requests.last().cloned(), "{line}");
+                bound += 1;
+            } else {
+                for find in [true, false] {
+                    let refused = if find {
+                        decode_answer::<FindAnswer>(line.as_bytes()).map(|answer| answer.request_id)
+                    } else {
+                        decode_answer::<ReadAnswer>(line.as_bytes()).map(|answer| answer.request_id)
+                    };
+                    assert_eq!(refused, Some(bind.request_id.clone()), "{line}");
+                }
+            }
         }
     }
     assert_eq!(lines, 5, "the document's example lines");
+    assert_eq!(bound, 1, "the document's bound answer");
 }
 
 #[test]
@@ -746,11 +794,8 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[["notes",["find"],true],{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
-    let BindBody::Bound { capabilities, .. } = bound.body else {
-        panic!("a bound answer decodes as bound")
-    };
     assert_eq!(
-        capabilities,
+        capabilities(bound),
         vec![Capability {
             source: "memory".to_owned(),
             operations: vec![Operation::Read],
@@ -761,12 +806,6 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
 
 #[test]
 fn a_marker_object_is_no_gap_freshness_or_provenance_label() {
-    let marker = |word: &str| {
-        format!(
-            r#"{{"$serde_json::private::RawValue":{}}}"#,
-            serde_json::to_string(&format!("\"{word}\"")).unwrap()
-        )
-    };
     for report in [
         format!(
             r#"{{"source":"memory","outcome":"partial","gap":{},"freshness":"current"}}"#,
@@ -797,4 +836,288 @@ fn a_held_refusal_that_is_not_a_string_and_a_word_that_is_no_unicode_are_not_dec
     assert_eq!(decode_answer::<BindAnswer>(bind), None);
     let surrogate = br#"{"request_id":"r-1","outcome":"missing\ud800"}"#;
     assert_eq!(decode_answer::<ReadAnswer>(surrogate), None);
+}
+
+#[test]
+fn the_debug_form_of_a_bound_answer_holds_no_handle_and_no_workspace_id() {
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"handle-9c1f","capabilities":[{"source":"memory","operations":["find"]}],"scope":{"workspace":"ws-secret-7","principal":"p-1"}}"#,
+    );
+    let shown = format!("{bound:?} {bound:#?}");
+    assert!(!shown.contains("handle-9c1f"), "{shown}");
+    assert!(!shown.contains("ws-secret-7"), "{shown}");
+    for kept in [
+        "b-1",
+        "version: 1",
+        "memory",
+        "p-1",
+        "handle: redacted",
+        "workspace: redacted",
+    ] {
+        assert!(shown.contains(kept), "{kept} in {shown}");
+    }
+    let refused: BindAnswer =
+        decoded(r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1]}"#);
+    let shown = format!("{refused:?}");
+    assert!(
+        shown.contains("UnsupportedVersion") && shown.contains("[1]"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone() {
+    let bound =
+        r#""version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}"#;
+    let refused: BindAnswer = decoded(&format!(
+        r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1],{bound}}}"#
+    ));
+    assert_eq!(
+        refused.body,
+        BindBody::Refused {
+            refusal: Refusal::UnsupportedVersion,
+            versions: Some(vec![1])
+        }
+    );
+    let misshapen_versions = format!(
+        r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"a"],{bound}}}"#
+    );
+    assert_eq!(
+        decode_answer::<BindAnswer>(misshapen_versions.as_bytes()).map(|answer| answer.body),
+        Some(BindBody::Refused {
+            refusal: Refusal::UnsupportedVersion,
+            versions: None
+        })
+    );
+    let find: FindAnswer =
+        decoded(r#"{"request_id":"r-1","refusal":"malformed_request","results":[],"sources":[]}"#);
+    assert_eq!(
+        find.body,
+        FindBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    );
+    let read: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","refusal":"malformed_request","outcome":"missing"}"#);
+    assert_eq!(
+        read.body,
+        ReadBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    );
+}
+
+#[test]
+fn a_refusal_beside_a_whole_body_reads_as_a_refusal_in_either_order() {
+    let bound =
+        r#""version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}"#;
+    for line in [
+        format!(r#"{{"request_id":"b-1",{bound},"refusal":"daemon_unreachable"}}"#),
+        format!(r#"{{"refusal":"daemon_unreachable","request_id":"b-1",{bound}}}"#),
+    ] {
+        let bind: BindAnswer = decoded(&line);
+        assert_eq!(
+            bind.body,
+            BindBody::Refused {
+                refusal: Refusal::DaemonUnreachable,
+                versions: None
+            },
+            "{line}"
+        );
+    }
+    let found: FindAnswer = decoded(
+        r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1}],"sources":[],"refusal":"malformed_request"}"#,
+    );
+    assert_eq!(
+        found.body,
+        FindBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    );
+    let read: ReadAnswer = decoded(
+        r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":2,"refusal":"malformed_request"}"#,
+    );
+    assert_eq!(
+        read.body,
+        ReadBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    );
+}
+
+#[test]
+fn a_request_id_that_is_not_a_string_makes_the_line_undecodable() {
+    let bound =
+        r#""version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}"#;
+    let found = r#""results":[],"sources":[]"#;
+    let missing = r#""outcome":"missing""#;
+    for id in ["[]", "{}", "null", "7"] {
+        let bind = format!(r#"{{"request_id":{id},{bound}}}"#);
+        assert_eq!(decode_answer::<BindAnswer>(bind.as_bytes()), None, "{bind}");
+        let find = format!(r#"{{"request_id":{id},{found}}}"#);
+        assert_eq!(decode_answer::<FindAnswer>(find.as_bytes()), None, "{find}");
+        let read = format!(r#"{{"request_id":{id},{missing}}}"#);
+        assert_eq!(decode_answer::<ReadAnswer>(read.as_bytes()), None, "{read}");
+    }
+    let anonymous = r#"{"refusal":"malformed_request"}"#;
+    assert_eq!(decoded::<BindAnswer>(anonymous).request_id, None);
+    assert_eq!(decoded::<FindAnswer>(anonymous).request_id, None);
+    assert_eq!(decoded::<ReadAnswer>(anonymous).request_id, None);
+}
+
+#[test]
+fn an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_one_line() {
+    let compact: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":2}"#);
+    let spaced: ReadAnswer = decoded(
+        " \t{ \"revision\" : 2 , \"key\" : \"k\" ,\t\"outcome\" : \"changed\" , \"request_id\" : \"r-1\" }\r\n",
+    );
+    assert_eq!(spaced, compact);
+    let compact: FindAnswer = decoded(
+        r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+    );
+    let spaced: FindAnswer = decoded(
+        r#" { "sources" : [ { "freshness" : "current" , "outcome" : "complete" , "source" : "memory" } ] , "results" : [ ] , "request_id" : "r-1" } "#,
+    );
+    assert_eq!(spaced, compact);
+    let line = r#"{"request_id":"r-1","outcome":"missing"}"#;
+    for bad in [
+        format!("{line}{line}"),
+        format!("{line}x"),
+        format!("{line}\n{line}"),
+        line.replace(r#","outcome""#, ",\n\"outcome\""),
+    ] {
+        assert_eq!(decode_answer::<ReadAnswer>(bad.as_bytes()), None, "{bad:?}");
+    }
+    let mut invalid = br#"{"request_id":"r-1","outcome":"missing","later":"?"}"#.to_vec();
+    let mark = invalid.iter().position(|byte| *byte == b'?').unwrap();
+    invalid[mark] = 0xff;
+    assert_eq!(decode_answer::<ReadAnswer>(&invalid), None);
+}
+
+#[test]
+fn every_member_a_provider_encodes_decodes_back() {
+    let bound = BindAnswer {
+        request_id: Some("b-1".to_owned()),
+        body: BindBody::Bound {
+            version: 1,
+            handle: "h".to_owned(),
+            capabilities: vec![Capability {
+                source: "notes".to_owned(),
+                operations: vec![Operation::Find, Operation::Read],
+                candidates: true,
+            }],
+            scope: BindingScope {
+                workspace: "ws".to_owned(),
+                principal: "p".to_owned(),
+            },
+        },
+    };
+    let refused = BindAnswer {
+        request_id: Some("b-2".to_owned()),
+        body: BindBody::Refused {
+            refusal: Refusal::UnsupportedVersion,
+            versions: Some(vec![1]),
+        },
+    };
+    for answer in [bound, refused] {
+        let line = serde_json::to_string(&answer).unwrap();
+        assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+    }
+    let found = FindAnswer {
+        request_id: Some("r-1".to_owned()),
+        body: FindBody::Found {
+            results: vec![FindResult {
+                source: "memory".to_owned(),
+                key: "k".to_owned(),
+                revision: 4,
+                label: Some(Label::Outdated),
+            }],
+            sources: vec![SourceReport {
+                source: "memory".to_owned(),
+                coverage: Coverage::Partial {
+                    gap: Gap::ReadInterrupted,
+                    freshness: Freshness::Stale,
+                },
+            }],
+        },
+    };
+    let line = serde_json::to_string(&found).unwrap();
+    assert_eq!(decode_answer(line.as_bytes()), Some(found), "{line}");
+    let content = ReadAnswer {
+        request_id: Some("r-2".to_owned()),
+        body: ReadBody::Answered(ReadOutcome::Content {
+            revision: 4,
+            content: MemoryContent {
+                category: "c".to_owned(),
+                summary: "s".to_owned(),
+                rationale: "r".to_owned(),
+            },
+            provenance: Provenance {
+                source_kind: "k".to_owned(),
+                lineage: "l".to_owned(),
+                label: Some(Label::Inferred),
+                scope: Scope::Workspace,
+            },
+        }),
+    };
+    let changed = ReadAnswer {
+        request_id: Some("r-3".to_owned()),
+        body: ReadBody::Answered(ReadOutcome::Changed {
+            key: "k2".to_owned(),
+            revision: 5,
+        }),
+    };
+    for answer in [content, changed] {
+        let line = serde_json::to_string(&answer).unwrap();
+        assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+    }
+}
+
+#[test]
+fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_without_them() {
+    let denied =
+        r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}"#;
+    let with_gap = denied.replace(r#""denied""#, r#""denied","gap":null"#);
+    assert_eq!(
+        decoded::<FindAnswer>(&with_gap),
+        decoded::<FindAnswer>(denied)
+    );
+    let missing = r#"{"request_id":"r-1","outcome":"missing"}"#;
+    let with_scope = missing.replace(r#""missing""#, r#""missing","provenance":{"scope":null}"#);
+    assert_eq!(
+        decoded::<ReadAnswer>(&with_scope),
+        decoded::<ReadAnswer>(missing)
+    );
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"a","operations":["find"],"candidates":null},{"source":"b","operations":{}},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    assert_eq!(
+        capabilities(bound),
+        vec![Capability {
+            source: "memory".to_owned(),
+            operations: vec![Operation::Read],
+            candidates: false,
+        }]
+    );
+}
+
+#[test]
+fn an_escape_of_an_unpaired_surrogate_is_read_only_where_the_client_reads_it() {
+    let template = r#"{"request_id":"r-1","outcome":"missing",EXTRA}"#;
+    let direct = template.replace("EXTRA", r#""later\ud800":1"#);
+    assert_eq!(decode_answer::<ReadAnswer>(direct.as_bytes()), None);
+    let nested = template.replace("EXTRA", r#""later":{"name\ud800":"\udc00"}"#);
+    assert_eq!(read_outcome(decoded(&nested)), ReadOutcome::Missing);
+    let paired: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"changed","key":"\ud83d\ude00","revision":1}"#);
+    assert_eq!(
+        read_outcome(paired),
+        ReadOutcome::Changed {
+            key: "\u{1f600}".to_owned(),
+            revision: 1
+        }
+    );
+    let operation = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["f\ud800","read"]}],"scope":{"workspace":"ws","principal":"p"}}"#;
+    assert_eq!(decode_answer::<BindAnswer>(operation.as_bytes()), None);
 }

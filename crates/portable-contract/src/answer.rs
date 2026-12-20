@@ -8,27 +8,44 @@ use serde_json::{Map, Value};
 
 use crate::{MAX_LINE_BYTES, Operation};
 
-/// Decodes one answer line, given with or without its newline; `None` when the line is over [`MAX_LINE_BYTES`]
-/// with its newline or is not an answer of this type. A client discards such a line.
+/// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
+/// bytes or more before its line feed, holds a line feed within it, or is not an answer of this type. A client
+/// discards such a line. A client decodes answers with this function from the line's own bytes: the derived
+/// `Deserialize` of the answer types is its last step and keeps none of the rules below.
 ///
-/// The decoder treats unknown members as opaque at every depth and substitutes `null` for an object or list
-/// whose JSON type differs from the field's shape. An object that repeats a defined member makes the line
-/// undecodable.
+/// Unknown members are passed over unread at every depth. An object or a list where a scalar is defined, a
+/// scalar where an object or a list is defined, and a number no JSON value holds read as `null`. A defined string
+/// that is no Unicode text, a defined member that appears twice, and a present `request_id` or `refusal` that is
+/// not a string make the line undecodable. A line that holds a string `refusal` is read from `request_id`,
+/// `refusal` and `versions` alone, and `versions` that do not decode read as absent.
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES {
+    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
         return None;
     }
-    let known = known_members(std::str::from_utf8(line).ok()?, T::SHAPE)?;
-    if known
-        .get("refusal")
-        .is_some_and(|refusal| !refusal.is_string())
-    {
+    let mut known = known_members(std::str::from_utf8(line).ok()?, T::SHAPE)?;
+    let members = known.as_object_mut()?;
+    if members.get("request_id").is_some_and(|id| !id.is_string()) {
         return None;
+    }
+    if let Some(refusal) = members.get("refusal") {
+        if !refusal.is_string() {
+            return None;
+        }
+        // No member beside these makes a refusal read as another answer, and versions that do not decode are
+        // no value.
+        members.retain(|name, _| matches!(name.as_str(), "request_id" | "refusal" | "versions"));
+        if members
+            .get("versions")
+            .is_some_and(|versions| Vec::<u32>::deserialize(versions).is_err())
+        {
+            members.remove("versions");
+        }
     }
     serde_json::from_value(known).ok()
 }
 
+/// One of the three answer types, `BindAnswer`, `FindAnswer` and `ReadAnswer`; no other crate implements it.
 pub trait Answer: DeserializeOwned + Sealed {}
 
 impl Answer for BindAnswer {}
@@ -36,6 +53,7 @@ impl Answer for FindAnswer {}
 impl Answer for ReadAnswer {}
 
 pub trait Sealed {
+    /// Every member the type's `Deserialize` reads, at every depth; it changes together with the type.
     const SHAPE: &'static Shape;
 }
 
@@ -188,8 +206,8 @@ pub enum Refusal {
     ReservedPathPresent,
     DaemonUnreachable,
     AlreadyBound,
-    /// Decoded from a refusal word this crate does not know, which a client reads as not retryable. It is never
-    /// encoded.
+    /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
+    /// `malformed_request`; a client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -209,7 +227,7 @@ pub struct BindAnswer {
     pub body: BindBody,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BindBody {
     /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
@@ -230,6 +248,31 @@ pub enum BindBody {
     },
 }
 
+/// The debug form prints a fixed word for the handle, which a diagnostic never holds.
+impl std::fmt::Debug for BindBody {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused { refusal, versions } => formatter
+                .debug_struct("Refused")
+                .field("refusal", refusal)
+                .field("versions", versions)
+                .finish(),
+            Self::Bound {
+                version,
+                capabilities,
+                scope,
+                ..
+            } => formatter
+                .debug_struct("Bound")
+                .field("version", version)
+                .field("handle", &format_args!("redacted"))
+                .field("capabilities", capabilities)
+                .field("scope", scope)
+                .finish(),
+        }
+    }
+}
+
 /// A source the build serves and the operations it serves there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
@@ -242,10 +285,21 @@ pub struct Capability {
 }
 
 /// The scope a binding grants: one workspace, as one principal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BindingScope {
     pub workspace: String,
     pub principal: String,
+}
+
+/// The debug form prints a fixed word for the workspace id, which a diagnostic never holds.
+impl std::fmt::Debug for BindingScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BindingScope")
+            .field("workspace", &format_args!("redacted"))
+            .field("principal", &self.principal)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,8 +350,8 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The results are those that the provider's own ranking of every source record visible to the binding
-    /// gives at the request's limit.
+    /// The source's results are those that the provider's own ranking of every record visible to the binding,
+    /// of every requested source, places within the request's limit.
     Complete {
         #[serde(deserialize_with = "word")]
         freshness: Freshness,
@@ -310,8 +364,8 @@ pub enum Coverage {
         #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// Bind's `sources` does not list the source, the build does not serve it, or the build serves it for
-    /// another operation than Find.
+    /// Bind's `sources` does not list the source, the build does not serve it or serves it for another operation
+    /// than Find, or, for every source, the handle is unknown, no Bind came first or the binding allows no Find.
     Denied,
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
