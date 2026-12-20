@@ -1,5 +1,5 @@
 {
-  "name": "bind answers the highest version both sides serve, and the binding serves the capabilities it lists",
+  "name": "bind answers a version both sides serve, and the binding serves the capabilities it lists",
   "capability": {"source": "memory", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},

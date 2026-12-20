@@ -19,6 +19,9 @@ use serde_json::{Map, Value};
 
 use crate::case::MAX_DIRECTORY_NAME_BYTES;
 
+/// The source of every memory a case puts.
+pub(crate) const MEMORY_SOURCE: &str = "memory";
+
 /// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
 pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
 

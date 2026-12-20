@@ -1,6 +1,6 @@
 {
   "name": "a find or a read that names a project, a user or a harness is refused, and so is a find that carries candidates",
-  "capability": {"source": "memory", "operation": "find"},
+  "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "bravo", "rationale": "the memory the refused requests aim at", "writer": "agent:pi", "lineage": "kept"}},

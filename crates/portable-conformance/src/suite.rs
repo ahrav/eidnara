@@ -21,16 +21,13 @@ use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, Needed, ReadCall,
     ReadExpect, ReadWord, Step, load_cases,
 };
-use crate::provider::{Memory, Provider, ProviderError, Sent, Statement, Stored};
+use crate::provider::{MEMORY_SOURCE, Memory, Provider, ProviderError, Sent, Statement, Stored};
 
 /// The handle the suite sends on a gateway that holds no binding. No provider issues it.
 pub const NO_BINDING: &str = "conformance-no-binding";
 
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
-
-/// The source of every memory a case puts.
-pub const MEMORY_SOURCE: &str = "memory";
 
 /// The longest root a provider may open: room for `/` and a directory name of at most 255 bytes, the case
 /// format's bound, within the contract's directory bound.

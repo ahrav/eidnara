@@ -1,6 +1,6 @@
 {
   "name": "a second bind on a gateway is refused and leaves the first binding serving",
-  "capability": {"source": "memory", "operation": "find"},
+  "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},

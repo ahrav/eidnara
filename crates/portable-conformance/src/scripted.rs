@@ -3,11 +3,13 @@
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records.
-//! It differs from a real build where the contract is silent: its keys have another shape, its revisions start
-//! above 1 and skip numbers, and its handles count up rather than being drawn at random. It serves no write of the
-//! contract; `seed` is its test path, and nothing it holds outlives the process.
+//! It differs from a real build where the contract is silent: its keys have another shape, and its revisions
+//! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
+//! holds outlives the process.
 
+use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, Hasher};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -19,9 +21,8 @@ use portable_contract::{
 };
 
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    MEMORY_SOURCE, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
-use crate::suite::MEMORY_SOURCE;
 
 /// A source served from derived state: a copy of the workspace's memory that Find searches, and that answers
 /// `stale` while a case holds it behind its records.
@@ -34,11 +35,12 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
 
-/// The first revision the provider gives, and the step between two it gives.
+/// The base of the revisions the provider gives, and the step between two values of its count.
 const FIRST_REVISION: u64 = 100_003;
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
+#[derive(Debug)]
 pub struct ScriptedProvider {
     capabilities: Vec<Capability>,
     store: Store,
@@ -61,13 +63,14 @@ struct Row {
     live: bool,
 }
 
+#[derive(Debug)]
 struct Binding {
     handle: String,
     owner: Owner,
     request: BindRequest,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Store {
     scan_bound: usize,
     owners: HashMap<String, Owner>,
@@ -83,7 +86,7 @@ struct Store {
 }
 
 impl ScriptedProvider {
-    /// A provider that lists Find and Read on [`MEMORY_SOURCE`] and Find on [`DERIVED_SOURCE`].
+    /// A provider that lists Find and Read on `memory` and Find on [`DERIVED_SOURCE`].
     #[must_use]
     pub fn new() -> Self {
         let derived = Capability {
@@ -104,7 +107,7 @@ impl ScriptedProvider {
     fn listing(capabilities: Vec<Capability>) -> Self {
         Self {
             capabilities,
-            store: Store::default(),
+            store: Store::opened(DEFAULT_SCAN_BOUND),
         }
     }
 
@@ -114,21 +117,19 @@ impl ScriptedProvider {
         })
     }
 
-    /// The binding the gateway holds, when the request names its handle and the host allowed the operation.
-    fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
-        self.store
-            .gateways
-            .get(gateway)
-            .filter(|binding| binding.handle == handle && binding.request.allows(operation))
+    /// The binding the gateway holds, when the request names its handle.
+    fn binding(&self, gateway: &str, handle: &str) -> Option<&Binding> {
+        (self.store.gateways.get(gateway)).filter(|binding| binding.handle == handle)
     }
 
     /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them.
     fn serves(&self, binding: &Binding, source: &str, operation: Operation) -> bool {
-        binding
-            .request
-            .sources
-            .iter()
-            .any(|allowed| allowed == source)
+        binding.request.allows(operation)
+            && binding
+                .request
+                .sources
+                .iter()
+                .any(|allowed| allowed == source)
             && self.lists(source, operation)
     }
 
@@ -140,6 +141,39 @@ impl ScriptedProvider {
 
     fn revision(&mut self) -> u64 {
         FIRST_REVISION + REVISION_STEP * self.give()
+    }
+
+    /// The source's coverage, and the binding's rows of the source read up to the scan bound.
+    fn scan(&self, binding: &Binding, source: &str, query: &str) -> (Coverage, Vec<&Row>) {
+        let behind = self
+            .store
+            .behind
+            .as_ref()
+            .filter(|_| source == DERIVED_SOURCE);
+        let freshness = if behind.is_some() {
+            Freshness::Stale
+        } else {
+            Freshness::Current
+        };
+        // A query with no term matches nothing, so it reads no row.
+        if query_terms(query).is_empty() {
+            return (Coverage::Complete { freshness }, Vec::new());
+        }
+        if self.store.unavailable {
+            return (Coverage::Unavailable, Vec::new());
+        }
+        let rows = behind.unwrap_or(&self.store.rows);
+        let mut visible = rows.iter().filter(|row| row.visible_to(&binding.owner));
+        let read = visible.by_ref().take(self.store.scan_bound).collect();
+        let coverage = if visible.next().is_some() {
+            Coverage::Partial {
+                gap: Gap::ScanBound,
+                freshness,
+            }
+        } else {
+            Coverage::Complete { freshness }
+        };
+        (coverage, read)
     }
 
     fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
@@ -182,6 +216,38 @@ fn decode(line: &[u8]) -> Result<Request, Option<String>> {
     decode_request(line).map_err(|Malformed { request_id }| request_id)
 }
 
+impl Owner {
+    /// The memory a workspace reaches: the project's where the workspace is stated to be the existing project at
+    /// its directory, else its own. A directory with no such statement identifies nothing.
+    fn of(workspace: &str, directory: Option<&String>, existing_project: bool) -> Self {
+        match directory {
+            Some(directory) if existing_project => Self::Project(directory.clone()),
+            _ => Self::Workspace(workspace.to_owned()),
+        }
+    }
+}
+
+impl Store {
+    fn opened(scan_bound: usize) -> Self {
+        Self {
+            scan_bound,
+            ..Self::default()
+        }
+    }
+}
+
+/// 256 bits, independent of Bind's inputs, from hasher keys that the standard library seeds from the operating
+/// system's random source, written as 64 hexadecimal digits.
+fn random_handle() -> String {
+    (0..4_u64)
+        .map(|word| {
+            let mut hasher = RandomState::new().build_hasher();
+            hasher.write_u64(word);
+            format!("{:016x}", hasher.finish())
+        })
+        .collect()
+}
+
 fn now_ms() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| {
@@ -195,10 +261,7 @@ impl Provider for ScriptedProvider {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.store = Store {
-            scan_bound: scan_bound.map_or(DEFAULT_SCAN_BOUND, |bound| bound as usize),
-            ..Store::default()
-        };
+        self.store = Store::opened(scan_bound.map_or(DEFAULT_SCAN_BOUND, |bound| bound as usize));
         Ok(Opened { root: ROOT.into() })
     }
 
@@ -210,10 +273,7 @@ impl Provider for ScriptedProvider {
                 existing_project,
                 resolves,
             } => {
-                let owner = match directory {
-                    Some(directory) if *existing_project => Owner::Project(directory.clone()),
-                    _ => Owner::Workspace(workspace.clone()),
-                };
+                let owner = Owner::of(workspace, directory.as_ref(), *existing_project);
                 if *resolves {
                     self.store.directories.extend(directory.clone());
                 }
@@ -308,19 +368,20 @@ impl Provider for ScriptedProvider {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let owner = match &request.directory {
-            Some(directory) if request.existing_project => {
-                if !self.store.directories.contains(directory) {
-                    return refused(Refusal::DirectoryUnresolved, None);
-                }
-                Owner::Project(directory.clone())
-            }
-            _ => Owner::Workspace(request.workspace.clone()),
-        };
+        let owner = Owner::of(
+            &request.workspace,
+            request.directory.as_ref(),
+            request.existing_project,
+        );
+        if let Owner::Project(directory) = &owner
+            && !self.store.directories.contains(directory)
+        {
+            return refused(Refusal::DirectoryUnresolved, None);
+        }
         if self.store.unavailable {
             return refused(Refusal::DaemonUnreachable, None);
         }
-        let handle = format!("scripted-binding-{}", self.give());
+        let handle = random_handle();
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -365,20 +426,21 @@ impl Provider for ScriptedProvider {
         if request.candidates.is_some() {
             return refused(Some(request.request_id));
         }
-        let binding = self.binding(gateway, &request.handle, Operation::Find);
+        let binding = self.binding(gateway, &request.handle);
         let mut read = Vec::new();
-        let sources = (request.sources.iter())
-            .map(|source| {
-                let coverage = match binding {
-                    Some(binding) if self.serves(binding, source, Operation::Find) => {
-                        self.scan(binding, source, &request.query, &mut read)
-                    }
-                    _ => Coverage::Denied,
-                };
-                let source = source.clone();
-                SourceReport { source, coverage }
-            })
-            .collect();
+        let mut sources = Vec::new();
+        for source in &request.sources {
+            let coverage = match binding {
+                Some(binding) if self.serves(binding, source, Operation::Find) => {
+                    let (coverage, rows) = self.scan(binding, source, &request.query);
+                    read.extend(rows.into_iter().map(|row| (source.as_str(), row)));
+                    coverage
+                }
+                _ => Coverage::Denied,
+            };
+            let source = source.clone();
+            sources.push(SourceReport { source, coverage });
+        }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         read.retain(|(_, row)| {
             let content = &row.memory.content;
@@ -439,7 +501,7 @@ impl Provider for ScriptedProvider {
         };
         // `denied` is decided from the binding alone, before any row is looked at.
         let binding = self
-            .binding(gateway, &request.handle, Operation::Read)
+            .binding(gateway, &request.handle)
             .filter(|binding| self.serves(binding, &request.source, Operation::Read));
         let outcome = match binding {
             None => ReadOutcome::Denied,
@@ -475,50 +537,5 @@ impl Provider for ScriptedProvider {
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.store.gateways.remove(gateway);
         Ok(())
-    }
-}
-
-impl ScriptedProvider {
-    /// Reads the binding's rows of one source up to the scan bound into `read`, and reports the source's coverage.
-    fn scan<'s>(
-        &'s self,
-        binding: &Binding,
-        source: &'s str,
-        query: &str,
-        read: &mut Vec<(&'s str, &'s Row)>,
-    ) -> Coverage {
-        let behind = self
-            .store
-            .behind
-            .as_ref()
-            .filter(|_| source == DERIVED_SOURCE);
-        let freshness = if behind.is_some() {
-            Freshness::Stale
-        } else {
-            Freshness::Current
-        };
-        // A query with no term matches nothing, so it reads no row.
-        if query_terms(query).is_empty() {
-            return Coverage::Complete { freshness };
-        }
-        if self.store.unavailable {
-            return Coverage::Unavailable;
-        }
-        let rows = behind.unwrap_or(&self.store.rows);
-        let mut visible = rows.iter().filter(|row| row.visible_to(&binding.owner));
-        read.extend(
-            visible
-                .by_ref()
-                .take(self.store.scan_bound)
-                .map(|row| (source, row)),
-        );
-        if visible.next().is_some() {
-            Coverage::Partial {
-                gap: Gap::ScanBound,
-                freshness,
-            }
-        } else {
-            Coverage::Complete { freshness }
-        }
     }
 }

@@ -29,8 +29,7 @@ pub use provider::{
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
-    CaseReport, CaseResult, MEMORY_SOURCE, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run,
-    run_dir,
+    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
