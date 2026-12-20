@@ -13,7 +13,7 @@ use crate::{Daemon, Gateway, MEMORY_SOURCE, Received};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use = "after `Served::Lost` the process exits with status 1"]
+#[must_use = "a gateway that ended `Lost` serves no later request, so its caller ends"]
 pub enum Served {
     /// The input ended, and each of its lines was answered.
     Ended,
@@ -29,9 +29,8 @@ pub enum Served {
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
 /// refused with the request id it yielded. Bind, Find and Read are the gateway's own; `output` receives nothing but
-/// answers. Once a Find or a Read finds the daemon lost, its connection ended with time left or its root refused,
-/// the request answers `unavailable`, that answer is written, and `serve` returns [`Served::Lost`], so its caller
-/// exits.
+/// answers. Once a Find or a Read finds the daemon lost, its connection ended or its root refused, that request's
+/// answer is written and `serve` returns [`Served::Lost`] with no further line read, so its caller exits.
 ///
 /// `log` receives one JSON object on a line for each answer: the event `answered`, the request id as a JSON string
 /// where the line yielded one, the outcome word and the microseconds from the receive instant to the answer's
@@ -195,7 +194,7 @@ async fn answer<D: Daemon>(
 }
 
 /// The word a refusal, a coverage or a Read's outcome other than its content carries on the line.
-fn word(value: &impl Serialize) -> String {
+pub(crate) fn word(value: &impl Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(word)) => word,
         Ok(value) => value["outcome"].as_str().unwrap_or("unknown").to_owned(),
@@ -276,8 +275,8 @@ mod tests {
         assert_eq!(lines(b"\n\n".as_slice()).0, [(0, true), (0, true)]);
     }
 
-    /// A line three times the bound is discarded holding no more than the bound's 16,777,216 bytes; a reader that
-    /// kept the whole line before it refused it would hold 2^26.
+    /// A line three times the bound is discarded while the buffer the reader is given holds no more than the bound's
+    /// 16,777,216 bytes; a reader that read the whole line into it before it refused the line would hold 2^26.
     #[test]
     fn a_line_over_the_bound_is_discarded_in_bounded_memory() {
         let over = std::io::repeat(b'x').take(3 * 16_777_216);

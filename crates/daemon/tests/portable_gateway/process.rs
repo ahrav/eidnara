@@ -304,8 +304,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
 /// PC3, C6 and K9: once the daemon is stopped under the process, a line that does not parse, a line over the bound
 /// and a Find or a Read body that names a project, a user or a harness are still refused with
 /// `malformed_request`, each with the request id its line yielded, and the process serves on, so none of them
-/// reached the daemon. The next Read answers `unavailable`, and the process exits 1 without answering the line
-/// behind it.
+/// reached the daemon. The next Read answers `unavailable`, and the process exits 1 with its input still open.
 #[tokio::test]
 async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once() {
     let mut daemon = Daemon::start().await;
@@ -334,14 +333,25 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
         );
     }
 
-    // One write, so the line behind the Read is in the pipe before the process can exit.
-    let lost = read("r-lost", &handle, "k", 1);
-    let after = find("f-after", &handle, "term");
-    process.send(format!("{lost}\n{after}").as_bytes());
+    // The input stays open: a process that reads on behind the loss would wait here.
+    process.send(read("r-lost", &handle, "k", 1).to_string().as_bytes());
     assert_eq!(
         process.answer(),
         json!({"request_id": "r-lost", "outcome": "unavailable"})
     );
+    let deadline = Instant::now() + WAIT;
+    while process
+        .child
+        .try_wait()
+        .expect("the process's status")
+        .is_none()
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the process waited for input behind the loss"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
     assert!(stderr.contains("daemon_lost"), "{stderr}");
@@ -428,6 +438,9 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
     assert!(unmarked.stdout.is_empty());
+    let absent =
+        |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
+    assert!(absent(&unmarked), "{unmarked:?}");
     assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let marker = root.join("eidnara").join("portable-seeding.marker");
     let target = root.join("a-regular-file");
@@ -435,6 +448,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     std::os::unix::fs::symlink(&target, &marker).expect("a link at the marker's name");
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
+    assert!(absent(&linked), "{linked:?}");
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
 
@@ -535,7 +549,9 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
             stderr.contains("| gateway [--scan-bound <rows>] | gateway --seed <statement-json> |")
         );
         assert!(
-            !stderr.contains("ws-") && !stderr.contains("zebra"),
+            ["ws-", "zebra", "verbose", "extra"]
+                .iter()
+                .all(|text| !stderr.contains(text)),
             "{stderr}"
         );
     }
@@ -569,6 +585,21 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         .expect("the data root")
         .count();
     assert_eq!(entries, 0, "the process wrote under its data root");
+}
+
+/// A process whose input cannot be read exits 3, so status 1 stays the mark of a lost daemon.
+#[test]
+fn a_process_that_cannot_read_its_input_exits_3() {
+    let root = tempfile::tempdir().expect("a data root");
+    let directory = std::fs::File::open(root.path()).expect("a directory, which no read reads");
+    let output = gateway_command(root.path(), &[])
+        .stdin(directory)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("eidnara-host gateway runs");
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert!(output.stdout.is_empty());
 }
 
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through

@@ -194,7 +194,11 @@ impl Scripted {
         }
         if step.took >= limit {
             self.clock.pass(limit);
-            return Err(CallFailed::Answered);
+            return Err(if step.lost {
+                CallFailed::Unanswered
+            } else {
+                CallFailed::Answered
+            });
         }
         self.clock.pass(step.took);
         if step.lost {
@@ -1386,20 +1390,26 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// K9 through `serve`: a Find or a Read whose call finds the connection ended, or the route's root refused, answers
-/// `unavailable`, and `serve` returns `Lost` behind that answer without reading the line after it; a call the
-/// daemon answers with an error, or one that outlasts its limit, leaves the connection standing, and the line
-/// after it is served.
+/// K9 through `serve`: a Find or a Read whose call finds the connection ended, also as its budget ends, or the
+/// route's root refused, answers `unavailable`, and `serve` returns `Lost` behind that answer without reading the
+/// line after it; a call the daemon answers with an error, or one that outlasts its limit with the connection
+/// standing, ends nothing, and the line after it is served.
 #[tokio::test]
 async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
     let found = Request::Find(find_request("h", "alpha", 2, 1000));
     let read_line = Request::Read(read_request("h", "m-1", 1, 1000));
     let unknown = Request::Read(read_request("not-the-handle", "m-1", 1, 1000));
     let refused_root = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    // A connection that ends as the call's limit, and with it the budget, runs out.
+    let late = Step {
+        took: Duration::from_secs(5),
+        ..lost(Kind::Read)
+    };
     let cases = [
         (&found, lost(Kind::Read), Served::Lost),
         (&read_line, lost(Kind::Chain), Served::Lost),
         (&found, read(0, Some(refused_root)), Served::Lost),
+        (&found, late, Served::Lost),
         (&found, read(0, None), Served::Ended),
         (&found, read(5000, None), Served::Ended),
         (&read_line, chain(0, None), Served::Ended),
@@ -1418,16 +1428,23 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             format!("{value}\n")
         };
         let input = line(request) + &line(&unknown);
+        let mut rest = input.as_bytes();
         let mut output = Vec::new();
         let served = serve(
             &mut fixture.gateway,
-            input.as_bytes(),
+            &mut rest,
             &mut output,
             std::io::sink(),
         )
         .await
         .unwrap();
         assert_eq!(served, ended, "{input}");
+        let unread = if ended == Served::Lost {
+            line(&unknown)
+        } else {
+            String::new()
+        };
+        assert_eq!(rest, unread.as_bytes(), "a line after the loss was read");
         let answers: Vec<Value> = output
             .split(|&byte| byte == b'\n')
             .filter(|line| !line.is_empty())

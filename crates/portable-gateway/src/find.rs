@@ -250,13 +250,20 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 pub(crate) struct Budget<'a> {
     pub(crate) deadline: Instant,
     pub(crate) clock: &'a Clock,
-    /// Set where a call finds the daemon [`Lost`].
+    /// Set where a call finds the connection ended or the route's root refused, as [`Budget::lose`] and
+    /// [`decoded`] set it.
     pub(crate) lost: &'a AtomicBool,
 }
 
 impl Budget<'_> {
     fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
+    }
+
+    /// Marks the gateway lost and answers [`Lost`], the one way to make one.
+    fn lose(&self) -> Lost {
+        self.lost.store(true, Ordering::Relaxed);
+        Lost(())
     }
 
     /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else
@@ -358,8 +365,8 @@ pub(crate) async fn search<D: Daemon>(
 
 /// The daemon was lost during a Find or a Read: a call's connection ended while the budget lasted, or the daemon no
 /// longer accepts the route's root. The whole Find or Read then answers `unavailable`, on a later call as on the
-/// first, and the gateway is marked lost, so its process exits behind the answer.
-pub(crate) struct Lost;
+/// first. Only [`Budget::lose`] makes one, so the gateway is marked lost behind every one.
+pub(crate) struct Lost(());
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
 /// it, the daemon answers it with an error, or the answer holds no page.
@@ -377,26 +384,27 @@ pub(crate) async fn page<D: Daemon>(
     decoded(budget, answer, Page::well_formed)
 }
 
-/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection ended
-/// with time left or whose root the daemon refuses, which marks the budget's gateway lost.
+/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection
+/// ended with time left or whose root the daemon refuses. A connection that ended with no time left answers as a
+/// call past the budget does, and marks the gateway lost all the same, since no later call reaches the daemon.
 fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
     keep: impl Fn(&T) -> bool,
 ) -> Result<Option<T>, Lost> {
-    let lost = match answer {
+    match answer {
         Ok(body) => match serde_json::from_slice::<T>(&body) {
-            Ok(value) if keep(&value) => return Ok(Some(value)),
-            _ => refuses_root(&body),
+            Ok(value) if keep(&value) => Ok(Some(value)),
+            _ if refuses_root(&body) => Err(budget.lose()),
+            _ => Ok(None),
         },
-        Err(CallFailed::Unanswered) => !budget.left().is_zero(),
-        Err(CallFailed::Answered) => false,
-    };
-    if lost {
-        budget.lost.store(true, Ordering::Relaxed);
-        return Err(Lost);
+        Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(budget.lose()),
+        Err(CallFailed::Unanswered) => {
+            let _ = budget.lose();
+            Ok(None)
+        }
+        Err(CallFailed::Answered) => Ok(None),
     }
-    Ok(None)
 }
 
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its

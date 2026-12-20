@@ -511,8 +511,9 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     }
 }
 
-/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Without
-/// the marker file in the data root's managed directory it refuses with status 1 and writes nothing.
+/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
+/// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
+/// writes nothing.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let written = (|| -> Result<portable_gateway::Written, String> {
         let no_data_root = |_| "no data directory".to_owned();

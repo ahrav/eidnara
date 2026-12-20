@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::identity::tagged_digest;
 use crate::route::{self, Failure, Route, Wire};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, serve::word};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -110,9 +110,10 @@ pub struct Written {
 /// Why a statement may not have been written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
-    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
+    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was written.
     Refused(Refusal),
-    /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
+    /// Nothing was sent, or the daemon answered that it wrote nothing; the words name the daemon's answer or the
+    /// gateway's own reason, such as `seeding_marker_absent`.
     Rejected(String),
     /// The commit may have taken effect; sending the statement again replays it.
     Unknown(String),
@@ -124,12 +125,7 @@ impl fmt::Display for SeedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => {
-                let word = serde_json::to_value(refusal).unwrap_or(Value::Null);
-                write!(
-                    f,
-                    "refused with {}; nothing was sent",
-                    word.as_str().unwrap_or("an unknown word")
-                )
+                write!(f, "refused with {}; nothing was written", word(refusal))
             }
             Self::Rejected(words) => write!(f, "rejected ({words}); nothing was written"),
             Self::Unknown(code) => write!(
@@ -294,7 +290,7 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 }
 
 /// The file whose presence in the data root's managed directory lets the seeding mode act.
-pub const SEEDING_MARKER: &str = "portable-seeding.marker";
+const SEEDING_MARKER: &str = "portable-seeding.marker";
 
 /// The principal and the writer of every statement of the seeding mode. Every principal of a workspace reads the
 /// workspace's whole memory, so a Bind of any principal reads what the mode writes.
@@ -306,12 +302,14 @@ const SEED_SESSION: &str = "portable-seed";
 /// The word of a statement refused for want of the marker file.
 const NO_MARKER: &str = "seeding_marker_absent";
 
-/// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`. A link of that name does not count; a
+/// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
+/// lies under it, so the marker and the daemon belong to one data root. A link of that name does not count; a
 /// link among the directories above it reaches no daemon either, since the internal client opens each directory
 /// on the way to the connection file without following a link.
-fn marked(managed_dir: &Path) -> bool {
-    std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
-        .is_ok_and(|metadata| metadata.is_file())
+fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
+    config.connection_file().starts_with(managed_dir)
+        && std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
+            .is_ok_and(|metadata| metadata.is_file())
 }
 
 /// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
@@ -389,14 +387,15 @@ impl SeedLine {
     }
 
     /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
-    /// as, where the marker file [`SEEDING_MARKER`] stands in `managed_dir`, the managed directory under the data
-    /// root. Without it nothing is sent, and the statement is rejected with `seeding_marker_absent`.
+    /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
+    /// data root that holds the connection file `config` names. Otherwise nothing is sent, and the statement is
+    /// rejected with `seeding_marker_absent`.
     pub async fn seed(
         &self,
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
-        if !marked(managed_dir) {
+        if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
         }
         let bind = BindRequest {

@@ -94,7 +94,7 @@ use subtle::ConstantTimeEq as _;
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
-pub use seed::{SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
+pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 
 use find::Clock;
@@ -363,10 +363,10 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
-    /// Whether the daemon is lost: a call of a Find or a Read found its connection ended with time left, or its
-    /// route's root refused, and the request answered `unavailable`. The internal client does not reconnect, so
-    /// no later call of the gateway reaches the daemon. A call that ends with no time left marks nothing, and the
-    /// next request that reaches the daemon finds it lost.
+    /// Whether the daemon is lost: a call of a Find or a Read found its connection ended, or its route's root
+    /// refused. The internal client does not reconnect, and the daemon refuses every later call on a route whose
+    /// root it refused, so no later call of the gateway is served. The request that found it answered
+    /// `unavailable`, or, where its connection ended with no time left, as a request past its deadline answers.
     pub(crate) fn lost(&self) -> bool {
         self.lost.load(Ordering::Relaxed)
     }
