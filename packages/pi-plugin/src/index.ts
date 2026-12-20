@@ -915,6 +915,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
+            // With no event waiting, the entries already on the branch predate this event.
+            if (typing.waiting.length === 0)
+                typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
             typing.waiting.push({
@@ -956,7 +959,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
         const oldest = typing.waiting[0];
-        if (!oldest) return [];
+        if (!oldest) {
+            typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
+            return [];
+        }
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, oldest.at);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>

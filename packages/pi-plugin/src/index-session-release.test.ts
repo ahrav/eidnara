@@ -694,6 +694,63 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("reads no entry again that was appended while no event waited", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const context = handlerOf(registrations, "context");
+            await input({ type: "input", text: "First.", source: "interactive" }, ctx);
+            branch.push(userEntry("first", "First."));
+            await context({ type: "context", messages: [] }, ctx);
+            // A clock set ahead stamps an entry appended while no event waits.
+            branch.push({
+                ...userEntry("skewed", "An entry stamped ahead of the clock."),
+                timestamp: new Date(Date.now() + 60_000).toISOString(),
+            });
+            await context({ type: "context", messages: [] }, ctx);
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ id }) => id === "expanded")).toEqual([
+                { id: "expanded", role: "user", text: "/release v2" },
+            ]);
+            // Before queuing `/deploy`, the input handler advances the pairing cursor to the leaf.
+            branch.push({
+                ...userEntry("skewed-again", "A second entry stamped ahead of the clock."),
+                timestamp: new Date(Date.now() + 60_000).toISOString(),
+            });
+            await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
+            branch.push(userEntry("deployed", "Deploy from main every Friday."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ id }) => id !== "first" && id !== "expanded")).toEqual([
+                { id: "skewed", role: "user", text: "An entry stamped ahead of the clock." },
+                {
+                    id: "skewed-again",
+                    role: "user",
+                    text: "A second entry stamped ahead of the clock.",
+                },
+                { id: "deployed", role: "user", text: "/deploy" },
+            ]);
+            expect(
+                branch.flatMap((entry) =>
+                    (entry as { type: string }).type === "custom"
+                        ? [(entry as { data: unknown }).data]
+                        : [],
+                ),
+            ).toEqual([
+                { entry: "expanded", text: "/release v2" },
+                { entry: "deployed", text: "/deploy" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("offers the typed text ahead of the first model call, and the run's end sends no second copy", async () => {
         const typed = "/release v2";
         const offeredEarly = Promise.withResolvers<void>();
