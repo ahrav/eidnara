@@ -798,6 +798,17 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("runtime construction failed"), "{stderr}");
     }
+    // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
+    // with the panic's status and answers no state of its own.
+    let output = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("a shell runs eidnara-host stop");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection

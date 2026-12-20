@@ -495,7 +495,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         gateway_error("no data directory, so Bind answers daemon_unreachable");
         PathBuf::new()
     });
-    let runtime = match Runtime::new() {
+    let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
             gateway_error(reason);
@@ -531,7 +531,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         gateway_error("no data directory");
         return 1;
     };
-    let runtime = match Runtime::new() {
+    let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
             gateway_error(reason);
@@ -760,11 +760,21 @@ struct Runtime {
 
 impl Runtime {
     fn new() -> Result<Self, &'static str> {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map(|inner| Runtime { inner })
+            .map_err(|_| "tokio runtime construction failed")
+    }
+
+    /// The runtime of the `gateway` subcommand's two modes: [`Runtime::new`]'s, with a panic of its builder read as
+    /// a build that failed. The other commands build theirs with [`Runtime::new`], whose panic ends the process.
+    fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
+            Self::new()
+                .map(|runtime| runtime.inner)
+                .map_err(std::io::Error::other)
         })
     }
 
