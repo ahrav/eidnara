@@ -212,7 +212,8 @@ pub(crate) enum Chain {
         head_id: String,
         /// The first id of the head's own chain: the record's current key, which Read names.
         head_first_id: String,
-        /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head.
+        /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head and
+        /// which the head's row must then hold.
         head_revision: i64,
         head_live: bool,
     },

@@ -33,7 +33,8 @@ pub(crate) async fn read<D: Daemon>(
 /// row under the current key that lookup names. Where the moved head's read returns no row either, a third lookup
 /// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
 /// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
-/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup.
+/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
+/// head's row at another revision than the lookup it follows names, since one id has one stored revision.
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -43,16 +44,18 @@ async fn answer<D: Daemon>(
     let Resolved::Head {
         head_id,
         current_key,
+        revision,
     } = resolve(daemon, route, budget, &request.key).await?
     else {
         return Some(ReadOutcome::Missing);
     };
     if let Some(row) = head_row(daemon, route, budget, &head_id).await? {
-        return Some(compare(request, current_key, row));
+        return at_revision(request, current_key, revision, row);
     }
     let Resolved::Head {
         head_id: moved,
         current_key,
+        revision,
     } = resolve(daemon, route, budget, &request.key).await?
     else {
         return Some(ReadOutcome::Missing);
@@ -61,7 +64,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     }
     if let Some(row) = head_row(daemon, route, budget, &moved).await? {
-        return Some(compare(request, current_key, row));
+        return at_revision(request, current_key, revision, row);
     }
     let Resolved::Head { head_id: again, .. } =
         resolve(daemon, route, budget, &request.key).await?
@@ -101,15 +104,28 @@ async fn head_row<D: Daemon>(
     }
 }
 
+/// The outcome for the head `row` that a read served after a lookup named the head at `revision`: `None` where the
+/// row stands at another revision, which no state of the store gives, else what [`compare`] answers.
+fn at_revision(
+    request: &ReadRequest,
+    current_key: String,
+    revision: i64,
+    row: Row,
+) -> Option<ReadOutcome> {
+    (row.object.source_revision == revision).then(|| compare(request, current_key, row))
+}
+
 /// What one lookup of a key gives.
 enum Resolved {
     /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
     /// revision lies outside the contract's range.
     Missing,
-    /// The key leads to the live head `head_id`, whose own chain's first id is `current_key`.
+    /// The key leads to the live head `head_id` at the stored `revision`, whose own chain's first id is
+    /// `current_key`.
     Head {
         head_id: String,
         current_key: String,
+        revision: i64,
     },
 }
 
@@ -136,6 +152,7 @@ async fn resolve<D: Daemon>(
             Some(Resolved::Head {
                 head_id,
                 current_key: head_first_id,
+                revision: head_revision,
             })
         }
         Chain::Unresolved | Chain::Unknown => None,

@@ -525,8 +525,9 @@ impl<D: Daemon> Gateway<D> {
     /// the head's content and provenance from that same read. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
-    /// id or more than one row, a chain state the gateway does not know and a lookup that passes its bounds
-    /// answer `unavailable`. Read writes nothing and keeps nothing beyond its answer.
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
+    /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
+    /// nothing and keeps nothing beyond its answer.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
         let binding = self
