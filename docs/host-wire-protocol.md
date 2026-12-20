@@ -3498,7 +3498,7 @@ request order, so a repeated id is answered at each of its positions. For the
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}` | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, and behind `head_live` the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -3506,7 +3506,9 @@ request order, so a repeated id is answered at each of its positions. For the
 and that has no link of its own, `head_revision` its `source_revision`, and
 `head_live` whether no commit has invalidated it: a retired head resolves with
 `head_live: false`. Whether a read surface serves the head is `kernel.read`'s
-to answer. `first_id` is where the walk back from the named id ends: it steps
+to answer: an entry resolves for a hidden head as for a served one, and
+`caution`, below, names a caution only for a head the explicit-search surface
+serves with a label. `first_id` is where the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
 object into it. So an object and the successor that alone corrected it resolve
 to the same entry, an object made by merging several is a first id of its own,
@@ -3515,6 +3517,19 @@ and an object folded into an existing one by a later commit keeps its own
 walk from the head ends, and differs from `first_id` only where the way to the
 head crosses such a merge or fold. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
+
+`caution` is `inferred`, `outdated` or `disputed`: the caution of a live head
+that the explicit-search surface serves with a label, read at the state the
+walks read. It is `disputed` where the head's own latest admission holds the
+head disputed, `outdated` where it holds it stale, and `inferred` otherwise. A
+head the surface serves with no label, a head it hides and a head that is not
+live carry no `caution` member, so its absence does not tell a hidden head
+from one served with no label. `disputed` is also answered where the route
+cannot read the caution: for a head whose id the redactor flags as a secret,
+and for a labeled head whose own admission the build cannot interpret. `caution` is
+a member of the resolved entry and its bytes count toward the reply's byte cap
+below, so at the cutoff an entry with a caution can answer `unresolved` where
+the same entry without one fits.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
