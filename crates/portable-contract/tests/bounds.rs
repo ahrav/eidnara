@@ -119,9 +119,11 @@ fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
             .any(|package| package.starts_with("serde_json "))
     );
     for package in reached {
-        let shown = package
-            .trim_end_matches(" (*)")
-            .trim_end_matches(" (proc-macro)");
-        assert!(!shown.contains(" ("), "{package} resolves to a path");
+        let source = package.split_once(" (").map_or("", |(_, source)| source);
+        let drive = matches!(source.as_bytes().get(1..3), Some(b":\\" | b":/"));
+        assert!(
+            !source.starts_with('/') && !drive,
+            "{package} resolves to a path"
+        );
     }
 }

@@ -380,20 +380,20 @@ source.
   build of release 1 serves says what that build does.
 - **No term.** Which parts of a query count as terms is the provider's. A query in which the provider finds no
   term, such as the empty query, answers no results with `complete` coverage and reads no record.
-- **Coverage.** `complete` is answered only when the results for the source are those, the same entries in the
-  same order, that the provider's own ranking of every record of the source that it serves and that is visible to
-  the binding in that state would give at the request's limit, with the expiry rule applied before the cut. A Find
-  over several sources is ranked and cut once over the whole answer, so for each of them `complete` says that its
-  results are its entries of that one ranking and that no record of the source that ranks above the answer's last
-  result is left out. A provider that cannot vouch for this answers `partial` with the one gap of the first cause
-  it met, and may do so even where the results happen to be equal. How a provider comes to vouch is its own;
-  reading every visible record is one way. The query with no term and the host-supplied candidates are cases of
-  this rule and no exceptions: nothing unread could change either answer. `complete` beside `stale` means complete
-  over the derived state the provider serves, which is behind its records. A source whose first page fails, or
-  whose deadline ends before it read a page, answers `unavailable`; a page after the first that fails for another
-  reason than the deadline, while the store still answers, answers `partial` with `read_interrupted`, and a
-  provider whose store is lost at any point of a Find answers that Find `unavailable`. No match is zero results in
-  the whole answer with `complete` coverage for every requested source.
+- **Coverage.** For a Find of one source, `complete` is answered only when the results for the source are those,
+  the same entries in the same order, that the provider's own ranking of every record of the source that it serves
+  and that is visible to the binding in that state would give at the request's limit, with the expiry rule applied
+  before the cut. A Find over several sources is ranked and cut once over the whole answer, and `complete` for
+  each of them says that no record of the source that ranks above the answer's last result is left out. A provider
+  that cannot vouch for this answers `partial` with the one gap of the first cause it met, and may do so even
+  where the results happen to be equal. How a provider comes to vouch is its own; reading every visible record is
+  one way. The query with no term and the host-supplied candidates are cases of this rule and no exceptions:
+  nothing unread could change either answer. `complete` beside `stale` means complete over the derived state the
+  provider serves, which is behind its records. A source whose first page fails, or whose deadline ends before it
+  read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline,
+  while the store still answers, answers `partial` with `read_interrupted`, and a provider whose store is lost at
+  any point of a Find answers that Find `unavailable`. No match is zero results in the whole answer with
+  `complete` coverage for every requested source.
 - **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary is
   read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line is skipped.
   Every other line is a label before its first colon and a value after it, each trimmed of the characters that
@@ -528,7 +528,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
 | `missing` | Read | Drop the stored key; the record is gone, never was the binding's, or is hidden from it. |
 | `denied` | Find, Read | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. |
-| `unavailable` | Find, Read | Resend a bounded number of times; an outcome that stays at a deadline long enough for the store is a provider that is down or the bound on corrections under keys and revisions. After the gateway's output ends, start a new gateway and bind again. |
+| `unavailable` | Find, Read | Resend a bounded number of times; an outcome that stays at a deadline long enough for the store is a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions. After the gateway's output ends, start a new gateway and bind again. |
 | an unknown outcome | Find, Read | Read it as `unavailable`. |
 | `inferred`, `outdated`, `disputed` | label | Use the record with the caution the label names. |
 | an unknown label | label | Read it as `disputed`. |
