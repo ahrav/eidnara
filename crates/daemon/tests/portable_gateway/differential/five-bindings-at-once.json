@@ -1,0 +1,14 @@
+{
+  "name": "five gateways hold a binding of one store at once, and each reads its workspace's memory",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra", "rationale": "a memory five bindings read", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g1", "workspace": "a", "principal": "p", "host_session": "s1", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g2", "workspace": "a", "principal": "p", "host_session": "s2", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g3", "workspace": "a", "principal": "p", "host_session": "s3", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g4", "workspace": "a", "principal": "p", "host_session": "s4", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g5", "workspace": "a", "principal": "p", "host_session": "s5", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g5", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept"}}}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "a scan bound of two over three matching memories answers the two newest",
+  "capability": {"source": "memory", "operation": "find"},
+  "scan_bound": 2,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "oscar one", "rationale": "the oldest memory", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "oscar two", "rationale": "the memory between", "writer": "assistant", "lineage": "two"}},
+    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "oscar three", "rationale": "the newest memory", "writer": "assistant", "lineage": "three"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "oscar", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 2,
+      "includes": ["two", "three"],
+      "excludes": ["one"],
+      "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
+    }}}
+  ]
+}

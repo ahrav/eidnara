@@ -223,7 +223,13 @@ impl Step {
 
 /// The generator features a run leaves out, as `H14_MASK` names them.
 #[derive(Debug, Clone, Default)]
-struct Mask(HashSet<String>);
+struct Mask(HashSet<String>, Pages);
+
+/// Whether a run asks for sequences whose scans pass one page, as `H14_PAGES` does when it is set: every put
+/// then goes to the workspace `a` with 500 KiB of text, every Bind names `a`, and a sequence holds three times
+/// the steps, so that the workspace's rows pass the 8 MiB of rows one `kernel.read` answers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Pages(bool);
 
 impl Mask {
     fn from_env() -> Self {
@@ -234,6 +240,7 @@ impl Mask {
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            Pages(std::env::var("H14_PAGES").is_ok()),
         )
     }
 
@@ -290,9 +297,10 @@ const ODD_TEXTS: [(&str, &str); 11] = [
 
 fn text(rng: &mut Rng, mask: &Mask, big: bool) -> (String, String, String) {
     let rationale = words(rng, 0, 2);
-    if big && rng.chance(50) {
-        // 300 KiB behind the words, so that a handful of such memories pass the bytes of one page of a scan.
-        let summary = format!("{} {}", words(rng, 1, 3), "y".repeat(300 * 1024));
+    if big && (mask.1.0 || rng.chance(50)) {
+        // Text behind the words that stays under the contract's bound of 512 KiB on a text field.
+        let filler = if mask.1.0 { 500 * 1024 } else { 300 * 1024 };
+        let summary = format!("{} {}", words(rng, 1, 3), "y".repeat(filler));
         return ("DECISION".to_owned(), summary, rationale);
     }
     if mask.on("odd_text") && rng.chance(8) {
@@ -386,14 +394,18 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
         }
     }
     let scan_bound = (mask.on("scan_bound") && rng.chance(20)).then(|| 1 + rng.below(4) as u32);
-    let big = mask.on("big_text") && rng.chance(10);
+    let big = mask.1.0 || (mask.on("big_text") && rng.chance(10));
+    if mask.1.0 {
+        writable = vec!["a"];
+        bindable = vec!["a"];
+    }
     let unavailable_at = (mask.on("unavailable") && rng.chance(15)).then(|| 60 + rng.below(40));
     let mut unavailable = false;
     let mut puts: Vec<Put> = Vec::new();
     let mut started: Vec<&str> = Vec::new();
     // The workspace of each gateway's latest Bind, which the generator takes as its binding's, right or not.
     let mut bound: HashMap<&str, String> = HashMap::new();
-    let length = 14 + rng.below(18);
+    let length = (14 + rng.below(18)) * if mask.1.0 { 3 } else { 1 };
     for position in 0..length {
         if !unavailable && unavailable_at.is_some_and(|at| position * 100 / length >= at) {
             unavailable = true;
@@ -1182,8 +1194,9 @@ fn generated_sequences() {
     }
     let differing: usize = classes.values().map(Vec::len).sum();
     println!(
-        "sequences {from}..{to} with mask {:?}: {} ran, {} alike to their end, {} differed; {} steps alike",
+        "sequences {from}..{to} with mask {:?} and {:?}: {} ran, {} alike to their end, {} differed; {} steps alike",
         mask.0,
+        mask.1,
         outcomes.len(),
         outcomes.len() - differing,
         differing,
@@ -1370,6 +1383,143 @@ fn binds_in_a_row_through_both_providers() {
         println!(
             "step {at} {kind}: scripted: {} | library: {}",
             answers[0], answers[1]
+        );
+    }
+}
+
+/// A provider that answers as `inner` does with one planted defect: every Find result and every Read content
+/// carries `label`, whatever caution the record has.
+struct Relabeled<'a> {
+    inner: &'a mut dyn Provider,
+    label: Option<portable_contract::Label>,
+}
+
+impl Provider for Relabeled<'_> {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(
+        &mut self,
+        scan_bound: Option<u32>,
+    ) -> Result<portable_conformance::Opened, ProviderError> {
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.inner.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<portable_contract::BindAnswer, ProviderError> {
+        self.inner.bind(gateway, request)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<portable_contract::FindAnswer, ProviderError> {
+        let mut answer = self.inner.find(gateway, request)?;
+        if let FindBody::Found { results, .. } = &mut answer.body {
+            for result in results {
+                result.label = self.label;
+            }
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<portable_contract::ReadAnswer, ProviderError> {
+        let mut answer = self.inner.read(gateway, request)?;
+        if let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &mut answer.body {
+            provenance.label = self.label;
+        }
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+}
+
+/// The result of each case of `cases` on `provider`, as one word and the failure's words.
+fn results(provider: &mut dyn Provider, cases: &[portable_conformance::Case]) -> Vec<String> {
+    (run(provider, cases, "outside-h14").cases.iter())
+        .map(|case| match &case.result {
+            CaseResult::Pass => "pass".to_owned(),
+            CaseResult::Fail { step, reason } => {
+                format!("fail at step {step:?}: {}", failure_words(reason))
+            }
+            CaseResult::NotServed { .. } => "not served".to_owned(),
+        })
+        .collect()
+}
+
+/// Runs the release's case files on each provider as it stands and with every label replaced by `disputed`, and
+/// prints how many cases changed their result: a case file that held a label would change.
+#[test]
+#[ignore = "an outside seat's prototype: it starts one fixture daemon for each case file, twice"]
+fn the_case_files_with_every_label_replaced() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let label = Some(portable_contract::Label::Disputed);
+    let mut scripted = ScriptedProvider::new();
+    let mut library = Library::new();
+    let providers: [(&str, &mut dyn Provider); 2] = [
+        ("scripted provider", &mut scripted),
+        ("gateway library", &mut library),
+    ];
+    for (name, provider) in providers {
+        let plain = results(&mut *provider, &cases);
+        let relabeled = results(
+            &mut Relabeled {
+                inner: provider,
+                label,
+            },
+            &cases,
+        );
+        let mut changed = 0;
+        for (at, case) in cases.iter().enumerate() {
+            if plain[at] != relabeled[at] {
+                changed += 1;
+                println!(
+                    "{name}: {}\n    as it stands: {}\n    relabeled:    {}",
+                    case.name, plain[at], relabeled[at]
+                );
+            }
+        }
+        let passed = plain.iter().filter(|result| *result == "pass").count();
+        println!(
+            "{name}: {} cases, {passed} pass as it stands, {changed} change their result with every label `disputed`",
+            cases.len()
+        );
+    }
+}
+
+/// Runs the case files of `portable_gateway/differential/`, one for each class of difference a case file can
+/// state, on both providers and prints each result. A file passes on one provider and fails on the other.
+#[test]
+#[ignore = "an outside seat's prototype: it starts one fixture daemon for each case file"]
+fn the_classes_as_case_files() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/portable_gateway/differential");
+    let cases = load_cases(&dir).expect("the case files load");
+    let scripted = results(&mut ScriptedProvider::without_derived_source(), &cases);
+    let library = results(&mut Library::new(), &cases);
+    for (at, case) in cases.iter().enumerate() {
+        println!(
+            "{}\n    scripted provider: {}\n    gateway library:   {}",
+            case.name, scripted[at], library[at]
         );
     }
 }

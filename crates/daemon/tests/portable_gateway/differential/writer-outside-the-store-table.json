@@ -1,0 +1,15 @@
+{
+  "name": "a memory whose writer names itself agent:pi is found and read with that source kind",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra", "rationale": "a memory an integration's actor wrote", "writer": "agent:pi", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "sierra", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept"}}}
+  ]
+}
