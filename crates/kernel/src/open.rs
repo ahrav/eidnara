@@ -189,6 +189,9 @@ pub struct KernelStore {
     /// `controlled_acquisitions` counts pooled connections whose busy allowance and progress handler use a caller budget.
     #[cfg(feature = "test-support")]
     pub(super) controlled_acquisitions: AtomicUsize,
+    /// `plain_reader_acquisitions` counts reader acquisitions through the plain lock, which no budget bounds.
+    #[cfg(feature = "test-support")]
+    pub(super) plain_reader_acquisitions: AtomicUsize,
     pub(super) db_path: PathBuf,
     // Fields drop in declaration order, so `_lease` must stay last: it releases
     // the file lock only after every connection field above it has closed.
@@ -429,6 +432,8 @@ impl KernelStore {
             verified_object_reads: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
             controlled_acquisitions: AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            plain_reader_acquisitions: AtomicUsize::new(0),
             db_path,
             _lease: lease,
         };
@@ -596,6 +601,9 @@ impl KernelStore {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
+        #[cfg(feature = "test-support")]
+        self.plain_reader_acquisitions
+            .fetch_add(1, Ordering::SeqCst);
         let index = self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len();
         let reader = self.readers[index]
             .lock()
@@ -1649,6 +1657,13 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn controlled_acquisitions_for_test(&self) -> usize {
         self.controlled_acquisitions.load(Ordering::SeqCst)
+    }
+
+    /// Reader acquisitions through the plain lock so far: a read that took every reader under a budget leaves
+    /// it where it stood.
+    #[cfg(feature = "test-support")]
+    pub fn plain_reader_acquisitions_for_test(&self) -> usize {
+        self.plain_reader_acquisitions.load(Ordering::SeqCst)
     }
 
     pub(crate) fn reader_with_limit(
