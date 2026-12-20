@@ -771,8 +771,7 @@ fn sessions_differ_by_workspace_principal_and_host_session() {
 }
 
 /// ID1: two gateways issue different handles for equal Bind requests, each 64 lower-case hexadecimal characters,
-/// and the gateway's debug form holds neither. The crate writes no log line at all; the gateway process's own
-/// standard error is checked with that process.
+/// and `Gateway`'s `Debug` output includes `binding`, whose sole displayed field is `version`.
 #[tokio::test]
 async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
     let daemon = Daemon::start().await;

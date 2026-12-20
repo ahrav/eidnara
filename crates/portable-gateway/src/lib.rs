@@ -3,8 +3,8 @@
 //! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
-//! no value this crate returns carries that key, and the crate writes no log of its own: [`serve`] writes its
-//! diagnostics to the writer its caller names, and they hold no key, handle, query, memory text or workspace id.
+//! no value this crate returns carries that key, and the crate writes no log of its own.
+//! [`serve`] sends diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -372,10 +372,7 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
-    /// Whether the daemon is lost: a call of a Find or a Read found its connection ended, or its route's root
-    /// refused. The internal client does not reconnect, and the daemon refuses every later call on a route whose
-    /// root it refused, so no later call of the gateway is served. The request that found it answered
-    /// `unavailable`, or, where its connection ended with no time left, as a request past its deadline answers.
+    /// A Find or Read marks the daemon lost when it detects a closed connection.
     pub(crate) fn lost(&self) -> bool {
         self.lost.load(Ordering::Relaxed)
     }

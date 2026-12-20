@@ -1376,7 +1376,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         );
     }
 
-    // A connection that ends with no time left, after a page, answers as a budget that ended after a page.
+    // If the daemon connection drops as the budget expires on the second read, Find discards the first page and
+    // returns `unavailable`.
     fixture.script(vec![
         first(),
         Step {
@@ -1385,12 +1386,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         },
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
-    assert_eq!(
-        fixture.calls().len(),
-        2,
-        "nothing is sent after the budget ends"
-    );
+    assert_eq!(found, unavailable);
+    assert_eq!(fixture.calls().len(), 2, "nothing is sent after the loss");
 
     // With the connection standing, a later page the daemon fails is `read_interrupted`.
     fixture.script(vec![
@@ -1406,34 +1403,39 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// K9 through `serve`: a Find or a Read whose call finds the connection ended, also as its budget ends, or the
-/// route's root refused, answers `unavailable`, and `serve` returns `Lost` behind that answer without reading the
-/// line after it; a call the daemon answers with an error, or one that outlasts its limit with the connection
-/// standing, ends nothing, and the line after it is served.
+/// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
+/// call before returning `Served::Lost`.
 #[tokio::test]
 async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
-    let found = Request::Find(find_request("h", "alpha", 2, 1000));
+    let mut find = find_request("h", "alpha", 2, 1000);
+    find.sources = vec!["other".to_owned(), "memory".to_owned()];
+    let found = Request::Find(find);
     let read_line = Request::Read(read_request("h", "m-1", 1, 1000));
-    let unknown = Request::Read(read_request("not-the-handle", "m-1", 1, 1000));
-    let refused_root = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
-    // A connection that ends as the call's limit, and with it the budget, runs out.
-    let late = Step {
+    let mut unknown = read_request("not-the-handle", "m-1", 1, 1000);
+    unknown.request_id = "r-next".to_owned();
+    let unknown = Request::Read(unknown);
+    let refused_root = || Some(json!({"state": {"kind": "invalid", "reason": "project_mismatch"}}));
+    let late = || Step {
         took: Duration::from_secs(5),
         ..lost(Kind::Read)
     };
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
     let cases = [
-        (&found, lost(Kind::Read), Served::Lost),
-        (&read_line, lost(Kind::Chain), Served::Lost),
-        (&found, read(0, Some(refused_root)), Served::Lost),
-        (&found, late, Served::Lost),
-        (&found, read(0, None), Served::Ended),
-        (&found, read(5000, None), Served::Ended),
-        (&read_line, chain(0, None), Served::Ended),
+        (&found, vec![lost(Kind::Read)], Served::Lost),
+        (&read_line, vec![lost(Kind::Chain)], Served::Lost),
+        (&found, vec![late()], Served::Lost),
+        (&found, vec![first(), late()], Served::Lost),
+        (&found, vec![read(0, refused_root())], Served::Ended),
+        (&read_line, vec![chain(0, refused_root())], Served::Ended),
+        (&found, vec![read(0, None)], Served::Ended),
+        (&found, vec![read(5000, None)], Served::Ended),
+        (&read_line, vec![chain(0, None)], Served::Ended),
     ];
-    for (request, step, ended) in cases {
+    for (request, script, ended) in cases {
         let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
         fixture.calls();
-        fixture.script(vec![step]);
+        let calls = script.len();
+        fixture.script(script);
         let line = |request: &Request| {
             let mut value = serde_json::to_value(request).unwrap();
             for body in value.as_object_mut().unwrap().values_mut() {
@@ -1445,38 +1447,77 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
         };
         let input = line(request) + &line(&unknown);
         let mut rest = input.as_bytes();
-        let mut output = Vec::new();
-        let served = serve(
-            &mut fixture.gateway,
-            &mut rest,
-            &mut output,
-            std::io::sink(),
-        )
-        .await
-        .unwrap();
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+            .await
+            .unwrap();
         assert_eq!(served, ended, "{input}");
-        let unread = if ended == Served::Lost {
-            line(&unknown)
-        } else {
-            String::new()
-        };
+        let lost = ended == Served::Lost;
+        let unread = if lost { line(&unknown) } else { String::new() };
         assert_eq!(rest, unread.as_bytes(), "a line after the loss was read");
-        let answers: Vec<Value> = output
-            .split(|&byte| byte == b'\n')
-            .filter(|line| !line.is_empty())
-            .map(|line| serde_json::from_slice(line).unwrap())
-            .collect();
-        let (member, unavailable) = match request {
+
+        let (request_id, unavailable) = match request {
             Request::Find(_) => (
-                "sources",
-                json!([{"source": "memory", "outcome": "unavailable"}]),
+                "f-1",
+                json!({"request_id": "f-1", "results": [], "sources": [
+                    {"source": "other", "outcome": "denied"},
+                    {"source": "memory", "outcome": "unavailable"},
+                ]}),
             ),
-            _ => ("outcome", json!("unavailable")),
+            _ => (
+                "r-1",
+                json!({"request_id": "r-1", "outcome": "unavailable"}),
+            ),
         };
-        assert_eq!(answers[0][member], unavailable, "{input}");
-        let served_after = usize::from(ended == Served::Ended);
-        assert_eq!(answers.len(), 1 + served_after, "{input}");
-        assert_eq!(fixture.calls().len(), 1, "{input}");
+        let mut expected = vec![unavailable];
+        let mut words = vec![("answered", Some(request_id), Some("unavailable"))];
+        if lost {
+            words.push(("daemon_lost", None, None));
+        } else {
+            expected.push(json!({"request_id": "r-next", "outcome": "denied"}));
+            words.push(("answered", Some("r-next"), Some("denied")));
+            words.push(("input_ended", None, None));
+        }
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.ends_with('\n'), "{output}");
+        let answers: Vec<Value> = output
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(answers, expected, "{input}");
+        let notes: Vec<Value> = String::from_utf8(log)
+            .unwrap()
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let logged: Vec<(&str, Option<&str>, Option<&str>)> = notes
+            .iter()
+            .map(|note| {
+                let word = |member: &str| note[member].as_str();
+                (word("event").unwrap(), word("request_id"), word("outcome"))
+            })
+            .collect();
+        assert_eq!(logged, words, "{input}");
+
+        let sent = fixture.calls();
+        assert_eq!(sent.len(), calls, "{input}");
+        let (Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit)) = &sent[0]
+        else {
+            panic!("the first call opens no route");
+        };
+        assert_eq!(*limit, limit_ms(1000), "{input}");
+
+        if lost {
+            let again = line(&unknown);
+            let (mut rest, mut output, mut log) = (again.as_bytes(), Vec::new(), Vec::new());
+            let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+                .await
+                .unwrap();
+            assert_eq!(served, Served::Lost);
+            assert_eq!(rest, again.as_bytes(), "a lost gateway read a line");
+            assert!(output.is_empty());
+            assert_eq!(log, b"{\"event\":\"daemon_lost\"}\n");
+        }
     }
 }
 

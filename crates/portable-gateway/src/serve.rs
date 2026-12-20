@@ -17,7 +17,8 @@ use crate::{Daemon, Gateway, MEMORY_SOURCE, Received, word};
 pub enum Served {
     /// The input ended, and each of its lines was answered.
     Ended,
-    /// The daemon was lost during the request last answered, and no line after it was read.
+    /// `serve` stopped at entry because the gateway was already lost, or after it answered the request that
+    /// detected the loss.
     Lost,
 }
 
@@ -28,20 +29,21 @@ pub enum Served {
 /// the request and writes its answer as one line of `output` before it reads the next line. A line that holds
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
-/// refused with the request id it yielded. Bind, Find and Read are the gateway's own; `output` receives nothing but
-/// answers. Once a Find or a Read finds the daemon lost, its connection ended or its root refused, that request's
-/// answer is written and `serve` returns [`Served::Lost`] with no further line read, so its caller exits.
+/// refused with the request id it yielded. `serve` writes answers alone to `output` and its JSON events to `log`.
+/// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
+/// flushing that request's answer.
 ///
-/// `log` receives one JSON object on a line for each answer: the event `answered`, the request id as a JSON string
-/// where the line yielded one, the outcome word and the microseconds from the receive instant to the answer's
-/// write; and one line for the end, the event `input_ended` or `daemon_lost`. No line holds a handle, a query,
-/// memory text, a key or a workspace id that the gateway copies from a request or an answer. A failed write to
-/// `log` is ignored; a failed read of `input` or write of `output` ends `serve` with its error.
+/// For each answer, `serve` logs one JSON line with `event` set to `answered`, `request_id` as a JSON string where
+/// the line yielded one, `outcome`, and `duration_us`, which measures microseconds from receipt through completion
+/// of `output.flush()`. The outcome is `bound` or the refusal word for a Bind; the refusal word, or the coverage
+/// word of the report for the source `memory`, for a Find, `denied` where the Find names no `memory`; and the
+/// refusal word, `content` or the outcome word for a Read. A final `input_ended` or `daemon_lost` event ends the
+/// log. Each `answered` line contains only `event`, `outcome`, `duration_us`, and `request_id` when available. A
+/// failed write to `log` is ignored; a failed read of `input` or write of `output` ends `serve` with its error.
 ///
-/// The reads are blocking calls, so a caller runs `serve` on a thread of its own, as `block_on` does, and not on
-/// a runtime's worker; on a runtime with no worker of its own the internal client's connection tasks would wait
-/// with the read, and the daemon's pings would go unanswered. Receive instants are the system clock's, so
-/// `gateway` measures its deadlines on it.
+/// Run `serve` on a dedicated thread because its input reads block. On a single-threaded runtime, a blocking read
+/// prevents the client's connection tasks from processing daemon frames until the read returns. `serve` uses the
+/// gateway's clock to timestamp receipt and measure elapsed time.
 pub async fn serve<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut input: impl BufRead,
@@ -49,8 +51,15 @@ pub async fn serve<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut line = Vec::new();
-    while let Some(read) = next_line(&mut input, &mut line)? {
-        let received = Received::now();
+    while !gateway.lost() {
+        let Some(read) = next_line(&mut input, &mut line)? else {
+            note(&mut log, &Note::event("input_ended"));
+            return Ok(Served::Ended);
+        };
+        let received = Received {
+            at: (gateway.clock)(),
+            ..Received::now()
+        };
         let mut answered = match read {
             Line::Within => answer(gateway, &line, received).await?,
             Line::Over => refused(None)?,
@@ -58,23 +67,19 @@ pub async fn serve<D: Daemon>(
         answered.line.push(b'\n');
         output.write_all(&answered.line)?;
         output.flush()?;
-        let duration_us = u64::try_from(received.at.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let took = (gateway.clock)().saturating_duration_since(received.at);
         note(
             &mut log,
             &Note {
                 event: "answered",
                 request_id: answered.request_id.as_deref(),
                 outcome: Some(&answered.outcome),
-                duration_us: Some(duration_us),
+                duration_us: Some(u64::try_from(took.as_micros()).unwrap_or(u64::MAX)),
             },
         );
-        if gateway.lost() {
-            note(&mut log, &Note::event("daemon_lost"));
-            return Ok(Served::Lost);
-        }
     }
-    note(&mut log, &Note::event("input_ended"));
-    Ok(Served::Ended)
+    note(&mut log, &Note::event("daemon_lost"));
+    Ok(Served::Lost)
 }
 
 /// What [`next_line`] read.

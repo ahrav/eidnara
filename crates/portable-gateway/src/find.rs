@@ -250,8 +250,7 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 pub(crate) struct Budget<'a> {
     pub(crate) deadline: Instant,
     pub(crate) clock: &'a Clock,
-    /// Set where a call finds the connection ended or the route's root refused, as [`Budget::lose`] and
-    /// [`decoded`] set it.
+    /// [`Budget::lose`] sets this mark when a call finds its connection ended.
     pub(crate) lost: &'a AtomicBool,
 }
 
@@ -260,7 +259,7 @@ impl Budget<'_> {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
-    /// Marks the gateway lost and answers [`Lost`], the one way to make one.
+    /// A call invokes `lose` when it finds its connection closed.
     fn lose(&self) -> Lost {
         self.lost.store(true, Ordering::Relaxed);
         Lost(())
@@ -363,9 +362,9 @@ pub(crate) async fn search<D: Daemon>(
     (results, gap.map_or(COMPLETE, partial))
 }
 
-/// The daemon was lost during a Find or a Read: a call's connection ended while the budget lasted, or the daemon no
-/// longer accepts the route's root. The whole Find or Read then answers `unavailable`, on a later call as on the
-/// first. Only [`Budget::lose`] makes one, so the gateway is marked lost behind every one.
+/// [`Lost`] indicates that a Find or Read call detected a closed connection or the daemon refused the route's root.
+/// A closed connection also marks the gateway lost through [`Budget::lose`]; a refused root leaves the gateway
+/// serving.
 pub(crate) struct Lost(());
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
@@ -385,8 +384,7 @@ pub(crate) async fn page<D: Daemon>(
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection
-/// ended with time left or whose root the daemon refuses. A connection that ended with no time left answers as a
-/// call past the budget does, and marks the gateway lost all the same, since no later call reaches the daemon.
+/// ended, with time left or none, or whose root the daemon refuses.
 fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
@@ -395,15 +393,10 @@ fn decoded<T: DeserializeOwned>(
     match answer {
         Ok(body) => match serde_json::from_slice::<T>(&body) {
             Ok(value) if keep(&value) => Ok(Some(value)),
-            _ if refuses_root(&body) => Err(budget.lose()),
+            _ if refuses_root(&body) => Err(Lost(())),
             _ => Ok(None),
         },
-        Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(budget.lose()),
-        Err(CallFailed::Unanswered) => {
-            // The mark alone: the call answers as one past its budget, since no time is left to answer it lost.
-            let _ = budget.lose();
-            Ok(None)
-        }
+        Err(CallFailed::Unanswered) => Err(budget.lose()),
         Err(CallFailed::Answered) => Ok(None),
     }
 }
@@ -418,7 +411,7 @@ fn decoded<T: DeserializeOwned>(
 /// left out, while it served one, at the first answer's `known_as_of`. A memory the lookups leave no key for, whose first id is no key of the contract's
 /// length, whose head is another object or is not live or whose head no read serves is left out with the gap `read_interrupted`; a first
 /// lookup or a read of the heads that the daemon fails or that outlasts the budget leaves out all of them, with
-/// that gap or `deadline`, after the first cause met, and a call whose connection ends with time left is [`Lost`].
+/// that gap or `deadline`, after the first cause met, and a call whose connection ends is [`Lost`].
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
