@@ -243,6 +243,14 @@ export class PayloadHost implements HarnessHost {
         return spawn(this.launcher, ["gateway"], { env: this.env() });
     }
 
+    /**
+     * Runs the launcher's seeding mode with `statement` to its end. The mode writes only where the marker file
+     * stands in this host's managed directory, and prints the written memory's object id and revision.
+     */
+    seed(statement: unknown): CommandResult {
+        return this.lifecycle(["gateway", "--seed", JSON.stringify(statement)]);
+    }
+
     hostLog(): string {
         try {
             return readFileSync(

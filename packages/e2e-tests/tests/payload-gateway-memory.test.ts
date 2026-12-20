@@ -4,11 +4,13 @@
  * with their own tool. Unlike the payload test of fused search, which gives each harness a project of its own, both
  * sessions run in one project here: a gateway process holds one binding, and the contract's answers under the
  * mapped workspace must hold both plugins' memories. OpenCode runs at the root of a Git repository and Pi in a
- * directory under it, so both bind the repository's root, and Bind maps the workspace from Pi's own directory.
+ * directory under it, so both bind the repository's root, and Bind maps the workspace from Pi's own directory. A
+ * memory of another workspace holds the query's word too, seeded through the launcher beside the plugins' own, so
+ * the mapped workspace's Find has a row to leave out.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { disposeAll } from "../src/harness-primitives";
@@ -35,10 +37,14 @@ const BIND_RESEND_MS = 10;
  */
 const STDERR_TAIL = 16 * 1024;
 
-/** Both memories hold the query's one word, so one Find of the mapped workspace ranks both. */
+/**
+ * Every memory holds the query's one word: one Find of the mapped workspace ranks both plugins' memories, and the
+ * other workspace's memory would rank beside them if that Find served it.
+ */
 const QUERY = "lighthouse";
 const OC_MEMORY = "The lighthouse deploy checklist lives in the release folder.";
 const PI_MEMORY = "The lighthouse dashboard lists the flaky suites every Monday.";
+const FOREIGN_MEMORY = "The lighthouse keeper of another workspace wrote this note.";
 
 type Json = Record<string, unknown>;
 
@@ -147,6 +153,35 @@ function snapshot(path: string): { bytes: Buffer; ino: bigint; mtimeNs: bigint }
     return { bytes: readFileSync(path), ino, mtimeNs };
 }
 
+/**
+ * Writes `FOREIGN_MEMORY` under a workspace of its own, which no directory maps, through the launcher's seeding
+ * mode, and returns its object id. The mode takes one of the daemon's connections as a Bind does, so only the
+ * refusal `daemon_unreachable` is sent again, as `GatewaySession.bind` sends a Bind again.
+ */
+function seedForeignMemory(host: PayloadHost): string {
+    const memory = {
+        category: "FACT",
+        summary: FOREIGN_MEMORY,
+        rationale: "",
+        source_kind: "assistant",
+        lineage: "eidnara_memory",
+    };
+    const statement = { workspace: "ws-elsewhere", write: { put: { name: "foreign", memory } } };
+    for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
+        const seeded = host.seed(statement);
+        if (seeded.status === 0) {
+            return (JSON.parse(seeded.stdout) as { object_id: string }).object_id;
+        }
+        if (!seeded.stderr.includes("daemon_unreachable")) {
+            throw new Error(
+                `the foreign memory was not seeded: exit ${seeded.status}: ${seeded.stderr.trim()}`,
+            );
+        }
+        Bun.sleepSync(BIND_RESEND_MS);
+    }
+    throw new Error("seeding the foreign memory stayed daemon_unreachable");
+}
+
 describe.skipIf(!PAYLOAD_DIR)(
     "a gateway beside both plugins on a daemon of the built payload",
     () => {
@@ -240,6 +275,14 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(Object.keys(selected)).not.toContain("pi");
                 // The connection file's record holds the daemon id.
                 const connection = snapshot(oc.host.connectionFile);
+
+                // The seeding gateway runs behind the two snapshots, so they cover it as well as the serving one.
+                writeFileSync(
+                    join(managedSubtreePath(oc.env.dataDir), "portable-seeding.marker"),
+                    "",
+                );
+                const foreignId = seedForeignMemory(oc.host);
+                expect([ocId, piId]).not.toContain(foreignId);
 
                 gateway = new GatewaySession(oc.host.gateway());
                 const handle = await gateway.bind({
