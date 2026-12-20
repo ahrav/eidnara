@@ -265,7 +265,7 @@ evolution gives.
 | `unsupported_version` | the request's versions and the build's share none |
 | `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, its real path is no directory or is not UTF-8, its real path or its project root is the home directory's real path, or, once the route to the daemon stands, its project root differs from the one resolved first |
 | `reserved_path_present` | the workspace is unmapped, and anything stands at `/proc/eidnara-workspace` |
-| `daemon_unreachable` | the gateway cannot reach a running daemon |
+| `daemon_unreachable` | the gateway cannot reach a running daemon, or a running daemon did not open the route |
 | `daemon_busy` | a running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every connection of the daemon is in use |
 
 A gateway process holds one binding. A second Bind is refused with `already_bound` and leaves the first binding
@@ -615,7 +615,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Start the daemon, then bind again; retryable. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -625,14 +625,14 @@ the record no further than the binding it came through. Where a row says to rese
 names a retryable refusal, the caller sends again a bounded number of times, and the bound and any wait between
 attempts are its own, to fit its own time.
 
-A refusal is retryable where its word says that the gateway reached no running daemon or got no connection from
-one, so that a Bind with the same members and a new `request_id`, sent later, may succeed: `daemon_unreachable` and
-`daemon_busy`, and no other word of version 1. A word whose cause lies in the request, or in the directory or the
-reserved path that Bind checks, is not retryable, also where an act of the host may clear that cause, as mounting
-`/proc` clears `reserved_path_present`. A word whose request may succeed later in some of the cases its row in
-Bind's refusal table names, and not in others, is not retryable either, since it does not tell those cases apart: a
-Bind refused with `directory_unresolved` because its directory did not stand still may bind once the directory
-stands still, and the same word refuses a directory that never resolves.
+A refusal is retryable where the caller may send the same Bind again, with a new `request_id` and its other
+members unchanged, and that Bind can succeed later with no change to them: `daemon_unreachable` and `daemon_busy`,
+and no other word of version 1. A word whose cause lies in the request, or in the directory or the reserved path
+that Bind checks, is not retryable, also where an act of the host may clear that cause, as mounting `/proc` clears
+`reserved_path_present`, and also where the request may succeed later in some of the cases the word's row in
+Bind's refusal table names, and not in others, since the word does not tell those cases apart: a Bind refused with
+`directory_unresolved` because its directory did not stand still may bind once the directory stands still, and the
+same word refuses a directory that never resolves.
 
 ## Client rules
 
