@@ -1025,6 +1025,22 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     assert!(
         from("../bin/launcher", "payload").is_err() && from("bin/launcher", "/payload").is_err()
     );
+    // A failed unpack names its exit status, also where nothing reached its standard error.
+    std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
+    let broken = BuildProvider::from_build_file(
+        &scratch.path().join("broken.txt"),
+        Path::new("bin/launcher"),
+        Path::new("payload"),
+        Vec::new(),
+        &data,
+    )
+    .err();
+    assert!(
+        broken
+            .as_ref()
+            .is_some_and(|error| error.0.contains("exit status")),
+        "{broken:?}"
+    );
     // A parent component is refused before extraction, even where the path resolves inside the archive.
     let parent = from("bin/../bin/launcher", "payload").err();
     assert!(

@@ -46,7 +46,6 @@ const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
-/// Eight resends after unknown outcomes allow at most nine sends per seed, including the first send.
 const MAX_UNKNOWN_SENDS: usize = 8;
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
@@ -150,6 +149,7 @@ impl BuildProvider {
         let ran = finish(Command::new("sh").args(unpack).stdin(Stdio::null()))?;
         if !ran.status.success() {
             let said = String::from_utf8_lossy(&ran.stderr);
+            let said = format!("{}: {said}", ran.status);
             return Err(failed("unpacking the build file", said.trim()));
         }
         let inside = |path: &Path| {
