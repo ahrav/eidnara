@@ -106,9 +106,9 @@ impl Daemon {
         answer
     }
 
-    /// Whether an unfiltered read of the explicit-search surface at `root` is truncated: the surface holds more
-    /// than one page.
-    async fn more_than_a_page(&self, root: &Path) -> bool {
+    /// The object ids of the first page of the explicit-search surface at `root`, and whether the page is
+    /// truncated: the surface holds more than one page.
+    async fn first_page(&self, root: &Path) -> (Vec<String>, bool) {
         let route = self.plugin_route(root, "reader").await;
         let read = request_json(
             &self.client,
@@ -123,7 +123,13 @@ impl Daemon {
         )
         .await;
         self.client.close_route(route).await.expect("route closes");
-        read["truncated"] == true
+        let ids = read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
+            .collect();
+        (ids, read["truncated"] == true)
     }
 }
 
@@ -167,8 +173,9 @@ fn complete() -> Value {
 /// whose revision passes 2^53-1, which is not served. The workspace's own `sensitive` memory is found with its
 /// label as any other. The answer's keys are the rows' first ids, and it holds the results and one report alone.
 /// The other workspace's own Find at limit 32 stops at a scan bound of one row with `scan_bound` after its first
-/// page, which holds fewer rows that match every term than the limit, with two more on the page it did not read;
-/// each row the page read is a result, though the results' heads pass one answer's byte budget.
+/// page, which holds fewer rows that match every term than the limit, with two more on the page it did not read,
+/// and each row the page read is a result. At the default bound it reads both pages and answers each of its rows
+/// with `complete`: their heads pass one answer's byte budget, so they are read again.
 #[tokio::test]
 async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let daemon = Daemon::start().await;
@@ -219,7 +226,8 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         let text = format!("release checklist {}", large_text(index));
         seeded(&config, "ws-beta", &put(&format!("beta-{index}"), &text)).await;
     }
-    assert!(daemon.more_than_a_page(Path::new(BETA_ROOT)).await);
+    let (beta_first_page, truncated) = daemon.first_page(Path::new(BETA_ROOT)).await;
+    assert!(truncated, "the other workspace's rows pass one page");
     let secret = spec(
         "alpha-secret",
         "DECISION",
@@ -261,6 +269,16 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     assert_eq!(after, before, "{}", String::from_utf8_lossy(&after));
     gateway.close().await;
 
+    let keys_of = |answer: &Value| -> Vec<String> {
+        let mut keys: Vec<String> = answer["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|result| result["key"].as_str().unwrap().to_owned())
+            .collect();
+        keys.sort();
+        keys
+    };
     let mut beta = daemon.gateway().with_scan_bound(1);
     let handle = handle_of(
         &beta
@@ -268,17 +286,25 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
             .await,
     );
     let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 32)).await);
-    let results = answer["results"].as_array().unwrap();
-    let keys: std::collections::BTreeSet<&str> = results
-        .iter()
-        .map(|result| result["key"].as_str().unwrap())
-        .collect();
-    assert!((9..LARGE_ROWS).contains(&keys.len()), "{}", keys.len());
-    assert_eq!(keys.len(), results.len(), "each result once");
+    let mut first_page = beta_first_page.clone();
+    first_page.sort();
+    assert!(first_page.len() < LARGE_ROWS, "{}", first_page.len());
+    assert_eq!(keys_of(&answer), first_page);
     assert_eq!(
         answer["sources"],
         json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
     );
+    beta.close().await;
+
+    let mut beta = daemon.gateway();
+    let handle = handle_of(
+        &beta
+            .bind(&bind_request("b-3", &[1], "ws-beta", "p-1"))
+            .await,
+    );
+    let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 32)).await);
+    assert_eq!(keys_of(&answer).len(), LARGE_ROWS, "{answer}");
+    assert_eq!(answer["sources"], json!([complete()]));
     beta.close().await;
 }
 
@@ -409,7 +435,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
             vec![json!({"op": "insert_decision", "spec": doomed})],
         )
         .await;
-    assert!(daemon.more_than_a_page(Path::new(ALPHA_ROOT)).await);
+    assert!(daemon.first_page(Path::new(ALPHA_ROOT)).await.1);
     let seam = Between {
         wire: Wire::at(&daemon.fixture.connection_file()),
         daemon: &daemon,

@@ -116,6 +116,14 @@ fn heads_page(ids: &[&str], truncated: bool) -> Step {
     }
 }
 
+/// A read of heads that fails.
+fn heads_failed() -> Step {
+    Step {
+        body: None,
+        ..heads(0, &[])
+    }
+}
+
 /// The ids `kernel.chain` names as the heads of `ids`.
 fn head_ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| format!("head-{id}")).collect()
@@ -890,15 +898,10 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
         "a dead head is not read"
     );
 
-    let failed = Step {
-        kind: Kind::Heads,
-        took: Duration::ZERO,
-        body: None,
-    };
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&["m-3"])),
-        failed,
+        heads_failed(),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
@@ -967,16 +970,11 @@ async fn heads_past_one_answer_are_read_again() {
     assert_eq!(found, answer(results, complete()));
     assert_eq!(fixture.calls().len(), 3);
 
-    let failed = Step {
-        kind: Kind::Heads,
-        took: Duration::ZERO,
-        body: None,
-    };
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&ids)),
         heads_page(&["m-3"], true),
-        failed,
+        heads_failed(),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
