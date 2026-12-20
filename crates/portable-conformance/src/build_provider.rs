@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -38,6 +38,7 @@ const DATA_ROOT_VARIABLE: &str = "XDG_DATA_HOME";
 const MANAGED_DIR: &str = "eidnara";
 const SEEDING_MARKER: &str = "portable-seeding.marker";
 const MAX_ARGUMENT_BYTES: usize = 131_071;
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const SEED_REFUSED: &str = "seeding refused with ";
 const SEED_UNKNOWN: &str = "seeding outcome unknown (";
 /// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
@@ -117,8 +118,9 @@ impl BuildProvider {
     /// A provider over a release's build file, the base32 text of a `tar.xz`. It decodes the file with `base32 -d`,
     /// unpacks the archive into a temporary directory and starts the launcher at `launcher` there with the payload
     /// directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
-    /// `payload-manifest.json` without one trailing newline. Both paths, with their links resolved, stay inside the
-    /// archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
+    /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
+    /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
+    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
     pub fn from_build_file(
         build_file: &Path,
         launcher: &Path,
@@ -133,7 +135,21 @@ impl BuildProvider {
         }
         let scratch = Scratch::new()?;
         let copy = scratch.path.join("build.base32");
-        std::fs::copy(build_file, &copy).map_err(|cause| failed("the build file", cause))?;
+        let regular =
+            std::fs::metadata(build_file).map_err(|cause| failed("the build file", cause));
+        if !regular?.is_file() {
+            return Err(error("the build file is not a regular file"));
+        }
+        let input = std::fs::File::open(build_file);
+        let staged = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&copy);
+        (input.and_then(|mut input| {
+            staged.and_then(|mut copy| std::io::copy(&mut input, &mut copy))
+        }))
+        .map_err(|cause| failed("the build file's copy", cause))?;
         let identity = sha256(&copy)?;
         let unpacked = scratch.path.join("build");
         std::fs::create_dir(&unpacked).map_err(|cause| failed("the build directory", cause))?;
@@ -144,31 +160,56 @@ impl BuildProvider {
             copy.as_os_str(),
             unpacked.as_os_str(),
         ];
-        let ran = finish(Command::new("sh").args(unpack).stdin(Stdio::null()))?;
+        // The unpack sees `PATH` alone, so no ambient option of tar or xz changes what it extracts.
+        let mut command = Command::new("sh");
+        command.args(unpack).stdin(Stdio::null()).env_clear();
+        command.envs(std::env::var_os("PATH").map(|path| ("PATH", path)));
+        let ran = finish(&mut command)?;
         if !ran.status.success() {
             let said = String::from_utf8_lossy(&ran.stderr);
             let said = format!("{}: {said}", ran.status);
             return Err(failed("unpacking the build file", said.trim()));
         }
-        let inside = |path: &Path| {
-            std::fs::canonicalize(unpacked.join(path)).is_ok_and(|real| real.starts_with(&unpacked))
+        let _ = std::fs::remove_file(&copy);
+        let _ = std::fs::remove_file(scratch.path.join("build.tar.xz"));
+        let inside = |path: &Path, kind: fn(&std::fs::Metadata) -> bool| {
+            let named = path.display();
+            let real = std::fs::canonicalize(unpacked.join(path));
+            let real =
+                real.map_err(|cause| failed(&format!("{named} in the build file"), cause))?;
+            if !real.starts_with(&unpacked) {
+                return Err(error("a path in the build file leaves the archive"));
+            }
+            let typed = std::fs::metadata(&real).is_ok_and(|meta| kind(&meta));
+            typed
+                .then_some(real)
+                .ok_or_else(|| error(format!("{named} has the wrong file type")))
         };
-        let manifest = payload_dir.join("payload-manifest.json");
-        if !inside(launcher) || !inside(payload_dir) || !inside(&manifest) {
-            return Err(error("a path in the build file leaves the archive"));
-        }
+        inside(launcher, std::fs::Metadata::is_file)?;
+        inside(payload_dir, std::fs::Metadata::is_dir)?;
+        let manifest = inside(
+            &payload_dir.join("payload-manifest.json"),
+            std::fs::Metadata::is_file,
+        )?;
         let payload = unpacked.join(payload_dir);
-        let manifest = std::fs::read(unpacked.join(manifest));
-        let manifest = manifest.map_err(|cause| failed("the payload manifest", cause))?;
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(manifest).map(|file| file.take(MAX_MANIFEST_BYTES + 1));
+        (read.and_then(|mut file| file.read_to_end(&mut bytes)))
+            .map_err(|cause| failed("the payload manifest", cause))?;
+        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+            return Err(error("the payload manifest is over 1 MiB"));
+        }
         let canonical = scratch.path.join("payload-manifest");
-        let canonical_bytes = manifest.strip_suffix(b"\n").unwrap_or(&manifest);
+        let canonical_bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
         let written = std::fs::write(&canonical, canonical_bytes);
         written.map_err(|cause| failed("the payload manifest", cause))?;
+        let digest = sha256(&canonical)?;
+        let _ = std::fs::remove_file(&canonical);
         let start_args = vec![
             "--payload-dir".into(),
             payload.into_os_string(),
             "--payload-manifest-digest".into(),
-            sha256(&canonical)?.into(),
+            digest.into(),
         ];
         let launch = Launch {
             launcher: unpacked.join(launcher),

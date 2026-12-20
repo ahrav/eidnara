@@ -1051,6 +1051,14 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     .expect("the launcher's mode");
     let manifest = b"{\"schema\":\"a manifest\"}\n\n";
     std::fs::write(tree.join("payload/payload-manifest.json"), manifest).expect("the manifest");
+    // Links that leave the tree, to a file and to a directory with a manifest, and one that stays in it.
+    let outside = scratch.path().join("outside");
+    std::fs::create_dir(&outside).expect("a directory outside the tree");
+    std::fs::write(outside.join("payload-manifest.json"), manifest).expect("a manifest outside");
+    std::os::unix::fs::symlink(tree.join("bin/launcher"), tree.join("bin/outside"))
+        .expect("a link out of the tree");
+    std::os::unix::fs::symlink(&outside, tree.join("out")).expect("a link out of the tree");
+    std::os::unix::fs::symlink("launcher", tree.join("bin/inner")).expect("a link in the tree");
     let archive = scratch.path().join("build.tar.xz");
     let mut packed = Command::new("tar");
     packed
@@ -1058,7 +1066,7 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         .arg(&archive)
         .arg("-C")
         .arg(&tree)
-        .args(["bin", "payload"]);
+        .args(["bin", "payload", "out"]);
     assert!(packed.status().expect("tar runs").success());
     let encoded = Command::new("base32")
         .arg(&archive)
@@ -1069,42 +1077,54 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     std::fs::write(&build_file, &encoded.stdout).expect("the build file");
     let data = scratch.path().join("data");
     std::fs::create_dir(&data).expect("the data root");
-    let from = |launcher: &str, payload: &str| {
+    std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
+    let from_file = |file: &str, launcher: &str, payload: &str| {
         BuildProvider::from_build_file(
-            &build_file,
+            &scratch.path().join(file),
             Path::new(launcher),
             Path::new(payload),
             Vec::new(),
             &data,
         )
     };
-    assert!(
-        from("../bin/launcher", "payload").is_err() && from("bin/launcher", "/payload").is_err()
-    );
+    let from = |launcher: &str, payload: &str| from_file("build.txt", launcher, payload);
+    let said = |made: Result<BuildProvider, ProviderError>| {
+        made.err().map(|error| error.0).unwrap_or_default()
+    };
+    // A path with a parent or root component is refused before extraction: the broken build file never unpacks.
+    for (launcher, payload) in [
+        ("../bin/launcher", "payload"),
+        ("/bin/launcher", "payload"),
+        ("bin/../bin/launcher", "payload"),
+        ("bin/launcher", "/payload"),
+        ("bin/launcher", "payload/../payload"),
+    ] {
+        let refused = said(from_file("broken.txt", launcher, payload));
+        assert!(
+            refused.contains("leaves the archive"),
+            "{launcher} {payload}: {refused}"
+        );
+    }
     // A failed unpack names its exit status, also where nothing reached its standard error.
-    std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
-    let broken = BuildProvider::from_build_file(
-        &scratch.path().join("broken.txt"),
-        Path::new("bin/launcher"),
-        Path::new("payload"),
-        Vec::new(),
-        &data,
-    )
-    .err();
-    assert!(
-        broken
-            .as_ref()
-            .is_some_and(|error| error.0.contains("exit status")),
-        "{broken:?}"
-    );
-    // A parent component is refused before extraction, even where the path resolves inside the archive.
-    let parent = from("bin/../bin/launcher", "payload").err();
-    assert!(
-        parent
-            .as_ref()
-            .is_some_and(|error| error.0.contains("leaves the archive")),
-        "{parent:?}"
-    );
+    let broken = said(from_file("broken.txt", "bin/launcher", "payload"));
+    assert!(broken.contains("exit status"), "{broken}");
+    // Links that leave the archive are refused once it is unpacked, a missing path names itself, and a path of the
+    // wrong file type is refused; a link inside the archive is taken.
+    for (launcher, payload, text) in [
+        ("bin/outside", "payload", "leaves the archive"),
+        ("bin/launcher", "out", "leaves the archive"),
+        ("bin/missing", "payload", "bin/missing in the build file"),
+        ("payload", "payload", "payload has the wrong file type"),
+        (
+            "bin/launcher",
+            "bin",
+            "payload-manifest.json in the build file",
+        ),
+    ] {
+        let refused = said(from(launcher, payload));
+        assert!(refused.contains(text), "{launcher} {payload}: {refused}");
+    }
+    from("bin/inner", "payload").expect("a link inside the archive is taken");
     let mut provider = from("bin/launcher", "payload").expect("the build file unpacks");
     assert_eq!(
         provider.build_identity(),
