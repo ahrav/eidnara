@@ -92,6 +92,7 @@ pub enum Fault {
     MiscasedSource,
     RepeatsResult,
     UnknownGap,
+    IgnoresGrant,
     DropsRefusalIds,
 }
 
@@ -202,9 +203,10 @@ impl Stub {
     }
 
     fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
-        self.gateways
-            .get(gateway)
-            .filter(|binding| binding.handle == handle && binding.request.allows(operation))
+        self.gateways.get(gateway).filter(|binding| {
+            binding.handle == handle
+                && (binding.request.allows(operation) || self.is(Fault::IgnoresGrant))
+        })
     }
 }
 
@@ -337,9 +339,7 @@ impl Provider for Stub {
             if self.is(Fault::OtherRefusal) {
                 return Ok(refused(Refusal::DaemonUnreachable, None));
             }
-            let versions = self
-                .is(Fault::VersionsOnRefusal)
-                .then(|| SERVED_VERSIONS.to_vec());
+            let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![999_999]);
             return Ok(refused(Refusal::AlreadyBound, versions));
         }
         if self.is(Fault::RefusesBinds) {
@@ -452,8 +452,8 @@ impl Provider for Stub {
             .map(|(_, _, result)| result)
             .take(limit)
             .collect();
-        if let (Some(first), Some(Fault::RepeatsResult)) = (results.first(), self.fault) {
-            results.push(first.clone());
+        if let ([first, .., last], Some(Fault::RepeatsResult)) = (&mut results[..], self.fault) {
+            last.clone_from(first);
         }
         if let Some(first) = results.first_mut() {
             match self.fault {

@@ -12,7 +12,8 @@ use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
     FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
     MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version, decode_request,
+    NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
+    decode_request,
 };
 use serde::Serialize;
 
@@ -152,6 +153,8 @@ struct CaseState<'c> {
     workspaces: HashMap<String, BindTarget>,
     memories: HashMap<String, Remembered>,
     handles: HashMap<String, String>,
+    /// The Bind request of each gateway's binding, whose sources and operations the binding allows.
+    grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
@@ -248,6 +251,7 @@ impl Run<'_> {
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             handles: HashMap::new(),
+            grants: HashMap::new(),
             finds: HashMap::new(),
             reads: HashMap::new(),
         };
@@ -361,6 +365,7 @@ impl Run<'_> {
             Step::Close(close) => {
                 self.provider.close(&close.gateway).map_err(failed)?;
                 state.handles.remove(&close.gateway);
+                state.grants.remove(&close.gateway);
             }
         }
         Ok(None)
@@ -438,6 +443,7 @@ impl Run<'_> {
                         "the binding's scope holds a name outside NAME_BYTES, {fewest} to {most} bytes"
                     ));
                 }
+                let granted = request.clone();
                 let named = BindingScope {
                     workspace: request.workspace,
                     principal: request.principal,
@@ -445,14 +451,16 @@ impl Run<'_> {
                 if scope != named {
                     return Err("the binding's scope is not the one Bind named".into());
                 }
-                state.handles.insert(bind.gateway.clone(), handle);
-                if let Some(capability) = capabilities.iter().find(|c| !source_name(&c.source)) {
-                    return Err(format!(
-                        "the binding lists {:?}, no source name",
-                        capability.source
-                    ));
+                if capabilities
+                    .iter()
+                    .any(|capability| !source_name(&capability.source))
+                {
+                    return Err("the binding lists a capability of no source name".into());
                 }
+                state.handles.insert(bind.gateway.clone(), handle);
                 let offered = listed(&capabilities);
+                let grant = (granted, offered.clone());
+                state.grants.insert(bind.gateway.clone(), grant);
                 self.listed.extend(offered.iter().cloned());
                 Ok(state
                     .pending
@@ -513,6 +521,27 @@ fn served_versions(
 }
 
 impl CaseState<'_> {
+    /// Whether the call's handle is its own gateway's binding, and both the Bind request and the Bind answer's
+    /// capabilities allow the operation on the source.
+    fn allows(
+        &self,
+        gateway: &String,
+        handle_of: Option<&String>,
+        source: &str,
+        operation: Operation,
+    ) -> bool {
+        let own = handle_of.is_none_or(|other| other == gateway);
+        let needed = Needed {
+            source: source.to_owned(),
+            operation,
+        };
+        self.grants.get(gateway).is_some_and(|(request, offered)| {
+            own && request.allows(operation)
+                && request.sources.iter().any(|allowed| allowed == source)
+                && offered.contains(&needed)
+        })
+    }
+
     fn handle(&self, gateway: &str) -> String {
         self.handles
             .get(gateway)
@@ -568,6 +597,24 @@ impl Run<'_> {
                 return Err("a malformed Find is answered".into());
             }
             _ => {}
+        }
+        if let FindBody::Found { sources, .. } = &answer.body {
+            let allowed = |source: &String| {
+                state.allows(
+                    &find.gateway,
+                    find.handle_of.as_ref(),
+                    source,
+                    Operation::Find,
+                )
+            };
+            if sources
+                .iter()
+                .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
+            {
+                return Err(
+                    "a source the binding does not allow Find on is not reported denied".into(),
+                );
+            }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
         if let Some(longer) = &find.expect.prefix_of {
@@ -631,13 +678,6 @@ fn found(
             ));
         }
     };
-    let records: HashSet<(&str, &str)> = results
-        .iter()
-        .map(|result| (result.source.as_str(), result.key.as_str()))
-        .collect();
-    if records.len() < results.len() {
-        return Err("the answer lists one record twice".into());
-    }
     if results.len() > request.limit as usize {
         return Err(format!(
             "the answer holds {} results, over the limit",
@@ -666,6 +706,13 @@ fn found(
     for result in results {
         pair_bounds(&result.key, result.revision)
             .map_err(|bound| format!("a result names {bound}"))?;
+    }
+    let records: HashSet<(&str, &str)> = results
+        .iter()
+        .map(|result| (result.source.as_str(), result.key.as_str()))
+        .collect();
+    if records.len() < results.len() {
+        return Err("the answer lists one record twice".into());
     }
     if let Some(count) = expect.count
         && results.len() != count
@@ -766,6 +813,13 @@ impl Run<'_> {
                 return Err("a malformed Read is answered".into());
             }
             _ => {}
+        }
+        let (gateway, handle_of) = (&read.gateway, read.handle_of.as_ref());
+        let allowed = state.allows(gateway, handle_of, &sent.request.source, Operation::Read);
+        if !allowed
+            && matches!(&answer.body, ReadBody::Answered(outcome) if *outcome != ReadOutcome::Denied)
+        {
+            return Err("a Read the binding does not allow is not answered denied".into());
         }
         let expect = &read.expect;
         read_met(state, &sent.request, expect, &answer.body)?;

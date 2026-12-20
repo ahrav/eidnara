@@ -218,7 +218,11 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             PASSES,
             "outside NAME_BYTES, 1 to 256 bytes",
         ),
-        (Fault::MiscasedSource, PASSES, "\"Memory\", no source name"),
+        (
+            Fault::MiscasedSource,
+            PASSES,
+            "a capability of no source name",
+        ),
         (Fault::RepeatsResult, PASSES, "lists one record twice"),
         (
             Fault::UnknownGap,
@@ -299,6 +303,22 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
           {{"read": {{{read}, "expect": {{"equal_to": "x"}}}}}}]}}"#,
         put("m1")
     );
+    let only =
+        |operation: &str| bind.replace(r#"["find", "read"]"#, &format!(r#"["{operation}"]"#));
+    let unmatched = find.replace(r#""q""#, r#""zz""#);
+    let ungranted_find = format!(
+        r#"{{"name": "find", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {},
+          {{"find": {{{unmatched}, "limit": 5, "expect": {{"count": 0}}}}}}]}}"#,
+        put("m1"),
+        only("read")
+    );
+    let ungranted_read = format!(
+        r#"{{"name": "read", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {},
+          {{"read": {{{read}, "name": "x", "expect": {{}}}}}},
+          {{"read": {{{read}, "expect": {{"equal_to": "x"}}}}}}]}}"#,
+        put("m1"),
+        only("find")
+    );
     let mut at_most = faulty(Fault::RevisionAtMax);
     assert_eq!(
         alone(&mut at_most, &ahead),
@@ -310,6 +330,8 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         (&ahead, Fault::ContentAhead, 3),
         (&twice_corrected, Fault::ReusesRevision, 3),
         (&equal_reads, Fault::ContentAtOtherRevision, 3),
+        (&ungranted_find, Fault::IgnoresGrant, 3),
+        (&ungranted_read, Fault::IgnoresGrant, 3),
     ] {
         assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
         assert!(
