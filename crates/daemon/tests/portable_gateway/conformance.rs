@@ -149,7 +149,86 @@ impl Library {
     }
 }
 
+impl Store {
+    /// The root the gateway binds for `workspace`: the project's where a statement maps it, else the unmapped one.
+    fn root_of(&self, workspace: &str) -> Result<std::path::PathBuf, ProviderError> {
+        let stated = (self.workspaces.get(workspace)).ok_or_else(|| {
+            ProviderError("a memory of a workspace no statement named".to_owned())
+        })?;
+        match &stated.directory {
+            Some(directory) if stated.existing_project => {
+                std::fs::canonicalize(directory).map_err(|error| failed("a project root", error))
+            }
+            _ => Ok(portable_gateway::unmapped_root(workspace)),
+        }
+    }
+}
+
 impl Library {
+    /// Merges the memories stored under two pairs, each its memory's latest, into one survivor with the text
+    /// given: one commit of a plugin's route with two supersessions that name one successor, as the Read
+    /// ticket's fixture test writes a merge. The kernel asks a successor to keep its predecessors' source kind
+    /// and lineage, and the fixture's commit is an assistant's, so both memories are an assistant's, of one
+    /// workspace and one lineage. Returns the survivor's pair; its key is its own object id.
+    pub(super) fn merge(
+        &mut self,
+        first: (&str, u64),
+        second: (&str, u64),
+        summary: &str,
+        rationale: &str,
+    ) -> Result<Stored, ProviderError> {
+        let (runtime, store) = self.parts()?;
+        let (one, other) = (
+            store.kept(first.0, first.1)?,
+            store.kept(second.0, second.1)?,
+        );
+        let alike = one.workspace == other.workspace
+            && one.lineage == other.lineage
+            && one.source_kind == "assistant"
+            && other.source_kind == "assistant";
+        if !alike {
+            return Err(ProviderError(
+                "the two memories cannot take one successor".to_owned(),
+            ));
+        }
+        let root = store.root_of(&one.workspace)?;
+        let revision = one.head.revision.max(other.head.revision) + 1;
+        let survivor = format!("{}-merged", one.head.object_id);
+        let spec = serde_json::json!({
+            "decision_id": format!("dec-{survivor}"),
+            "object_id": survivor,
+            "domain_id": "memory",
+            "decision_kind": one.category,
+            "payload": {"summary": summary, "rationale": rationale},
+            "source_id": one.lineage,
+            "source_revision": revision,
+        });
+        let operations: Vec<serde_json::Value> = [one, other]
+            .iter()
+            .map(|kept| {
+                serde_json::json!({"op": "supersede_decision",
+                    "replaced_object_id": kept.head.object_id, "spec": spec})
+            })
+            .collect();
+        let kept = Kept {
+            workspace: one.workspace.clone(),
+            head: Written {
+                object_id: survivor.clone(),
+                revision,
+            },
+            category: one.category.clone(),
+            source_kind: one.source_kind.clone(),
+            lineage: one.lineage.clone(),
+        };
+        let commit_key = format!("merge-{survivor}");
+        runtime.block_on(store.daemon.commit(&root, &commit_key, operations));
+        store.memories.insert(survivor.clone(), kept);
+        Ok(Stored {
+            key: survivor,
+            revision,
+        })
+    }
+
     /// Ends the store's daemon, by SIGKILL where `crash` holds and by its own shutdown otherwise, and starts
     /// another over the same stores. Every gateway of the store ends with its daemon, as a gateway of release 1
     /// ends once it finds its daemon lost.

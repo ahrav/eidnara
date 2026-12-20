@@ -20,9 +20,9 @@
 //! step by step. `H14_MASK` takes generator features to leave out, separated by commas, so that a known
 //! difference does not end every sequence that reaches it: `free_writer`, `scan_bound`, `lineage_reuse`,
 //! `expiry`, `mapped`, `unavailable`, `narrow_bind`, `long_text`, `big_text`, `odd_text`, `odd_query`; and `label`, which leaves the labels
-//! out of the comparison and counts them. `H14_EXTRA` takes `hidden`, `deadline` and `restart`: steps that hide a
-//! memory from every binding, deadlines of 1 to 21 ms on half of the Finds and Reads, and steps that end the
-//! store's daemon and start another over the same stores.
+//! out of the comparison and counts them. `H14_EXTRA` takes `hidden`, `deadline`, `restart` and `merge`: steps that
+//! hide a memory from every binding, deadlines of 1 to 21 ms on half of the Finds and Reads, steps that end the
+//! store's daemon and start another over the same stores, and steps that merge two memories into one.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -108,6 +108,17 @@ enum Step {
     /// Ends the store's daemon and starts another over the same stores; no step of the case format.
     Restart {
         crash: bool,
+    },
+    /// Merges two memories into the survivor `memory`; no step of the case format.
+    Merge {
+        first: String,
+        second: String,
+        memory: String,
+        workspace: String,
+        category: String,
+        lineage: String,
+        summary: String,
+        rationale: String,
     },
     StoreUnavailable,
     Bind {
@@ -201,6 +212,15 @@ impl Step {
                 let by = if *crash { "a kill" } else { "a shutdown" };
                 json!({"restart": {"by": by}})
             }
+            Self::Merge {
+                first,
+                second,
+                memory,
+                summary,
+                rationale,
+                ..
+            } => json!({"merge": {"memories": [first, second], "memory": memory,
+                "summary": summary, "rationale": rationale}}),
             Self::StoreUnavailable => json!({"store": "unavailable"}),
             Self::Bind {
                 gateway,
@@ -268,6 +288,11 @@ struct Extra {
     /// A step that ends the store's daemon, by a kill or by its shutdown, and starts another over the same
     /// stores; every gateway ends with it.
     restart: bool,
+    /// A step that merges two memories of one workspace and lineage into one survivor. The library commits the
+    /// merge; the scripted provider has none, so the harness puts the survivor, retires the two and holds the
+    /// document's sentence for it: a Read of a merged key answers `changed` naming the survivor's current pair
+    /// where Read serves the survivor, and what the survivor's own Read answers otherwise.
+    merge: bool,
 }
 
 /// Whether a run asks for sequences whose scans pass one page, as `H14_PAGES` does when it is set: every put
@@ -293,6 +318,7 @@ impl Mask {
                     hidden: named("hidden"),
                     deadline: named("deadline"),
                     restart: named("restart"),
+                    merge: named("merge"),
                 }
             },
         )
@@ -328,6 +354,8 @@ struct Put {
     name: String,
     workspace: String,
     lineage: String,
+    category: String,
+    writer: String,
     live: bool,
 }
 
@@ -456,6 +484,8 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
     let unavailable_at = (mask.on("unavailable") && rng.chance(15)).then(|| 60 + rng.below(40));
     let mut unavailable = false;
     let mut puts: Vec<Put> = Vec::new();
+    // The memories a merge took, which four Reads in ten ask for where the sequence merges.
+    let mut merged: Vec<String> = Vec::new();
     let mut started: Vec<&str> = Vec::new();
     // The workspace of each gateway's latest Bind, which the generator takes as its binding's, right or not.
     let mut bound: HashMap<&str, String> = HashMap::new();
@@ -473,6 +503,49 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                 crash: rng.chance(50),
             });
             continue;
+        }
+        if mask.2.merge && !unavailable && rng.chance(10) {
+            // The first two live memories that one successor can take: an assistant's, of one workspace and
+            // one lineage.
+            let pair = (0..puts.len()).find_map(|one| {
+                (one + 1..puts.len())
+                    .find(|&other| {
+                        let (one, other) = (&puts[one], &puts[other]);
+                        one.live
+                            && other.live
+                            && one.workspace == other.workspace
+                            && one.lineage == other.lineage
+                            && one.writer == "assistant"
+                            && other.writer == "assistant"
+                    })
+                    .map(|other| (one, other))
+            });
+            if let Some((one, other)) = pair {
+                let name = format!("m{}", puts.len() + 1);
+                let survivor = Put {
+                    name: name.clone(),
+                    workspace: puts[one].workspace.clone(),
+                    lineage: puts[one].lineage.clone(),
+                    category: puts[one].category.clone(),
+                    writer: "assistant".to_owned(),
+                    live: true,
+                };
+                steps.push(Step::Merge {
+                    first: puts[one].name.clone(),
+                    second: puts[other].name.clone(),
+                    memory: name,
+                    workspace: survivor.workspace.clone(),
+                    category: survivor.category.clone(),
+                    lineage: survivor.lineage.clone(),
+                    summary: words(&mut rng, 1, 3),
+                    rationale: words(&mut rng, 0, 2),
+                });
+                merged.extend([puts[one].name.clone(), puts[other].name.clone()]);
+                puts[one].live = false;
+                puts[other].live = false;
+                puts.push(survivor);
+                continue;
+            }
         }
         let mut gateway = rng.pick(&["g1", "g2"]);
         let mut other = if gateway == "g1" { "g2" } else { "g1" };
@@ -503,12 +576,16 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                 let earlier: Vec<&Put> = (puts.iter())
                     .filter(|put| put.workspace == workspace)
                     .collect();
-                let lineage = if mask.on("lineage_reuse") && !earlier.is_empty() && rng.chance(10) {
+                let lineage = if mask.2.merge && rng.chance(60) {
+                    // One lineage for most of a workspace's memories, so that two of them can take one successor.
+                    "shared".to_owned()
+                } else if mask.on("lineage_reuse") && !earlier.is_empty() && rng.chance(10) {
                     earlier[rng.below(earlier.len())].lineage.clone()
                 } else {
                     format!("l-{name}")
                 };
                 let writer = match rng.below(100) {
+                    _ if mask.2.merge && rng.chance(80) => "assistant",
                     0..5 if mask.on("free_writer") => "agent:pi",
                     5..9 => "model",
                     0..30 => "user",
@@ -518,6 +595,8 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                     name: name.clone(),
                     workspace: workspace.clone(),
                     lineage: lineage.clone(),
+                    category: category.clone(),
+                    writer: writer.to_owned(),
                     live: true,
                 });
                 Step::Put {
@@ -599,7 +678,11 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                 } else {
                     rng.below(puts.len())
                 };
-                let memory = puts[at].name.clone();
+                let memory = if mask.2.merge && !merged.is_empty() && rng.chance(40) {
+                    merged[rng.below(merged.len())].clone()
+                } else {
+                    puts[at].name.clone()
+                };
                 Step::Read {
                     gateway: gateway.to_owned(),
                     handle_of,
@@ -666,6 +749,18 @@ trait Driven: Provider {
     /// Restarts the store's daemon, which ends the gateways `gateways` names with it. The scripted provider has
     /// no daemon: its gateways end, and its records stay.
     fn restart(&mut self, crash: bool, gateways: &[&str]) -> Result<(), ProviderError>;
+
+    /// Merges the memories under two pairs, each its memory's latest, into one survivor with the text given,
+    /// and answers the survivor's pair; `None` from a provider that has no merge.
+    fn merge(
+        &mut self,
+        _first: (&str, u64),
+        _second: (&str, u64),
+        _summary: &str,
+        _rationale: &str,
+    ) -> Result<Option<Stored>, ProviderError> {
+        Ok(None)
+    }
 }
 
 /// Ends each gateway `gateways` names, as a daemon's restart ends the gateways of a build.
@@ -687,6 +782,16 @@ impl Driven for Library {
 
     fn restart(&mut self, crash: bool, _gateways: &[&str]) -> Result<(), ProviderError> {
         Library::restart(self, crash)
+    }
+
+    fn merge(
+        &mut self,
+        first: (&str, u64),
+        second: (&str, u64),
+        summary: &str,
+        rationale: &str,
+    ) -> Result<Option<Stored>, ProviderError> {
+        Library::merge(self, first, second, summary, rationale).map(Some)
     }
 }
 
@@ -729,6 +834,9 @@ struct Side<'a> {
     requests: u64,
     /// The provider's own words for each call it failed, by step.
     errors: BTreeMap<usize, String>,
+    /// The survivor each merged memory went into, where the provider has no merge and the harness holds the
+    /// document's sentence in its place.
+    moved: HashMap<String, String>,
     /// Whether an answer's labels are compared. Without it they are counted in `labels` and left out.
     compare_labels: bool,
     /// How many Find results and Read contents carried each label word, `none` for those with no label.
@@ -747,9 +855,19 @@ impl<'a> Side<'a> {
             handles: HashMap::new(),
             requests: 0,
             errors: BTreeMap::new(),
+            moved: HashMap::new(),
             compare_labels,
             labels: BTreeMap::new(),
         }
+    }
+
+    /// The memory a merged memory's record now stands in, through every merge behind it.
+    fn survivor(&self, memory: &str) -> Option<String> {
+        let mut survivor = self.moved.get(memory)?;
+        while let Some(next) = self.moved.get(survivor) {
+            survivor = next;
+        }
+        Some(survivor.clone())
     }
 
     /// Counts the label of one Find result or Read content, and answers it where labels are compared.
@@ -900,6 +1018,55 @@ impl<'a> Side<'a> {
                     Err(error) => self.failed(at, error),
                 }
             }
+            Step::Merge {
+                first,
+                second,
+                memory,
+                workspace,
+                category,
+                lineage,
+                summary,
+                rationale,
+            } => {
+                let (Some(one), Some(other)) = (self.latest(first), self.latest(second)) else {
+                    return json!({"skipped": "a memory has no pair"});
+                };
+                let pairs = ((&*one.key, one.revision), (&*other.key, other.revision));
+                match self.provider.merge(pairs.0, pairs.1, summary, rationale) {
+                    Ok(Some(stored)) => {
+                        self.pairs.insert(memory.clone(), vec![stored.clone()]);
+                        self.names.insert(stored.key, memory.clone());
+                        json!({"stored": {"same_key": true, "fresh_revision": true}})
+                    }
+                    Ok(None) => {
+                        let content = MemoryContent {
+                            category: category.clone(),
+                            summary: summary.clone(),
+                            rationale: rationale.clone(),
+                        };
+                        let put = Statement::Put {
+                            workspace: workspace.clone(),
+                            memory: Memory {
+                                content,
+                                writer: "assistant".to_owned(),
+                                lineage: lineage.clone(),
+                            },
+                        };
+                        let answer = self.stored(at, memory, &put);
+                        for Stored { key, revision } in [one, other] {
+                            if let Err(error) =
+                                self.provider.seed(&Statement::Retire { key, revision })
+                            {
+                                return self.failed(at, error);
+                            }
+                        }
+                        self.moved.insert(first.clone(), memory.clone());
+                        self.moved.insert(second.clone(), memory.clone());
+                        answer
+                    }
+                    Err(error) => self.failed(at, error),
+                }
+            }
             Step::Restart { crash } => {
                 self.handles.clear();
                 match self.provider.restart(*crash, &["g1", "g2"]) {
@@ -1004,6 +1171,7 @@ impl<'a> Side<'a> {
                 key,
                 deadline_ms,
             } => {
+                let step_key = key;
                 let pair = match key {
                     Key::Unwritten => Some((UNWRITTEN_KEY.to_owned(), 0)),
                     Key::First(memory) => (self.pairs.get(memory))
@@ -1023,6 +1191,18 @@ impl<'a> Side<'a> {
                 };
                 let Some((key, revision)) = pair else {
                     return json!({"skipped": "the memory has no pair"});
+                };
+                // A merged key on a provider that has no merge: the Read goes to the survivor's current pair,
+                // and its content stands for `changed` naming that pair.
+                let moved = match &step_key {
+                    Key::First(memory) | Key::Latest(memory) | Key::Ahead(memory) => {
+                        self.survivor(memory)
+                    }
+                    Key::Unwritten => None,
+                };
+                let (key, revision) = match moved.as_deref().and_then(|name| self.latest(name)) {
+                    Some(latest) => (latest.key, latest.revision),
+                    None => (key, revision),
                 };
                 let asked = self.names.get(&key).cloned();
                 let request = ReadRequest {
@@ -1047,6 +1227,9 @@ impl<'a> Side<'a> {
                         }) => {
                             let version = (asked.as_deref())
                                 .map_or(Value::Null, |name| self.version(name, revision));
+                            if let Some(survivor) = &moved {
+                                return json!({"outcome": "changed", "memory": survivor, "version": version});
+                            }
                             let label = self.label("read", provenance.label);
                             json!({"outcome": "content", "version": version, "content": content,
                                 "provenance": {"source_kind": provenance.source_kind,
