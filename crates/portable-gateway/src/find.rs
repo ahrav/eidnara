@@ -54,7 +54,7 @@ pub(crate) struct Page {
     state: State,
     known_as_of: u64,
     pub(crate) rows: Vec<Row>,
-    truncated: bool,
+    pub(crate) truncated: bool,
 }
 
 #[derive(Deserialize)]

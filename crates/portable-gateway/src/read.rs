@@ -74,8 +74,8 @@ async fn answer<D: Daemon>(
     (again == moved).then_some(ReadOutcome::Missing)
 }
 
-/// The row of `head_id` as a read by id at the tip serves it: `None` where Read answers `unavailable`, and
-/// `Some(None)` where the read returns no row of that id.
+/// `head_row` reads `head_id` at the tip. Read answers `unavailable` on an outer `None`, which a truncated page
+/// that omits `head_id` yields. `Some(None)` means a complete page omits `head_id`.
 async fn head_row<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -83,7 +83,7 @@ async fn head_row<D: Daemon>(
     head_id: &str,
 ) -> Option<Option<Row>> {
     let heads = [head_id];
-    let rows = page(
+    let page = page(
         daemon,
         route,
         budget,
@@ -93,9 +93,15 @@ async fn head_row<D: Daemon>(
         },
     )
     .await
-    .ok()??
-    .rows;
-    Some(rows.into_iter().find(|row| row.object.object_id == head_id))
+    .ok()??;
+    let row = page
+        .rows
+        .into_iter()
+        .find(|row| row.object.object_id == head_id);
+    if row.is_none() && page.truncated {
+        return None;
+    }
+    Some(row)
 }
 
 /// What one lookup of a key gives.
