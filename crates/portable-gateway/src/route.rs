@@ -306,7 +306,10 @@ pub(crate) async fn open<D: Daemon>(
         match daemon.open(&project_root, &session).await {
             Ok(route) => break route,
             Err(Unreachable::Down) => return Err(Refusal::DaemonUnreachable),
-            Err(Unreachable::Busy) => tokio::time::sleep(PAUSE).await,
+            Err(Unreachable::Busy) => {
+                let paused = tokio::time::Instant::now() + PAUSE;
+                tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
+            }
         }
         if started.elapsed() >= BUSY_WINDOW {
             return Err(Refusal::DaemonBusy);
@@ -382,9 +385,10 @@ mod tests {
     use std::collections::VecDeque;
     use std::path::Path;
     use std::sync::Mutex;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use portable_contract::{BindRequest, Refusal};
+    use tokio::time::Instant;
 
     use super::{
         BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
@@ -457,8 +461,8 @@ mod tests {
         assert_eq!(closed, CallFailed::Unanswered);
     }
 
-    /// A daemon whose route's opens answer as `script` gives, one entry for each attempt, each after its time, and
-    /// open at once when it is spent. It records when each attempt started.
+    /// A daemon double for route opens. Each `script` entry specifies the delay and result for one route open
+    /// attempt. `Refusing` records attempt starts on Tokio's paused test clock.
     struct Refusing {
         script: Mutex<VecDeque<(Duration, Result<(), Unreachable>)>>,
         starts: Mutex<Vec<Instant>>,
@@ -500,10 +504,15 @@ mod tests {
             (opened, self.starts.lock().unwrap().len())
         }
 
-        /// How long after the first attempt each later one started.
-        fn started_after_the_first(&self) -> Vec<Duration> {
+        /// `schedule` returns the open result, millisecond offsets from the first attempt's start, and elapsed
+        /// milliseconds for `open_unmapped`.
+        async fn schedule(&self) -> (Result<(), Refusal>, Vec<u128>, u128) {
+            let started = Instant::now();
+            let (opened, _) = self.open_unmapped().await;
+            let answered = started.elapsed().as_millis();
             let starts = self.starts.lock().unwrap();
-            starts.iter().map(|start| *start - starts[0]).collect()
+            let after = starts.iter().map(|start| (*start - starts[0]).as_millis());
+            (opened, after.collect(), answered)
         }
     }
 
@@ -530,91 +539,82 @@ mod tests {
         }
     }
 
-    /// A busy connect is tried again inside the window and binds once one passes; each attempt is judged alone, so
-    /// one that fails otherwise ends the Bind with `daemon_unreachable`, and a first such failure has no second try.
-    /// Attempts and pauses both count toward the window, no attempt starts once it has passed, an attempt in flight
-    /// runs to its own answer, and the Bind answers `daemon_busy` past it.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn bind_tries_a_busy_connect_again_inside_the_window_alone() {
         use Unreachable::{Busy, Down};
-        assert_eq!(
-            Refusing::new([Busy, Busy]).open_unmapped().await,
-            (Ok(()), 3)
-        );
-        let refused = Err(Refusal::DaemonUnreachable);
-        assert_eq!(
-            Refusing::new([Busy, Down, Busy]).open_unmapped().await,
-            (refused, 2)
-        );
-        assert_eq!(Refusing::new([Down]).open_unmapped().await, (refused, 1));
-
-        let daemon = Refusing::new([Busy; 1000]);
-        let started = Instant::now();
-        let (opened, attempts) = daemon.open_unmapped().await;
-        assert_eq!(opened, Err(Refusal::DaemonBusy));
-        assert!(started.elapsed() >= BUSY_WINDOW);
-        let starts = daemon.started_after_the_first();
-        assert!(
-            starts.iter().all(|start| *start < BUSY_WINDOW),
-            "{starts:?}"
-        );
-        // Every attempt but the first starts behind a pause of at least its length.
-        let most = BUSY_WINDOW.as_millis() / PAUSE.as_millis();
-        assert!(
-            (2..=most).contains(&(attempts as u128)),
-            "{attempts} attempts"
-        );
-
-        // Busy attempts that each take 25 ms: the second starts at about 30 ms, and a third could start only at 60. A
-        // runner that lags 30 ms past the first leaves room for one attempt alone.
-        let slow = (Duration::from_millis(25), Err(Busy));
-        let daemon = Refusing::timed([slow; 10]);
-        let (opened, attempts) = daemon.open_unmapped().await;
-        assert_eq!(opened, Err(Refusal::DaemonBusy));
-        assert!(matches!(attempts, 1 | 2), "{attempts} attempts");
-
-        // An attempt that started inside the window and answers past it is not cut.
-        let late = (Duration::from_millis(80), Ok(()));
-        let daemon = Refusing::timed([(Duration::ZERO, Err(Busy)), late]);
-        let started = Instant::now();
-        assert_eq!(daemon.open_unmapped().await, (Ok(()), 2));
-        assert!(started.elapsed() >= Duration::from_millis(80));
+        let ms = Duration::from_millis;
+        let (busy, unreachable) = (Err(Refusal::DaemonBusy), Err(Refusal::DaemonUnreachable));
+        let always_busy = (0..12).map(|attempt| attempt * 5).collect::<Vec<_>>();
+        // `starts` and `answered` measure milliseconds from the first attempt.
+        #[rustfmt::skip]
+        let cases = [
+            (Refusing::new([Busy, Busy]), Ok(()), vec![0, 5, 10], 10),
+            (Refusing::new([Busy, Down, Busy]), unreachable, vec![0, 5], 5),
+            (Refusing::new([Down]), unreachable, vec![0], 0),
+            (Refusing::new([Busy; 1000]), busy, always_busy, 60),
+            (Refusing::timed([(ms(25), Err(Busy)); 10]), busy, vec![0, 30], 60),
+            (Refusing::timed([(ms(27), Err(Busy)), (ms(25), Err(Busy))]), busy, vec![0, 32], 60),
+            (Refusing::timed([(ms(29), Err(Busy)); 2]), busy, vec![0, 34], 63),
+            (Refusing::timed([(ms(54), Err(Busy))]), Ok(()), vec![0, 59], 59),
+            (Refusing::timed([(ms(55), Err(Busy))]), busy, vec![0], 60),
+            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Ok(()))]), Ok(()), vec![0, 5], 85),
+            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Err(Down))]), unreachable, vec![0, 5], 85),
+        ];
+        for (daemon, outcome, starts, answered) in cases {
+            assert_eq!(daemon.schedule().await, (outcome, starts, answered));
+        }
     }
 
-    /// The pause between two attempts awaits a timer: a task of the same runtime runs during it. A pause that blocks
-    /// the thread would let the route's open finish before the task's first tick.
-    #[tokio::test]
+    /// The 5 ms retry pause lets `ticking` finish its 1 ms sleep before `open_unmapped` returns.
+    #[tokio::test(start_paused = true)]
     async fn the_pause_between_two_attempts_yields_to_the_runtime() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let ticks = AtomicUsize::new(0);
-        let done = std::sync::atomic::AtomicBool::new(false);
+        let ticked = std::cell::Cell::new(false);
         let daemon = Refusing::new([Unreachable::Busy, Unreachable::Busy]);
-        let opening = async {
-            let opened = daemon.open_unmapped().await;
-            done.store(true, Ordering::SeqCst);
-            (opened, ticks.load(Ordering::SeqCst))
-        };
+        let opening = async { (daemon.open_unmapped().await, ticked.get()) };
         let ticking = async {
-            while !done.load(Ordering::SeqCst) {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-                ticks.fetch_add(1, Ordering::SeqCst);
-            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            ticked.set(true);
         };
         let ((opened, seen), ()) = tokio::join!(opening, ticking);
         assert_eq!(opened, (Ok(()), 3));
-        assert!(seen > 0, "no tick ran during the pauses");
+        assert!(seen, "no task ran during the pauses");
     }
 
-    /// The contract document states the window and the pause of the route's open.
     #[test]
     fn the_contract_document_states_the_window_and_the_pause() {
+        use host_runtime::{
+            CLIENT_HANDSHAKE_TIMEOUT, CLIENT_ROUTE_OPEN_TIMEOUT, CLIENT_SHUTDOWN_TIMEOUT,
+        };
         let document = include_str!("../../../docs/portable-contract.md");
-        let stated = format!(
-            "window of {} ms from its first attempt, with a pause of {} ms between attempts",
-            BUSY_WINDOW.as_millis(),
-            PAUSE.as_millis()
-        );
+        let seconds = |bound: Duration| {
+            assert_eq!(
+                bound.subsec_nanos(),
+                0,
+                "the document states {bound:?} in whole seconds"
+            );
+            bound.as_secs()
+        };
         let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(joined.contains(&stated), "the document states {stated:?}");
+        for stated in [
+            format!(
+                "window of {} ms from its first attempt, with a pause of {} ms between attempts",
+                BUSY_WINDOW.as_millis(),
+                PAUSE.as_millis()
+            ),
+            format!(
+                "bounds at {} s for a connect",
+                seconds(CLIENT_HANDSHAKE_TIMEOUT)
+            ),
+            format!(
+                "route, which the internal client bounds at {} s",
+                seconds(CLIENT_ROUTE_OPEN_TIMEOUT)
+            ),
+            format!(
+                "close, which the internal client bounds at {} s",
+                seconds(CLIENT_SHUTDOWN_TIMEOUT)
+            ),
+        ] {
+            assert!(joined.contains(&stated), "the document states {stated:?}");
+        }
     }
 }

@@ -34,10 +34,9 @@
 //! can then leave the daemon's connection taken. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a seed whose connect fails behind the daemon's authentication, as it does as a rule while the daemon has no
-//! connection to give, tries the connect again after a pause, until [`BUSY_WINDOW`] has passed since its first
-//! attempt, and is then refused with `daemon_busy`; so one sent right after another's close binds once the daemon
-//! has released that connection within the window, where no other client takes it first. Every other failed connect
-//! is refused with `daemon_unreachable` at once.
+//! connection to give, tries the connect again after a pause. If the connect stays busy until [`BUSY_WINDOW`]
+//! expires, the gateway returns `daemon_busy`. A Bind or a seed sent right after another gateway's close binds on a
+//! retry if the retry claims the released connection before [`BUSY_WINDOW`] expires.
 //!
 //! # Identity
 //!

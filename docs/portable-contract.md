@@ -832,14 +832,17 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a Bind whose connect a running daemon answers with no connection, in release 1 as a rule because every
   connection is in use or the rings of one just closed are not yet released, which the gateway tries again inside
   a window of 60 ms from its first attempt, with a pause of 5 ms between attempts, and answers `daemon_busy` once
-  the window has passed. A Bind sent right after another gateway's close is bound where no other client takes the
-  released connection first, since the daemon releases the closed connection inside that window: in the
-  measurement the window was set by, 1,800 rounds on a release build, a Bind sent at a close was bound at most
-  13.9 ms after the close began, and the window is four times that, rounded up. The window bounds when an attempt
-  starts, and an attempt that starts inside it runs to its own answer, which the internal client bounds at 2 s for
-  a connect: `daemon_busy` comes later than the window by at most that attempt and one pause, and a bound answer by
-  at most that attempt, the opening of the route, which the internal client bounds at 30 s, and the directory's
-  second resolution. A host bounds its own wait for Bind above the window by more than that.
+  the window has passed. The window is set by measurement: in 1,800 rounds on a release build, each a Bind sent at
+  another gateway's close with the daemon at its bound, the Bind was bound at most 14.0 ms after the close began,
+  and the window is four times that, rounded up to a multiple of 10 ms. A Bind sent right after another gateway's
+  close is bound where the daemon releases the closed connection in time for an attempt that starts inside the
+  window and no other client takes it first, as in that measurement; where the release comes later, the Bind
+  answers `daemon_busy`. The window bounds when an attempt starts, and an attempt that starts inside it runs to its
+  own answer, which the internal client bounds at 2 s for a connect: `daemon_busy` comes later than the window by
+  at most that attempt; a bound answer by at most that attempt, the opening of the route, which the internal client
+  bounds at 30 s, and the directory's second resolution; and `daemon_unreachable` for a route the daemon did not
+  open by at most that attempt, the opening of the route and the client's close, which the internal client bounds
+  at 5 s. A host bounds its own wait for Bind above the window by more than the longest of these.
 
 ## Deployment
 
