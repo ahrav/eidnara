@@ -861,9 +861,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   answers `daemon_busy`. The window bounds when an attempt starts, and an attempt that starts inside it runs to its
   own answer, which the internal client bounds at 2 s for a connect: `daemon_busy` comes later than the window by
   at most that attempt; a bound answer by at most that attempt, the opening of the route, which the internal client
-  bounds at 30 s, and the directory's second resolution; and `daemon_unreachable` for a route the daemon did not
+  bounds at 30 s, and the identity's second resolution; and `daemon_unreachable` for a route the daemon did not
   open by at most that attempt, the opening of the route and the client's close, which the internal client bounds
-  at 5 s. A host bounds its own wait for Bind above the window by more than the longest of these.
+  at 5 s. The window starts at the first attempt, behind the gateway's first resolution of the identity, so a host
+  that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
+  more than that resolution plus the longest of these.
 
 ## Deployment
 
