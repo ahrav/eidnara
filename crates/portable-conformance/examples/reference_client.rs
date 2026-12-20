@@ -25,15 +25,23 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let usage = "usage: reference_client <workspace> <query> <gateway program> [<argument>...]";
     let [workspace, query, program, gateway_args @ ..] = args.as_slice() else {
-        eprintln!("{usage}");
+        let _ = writeln!(std::io::stderr(), "{usage}");
         return ExitCode::from(2);
     };
     let (Some(workspace), Some(query)) = (workspace.to_str(), query.to_str()) else {
-        eprintln!("{usage}, with the workspace and the query in UTF-8");
+        let _ = writeln!(
+            std::io::stderr(),
+            "{usage}, with the workspace and the query in UTF-8"
+        );
         return ExitCode::from(2);
     };
     let completed = Client::spawn(Command::new(program).args(gateway_args))
-        .map_err(|error| eprintln!("reference_client: the gateway did not start: {error}"))
+        .map_err(|error| {
+            writeln!(
+                std::io::stderr(),
+                "reference_client: the gateway did not start: {error}"
+            )
+        })
         .is_ok_and(|mut client| round_trip(&mut client, workspace, query));
     if completed {
         ExitCode::SUCCESS
@@ -43,7 +51,7 @@ fn main() -> ExitCode {
 }
 
 /// A serialization error lets the round trip continue; a standard output write error stops it.
-fn printed(answer: &impl Serialize) -> bool {
+fn relayed(answer: &impl Serialize) -> bool {
     let Ok(line) = serde_json::to_string(answer) else {
         let said = "reference_client: an answer holds a word this client does not know";
         let _ = writeln!(std::io::stderr(), "{said}");
@@ -68,7 +76,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     let BindReply::Answer(bound) = client.bind(bind, Duration::from_secs(30)) else {
         return false;
     };
-    let (true, BindBody::Bound { handle, .. }) = (printed(&bound), bound.body) else {
+    let (true, BindBody::Bound { handle, .. }) = (relayed(&bound), bound.body) else {
         return false;
     };
     let find = FindRequest {
@@ -83,7 +91,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     let Reply::Answer(found) = client.find(find) else {
         return false;
     };
-    let (true, FindBody::Found { results, .. }) = (printed(&found), found.body) else {
+    let (true, FindBody::Found { results, .. }) = (relayed(&found), found.body) else {
         return false;
     };
     let Some(first) = results.into_iter().next() else {
@@ -97,11 +105,11 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         revision: first.revision,
         deadline_ms: 5000,
     };
-    for _ in 0..=3 {
+    for _ in 0..=portable_contract::MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {
             return false;
         };
-        match (printed(&answer), answer.body) {
+        match (relayed(&answer), answer.body) {
             (true, ReadBody::Answered(ReadOutcome::Content { .. })) => return true,
             (true, ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
                 (read.key, read.revision) = (key, revision);
