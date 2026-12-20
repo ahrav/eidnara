@@ -26,6 +26,11 @@
     {"find": {"gateway": "x", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["other-project"], "excludes": ["shared", "own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"read": {"gateway": "x", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "other-project"}}},
     {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["own", "other-project"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "w", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "w", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "x", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "x", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
   ]
 }
