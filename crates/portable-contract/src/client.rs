@@ -105,12 +105,13 @@ impl Canceller {
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
 /// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
-/// and every later request answers `unavailable`. Once the client knows of the end, by the latch its threads set
-/// or by its own end of the gateway, it hands no line to its writer, and the writer writes no line it takes from
-/// then on; a write that had passed the writer's check before the end is in flight and may still reach the
-/// gateway, and an answer to a line already handed over is still delivered. The caller keeps the other client
-/// rules: at most three follows of `changed` for one Read of its own, whatever keys the answers name, and no
-/// field of a later build that Bind did not list.
+/// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
+/// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
+/// line to its writer, and a line handed over between that read and the latch's setting is dropped by the writer,
+/// which reads the latch before each write; a write that had passed the writer's check before the latch was set is
+/// in flight and may still reach the gateway, and an answer to a line already handed over is still delivered. The
+/// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
+/// the answers name, and no field of a later build that Bind did not list.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
