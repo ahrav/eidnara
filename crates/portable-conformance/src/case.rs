@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use portable_contract::{
     BindRequest, Candidate, Coverage, FindRequest, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
@@ -642,11 +643,27 @@ impl Case {
                         ..Class::default()
                     },
                 };
-                for (call, then) in &class.calls {
-                    let expect = class.expect.as_of(then);
-                    expect.check(call, class.limit, then).map_err(earlier)?;
+                let held = &class.expect;
+                let ranked = held.before.iter().flat_map(|(a, b)| [a.clone(), b.clone()]);
+                let found: Vec<String> = held.includes.iter().cloned().chain(ranked).collect();
+                for member in &class.calls {
+                    let (call, then) = &**member;
+                    if found
+                        .iter()
+                        .any(|m| then.corrections(m) != declared.corrections(m))
+                    {
+                        return Err(
+                            "a Find equals an answer that found its memory at another revision"
+                                .into(),
+                        );
+                    }
+                    held.as_of(then)
+                        .check(call, class.limit, then)
+                        .map_err(earlier)?;
                 }
-                class.expect.check(find, class.limit, declared)?;
+                if equal_to.is_some() {
+                    held.check(find, class.limit, declared)?;
+                }
                 compared(&mut declared.finds, equal_to)?;
                 if let Some(longer) = &find.expect.prefix_of {
                     let of = declared.equal_finds.held(longer)?;
@@ -679,11 +696,10 @@ impl Case {
                         ..Class::default()
                     },
                 };
-                let corrections = |at: &Declared| {
-                    let memory = class.expect.memory.as_ref()?;
-                    Some(at.corrected.get(memory).map_or(0, |n| *n))
-                };
-                for (call, then) in &class.calls {
+                let corrections =
+                    |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
+                for member in &class.calls {
+                    let (call, then) = &**member;
                     if corrections(then) != corrections(declared) {
                         return Err(
                             "a Read equals an answer of its memory at another revision".into()
@@ -691,7 +707,9 @@ impl Case {
                     }
                     class.expect.check(call, then).map_err(earlier)?;
                 }
-                class.expect.check(read, declared)?;
+                if equal_to.is_some() {
+                    class.expect.check(read, declared)?;
+                }
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
@@ -910,17 +928,18 @@ impl FindExpect {
         let named = longer
             .calls
             .iter()
-            .find(|(call, _)| call.name.as_ref() == Some(name));
-        let its_sources = &named.expect("a class holds its named calls").0.sources;
-        let (its_limit, longer) = (longer.limit, &longer.expect);
-        if its_limit <= limit {
+            .find(|member| member.0.name.as_ref() == Some(name));
+        let (call, _) = &**named.expect("a class holds its named calls");
+        let longer = &longer.expect;
+        if call.limit <= find.limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
-        if *its_sources != find.sources || longer.refused.is_some() {
+        if call.sources != find.sources || longer.refused.is_some() {
             return Err("a prefix holds the reports of a found answer to the same sources".into());
         }
-        let count = longer.count.map(|count| count.min(limit as usize));
-        if clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
+        let count = longer.count.map(|count| count.min(find.limit as usize));
+        let over = count.is_some_and(|count| count > limit as usize);
+        if over || clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
             return Err("a prefix expects another answer than the Find it is a prefix of".into());
         }
         Ok(())
@@ -1018,7 +1037,7 @@ struct Class<E, C> {
     expect: E,
     /// The least limit of the class's Finds.
     limit: u32,
-    calls: Vec<(C, Declared)>,
+    calls: Vec<Rc<(C, Declared)>>,
 }
 
 impl<E: Default, C> Default for Class<E, C> {
@@ -1033,7 +1052,7 @@ impl<E: Default, C> Default for Class<E, C> {
 
 impl<E, C: Clone> Class<E, C> {
     fn with(mut self, call: &C, then: Declared) -> Self {
-        self.calls.push((call.clone(), then));
+        self.calls.push(Rc::new((call.clone(), then)));
         self
     }
 }
@@ -1043,6 +1062,11 @@ fn earlier(reason: String) -> String {
 }
 
 impl Declared {
+    /// How many corrections the memory has had.
+    fn corrections(&self, memory: &str) -> usize {
+        self.corrected.get(memory).map_or(0, |n| *n)
+    }
+
     /// The case as it stands, without its classes of equal calls.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);

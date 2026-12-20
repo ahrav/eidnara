@@ -680,6 +680,7 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
         (format!("{}{}", find("x", "{}").replace(r#""gateway": "g""#, r#""gateway": "z""#), find("y", r#"{"count": 1, "equal_to": "x"}"#)), "an earlier call it equals: a Find that searches no source"),
         (format!("{open}{other}{}", find("y", r#"{"includes": ["other"], "equal_to": "x"}"#)), "an earlier call it equals: \"other\" is not declared"),
         (format!("{}{correct}{}", read("x", latest, "{}"), read("y", latest, r#"{"outcome": "content", "memory": "kept", "equal_to": "x"}"#)), "at another revision"),
+        (format!("{}{correct}{}", find("x", r#"{"includes": ["kept"]}"#), find("y", r#"{"equal_to": "x"}"#)), "found its memory at another revision"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
@@ -727,6 +728,11 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
             find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)
         ),
         ahead(r#"{"outcome": "changed", "memory": "kept"}"#),
+        format!(
+            "{all}{}{}",
+            find("short", 3, r#"{"equal_to": "all"}"#),
+            find("x", 4, r#"{"prefix_of": "all"}"#)
+        ),
     ];
     for steps in accepted {
         assert_eq!(refusal(&steps), None, "{steps}");
