@@ -719,6 +719,7 @@ impl HandlerCore {
             }
         }
         let store = scope.store.clone();
+        let readers = scope.store.clone();
         let project = scope.project.clone();
         let object_ids = parsed.object_ids;
         let before = parsed.before;
@@ -752,7 +753,14 @@ impl HandlerCore {
                 code: "encode_failed".to_owned(),
                 message: PreparedOutputError::Serialize(error).to_string(),
             },
-            Ok(Err(error)) => state_only(KernelOutcome::from(error)),
+            Ok(Err(error)) => {
+                // A reader that read wrong bytes keeps them until the store changes, so the read that failed on
+                // them is the last that does: the next one reads the store through new connections.
+                if matches!(error, KernelError::Io | KernelError::CorruptCanonicalRow) {
+                    let _ = blocking(move || readers.reopen_readers()).await;
+                }
+                state_only(KernelOutcome::from(error))
+            }
             Err(outcome) => state_only(outcome),
         }
     }

@@ -606,6 +606,18 @@ impl KernelStore {
         Ok(reader)
     }
 
+    /// Replaces each pooled reader with a new connection. A reader keeps the pages it has read until the store
+    /// changes, wrong bytes among them, and SQLite drops them by itself only behind a read that failed with an
+    /// error; a new connection holds none. Each reader is replaced under its own lock, so a read that holds it
+    /// ends first. A reader that does not open leaves the old one and the rest in place.
+    pub fn reopen_readers(&self) -> Result<(), KernelError> {
+        for reader in &self.readers {
+            let fresh = open_reader(&self.db_path)?;
+            *reader.lock().unwrap_or_else(PoisonError::into_inner) = fresh;
+        }
+        Ok(())
+    }
+
     /// Holds every reader connection for `duration`, so a deadline-bounded read
     /// path can be observed returning at its own bound. `held` is passed once
     /// every reader is locked, so the caller waiting on it starts the bounded
