@@ -3,7 +3,7 @@
 //!
 //! `reference_client <workspace> <query> <gateway program> [<gateway argument>...]` starts the gateway and prints
 //! each answer that arrives as one JSON line, as the client decoded it. It exits with 0 when Bind was accepted, Find
-//! returned a result and Read answered with content, and with 1 otherwise, every answer that arrived printed.
+//! returned a result and Read answered with content, and with 1 otherwise, every answer it can encode again printed.
 
 use std::process::{Command, ExitCode};
 use std::time::Duration;

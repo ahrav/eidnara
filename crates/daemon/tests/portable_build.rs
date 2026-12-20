@@ -278,6 +278,16 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
+    let unknown = r#"read -r line; echo '{"request_id":"c1","refusal":"a_word_of_a_later_build"}'; read -r line"#;
+    let output = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", unknown])
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "a refusal word it does not know: {output:?}"
+    );
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
@@ -305,7 +315,7 @@ fn read_g(key: Value, expect: Value) -> Value {
 
 /// A statement longer than one process argument is seeded in parts, each behind its own `--seed` flag and cut at a
 /// character boundary: rationales of 70,000 three-byte characters behind no, one and two ASCII bytes put a cut of
-/// each statement at each place within a character, and one of 140,000 such characters takes three parts; each
+/// each statement at each place within a character, and one of 140,000 such characters takes four parts; each
 /// memory is found and read back whole.
 #[test]
 fn a_statement_longer_than_one_argument_is_seeded_in_parts() {
@@ -314,7 +324,7 @@ fn a_statement_longer_than_one_argument_is_seeded_in_parts() {
         ("lead-0", long("", 70_000)),
         ("lead-1", long("x", 70_000)),
         ("lead-2", long("xy", 70_000)),
-        ("three-parts", long("", 140_000)),
+        ("four-parts", long("", 140_000)),
     ];
     let mut steps: Vec<Value> = (memories.iter())
         .map(|(memory, rationale)| put(memory, "golf", rationale))
@@ -588,35 +598,48 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 }
 
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
-/// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` picks the
-/// start's answer; `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for a head and any other word for
-/// the standard error line `SAY_<word>` holds. A served gateway reads one line and, by `GATEWAY`, answers with a
-/// member the contract does not define (`extra`) or never (`silent`).
+/// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
+/// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
+/// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for a head and any other
+/// word for the standard error line `SAY_<word>` holds. A served gateway, by `GATEWAY`, reads one line and answers
+/// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
+/// (`exit3`), or never reads (`deaf`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
+# The next word of the list in the variable $1, counted in the file $2 under the data root.
+next() {
+  n=$(( $(cat "$XDG_DATA_HOME/$2" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$XDG_DATA_HOME/$2"
+  printenv "$1" | tr ' ' '\n' | sed -n "${n}p"
+}
 case "$1" in
   start)
     readlink /proc/self/fd/0 >> "$XDG_DATA_HOME/calls"
     echo "$XDG_DATA_HOME" >> "$XDG_DATA_HOME/calls"
     [ -f "$3/payload-manifest.json" ] && echo manifest >> "$XDG_DATA_HOME/calls"
     mkdir -p "$XDG_DATA_HOME/eidnara"
-    case "$START" in
+    case "$(next START starts)" in
       refused) echo '{"ok":false,"state":"stopped","reason":"native_payload_invalid"}'; exit 1 ;;
       adopted) echo '{"ok":true,"state":"running","reason":"already_running"}' ;;
       *) echo '{"ok":true,"state":"running","reason":"started"}' ;;
     esac ;;
-  stop) echo '{"ok":true,"state":"stopped"}' ;;
+  stop)
+    case "$(next STOP stops)" in
+      fail) echo '{"ok":false,"state":"running","reason":"shutdown_timeout"}'; exit 1 ;;
+      *) echo '{"ok":true,"state":"stopped"}' ;;
+    esac ;;
   search) echo '{"state":{"reason":"ready"}}' ;;
   gateway)
     if [ "$2" != --seed ]; then
+      [ "$GATEWAY" = deaf ] && sleep 30
       read -r line
       [ "$GATEWAY" = extra ] && echo '{"request_id":"b","refusal":"already_bound","more":1}'
       [ "$GATEWAY" = silent ] && sleep 30
+      [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
+      [ "$GATEWAY" = exit3 ] && exit 3
       exit 0
     fi
-    sends=$(( $(cat "$XDG_DATA_HOME/sends" 2>/dev/null || echo 0) + 1 ))
-    echo "$sends" > "$XDG_DATA_HOME/sends"
-    answer=$(echo "$SEED_ANSWERS" | cut -d' ' -f"$sends")
+    answer=$(next SEED_ANSWERS sends)
     if [ "$answer" = ok ]; then echo '{"object_id":"o-1","revision":1}'; exit 0; fi
     printf 'eidnara-host gateway: seeding %s\n' "$(printenv "SAY_$answer")" >&2
     exit 1 ;;
@@ -660,29 +683,47 @@ impl Recorded {
     }
 }
 
-/// A start that fails is followed by a `stop`, since it can leave a daemon behind; a start that finds a daemon
-/// running already fails and leaves that daemon alone, with no `stop`. `start` runs with standard input closed and
-/// the data root's real path, given through a link.
+/// A start that fails is followed at once by a `stop`, since it can leave a daemon behind, and the next `open`
+/// starts again; one daemon then serves every later case. A start that finds a daemon running already fails and
+/// leaves that daemon alone, with no `stop`, unless a stop of the provider's own daemon failed before: that daemon
+/// is the provider's, and it is stopped at the end. `start` runs with standard input closed and the data root's
+/// real path, given through a link.
 #[test]
 fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
-    for (answer, stopped) in [("refused", true), ("adopted", false)] {
-        let recorded = Recorded::new();
-        let mut provider = recorded.provider(&[("START", answer)]);
-        assert!(provider.open(None).is_err(), "{answer}");
-        drop(provider);
-        let calls = recorded.calls();
-        let real = std::fs::canonicalize(recorded.scratch.path().join("data")).unwrap();
-        assert_eq!(
-            calls[..3],
-            ["start", "/dev/null", real.to_str().unwrap()],
-            "{answer}"
-        );
-        assert_eq!(
-            calls.iter().any(|call| call == "stop"),
-            stopped,
-            "{answer}: {calls:?}"
-        );
+    let starts = |calls: &[String]| calls.iter().filter(|call| *call == "start").count();
+    let stops = |calls: &[String]| calls.iter().filter(|call| *call == "stop").count();
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("START", "refused")]);
+    assert!(provider.open(None).is_err());
+    let calls = recorded.calls();
+    let real = std::fs::canonicalize(recorded.scratch.path().join("data")).unwrap();
+    assert_eq!(
+        calls,
+        ["start", "/dev/null", real.to_str().unwrap(), "stop"]
+    );
+    for _ in 0..3 {
+        provider.open(None).expect("the next open starts again");
     }
+    drop(provider);
+    let calls = recorded.calls();
+    assert_eq!((starts(&calls), stops(&calls)), (2, 2), "{calls:?}");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("START", "adopted")]);
+    assert!(provider.open(None).is_err());
+    drop(provider);
+    assert_eq!(stops(&recorded.calls()), 0, "{:?}", recorded.calls());
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("START", "refused adopted"), ("STOP", "fail ok")]);
+    assert!(provider.open(None).is_err());
+    provider
+        .open(None)
+        .expect("the provider's own daemon serves");
+    drop(provider);
+    let calls = recorded.calls();
+    assert_eq!((starts(&calls), stops(&calls)), (2, 2), "{calls:?}");
 }
 
 /// The seeding mode's answers as its standard error carries them, from the portable gateway's own `SeedError`.
@@ -707,16 +748,36 @@ fn seed_said() -> Vec<(String, String)> {
 }
 
 /// The resends of a seed: one refused as unreachable is sent again past eight refusals within the window; one whose
-/// outcome is unknown is sent again with the same arguments, also under a changing word; the same unknown word on
-/// two sends in a row fails with that word, and a rejection fails at once.
+/// outcome is unknown is sent again with the same arguments, also under a changing word or behind a refusal between
+/// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
+/// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the words the
+/// provider reads, which a run of the seeding mode with no daemon shows.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
+    let root = tempfile::tempdir().expect("a data root");
+    std::fs::create_dir(root.path().join("eidnara")).expect("a managed directory");
+    std::fs::write(root.path().join("eidnara/portable-seeding.marker"), b"").expect("the marker");
+    let statement = r#"{"workspace":"w","write":{"put":{"name":"n","memory":{"category":"F","summary":"s","rationale":"","source_kind":"assistant","lineage":"l"}}}}"#;
+    let output = Command::new(BIN)
+        .args(["gateway", "--seed", statement])
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .output()
+        .expect("the seeding mode runs");
+    let said = String::from_utf8_lossy(&output.stderr);
+    let refused = &seed_said()[0].1;
+    assert_eq!(
+        said.trim(),
+        format!("eidnara-host gateway: seeding {refused}")
+    );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 5] = [
+    let rows: [(&str, Option<&str>, usize); 7] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
+        ("x unreachable x ok", None, 4),
         ("x x ok", Some("(x)"), 2),
+        ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
     ];
     for (answers, failure, sends) in rows {
@@ -820,6 +881,71 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         began.elapsed() < std::time::Duration::from_secs(5),
         "{:?}",
         began.elapsed()
+    );
+
+    // A gateway that never reads its input, sent a line past the pipe's buffer, fails the Find in time too.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "deaf")]);
+    provider.open(None).expect("the launcher starts");
+    let mut long = find.clone();
+    long.extra
+        .insert("padding".to_owned(), Value::from("p".repeat(1 << 20)));
+    let began = Instant::now();
+    let late = provider.find("g", &long).err();
+    assert!(
+        late.as_ref()
+            .is_some_and(|error| error.0.contains("within 350 ms")),
+        "{late:?}"
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+}
+
+/// A close fails for a gateway that ends with another status than 0 or 1, and a workspace id stated twice over a
+/// provider's life fails, since one provider serves one run.
+#[test]
+fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "exit3")]);
+    provider.open(None).expect("the launcher starts");
+    let request = BindRequest {
+        request_id: "b".to_owned(),
+        versions: vec![1],
+        workspace: "ws".to_owned(),
+        principal: "p".to_owned(),
+        host_session: "s".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: vec!["find".to_owned()],
+        directory: None,
+        existing_project: false,
+    };
+    provider
+        .bind("g", &sent(request))
+        .expect("the gateway answers");
+    let closed = provider.close("g").err();
+    assert!(
+        closed
+            .as_ref()
+            .is_some_and(|error| error.0.contains("status: 3")),
+        "{closed:?}"
+    );
+    let workspace = Statement::Workspace {
+        workspace: "ws".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the first statement");
+    provider.open(None).expect("the next case opens");
+    let again = provider.seed(&workspace).err();
+    assert!(
+        again
+            .as_ref()
+            .is_some_and(|error| error.0.contains("stated twice")),
+        "{again:?}"
     );
 }
 
