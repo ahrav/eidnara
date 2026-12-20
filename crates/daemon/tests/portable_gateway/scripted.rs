@@ -11,13 +11,16 @@ use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, REJECTED_APPROACH, ReadAnswer, ReadRequest,
+    Request,
 };
-use portable_gateway::{CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Unreachable};
+use portable_gateway::{
+    CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable, serve,
+};
 use serde_json::{Value, json};
 
 use super::{bind_request, handle_of};
@@ -939,7 +942,8 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(found, answer(vec![], outcome("unavailable")));
     assert_eq!(fixture.calls(), []);
 
-    // A connection that ends as the budget ends is answered by the deadline's rule, not as a lost daemon.
+    // A connection that ends as the budget ends is a lost daemon all the same, since only an ended connection gives
+    // a call no answer: it answers `unavailable`, not by the deadline's rule.
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     let ending = Step {
         took: limit_ms(1000),
@@ -948,7 +952,7 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     let first = read(0, page(vec![memory(9, "m-9", "alpha")], true));
     fixture.script(vec![first, ending]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(found, answer(vec![], outcome("unavailable")));
 
     // The bound counts the binding's memory alone: a store of rows that are not memory is read until the budget
     // ends, and the bound does not stop that scan.
@@ -1669,9 +1673,10 @@ async fn heads_past_one_answer_are_read_again() {
     );
 }
 
-/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, on a later page as on the first,
-/// and in the chain lookup or a read of the heads: no result of the pages read before is kept. A call the daemon
-/// fails while the connection stands is `read_interrupted` instead, and one that outlasts the budget `deadline`.
+/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, whatever time is left, on a later
+/// page as on the first, and in the chain lookup or a read of the heads: no result of the pages read before is
+/// kept. A call the daemon fails while the connection stands is `read_interrupted` instead, and one that outlasts
+/// the budget `deadline`.
 #[tokio::test]
 async fn a_daemon_lost_at_any_call_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1730,6 +1735,22 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         );
     }
 
+    // A connection that drops as the budget expires on the second read is a loss too: `unavailable`, where the
+    // budget's end behind a page with the connection standing is `partial` with `deadline`.
+    fixture.script(vec![
+        first(),
+        Step {
+            took: Duration::from_secs(5),
+            ..lost(Kind::Read)
+        },
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, unavailable);
+    assert_eq!(fixture.calls().len(), 2, "nothing is sent after the loss");
+    fixture.script(vec![first(), read(5000, None)]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")), "a late failure");
+
     // With the connection standing, a later page the daemon fails is `read_interrupted`.
     fixture.script(vec![
         first(),
@@ -1742,6 +1763,218 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         found,
         answer(vec![result("m-9")], partial("read_interrupted"))
     );
+}
+
+/// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
+/// call `unavailable` before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
+/// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
+/// one second, or that ends as it does, makes it 1,000,000.
+#[tokio::test]
+async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
+    let mut find = find_request("h", "alpha", 2, 1000);
+    find.sources = vec!["other".to_owned(), "memory".to_owned()];
+    let found = Request::Find(find);
+    let read_line = Request::Read(read_request("h", "m-1", 1, 1000));
+    let mut unknown = read_request("not-the-handle", "m-1", 1, 1000);
+    unknown.request_id = "r-next".to_owned();
+    let unknown = Request::Read(unknown);
+    let refused_root = || Some(json!({"state": {"kind": "invalid", "reason": "project_mismatch"}}));
+    let late = || Step {
+        took: Duration::from_secs(5),
+        ..lost(Kind::Read)
+    };
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    let (at_once_us, limit_us) = (0, 1_000_000);
+    let cases = [
+        (&found, vec![lost(Kind::Read)], Served::Lost, at_once_us),
+        (
+            &read_line,
+            vec![lost(Kind::Chain)],
+            Served::Lost,
+            at_once_us,
+        ),
+        (&found, vec![late()], Served::Lost, limit_us),
+        (&found, vec![first(), late()], Served::Lost, limit_us),
+        (
+            &found,
+            vec![read(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (
+            &read_line,
+            vec![chain(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (&found, vec![read(0, None)], Served::Ended, at_once_us),
+        (&found, vec![read(5000, None)], Served::Ended, limit_us),
+        (&read_line, vec![chain(0, None)], Served::Ended, at_once_us),
+        (&read_line, vec![chain(250, None)], Served::Ended, 250_000),
+    ];
+    for (request, script, ended, took_us) in cases {
+        let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+        fixture.calls();
+        let calls = script.len();
+        fixture.script(script);
+        let line = |request: &Request| {
+            let mut value = serde_json::to_value(request).unwrap();
+            for body in value.as_object_mut().unwrap().values_mut() {
+                if body["handle"] == "h" {
+                    body["handle"] = json!(handle);
+                }
+            }
+            format!("{value}\n")
+        };
+        let input = line(request) + &line(&unknown);
+        let mut rest = input.as_bytes();
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+            .await
+            .unwrap();
+        assert_eq!(served, ended, "{input}");
+        let lost = ended == Served::Lost;
+        let unread = if lost { line(&unknown) } else { String::new() };
+        assert_eq!(rest, unread.as_bytes(), "a line after the loss was read");
+
+        let (request_id, unavailable) = match request {
+            Request::Find(_) => (
+                "f-1",
+                json!({"request_id": "f-1", "results": [], "sources": [
+                    {"source": "other", "outcome": "denied"},
+                    {"source": "memory", "outcome": "unavailable"},
+                ]}),
+            ),
+            _ => (
+                "r-1",
+                json!({"request_id": "r-1", "outcome": "unavailable"}),
+            ),
+        };
+        let mut expected = vec![unavailable];
+        let mut words = vec![("answered", Some(request_id), Some("unavailable"))];
+        if lost {
+            words.push(("daemon_lost", None, None));
+        } else {
+            expected.push(json!({"request_id": "r-next", "outcome": "denied"}));
+            words.push(("answered", Some("r-next"), Some("denied")));
+            words.push(("input_ended", None, None));
+        }
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.ends_with('\n'), "{output}");
+        let answers: Vec<Value> = output
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(answers, expected, "{input}");
+        let notes: Vec<Value> = String::from_utf8(log)
+            .unwrap()
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let logged: Vec<(&str, Option<&str>, Option<&str>)> = notes
+            .iter()
+            .map(|note| {
+                let word = |member: &str| note[member].as_str();
+                (word("event").unwrap(), word("request_id"), word("outcome"))
+            })
+            .collect();
+        assert_eq!(logged, words, "{input}");
+        assert_eq!(notes[0]["duration_us"], json!(took_us), "{input}");
+        if !lost {
+            // The line behind makes no call, so its duration starts at its own receipt.
+            assert_eq!(notes[1]["duration_us"], json!(0), "{input}");
+        }
+
+        let sent = fixture.calls();
+        assert_eq!(sent.len(), calls, "{input}");
+        let (Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit)) = &sent[0]
+        else {
+            panic!("the first call opens no route");
+        };
+        assert_eq!(*limit, limit_ms(1000), "{input}");
+
+        if lost {
+            let again = line(&unknown);
+            let (mut rest, mut output, mut log) = (again.as_bytes(), Vec::new(), Vec::new());
+            let served = serve(&mut fixture.gateway, &mut rest, &mut output, &mut log)
+                .await
+                .unwrap();
+            assert_eq!(served, Served::Lost);
+            assert_eq!(rest, again.as_bytes(), "a lost gateway read a line");
+            assert!(output.is_empty());
+            assert_eq!(log, b"{\"event\":\"daemon_lost\"}\n");
+        }
+    }
+}
+
+/// A reader that runs `before` ahead of its first read, as a host whose next line follows an event.
+struct Before<F, R>(Option<F>, R);
+
+impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(before) = self.0.take() {
+            before();
+        }
+        self.1.read(buffer)
+    }
+}
+
+/// The wall time as `serve` reads it, in milliseconds.
+fn wall_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    u64::try_from(now.as_millis()).unwrap()
+}
+
+/// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
+/// expired. Of two equal Find lines, the first finds a rejected approach that expires in an hour. The second line's
+/// page holds one that expires behind the first line's receipt and ahead of the second's, since the reader scripts
+/// it just before it hands the second line over: that line finds nothing and sends its page's read alone. A `serve`
+/// that judged the second line at the wall time of its start, or of the first line, would find the row and send a
+/// chain lookup the script does not hold.
+#[tokio::test]
+async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let scan = |expires_ms| {
+        read(
+            0,
+            page(vec![rejected(9, "x-9", "alpha", expires_ms)], false),
+        )
+    };
+    fixture.script(vec![
+        scan(wall_ms() + 3_600_000),
+        lookup(0, &["x-9"]),
+        heads(0, &["x-9"]),
+    ]);
+    let find = Request::Find(find_request(&handle, "alpha", 2, 1000));
+    let line = serde_json::to_string(&find).unwrap() + "\n";
+    let double = fixture.double.clone();
+    let expiring = move || {
+        let expires_ms = wall_ms() + 1;
+        std::thread::sleep(Duration::from_millis(2));
+        let mut script = double.script.lock().unwrap();
+        script.steps.push_back(scan(expires_ms));
+    };
+    let later = Before(Some(expiring), line.as_bytes());
+    let input = std::io::BufReader::new(std::io::Read::chain(line.as_bytes(), later));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let answers: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            answer(vec![result("x-9")], complete()),
+            answer(vec![], complete()),
+        ]
+    );
+    assert_eq!(fixture.calls().len(), 4);
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's
@@ -2762,8 +2995,9 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
 /// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
-/// failure reads as a standing connection. The retirement codes are read from the client's source, so one that the
-/// gateway's list lacks fails here.
+/// failure, and each refusal of one call by the client, `writer_queue_full` among them, reads as a standing
+/// connection. The retirement codes are read from the client's source, so one that the gateway's list lacks fails
+/// here.
 #[test]
 fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let source = include_str!("../../../host-runtime/src/client.rs");
@@ -2774,6 +3008,14 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
+    // The three codes the client refuses one call with are its source's words too.
+    for code in [
+        "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
+    ] {
+        assert!(production.contains(&format!("\"{code}\"")), "{code}");
+    }
     // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
     // and a daemon handler's for a call it ends on its route's cancellation.
     codes.extend([
@@ -2793,6 +3035,8 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         "deadline_expired",
         "host.server_busy",
         "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
         "handler_failed",
     ];
     for code in standing {

@@ -32,8 +32,9 @@ test-support = []
 # Self dev-dependency so integration tests see the `test-support` helpers.
 kernel = { path = ".", features = ["test-support"] }
 # The kernel restates `storage::APPLICATION_ID` and `storage::USER_VERSION`
-# rather than importing them; a test pins the two pairs equal.
-storage = { workspace = true }
+# rather than importing them; a test pins the two pairs equal. The refused-commit
+# tests fail the log's sync through the storage crate's test-only file layer.
+storage = { workspace = true, features = ["test-support"] }
 secret-scanner = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

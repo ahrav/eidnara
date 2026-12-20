@@ -1,5 +1,6 @@
 //! The portable gateway against the fixture daemon: Bind's answers and refusals, the identity of a mapped and an
-//! unmapped workspace, the internal session, the handle, and the seeding function.
+//! unmapped workspace, the internal session, the handle, the seeding function, and the `gateway` subcommand of
+//! `eidnara-host` as a process.
 //!
 //! Expected digests are reference vectors computed outside this code with `sha256sum` and Python's `hashlib`;
 //! the scope id of a directory's own path is computed here over the path's bytes, the daemon's documented rule.
@@ -15,6 +16,8 @@ mod conformance;
 mod find;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/process.rs"]
+mod process;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
@@ -218,6 +221,31 @@ impl Daemon {
         status.shared_memory["reclamation"]["completed"]
             .as_u64()
             .expect("host.status counts ended connections")
+    }
+
+    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
+    /// A closed connection stays held for some milliseconds behind its close.
+    async fn live_connections(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        count("activation") - count("reclamation")
+    }
+
+    /// Waits until the daemon holds at most `held` connections, so a gateway process that starts behind another's
+    /// end finds the closed connection released and room for its own.
+    async fn await_live_connections(&self, held: u64) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.live_connections().await > held {
+            assert!(
+                Instant::now() < deadline,
+                "a closed connection was never released"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 
     /// Waits until the daemon counts `count` ended connections, as it does once a gateway closed its route.
@@ -1092,7 +1120,7 @@ fn sessions_differ_by_workspace_principal_and_host_session() {
 
 /// ID1: two gateways issue different handles for equal Bind requests, each 64 lower-case hexadecimal characters,
 /// and the gateway's debug form holds neither, nor the workspace id, the principal or the workspace's root. The
-/// crate writes no log line at all; the gateway process's own standard error is checked with that process.
+/// crate writes no log line of its own; the gateway process's own standard error is checked with that process.
 #[tokio::test]
 async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
     let daemon = Daemon::start().await;
