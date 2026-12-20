@@ -768,8 +768,14 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
     assert_eq!(words, [r#""inferred""#, r#""outdated""#, r#""disputed""#]);
 }
 
+/// The flagged head's resolved entry as JSON encodes it, its caution included:
+/// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
+const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
+
 /// The flagged head's rows are a copy of the rows of `s`, so its id is the one
-/// difference between the two heads.
+/// difference between the two heads. The caution's bytes count against the
+/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
+/// its encoded length and not one byte less.
 #[test]
 fn a_head_whose_id_the_redactor_flags_is_disputed() {
     let fixture = Fixture::new();
@@ -808,6 +814,19 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
     };
     assert_eq!(
         fixture.lookup(&["s", flagged], 4, PLENTY),
-        [resolved("s", "s", "s", 1), disputed]
+        [resolved("s", "s", "s", 1), disputed.clone()]
+    );
+    let bounds = |reply_bytes| Bounds {
+        max_hops: 4,
+        rows: PLENTY,
+        reply_bytes,
+    };
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        [disputed]
+    );
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        [ChainEntry::Unresolved]
     );
 }
