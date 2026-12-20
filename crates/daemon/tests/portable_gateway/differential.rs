@@ -1253,12 +1253,14 @@ fn generated_sequences() {
     }
 }
 
-/// Runs every case file of the conformance crate through the gateway library and prints each case's result. It
-/// asserts nothing: it shows which case files of one branch the library of another passes.
+/// Runs every case file of the conformance crate, or of the directory `H14_CASES` names, through the gateway
+/// library and prints each case's result. It asserts nothing: it shows which case files of one branch the library
+/// of another passes.
 #[test]
 #[ignore = "an outside seat's prototype: it starts one fixture daemon for each case file"]
 fn the_case_files_through_the_library() {
-    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let dir = std::env::var("H14_CASES").map_or_else(|_| fixtures_dir(), std::path::PathBuf::from);
+    let cases = load_cases(&dir).expect("the case files load");
     let mut library = Library::new();
     let report = run(&mut library, &cases, "outside-h14");
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
