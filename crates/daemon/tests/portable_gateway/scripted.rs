@@ -1422,15 +1422,27 @@ fn chain_to(head_id: &str, key: &str, live: bool) -> Option<Value> {
     }))
 }
 
+/// [`chain_to`] a live head whose stored revision is `revision`.
+fn chain_at(head_id: &str, key: &str, revision: i64) -> Option<Value> {
+    let mut body = chain_to(head_id, key, true);
+    body.as_mut().unwrap()["chains"][0]["head_revision"] = json!(revision);
+    body
+}
+
 /// One `kernel.chain` entry in the state `state`, such as `absent`, `unresolved` or a word the gateway does not know.
 fn chain_state(state: &str) -> Option<Value> {
     Some(json!({"chains": [{"state": state}], "state": {"kind": "available"}}))
 }
 
-/// The read of one head that serves `rows`.
+/// The read of one head that serves `rows` on a complete page.
 fn head_rows(rows: Vec<Value>) -> Step {
+    head_page(rows, false)
+}
+
+/// The read of one head that serves `rows` on a page that is `truncated` as given.
+fn head_page(rows: Vec<Value>, truncated: bool) -> Step {
     Step {
-        body: page(rows, false),
+        body: page(rows, truncated),
         asks: None,
         ..heads(0, &[])
     }
@@ -1532,9 +1544,10 @@ async fn denied_reads_send_nothing_to_the_daemon() {
 }
 
 /// K8, IS2: the head is read before keys or revisions are compared. The current key at the head's revision
-/// answers the head's text and provenance from that read; another revision, and another key at the head's own
-/// number, answer `changed` with the current pair. A key that leads nowhere answers `missing` from one lookup,
-/// and so does a head the lookup reports as not live, which is never read; a served head that is no memory the
+/// answers the head's text and provenance from that read, also from a truncated page that holds the head's row;
+/// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that
+/// leads nowhere answers `missing` from one lookup, and so does a head the lookup reports as not live or at a
+/// revision outside the contract's range, which is never read; a served head that is no memory the
 /// contract serves answers `missing` whatever revision the request holds, so it never names a revision.
 #[tokio::test]
 async fn a_read_compares_only_after_the_head_is_read() {
@@ -1588,6 +1601,32 @@ async fn a_read_compares_only_after_the_head_is_read() {
         [lookup("k"), lookup("k")],
         "neither is read"
     );
+    // A head whose stored revision lies outside the contract's range is answered from the lookup alone: the script
+    // orders no read, so a Read that reads the head first, and could then answer `unavailable` for a page that
+    // omits it, fails here.
+    for revision in [MAX_REVISION as i64 + 1, i64::MAX, -1] {
+        for requested in [3, MAX_REVISION] {
+            fixture.script(vec![chain(0, chain_at("h-1", "current", revision))]);
+            let request = read_request(&handle, "current", requested, 1000);
+            let read = fixture.read(&request).await;
+            assert_eq!(read, missing, "a head at revision {revision}");
+            assert_eq!(fixture.calls(), [lookup("current")], "it is not read");
+        }
+    }
+    let highest = MAX_REVISION as i64;
+    fixture.script(vec![
+        chain(0, chain_at("h-1", "current", highest)),
+        head_rows(vec![head("h-1", highest)]),
+    ]);
+    let request = read_request(&handle, "current", MAX_REVISION, 1000);
+    let read = fixture.read(&request).await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        read["revision"],
+        json!(MAX_REVISION),
+        "the highest revision"
+    );
+    fixture.calls();
     let longest = "k".repeat(512);
     fixture.script(vec![
         chain(0, chain_to("h-1", &longest, true)),

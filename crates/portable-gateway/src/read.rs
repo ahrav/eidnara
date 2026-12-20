@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use portable_contract::{KEY_BYTES, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope};
 
-use crate::find::{Budget, Chain, Clock, Row, lookup, page};
+use crate::find::{Budget, Chain, Clock, Row, lookup, page, revision_in_contract};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
@@ -102,7 +102,8 @@ async fn head_row<D: Daemon>(
 
 /// What one lookup of a key gives.
 enum Resolved {
-    /// The key leads to no record, or to a head that is not live or whose key passes the contract's bound.
+    /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
+    /// revision lies outside the contract's range.
     Missing,
     /// The key leads to the live head `head_id`, whose own chain's first id is `current_key`.
     Head {
@@ -125,12 +126,17 @@ async fn resolve<D: Daemon>(
         Chain::Resolved {
             head_id,
             head_first_id,
+            head_revision,
             head_live: true,
             ..
-        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => Some(Resolved::Head {
-            head_id,
-            current_key: head_first_id,
-        }),
+        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
+            && revision_in_contract(head_revision) =>
+        {
+            Some(Resolved::Head {
+                head_id,
+                current_key: head_first_id,
+            })
+        }
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
     }

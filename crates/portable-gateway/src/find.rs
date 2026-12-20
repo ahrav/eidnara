@@ -144,7 +144,7 @@ impl Row {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
-            && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
+            && revision_in_contract(object.source_revision)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
             && self.decision.as_ref().is_some_and(|decision| {
@@ -162,6 +162,11 @@ impl Row {
     }
 }
 
+/// Whether a stored `source_revision` is a revision of the contract: `0..=MAX_REVISION`.
+pub(crate) fn revision_in_contract(source_revision: i64) -> bool {
+    u64::try_from(source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
+}
+
 /// An answer of `kernel.chain`, with the members Find uses.
 #[derive(Deserialize)]
 struct Chains {
@@ -177,6 +182,8 @@ pub(crate) enum Chain {
         head_id: String,
         /// The first id of the head's own chain: the record's current key, which Read names.
         head_first_id: String,
+        /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head.
+        head_revision: i64,
         head_live: bool,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.

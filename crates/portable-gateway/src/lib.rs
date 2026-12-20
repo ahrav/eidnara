@@ -27,8 +27,9 @@
 //! the mark of the row's visibility, the class adds none of its own, and the provenance holds no member for it. The
 //! surface hides the class `secret` and a rejected row. Three residuals stand:
 //!
-//! - A head the lookup reports as not live is answered `missing` from the lookup alone, with no read of the
-//!   head; only a head the lookup reports as live is read.
+//! - A head the lookup reports as not live, or at a revision outside the contract's range, is answered `missing`
+//!   from the lookup alone, with no read of the head; only a head the lookup reports as live at a revision of the
+//!   contract is read.
 //! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
 //!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
 //!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
