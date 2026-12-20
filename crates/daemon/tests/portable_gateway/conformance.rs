@@ -316,7 +316,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Find(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -332,7 +334,7 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.find(&request, Received::now())))
+        Ok(runtime.block_on(gateway.find(&request, received)))
     }
 
     fn read(
@@ -340,7 +342,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Instant::now();
+        let request = match decode_request(&line) {
             Ok(Request::Read(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -356,7 +360,7 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.read(&request, Instant::now())))
+        Ok(runtime.block_on(gateway.read(&request, received)))
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
