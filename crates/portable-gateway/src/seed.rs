@@ -70,7 +70,8 @@ pub enum SeedStatement<'a> {
         writer: &'a str,
     },
     /// A supersession of `predecessor` at the next revision, served under a new object id, with the source kind
-    /// and on the lineage `memory` names; the memory tool keeps the predecessor's of both.
+    /// and on the lineage `memory` names. Both must equal the predecessor's, since the kernel's `validate_successor`
+    /// refuses a successor whose source kind or lineage differs.
     Correct {
         predecessor: &'a Written,
         memory: SeedMemory<'a>,
@@ -236,7 +237,11 @@ fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Writte
 /// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
 async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
-    let digested = json!({"operations": operations, "source_kind": commit.source_kind});
+    let digested = json!({
+        "operations": operations,
+        "source_kind": commit.source_kind,
+        "actor": writer,
+    });
     let request_digest = format!("{:x}", Sha256::digest(digested.to_string().as_bytes()));
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({

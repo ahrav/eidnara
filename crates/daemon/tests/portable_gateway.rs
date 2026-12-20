@@ -862,6 +862,18 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         ),
         "a reused name with another source kind is no replay"
     );
+    let other_writer = SeedStatement::Put {
+        name: "style",
+        memory: SeedMemory::tool("DECISION", "tabs, not spaces"),
+        writer: "agent:other",
+    };
+    assert!(
+        matches!(
+            admitted(&config, &request, &other_writer).await,
+            Err(SeedError::Rejected(word)) if word == "invalid: operation_key_reused"
+        ),
+        "a reused name with another writer is no replay"
+    );
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);

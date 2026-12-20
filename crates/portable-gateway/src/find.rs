@@ -54,7 +54,7 @@ pub(crate) struct Page {
     state: State,
     known_as_of: u64,
     pub(crate) rows: Vec<Row>,
-    truncated: bool,
+    pub(crate) truncated: bool,
 }
 
 #[derive(Deserialize)]
@@ -257,7 +257,7 @@ pub(crate) struct Budget<'a> {
 }
 
 impl Budget<'_> {
-    fn left(&self) -> Duration {
+    pub(crate) fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
     }
 

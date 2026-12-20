@@ -894,6 +894,22 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     );
     fixture.calls();
 
+    // For an unrecognized chain state, `find` sends one chain lookup, omits the affected id, and reports partial
+    // coverage with `read_interrupted`.
+    let mut pending = chains(&["unresolved", "m-3"]);
+    pending.as_mut().unwrap()["chains"][0] = json!({"state": "pending"});
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, pending),
+        heads(0, &["m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    assert_eq!(fixture.calls().len(), 3);
+
     // A first id outside a key's 1 to 512 bytes is no key of the contract.
     let unkeyable = ["no-key", "short-key", "long-key", "max-key", "m-2"];
     let rows_of = |ids: &[&str]| {
@@ -1857,14 +1873,15 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, None)],
         vec![chain(0, not_available.clone())],
         vec![chain(0, chains(&["a", "b"]))],
-        vec![resolved(), lost(Kind::Heads)],
+        vec![resolved(), heads_page(&[], true)],
         vec![
             resolved(),
-            Step {
-                asks: None,
-                ..heads_failed()
-            },
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            heads_page(&[], true),
         ],
+        vec![resolved(), lost(Kind::Heads)],
+        vec![resolved(), heads_failed()],
         vec![
             resolved(),
             Step {
@@ -1929,6 +1946,25 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(read, unavailable, "a read that outlasts the budget");
     fixture.calls();
+
+    // The clock moves 1 ms at each reading: the head's answer arrives inside its limit and leaves the clock at the
+    // deadline, so `read` returns `unavailable`.
+    fixture
+        .double
+        .clock
+        .tick_ns
+        .store(1_000_000, Ordering::SeqCst);
+    fixture.script(vec![
+        chain(400, chain_to("h-1", "k", true)),
+        Step {
+            took: limit_ms(597),
+            ..head_rows(vec![head("h-1", 1)])
+        },
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, unavailable, "an answer that ends with the budget");
+    fixture.calls();
+    fixture.double.clock.tick_ns.store(0, Ordering::SeqCst);
 
     let at = fixture.double.clock.now() - limit_ms(1000);
     let answer: ReadAnswer = fixture

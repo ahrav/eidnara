@@ -7,23 +7,22 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use portable_conformance::{
-    CaseResult, Needed, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
-    fixtures_dir, load_cases, run_dir,
+    CaseResult, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement, StoreState,
+    Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
     ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{Gateway, MEMORY_SOURCE, Received, SeedMemory, SeedStatement, Written};
+use portable_gateway::{Gateway, Received, SeedMemory, SeedStatement, Written};
 
-use super::{Daemon, admitted};
+use super::{Daemon, admitted, bind_request};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
 
 /// What the provider remembers of a workspace a case states.
-#[derive(Clone)]
 struct Workspace {
     directory: Option<String>,
     existing_project: bool,
@@ -108,15 +107,10 @@ impl Store {
             ProviderError("a memory of a workspace no statement named".to_owned())
         })?;
         Ok(BindRequest {
-            request_id: "seed".to_owned(),
-            versions: vec![1],
-            workspace: workspace.to_owned(),
-            principal: SEEDER.0.to_owned(),
             host_session: SEEDER.1.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
             directory: stated.directory.clone(),
             existing_project: stated.existing_project,
+            ..bind_request("seed", &[1], workspace, SEEDER.0)
         })
     }
 
@@ -267,8 +261,10 @@ impl Provider for Library {
         match state {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
-                store.daemon.fixture.kill();
-                store.killed = true;
+                if !store.killed {
+                    store.daemon.fixture.kill();
+                    store.killed = true;
+                }
                 Ok(())
             }
             StoreState::Behind { .. } => Err(ProviderError(
@@ -302,10 +298,9 @@ impl Provider for Library {
             let held = 1 + store.bound.len() as u64;
             runtime.block_on(store.daemon.await_live_connections(held));
         }
-        let name = gateway;
-        let answer = runtime.block_on(store.gateway(name).bind(&request));
+        let answer = runtime.block_on(store.gateway(gateway).bind(&request));
         if matches!(answer.body, BindBody::Bound { .. }) {
-            store.bound.insert(name.to_owned());
+            store.bound.insert(gateway.to_owned());
         }
         Ok(answer)
     }
@@ -315,7 +310,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Find(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -331,7 +328,7 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.find(&request, Received::now())))
+        Ok(runtime.block_on(gateway.find(&request, received)))
     }
 
     fn read(
@@ -339,7 +336,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Instant::now();
+        let request = match decode_request(&line) {
             Ok(Request::Read(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -355,7 +354,7 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.read(&request, Instant::now())))
+        Ok(runtime.block_on(gateway.read(&request, received)))
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
@@ -397,8 +396,12 @@ fn every_case_file_runs_through_the_library() {
         "the stale cases need the derived source"
     );
     let mut library = Library::new();
-    let report = run_dir(&mut library, &fixtures_dir(), "gateway-library").expect("the cases run");
-    assert_eq!(report.cases.len(), cases.len());
+    let report = run(&mut library, &cases, "gateway-library");
+    let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
+    let ran: Vec<&str> = (report.cases.iter())
+        .map(|case| case.name.as_str())
+        .collect();
+    assert_eq!(ran, loaded, "each loaded case runs once, in order");
     let mismatched: Vec<String> = (report.cases.iter())
         .filter_map(|case| {
             let expected = if unserved.contains(&case.name) {
@@ -412,12 +415,26 @@ fn every_case_file_runs_through_the_library() {
         })
         .collect();
     assert!(mismatched.is_empty(), "{mismatched:#?}");
-    let reported: HashSet<String> = report
-        .not_served
-        .iter()
-        .map(|case| case.case.clone())
+    let not_served: Vec<NotServed> = (cases.iter())
+        .filter(|case| unserved.contains(&case.name))
+        .map(|case| NotServed {
+            case: case.name.clone(),
+            capability: stale.clone(),
+        })
         .collect();
-    assert_eq!(reported, unserved);
+    assert_eq!(report.not_served, not_served);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
+}
+
+#[test]
+fn a_store_stated_unavailable_twice_stays_unavailable() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    library
+        .set_store(&StoreState::Unavailable)
+        .expect("the first statement");
+    library
+        .set_store(&StoreState::Unavailable)
+        .expect("the second statement");
 }
