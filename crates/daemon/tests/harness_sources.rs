@@ -4546,85 +4546,88 @@ fn a_tool_rerun_leaves_exactly_one_live_generation() {
     );
 }
 
-/// OQ11 measurement: the cost of one capture batch of re-runs against a store holding 10 000 live `raw_tool_spans` descriptors, against the 500 ms criterion: a full 32-unit window of distinct calls, every one retiring a predecessor. Run with `cargo +1.98 nextest run --locked -p daemon --all-features --run-ignored only -E 'test(rerun_lookup_cost)' --no-capture`.
+/// C8 (`sc-rerun-exactly-one-live-generation`) past one inventory page: one screened window of 32 re-runs of distinct calls, against one more window of live `raw_tool_spans` descriptors than one inventory page examines, publishes every unit fresh, leaves each re-run call its successor as its one live descriptor, and leaves as many live descriptors as before the re-run. The window re-runs the 16 calls whose descriptors end the re-run lookup's first page in object-id order and the 16 that begin its second, so a lookup that stops after its first page, one that keeps only its last page's rows, or a batch that retires only its first re-run, leaves a call two live descriptors.
 #[test]
-#[ignore = "measurement"]
-fn rerun_lookup_cost_at_ten_thousand_live_tool_descriptors() {
+fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live_descriptor() {
+    // The live descriptors one page of the re-run lookup examines, read from the code under test so the window spans two pages whatever its page size.
+    use daemon::harness_sources::{
+        INVENTORY_PAGE_ROWS_FOR_TEST as INVENTORY_PAGE_ROWS, publish_batch,
+    };
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.seed();
     let publisher = corpus.publisher();
-    for batch in 0..10 {
-        let units: Vec<SourceUnit> = (0..1000)
-            .flat_map(|index| {
-                pi_rerun(
-                    &format!("call_{batch}_{index}"),
-                    100,
-                    false,
-                    &[&format!("output {batch}")],
-                )
-            })
-            .collect();
-        let pairs: Vec<(&SourcePublisher<'_>, &SourceUnit)> =
-            units.iter().map(|unit| (&publisher, unit)).collect();
-        daemon::harness_sources::publish_batch(&corpus.kernel, Vec::new(), &pairs, NOW, None)
-            .unwrap();
-    }
-    // A full capture window: 32 tool results of distinct calls, every one a re-run, so the batch reads 32 calls and retires 32 predecessors.
-    let mut samples = Vec::new();
-    for round in 0..5u64 {
-        let window: Vec<SourceUnit> = (0..MAX_SOURCE_BATCH_UNITS)
-            .flat_map(|index| {
-                pi_rerun(
-                    &format!("call_{round}_{index}"),
-                    200 + round,
-                    false,
-                    &["re-run\n"],
-                )
-            })
-            .collect();
-        let started = std::time::Instant::now();
-        let dispositions = publish_screened(&publisher, &window, NOW, None).unwrap();
-        samples.push(started.elapsed());
-        assert!(dispositions
-            .iter()
-            .all(|disposition| matches!(disposition, UnitDisposition::Published(published) if !published.replayed)));
-    }
-    samples.sort();
-    println!(
-        "32-call re-run window at 10000 live tool descriptors: min {:?} median {:?} max {:?}",
-        samples[0], samples[2], samples[4]
-    );
-    // The same store publishing message text, which reads no tool inventory: the difference is the lookup.
-    let mut baseline = Vec::new();
-    for round in 0..5u64 {
-        let message = pi_units(
-            &pi_session(),
-            &pi_user(&format!("pi-m{round}"), "baseline", 100 + round),
-        )
-        .unwrap();
-        let started = std::time::Instant::now();
-        publish_screened(&publisher, &message, NOW, None).unwrap();
-        baseline.push(started.elapsed());
-    }
-    baseline.sort();
-    println!(
-        "message publication on the same store: min {:?} median {:?} max {:?}",
-        baseline[0], baseline[2], baseline[4]
-    );
-    // Each re-run retired its predecessor: the call has one live descriptor, the last.
-    let live: i64 =
-        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap()
-            .query_row(
-                "SELECT COUNT(*) FROM observations
+    let names: Vec<String> = (0..INVENTORY_PAGE_ROWS + MAX_SOURCE_BATCH_UNITS)
+        .map(|index| format!("call_{index}"))
+        .collect();
+    let units: Vec<SourceUnit> = names
+        .iter()
+        .flat_map(|call| pi_rerun(call, 100, false, &["first\n"]))
+        .collect();
+    let pairs: Vec<(&SourcePublisher<'_>, &SourceUnit)> =
+        units.iter().map(|unit| (&publisher, unit)).collect();
+    let seeded: Vec<_> = pairs
+        .chunks(kernel::MAX_DESCRIPTORS_PER_COMMIT)
+        .flat_map(|chunk| publish_batch(&corpus.kernel, Vec::new(), chunk, NOW, None).unwrap())
+        .collect();
+    assert_eq!(seeded.len(), names.len());
+    let mut by_object_id: Vec<(&str, &str)> = seeded
+        .iter()
+        .zip(&names)
+        .map(|(published, call)| (published.object_id.as_str(), call.as_str()))
+        .collect();
+    by_object_id.sort_unstable();
+    let half = MAX_SOURCE_BATCH_UNITS / 2;
+    let boundary = &by_object_id[INVENTORY_PAGE_ROWS - half..INVENTORY_PAGE_ROWS + half];
+    // `Corpus::export` holds at most 256 descriptors, fewer than this store has, so the live rows are read from the store; the payload holds each identity pair escaped twice.
+    let conn =
+        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let mut live_of = conn
+        .prepare(
+            "SELECT object_id FROM observations
              WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL
                AND instr(observation_payload, ?1) > 0",
-                [r#"[\"tool_call_id\",\"call_0_0\"]"#],
+        )
+        .unwrap();
+    let live_descriptors = || -> usize {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM observations
+                 WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL",
+                [],
                 |row| row.get(0),
             )
             .unwrap();
-    assert_eq!(live, 1);
+        usize::try_from(count).unwrap()
+    };
+    // The seeded descriptors are every live descriptor of the store, so the lookup's pages break where this order does.
+    assert_eq!(live_descriptors(), names.len());
+
+    let window: Vec<SourceUnit> = boundary
+        .iter()
+        .flat_map(|(_, call)| pi_rerun(call, 200, false, &["re-run\n"]))
+        .collect();
+    let dispositions = publish_screened(&publisher, &window, NOW, None).unwrap();
+    assert_eq!(dispositions.len(), MAX_SOURCE_BATCH_UNITS);
+    let successors = published_units(&dispositions);
+    assert!(successors.iter().all(|published| !published.replayed));
+    for ((predecessor, call), successor) in boundary.iter().zip(&successors) {
+        assert_ne!(successor.object_id, *predecessor);
+        let live: Vec<String> = live_of
+            .query_map([format!(r#"[\"tool_call_id\",\"{call}\"]"#)], |row| {
+                row.get(0)
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            live,
+            [successor.object_id.as_str()],
+            "{call} keeps one live descriptor, its successor"
+        );
+    }
+    // Each successor replaces one predecessor, so a retirement past the window's predecessors leaves fewer live descriptors than the seeding did.
+    assert_eq!(live_descriptors(), names.len());
 }
 
 fn cited_evidence_id(corpus: &Corpus, descriptor_object_id: &str) -> String {

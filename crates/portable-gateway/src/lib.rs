@@ -10,9 +10,9 @@
 //! Bind, Find and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code that
 //! it would accept; Bind and [`seed`] refuse a request built in code outside those rules with `malformed_request`.
 //!
-//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find
-//! the pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads. [`Wire`] is the seam over
-//! the internal client.
+//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find the
+//! pages of `kernel.read`, the chain lookups of `kernel.chain` and the reads of the results' heads. [`Wire`] is the
+//! seam over the internal client.
 //!
 //! # Runtime and connections
 //!
@@ -25,6 +25,8 @@
 //! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
+//!
+//! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
 //!
 //! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
 //! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
@@ -326,8 +328,7 @@ impl<D: Daemon> Gateway<D> {
 
     /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
     /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
-    /// contract's bounds do not count. The
-    /// bound is no promise about time.
+    /// contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -425,12 +426,13 @@ impl<D: Daemon> Gateway<D> {
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row
-    /// no read by id serves, so no record hidden
-    /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`, and
-    /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
-    /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
-    /// score or count of rows read.
+    /// key from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id, and leaves
+    /// out a result whose chain names another object as its head, or whose row no read by id serves, so no record
+    /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
+    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call while the
+    /// budget lasts answers the Find `unavailable`, and a Find whose budget has ended answers by the deadline's rule,
+    /// whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
+    /// position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());

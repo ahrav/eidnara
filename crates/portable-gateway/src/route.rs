@@ -34,22 +34,27 @@ const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
 
-/// A call that gave no page or chain answer.
+/// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
+/// needs to know: `Answered` where it stands, `Unanswered` where it ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
-    /// The call failed while the connection to the daemon stands: the daemon answered it with an error, or its time
-    /// limit passed.
+    /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
+    /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
+    /// queue or its pending calls are full and for a body past its bound.
     Answered,
-    /// The connection to the daemon ended before the call got an answer.
+    /// The route or the connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
-/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
-/// route it closes, the internal client's for a connection it retired or a route no longer live, and the codes the
-/// client settles a connection's pending calls with when it retires the connection.
-const ROUTE_ENDED: [&str; 18] = [
+/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a route
+/// it closes, a daemon handler's for a call it ends on its route's cancellation, the internal client's for a connection
+/// it retired or a route no longer live, and every code the client settles a connection's pending calls with when it
+/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). A code this list lacks
+/// reads as a standing connection, so a test holds the list to the client's source.
+const ROUTE_ENDED: [&str; 23] = [
     "host.unknown_channel",
     "host.cancelled",
+    "host.request_cancelled",
     "connection_retired",
     "client_closed",
     "generation_retired",
@@ -66,7 +71,19 @@ const ROUTE_ENDED: [&str; 18] = [
     "route_close_timeout",
     "shutdown_timeout",
     "owner_drop",
+    "owner_close",
+    "owner_close_dropped",
+    "invalid_shutdown_response",
+    "invalid_host_status_response",
 ];
+
+impl CallFailed {
+    /// What a call that failed with the client's or the host's `code` is read as.
+    #[cfg(feature = "test-support")]
+    pub fn of_code(code: &str) -> Self {
+        Self::from(Failure::Unknown(code.to_owned()))
+    }
+}
 
 impl From<Failure> for CallFailed {
     /// A call whose route or connection has ended got no answer; every other failure, a passed time limit, an error
@@ -97,7 +114,7 @@ pub enum Rows<'a> {
     Tip,
     /// A later page of a scan.
     Next(&'a NextPage),
-    /// `Objects` reads rows for `ids` at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
     Objects {
         ids: &'a [&'a str],
         as_of: Option<u64>,
@@ -125,8 +142,8 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// `kernel.chain` for `ids`. The answer holds one entry per id, in the order of `ids`, and Find pairs entries
-    /// with ids by position.
+    /// `kernel.chain` for `ids`, 1 to 64 of them. The answer holds one entry per id, in the order of `ids`, and Find
+    /// pairs entries with ids by position.
     fn chain(
         &self,
         route: &Self::Route,
