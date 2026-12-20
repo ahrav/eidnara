@@ -53,7 +53,7 @@ All constructed:
   historical kept, effective not raised, restrictiveness not lowered, the
   prior kept when the request would relax it
   (`a_dispute_with_evidence_never_raises_standing_across_the_grid`,
-  `admission.rs:4688`; it counts `15 * |Disposition| * 2 * 2` cases).
+  `admission.rs:5214`; it counts `15 * |Disposition| * 2 * 2` cases).
 - A dispute with evidence through the route reads `outcome = deny`,
   `maturity` equal to the prior, `effective_maturity = candidate`
   (`crates/daemon/tests/kernel_routes.rs:5723`).
@@ -88,7 +88,7 @@ All constructed:
 
 ### Q: Does the grid test construct effective maturity above Candidate?
 
-- Sources examined: `admission.rs:4688-4749`.
+- Sources examined: `admission.rs:5214-5299`.
 - Findings: yes; it iterates every `Maturity` for both historical and
   effective with `effective.rank() <= historical.rank()`, which includes
   effective above Candidate.

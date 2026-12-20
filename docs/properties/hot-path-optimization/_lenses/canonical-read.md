@@ -32,7 +32,7 @@ a performance claim. No query-plan experiment runs here.
 
 [pass]: ../../../../crates/daemon/src/lib.rs#L8216-L8296
 [retry]: ../../../../crates/daemon/src/lib.rs#L8363-L8467
-[sql]: ../../../../crates/kernel/src/admission.rs#L3898-L4158
+[sql]: ../../../../crates/kernel/src/admission.rs#L3958-L4304
 [read]: ../../../../crates/daemon/src/kernel_routes/read.rs#L479-L610
 [convert]: ../../../../crates/daemon/src/canonical_memory.rs#L184-L212
 [indexes]: ../../../../crates/kernel/src/schema.rs#L93

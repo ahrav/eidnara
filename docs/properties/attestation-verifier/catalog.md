@@ -209,7 +209,7 @@ Check: `always` - for every admission of a subject with a prior admission the cl
 Fault/timing angle: none
 Required faults and enabling state: a model-class decision followed by a `CodeObserved` event with a valid trigger; a second admission of that subject under trusted classes
 Confidence: high - [evidence](evidence/p6-witness-cannot-lift-an-inference-class-subject.md). Read `automatic_ceiling` (`crates/kernel/src/admission.rs:4884`), which maps every inference taint to `Candidate`, and the prior-class refusal at `:284` in `evaluate_admission` (`:280`)
-Existing check: `crates/kernel/src/admission.rs:5022`, `:4800` (unaudited)
+Existing check: `crates/kernel/src/admission.rs:5524`, `:5302` (unaudited)
 Impact: a model-proposed decision promoted in place would reach auto-inject without a distinct party
 Open questions: None.
 
@@ -239,7 +239,7 @@ Guarantee: An object admitted through a validated trigger serves at least as res
 Check: `always` - for every admission with a validated trigger, the served sensitivity of the subject is at least the restrictive fold of the observation's class and its backing evidence's class
 Fault/timing angle: none
 Required faults and enabling state: F14: a `Sensitive` evidence row behind the trigger observation
-Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`) and its use as `candidate_sensitivity` in `record_admission` (`:998`) after the call at `:1662`
+Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`) and its use as `candidate_sensitivity` in `record_admission` (`:1062`) after the call at `:1726`
 Existing check: `crates/kernel/tests/kernel_admission.rs:4150`, `:6378` (unaudited)
 Impact: a witness citing `Sensitive` document evidence hides the attestation on `AutoInject` (K7), which is why D5 keeps the witness's evidence in its payload
 Open questions: None.
@@ -284,8 +284,8 @@ Guarantee: The admission evaluator and the serving fold are pinned by a content 
 Check: `always` - `policy_revision_matches_policy_content` and `the_served_fold_is_under_the_serving_digest` pass at every commit, and a newer stored revision fails closed
 Fault/timing angle: none
 Required faults and enabling state: an edit inside a `policy-digest` region
-Confidence: high - [evidence](evidence/p6-policy-digest-pins-admission-policy.md). Read the digest tests at `crates/kernel/src/admission.rs:6011` and `:5980` and `POLICY_REVISION` at `:20`
-Existing check: `crates/kernel/src/admission.rs:6011`, `:5980`; `crates/kernel/tests/kernel_admission.rs:3371` (unaudited)
+Confidence: high - [evidence](evidence/p6-policy-digest-pins-admission-policy.md). Read the digest tests at `crates/kernel/src/admission.rs:6525` and `:6482` and `POLICY_REVISION` at `:20`
+Existing check: `crates/kernel/src/admission.rs:6525`, `:6482`; `crates/kernel/tests/kernel_admission.rs:3371` (unaudited)
 Impact: an unpinned evaluator change could grant a class upgrade, the plan's first stop condition
 Open questions: None.
 
@@ -345,7 +345,7 @@ Check: `always` - after a committed `MarkStale`, every later admission of the su
 Fault/timing angle: a witness event after `MarkStale` in the same or a later envelope
 Required faults and enabling state: `MarkStale` followed by a validated `CodeObserved` on the same subject
 Confidence: medium - [evidence](evidence/p6-mark-stale-withdraws-support-and-is-terminal-in-place.md). Read `event_effect` (`crates/kernel/src/admission.rs:4827`): `MarkStale` maps to `(current, Some(Stale), Deny)` and `CodeObserved` to `(Verified, None, Promote)`, and a `None` disposition keeps the prior one. The effective-maturity and visibility halves of R2 are not traced here
-Existing check: `crates/kernel/src/admission.rs:5517`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4398`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
+Existing check: `crates/kernel/src/admission.rs:6019`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4398`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
 Impact: a writer that reads `Promote` as success after `MarkStale` would count a stale row as verified
 Open questions:
 - After `MarkStale`, does a validated `CodeObserved` leave effective maturity and visibility unchanged? - unresolved, needs a Kernel test that applies `MarkStale` then a validated `CodeObserved` and reads effective maturity and visibility.
@@ -497,7 +497,7 @@ Guarantee: Every `repository_documents` evidence row is stored at least `Sensiti
 Check: `always` - every row citing document evidence through `evidence_id`, and every subject promoted through a trigger citing it, has `AutoInject` and `AutoSearch` visibility `Hidden`
 Fault/timing angle: none
 Required faults and enabling state: F14: document evidence cited through the row FK, the observation FK, or the admission event
-Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`), and `surface_visibility` (`:4301`)
+Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`), and `surface_visibility` (`:4803`)
 Existing check: `crates/daemon/src/source_capture_tests.rs:1992`; `crates/kernel/tests/kernel_slice.rs:1454`, `:1527`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
 Impact: an attestation citing the evidence by FK would be `Verified` and never auto-injected (K7); D5 places the citation on a decision event
 Open questions: None.

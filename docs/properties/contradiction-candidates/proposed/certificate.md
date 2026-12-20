@@ -50,7 +50,7 @@ Actors and decision authority:
   snapshot like `/source_capture/enabled`, `config.rs:102,154,993`).
 
 Crossings: daemon -> Kernel reads (`visible_domain_decisions_as_of_in_scope`,
-`admission.rs:3304-3313`; `decisions_for_objects_as_of_within_budget`,
+`admission.rs:3409-3415`; `decisions_for_objects_as_of_within_budget`,
 `slice/read.rs:236-241`; `decision_payload_sizes_as_of`, `slice/read.rs:330`);
 daemon -> memory-store writes (`PreparedWrite` family, precedent
 `memory_capture.rs:484-491`); daemon -> plugin wire (routed read, tool action);
@@ -614,7 +614,7 @@ HANDOFF
    (`admission.rs:209-216`) for eligibility; the plan's `TooManyClaims` bound
    then does not bound the summary read and R-C1 must bound it another way.
 2. Unbounded id read. `visible_domain_decisions_as_of_in_scope` has no budget
-   and no row limit (`admission.rs:3304-3313`). The plan's "bounded work per
+   and no row limit (`admission.rs:3409-3415`). The plan's "bounded work per
    pass regardless of project size" is satisfiable only by a caller-side heap
    (memory) plus either a budgeted Kernel variant or acceptance that the SQL
    walk scales with the project's `memory` decisions (OQ5-1, OQ-D).

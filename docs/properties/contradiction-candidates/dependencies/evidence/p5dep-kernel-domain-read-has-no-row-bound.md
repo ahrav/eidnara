@@ -40,7 +40,7 @@ resource boundaries, vacuity.
   `payload_budget` bytes (`admission.rs:3277-3326`).
 - The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
-  response. `crates/daemon/src/kernel_routes/read.rs:1120`
+  response. `crates/daemon/src/kernel_routes/read.rs:1149`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193
   same-project `memory` decisions through the domain read by way of
   `read_visible` and observes the daemon's `truncated` flag; the Kernel-side
@@ -67,7 +67,7 @@ None; the cost is in the read itself.
 
 - At least 8193 visible same-project `memory` decisions at one snapshot.
 - Inside an over-cap fixture of `memory` decisions
-  (`crates/daemon/src/kernel_routes/read.rs:1120` builds one), call the Kernel API
+  (`crates/daemon/src/kernel_routes/read.rs:1149` builds one), call the Kernel API
   directly and record `rows.len()` on its return value; assert
   `sometimes(len > MAX_READ_ROWS)` across the campaign. No production marker
   is needed.

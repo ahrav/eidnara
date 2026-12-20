@@ -447,9 +447,9 @@ are source-verified and exercised for work submitted through
 `RequestCtx::run_blocking`. `kernel.read` and `kernel.chain` run their store
 work as one unit through the request's unit runner, so it is in these ledgers.
 The daemon's `kernel_routes::blocking` still submits blocking work at 24 call
-sites in 11 files at this head, outside these ledgers and outside the
+sites in 11 files on the tree of pull request #1376, outside these ledgers and outside the
 redaction guard. Some run in background tasks no handler awaits; for the ones
-a request handler awaits, the `always` check does not hold today; see the open
+a request handler awaits, the `always` check does not hold on that tree; see the open
 question.
 Existing check: [Lifecycle checks](existing-checks.md#execution-lifecycle) cover
 settlement and cleanup cases; their status is unaudited. For `kernel.read` and
@@ -899,7 +899,7 @@ them without creating implementation tickets.
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L412
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L3898-L4158
+[admission-reference]: ../../../crates/kernel/src/admission.rs#L3958-L4304
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180

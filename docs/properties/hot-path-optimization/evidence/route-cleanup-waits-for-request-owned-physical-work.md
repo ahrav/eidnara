@@ -155,12 +155,14 @@ unit through [`read_unit`][read-unit] on the [unit runner][unit-runner] the
 dispatcher hands it, under a request budget whose cancel and drop raise the
 kernel interrupt. Each of the work's waits for a pooled reader polls that
 interrupt, and so do the statements of the reads on the kernel's limited reader:
-a page's chunks, a read by ids, scope terms and the lookup. The tip, outbox-lag,
-decision and payload-size reads bound their wait alone and run their statement
-to its end. The daemon's
+a page's chunks, a read by ids, scope terms, the gate's outbox lag and the
+lookup. The tip, decision and payload-size reads check the budget only while
+they wait for a pooled reader; once one holds a reader, it runs its statements
+to their end, and the decision and payload-size reads can start a row query
+after their tip check. The daemon's
 [`kernel_routes::blocking`][daemon-blocking] is a bare `spawn_blocking` whose
 `JoinError` maps to an unavailable store; it enters neither ledger and raises
-no redaction guard, and at this head its 24 call sites in 11 files
+no redaction guard, and on the tree of pull request #1376 its 24 call sites in 11 files
 (`commit.rs`, `egress.rs`, `eligibility.rs` and `ingest.rs` of the kernel
 routes, `lib.rs`, `block_order/judging.rs`,
 `contradiction_candidates/read.rs`, `memory_capture.rs`,
@@ -220,7 +222,7 @@ exclusion.
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
 [daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L504-L510
-[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L525-L545
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L526-L551
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
 [t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
@@ -294,7 +296,7 @@ commit. [The focused receipt][receipt] records execution with adequacy unaudited
   acceptance remains unresolved; #438 does not establish a global E1 guarantee.
 
 [unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L25-L51
-[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L8491-L8693
-[host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L245-L372
-[unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L374-L439
+[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9737-L9884
+[host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L302-L429
+[unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L464-L529
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13

@@ -110,11 +110,13 @@ judge is refused before any request instead of on every request.
 ### route-budget-is-derived-once-before-queue-wait
 
 Type: safety
-Reachability: test-only - the only production caller of
+Reachability: test-only - the production caller of this route's
 `RequestBudget::derive` is `HandlerCore::handle_retrieval_query` in
 `crates/daemon/src/query_route.rs`, which derives a budget only after
 `Handler::set_query_route_limits` installs a limit set, and no production
-caller installs one at this head; the other callers are
+caller installs one at this head; `kernel_routes::read_unit`
+(`crates/daemon/src/kernel_routes/mod.rs:526`) derives the request budget of
+`kernel.read` and `kernel.chain` with no limit set, outside this route; the other callers are
 `crates/daemon/src/request_budget/host_tests.rs` and
 `crates/daemon/tests/request_budget_reads.rs`.
 Status: active

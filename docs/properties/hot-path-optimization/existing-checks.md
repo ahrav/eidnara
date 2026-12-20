@@ -166,8 +166,9 @@ The ingress observer captures the semaphore, not the request charge, and exposes
 no mutation. This closes the former ingress visibility gap; shared-memory
 status equality remains a separate regression observation. No allocator-RSS
 bound, power-loss test, full-cap paged/slow-disk duration measurement, or
-exhaustive pending-result cancellation matrix is supplied. Kernel-route blocking
-work remains outside the request ledger and redaction guard.
+exhaustive pending-result cancellation matrix is supplied. Work submitted through
+`kernel_routes::blocking` remains outside the request ledger and redaction guard;
+`kernel.read` and `kernel.chain` run their store work inside both.
 
 Source ordering places the first permit acquisition before snapshot `begin` on
 both unit-backed lanes, so an aborted semaphore waiter cannot invalidate Ready.

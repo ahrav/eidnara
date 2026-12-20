@@ -20,7 +20,7 @@ and what each failure answers.
      `NotFound`.
   2. `object_kind != "decision" || invalidated_commit_seq.is_some()` is
      `NotFound` (`:714-716`). `load_object_state` has no liveness filter
-     of its own (`envelope.rs:1975-1990`), so this line is the liveness
+     of its own (`envelope.rs:2123-2138`), so this line is the liveness
      check.
   3. `subject_admission(object_id)?.ok_or(AdmissionPolicy)` (`:710-712`):
      a decision with no admission row is `AdmissionPolicy`.

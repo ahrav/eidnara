@@ -89,7 +89,7 @@ the difference noted.
 - `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
   `COALESCE(dec.scope_id, obs.scope_id)`, so any object that is not a
   decision or observation has `scope_id = None`. `load_object_state`
-  (`envelope.rs:1975-1990`) carries the doc comment at
+  (`envelope.rs:2123-2138`) carries the doc comment at
   `envelope.rs:1973-1974` (shared-facts cites "~1870").
 - `ScopeFilter::matches` returns `Ok(false)` for `scope_id = None`
   (`kernel_routes/project.rs:199-206`), so `scoped_object_state`
@@ -234,7 +234,7 @@ disposition row.
    Lead for record `disposition-commit-log-row-carries-actor-and-cause-only`.
 2. Plan P4 R2 says a cited `evidence_id` "must resolve to a live
    `evidence_meta` row visible to the caller's project scope". Evidence
-   objects carry no scope (`envelope.rs:1909-1910`, `:1887`), and
+   objects carry no scope (`envelope.rs:2121-2122`, `:1887`), and
    `scoped_object_state` answers `NotFound` for every evidence object id.
    The route's project-scope mechanism cannot answer R2 as written. Lead
    for record `evidence-objects-carry-no-scope-and-fail-scoped-lookup`.

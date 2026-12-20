@@ -491,7 +491,7 @@ Reachability: default-production - every dispute reaches
 Status: active
 Exercised: yes - the evaluator grid test
 `a_dispute_with_evidence_never_raises_standing_across_the_grid`
-(`admission.rs:4688`) judges both dispute events with and without
+(`admission.rs:5214`) judges both dispute events with and without
 evidence against every consistent `(historical, effective)` maturity pair
 and every prior disposition. Route tests: `kernel_routes.rs:5723` reads
 `outcome = deny`, unchanged `maturity`, and `effective_maturity =
@@ -552,7 +552,7 @@ field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
 Read `event_effect` (`admission.rs:4843-4844`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:4688`; `kernel_routes.rs:5723`, `:6146`,
+Existing check: `admission.rs:5214`; `kernel_routes.rs:5723`, `:6146`,
 `:6199`, `:6465`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:

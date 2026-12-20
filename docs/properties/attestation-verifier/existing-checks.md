@@ -25,8 +25,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Guard | Location | Claim it carries | Status |
 | --- | --- | --- | --- |
 | Prior-class refusal | `crates/kernel/src/admission.rs:284` in `evaluate_admission` (`:280`) | an admission's classes equal the subject's prior admission's | unaudited |
-| Automatic ceiling | `crates/kernel/src/admission.rs:4382` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
-| Trigger validation | `crates/kernel/src/admission.rs:2871` (`validate_trigger`), called at `:1662`, degraded to `Other` at `:1699` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
+| Automatic ceiling | `crates/kernel/src/admission.rs:4884` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
+| Trigger validation | `crates/kernel/src/admission.rs:2871` (`validate_trigger`), called at `:1726`, degraded to `Other` at `:1766` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
 | Event effects | `crates/kernel/src/admission.rs:4827` (`event_effect`) | `MarkStale` sets `Stale` with `Deny`; witness events promote with no disposition | unaudited |
 | Provenance | `crates/kernel/src/admission.rs:2650` (`validate_provenance`), called at `:1622` | trusted classes refused only for `unclassified` provenance | unaudited |
 | Succession events refused | `crates/kernel/src/admission.rs:2640` (`refuse_succession_events`) | `Correct`, `Replace`, `ApprovalRevoked` cannot be submitted as admission events | unaudited |

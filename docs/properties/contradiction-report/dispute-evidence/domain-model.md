@@ -43,7 +43,7 @@ Corrections to [`../fact-sheet.md`](../fact-sheet.md) found while verifying:
   holds: the admission row's `source_kind`/`source_id` come from the
   subject object's registry row.
 - The "carry a scope and an evidence citation" doc comment is at
-  `crates/kernel/src/envelope.rs:1909-1910`, not "about 1870".
+  `crates/kernel/src/envelope.rs:2121-2122`, not "about 1870".
 - The transport envelope keys are at
   `crates/daemon/src/kernel_routes/mod.rs:487` and the stripping function
   `parse_request_body` at `:470-480`, not `:465-478`.
@@ -592,7 +592,7 @@ open-questions.md)
 
 - C1 (R2 as written): "visible to the caller's project scope" has no
   direct meaning for evidence objects (`ScopeFilter::matches(None)` is
-  false, `project.rs:204-206`; `envelope.rs:1909-1910`). A3 defines it by
+  false, `project.rs:204-206`; `envelope.rs:2121-2122`). A3 defines it by
   citing scoped rows. Needs confirmation.
 - C2 (R3, U1 verification): the commit log carries `actor` and `cause`
   only (`schema.rs:26`); `session_id` and `source_kind` are not persisted,
