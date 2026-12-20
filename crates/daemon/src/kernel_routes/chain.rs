@@ -32,11 +32,14 @@ pub const MAX_CHAIN_IDS: usize = 64;
 /// `unresolved`. A product writer grows a chain by ordinary work (the
 /// failed-command recorder supersedes a command's live record at each later
 /// failure it records), and what the method promises inside its bounds is
-/// narrower than the bounds: every id of a chain of at most 65,000 corrections
-/// resolves when it is asked first in a request, also where the chain begins
-/// at a merge of up to 20 records that carry no corrections of their own;
-/// later folds into the chain's members spend the rows left over, each up to
-/// twice (see [`MAX_CHAIN_ROWS`]).
+/// narrower than the bounds: every id resolves when it is asked first in a
+/// request where the corrections from its own first id to the head it leads
+/// to number at most 65,000, merges on the way included, each of up to 20
+/// records. A merge on the way is one correction of each record it merges, and
+/// so is a fold; behind a fold the head belongs to a chain with a first id of
+/// its own, and the corrections from that first id to the head number at most
+/// 65,000 as well. Later folds into the members a backward walk crosses spend
+/// the rows left over, each up to twice (see [`MAX_CHAIN_ROWS`]).
 pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
@@ -47,21 +50,28 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// load of each predecessor of a merge a backward step meets, for its scope
 /// test, and each linked row a backward step examines; a linked row met with
 /// no row left ends the request's walks uncounted. The total bounds rows and
-/// loads, not time: a row costs more the wider the ids it holds. An id of a
+/// loads, not time: a row costs more the wider the ids it holds. An id reads
+/// one row for each correction from it forward to its head, two for each from
+/// it back to its own first id, and, unless it is its own head, two for each
+/// from the head back to the head's first id; a first id made by merging `p`
+/// records adds `2p` to each backward walk that reaches it. So an id of a
 /// chain of `L` links with no fold or merge rows, named `k < L` links from its
-/// first id, reads `3L + k` rows, and its head `2L`; a first id made by
-/// merging `p` records adds `2p` to each backward walk that reaches it. So
-/// every id of a chain of at most 65,000 corrections resolves when it is asked
-/// first in a request, also where the chain begins at a merge of up to 20
-/// records that carry no corrections of their own: it reads at most 260,079
-/// rows, and a merged id walks 65,001 hops forward. A row folded later into a
-/// member costs one more row on each backward walk that crosses the member,
-/// and the 2,065 rows left hold such rows.
+/// first id, reads `3L + k` rows, and its head `2L`. And every id resolves
+/// when it is asked first in a request where the corrections from its own
+/// first id to the head it leads to number at most 65,000, merges on the way
+/// included, each of up to 20 records, and, behind a fold on the way, those
+/// from the head's first id to the head number no more: no walk passes 65,000
+/// hops, and the id reads at most 260,079 rows, one forward, 129,998 back and
+/// 130,000 back from the head, with 40 at each first id. A row folded later
+/// into a member costs one more row on each backward walk that crosses the
+/// member, a fold on the way among them, and the 2,065 rows left hold such
+/// rows.
 pub const MAX_CHAIN_ROWS: usize = 262_144;
 
 // The costliest member of a plain chain at the hop bound, the one below its
-// head, reads `4L - 1` rows; the promise's chain reads at most 260,079 rows and
-// its merged ids walk 65,001 hops.
+// head, reads `4L - 1` rows; the promise's costliest id reads 260,079 rows, and
+// a record merged into a first id that 65,000 corrections follow, one
+// correction past the promise, walks 65,001 hops.
 const _: () = assert!(
     4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
     "a plain chain at the hop bound must resolve from each member asked first"

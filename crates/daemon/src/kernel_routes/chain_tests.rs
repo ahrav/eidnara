@@ -556,35 +556,66 @@ fn corrected_chain(fixture: &Fixture, label: &str, merged: usize, links: usize) 
     if merged == 0 {
         fixture.insert(&first, 2, scope);
     } else {
-        for source in 0..merged {
-            fixture.insert(&format!("{label}m{source}"), 1, scope);
+        let sources: Vec<String> = (0..merged)
+            .map(|source| format!("{label}m{source}"))
+            .collect();
+        for source in &sources {
+            fixture.insert(source, 1, scope);
         }
-        fixture.write(&format!("{label}-merge"), |envelope| {
-            for source in 0..merged {
-                envelope.correct_decision(&format!("{label}m{source}"), spec(&first, 2, scope))?;
-            }
-            Ok(())
-        });
+        merge(fixture, &sources, &first, 2);
     }
+    corrections(fixture, label, 2, links)
+}
+
+/// Merges `sources` into the new `survivor`, at `revision`, in one commit.
+fn merge(fixture: &Fixture, sources: &[String], survivor: &str, revision: i64) {
+    fixture.write(&format!("{survivor}-merge"), |envelope| {
+        for source in sources {
+            envelope.correct_decision(source, spec(survivor, revision, &fixture.scope_a))?;
+        }
+        Ok(())
+    });
+}
+
+/// Corrects `<label>0`, which stands at `revision`, `links` times up to
+/// `<label><links>`. Returns the head's revision.
+fn corrections(fixture: &Fixture, label: &str, revision: i64, links: usize) -> i64 {
     for link in 1..=links {
-        let revision = 2 + link as i64;
         let (replaced, successor) = (format!("{label}{}", link - 1), format!("{label}{link}"));
-        fixture.correct(&replaced, &successor, revision, scope);
+        let revision = revision + link as i64;
+        fixture.correct(&replaced, &successor, revision, &fixture.scope_a);
     }
-    2 + links as i64
+    revision + links as i64
 }
 
 /// What the method promises inside its bounds, at bounds scaled down by 64
 /// from the route's: 1,024 hops and 4,096 rows stand for 65,536 and 262,144,
-/// and 1,015 links for the promise's 65,000. The member `k` links above the
-/// first id of a chain of `L` plain links reads `3L + k` rows and the head
-/// `2L`; a first id made by merging `p` records adds `2p` to each backward
-/// walk that reaches it, and a merged id walks `L + 1` hops forward. At the
-/// scaled quarter, `L = 1,024`, a plain chain resolves from every member, the
-/// costliest one below the head with one row to spare; begun at a merge of
-/// two it loses the seven members below its head (`3,072 + k + 8` passes
-/// 4,096 from `k = 1,017`), and a merged id stops at the hop bound. At the
-/// scaled promise, `L = 1,015`, every member and each merged id resolves.
+/// and 1,015 corrections for the promise's 65,000. An id reads one row for
+/// each correction forward to its head, two for each back to its own first
+/// id and two for each from the head back to the head's first id, so the
+/// member `k` links above the first id of a chain of `L` plain links reads
+/// `3L + k` rows and the head `2L`; a first id made by merging `p` records
+/// adds `2p` to each backward walk that reaches it, and a merged id walks
+/// `L + 1` hops forward. At the scaled quarter, `L = 1,024`, a plain chain
+/// resolves from every member, the costliest one below the head with one row
+/// to spare; begun at a merge of two it loses the seven members below its
+/// head (`3,072 + k + 8` passes 4,096 from `k = 1,017`), and a merged id stops
+/// at the hop bound. At `L = 1,015` every member resolves, and so does each
+/// merged id, one correction past the promise.
+///
+/// The promise counts the corrections on the way an id walks, merges on the
+/// way included. Joined inside it: `j0` is corrected 507 times, `j507` and
+/// `jx` are merged into `k0`, and `k0` is corrected 507 times, so `j0` stands
+/// 1,015 corrections from the head and every id resolves. Joined past it:
+/// `q1015`, the head of the chain that resolved from every member, and `qx`
+/// are merged into `r0`, which is corrected 1,015 times. No id of the `q`
+/// chain resolves then, its first id among them: `q<k>` walks `2,031 - k`
+/// hops forward, past the bound up to `k = 1,006`, and from `k = 1,007` it
+/// reads `4,069 + k` rows, past the total inside the head's backward walk; a
+/// merged id walks 2,032 hops. A stop at the hop bound leaves `z` behind it
+/// resolved and a spent total does not, and with both bounds lifted each of
+/// these ids resolves, while the ids of the `r` chain resolve as those of
+/// the `q` chain did.
 #[test]
 fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     let fixture = Fixture::new();
@@ -618,5 +649,65 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     }
     for id in ["qm0", "qm1"] {
         assert_eq!(lookup(id), [resolved(id, "q1015", "q0", revision)], "{id}");
+    }
+
+    let joined = corrected_chain(&fixture, "j", 0, 507) + 1;
+    fixture.insert("jx", 1, &fixture.scope_a);
+    merge(
+        &fixture,
+        &["j507".to_string(), "jx".to_string()],
+        "k0",
+        joined,
+    );
+    let joined = corrections(&fixture, "k", joined, 507);
+    for id in members("j", &[0, 1, 253, 507]) {
+        assert_eq!(lookup(&id), [resolved("j0", "k507", "k0", joined)], "{id}");
+    }
+    assert_eq!(lookup("jx"), [resolved("jx", "k507", "k0", joined)]);
+    for id in members("k", &[0, 254, 507]) {
+        assert_eq!(lookup(&id), [resolved("k0", "k507", "k0", joined)], "{id}");
+    }
+
+    fixture.insert("qx", 1, &fixture.scope_a);
+    fixture.insert("z", 1, &fixture.scope_a);
+    merge(
+        &fixture,
+        &["q1015".to_string(), "qx".to_string()],
+        "r0",
+        revision + 1,
+    );
+    let revision = corrections(&fixture, "r", revision + 1, 1_015);
+    let behind = resolved("z", "z", "z", 1);
+    let spent_at = |id: &str| id.strip_prefix('q').and_then(|k| k.parse().ok()) >= Some(1_007);
+    let mut past = members("q", &[0, 1, 507, 1_006, 1_007, 1_014, 1_015]);
+    past.extend(["qm0".to_string(), "qm1".to_string()]);
+    for id in past {
+        let after = if spent_at(&id) {
+            ChainEntry::Unresolved
+        } else {
+            behind.clone()
+        };
+        assert_eq!(
+            fixture.lookup(&[id.as_str(), "z"], 1_024, 4_096),
+            [ChainEntry::Unresolved, after],
+            "{id}"
+        );
+        let first_id = if id.starts_with("qm") {
+            id.as_str()
+        } else {
+            "q0"
+        };
+        assert_eq!(
+            fixture.lookup(&[id.as_str()], usize::MAX, PLENTY),
+            [resolved(first_id, "r1015", "r0", revision)],
+            "{id} with the bounds lifted"
+        );
+    }
+    for id in members("r", &[0, 1_014, 1_015]) {
+        assert_eq!(
+            lookup(&id),
+            [resolved("r0", "r1015", "r0", revision)],
+            "{id}"
+        );
     }
 }
