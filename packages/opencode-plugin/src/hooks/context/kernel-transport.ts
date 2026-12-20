@@ -21,6 +21,7 @@ import type { KernelMethod } from "./module-wire";
 
 const KERNEL_METHODS: ReadonlySet<string> = new Set<KernelMethod>([
     "kernel.read",
+    "kernel.chain",
     "kernel.commit",
     "kernel.eligibility.batch",
     "kernel.egress.decide",

@@ -64,32 +64,68 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// and reads no clock. Its work is the count of terms times the lowered bytes of the entries it is passed,
 /// results kept from an earlier page and ranked again among them, and a query of 4,096 bytes holds over a thousand
 /// terms. A provider with a deadline bounds the bytes of text it passes to one call and checks its deadline between
-/// calls; a bound on rows, or a check between calls, does not bound a call already running.
+/// calls; a bound on rows, or a check between calls, does not bound a call already running. One that ranks page by
+/// page counts each entry once with [`matched_terms`].
 #[must_use]
 pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> {
     let terms = query_terms(query);
     if terms.is_empty() {
         return Vec::new();
     }
-    let mut matched: Vec<(usize, usize)> = entries
+    let (positions, counted): (Vec<usize>, Vec<Counted<'_>>) = entries
         .iter()
         .enumerate()
         .filter_map(|(position, entry)| {
-            let text = entry.text.to_lowercase();
-            let count = terms
-                .iter()
-                .filter(|term| text.contains(term.as_str()))
-                .count();
-            (count > 0).then_some((position, count))
+            let matched = matched_terms(&terms, entry.text);
+            (matched > 0).then_some((
+                position,
+                Counted {
+                    matched,
+                    recency: entry.recency,
+                    id: entry.id,
+                },
+            ))
         })
-        .collect();
-    matched.sort_by_key(|&(position, count)| {
-        let entry = &entries[position];
-        (Reverse(count), Reverse(entry.recency), entry.id)
-    });
-    matched
-        .iter()
-        .take(limit)
-        .map(|&(position, _)| position)
+        .unzip();
+    rank_counted(limit, &counted)
+        .into_iter()
+        .map(|hit| positions[hit])
         .collect()
+}
+
+/// An entry of [`rank_counted`]: the count [`matched_terms`] gave for its text, its recency and its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counted<'a> {
+    pub matched: usize,
+    pub recency: u64,
+    pub id: &'a [u8],
+}
+
+/// How many of `terms`, the [`query_terms`] of a query, the lowered `text` contains: the first key of [`rank`]'s
+/// order, and zero for an entry that is no result.
+///
+/// A provider that ranks page by page counts each entry once, here, and orders the entries it keeps with
+/// [`rank_counted`], so it reads an entry's text once and can check its deadline between entries.
+#[must_use]
+pub fn matched_terms(terms: &[String], text: &str) -> usize {
+    let text = text.to_lowercase();
+    terms
+        .iter()
+        .filter(|term| text.contains(term.as_str()))
+        .count()
+}
+
+/// [`rank`] over entries whose term counts are taken: the positions of at most `limit` entries with a count
+/// above zero, in [`rank`]'s order.
+#[must_use]
+pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
+    let mut matched: Vec<usize> = (0..entries.len())
+        .filter(|&position| entries[position].matched > 0)
+        .collect();
+    matched.sort_by_key(|&position| {
+        let entry = &entries[position];
+        (Reverse(entry.matched), Reverse(entry.recency), entry.id)
+    });
+    matched.truncate(limit);
+    matched
 }
