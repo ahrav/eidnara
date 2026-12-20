@@ -32,6 +32,13 @@ const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
 const DEADLINE_EXPIRED: &str = "deadline_expired";
 
+/// Local capacity refusals count as `CallFailed::Answered`.
+const LOCAL_CAPACITY: [&str; 3] = [
+    "pending_capacity",
+    "writer_queue_full",
+    "queued_byte_capacity",
+];
+
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
@@ -50,7 +57,9 @@ impl From<Failure> for CallFailed {
     /// route the daemon has lost; a passed time limit leaves the connection standing; every other failure is the client's own and got no answer.
     fn from(failure: Failure) -> Self {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
-        if code == DEADLINE_EXPIRED || (code.starts_with("host.") && code != "host.unknown_channel")
+        if code == DEADLINE_EXPIRED
+            || LOCAL_CAPACITY.contains(&code.as_str())
+            || (code.starts_with("host.") && code != "host.unknown_channel")
         {
             Self::Answered
         } else {
@@ -320,6 +329,14 @@ mod tests {
         assert_eq!(kind("host.server_busy"), CallFailed::Answered);
         assert_eq!(kind("host.unknown_channel"), CallFailed::Unanswered);
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
+        for full in [
+            "pending_capacity",
+            "writer_queue_full",
+            "queued_byte_capacity",
+        ] {
+            let refused = CallFailed::from(Failure::NoEffect(full.to_owned()));
+            assert_eq!(refused, CallFailed::Answered, "{full}");
+        }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
     }
