@@ -681,8 +681,8 @@ describe("runSetup", () => {
             memoryEnabled: false,
             admission: { status: "admitted" },
         });
-        expect(prompts.messages.join("\n")).toContain(
-            "warn:Eidnara is disabled (`enabled: false`)",
+        expect(prompts.messages).toContain(
+            `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting and leaves Fake's native context-manager settings as they are.`,
         );
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);

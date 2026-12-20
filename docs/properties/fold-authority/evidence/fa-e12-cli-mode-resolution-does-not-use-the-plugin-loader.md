@@ -19,7 +19,8 @@ reconciliation); `d7b330113` itself changes only comments and generated TUI
 source, and package contents are equal across the three #859 slices. A
 reference into the OpenCode loader or the CLI mode reader also names its line in
 the tree of #1308, with a full repository path and the label "in the current
-tree".
+tree". A reference into `setup-opencode.ts` or its setup command tests is
+cited in the tree of #1329, resolved by symbol.
 
 Clauses and their disposition at HEAD:
 
@@ -41,22 +42,27 @@ Clauses and their disposition at HEAD:
   `isCompactionEnabled`; `enabled: false` still answers `false`.
 - "Off-mode setup leaves native compaction untouched": replaced for the
   native path. Native folds write `NATIVE_FOLDS_COMPACTION = { auto: true }`
-  (`packages/cli/src/commands/setup-opencode.ts:267`) and leave `prune` as
-  found; the writer sets only the patch's keys
-  (`addPluginToOpenCodeConfig`, `:87`; new file `:112-114`, existing file
-  `:163-175`). An empty
-  patch still leaves compaction untouched: setup passes `{}` when Eidnara is
-  disabled or a repair is declined (`:652-657`, `:693`).
+  (`packages/cli/src/commands/setup-opencode.ts:302`) and leave `prune` as
+  found; the writer sets only the patch's keys (`addPluginToOpenCodeConfig`,
+  `packages/cli/src/commands/setup-opencode.ts:96`; new file `:122-124`,
+  existing file `:175-187`). An empty patch still leaves compaction untouched:
+  setup passes `{}` when Eidnara is disabled
+  (`packages/cli/src/commands/setup-opencode.ts:702-706`) and when a declined
+  repair includes a compaction conflict (`:733-744`). A declined repair with
+  only DCP or oh-my-opencode conflicts still passes the authority's patch.
 - "On-mode setup writes `auto` and `prune` false": preserved
-  (`EIDNARA_FOLDS_COMPACTION`, `:266`).
+  (`EIDNARA_FOLDS_COMPACTION`, `packages/cli/src/commands/setup-opencode.ts:301`).
 - Setup's authority no longer comes from `readEidnaraModes`: it comes from
-  the proposed document (`:603-613`; FA-N08). `modes` still gates enablement
-  and OMO reach (`:65-66`, `:630`).
+  the proposed document (`packages/cli/src/commands/setup-opencode.ts:652-662`;
+  FA-N08). `modes` still gates enablement and OMO reach (`:74-75`, `:679`).
 
 Spec citations at `265df096` that moved: `lib/eidnara-modes.ts` lines 15-48
-are now lines 17-64 at `d7b330113` (`packages/cli/src/lib/eidnara-modes.ts:19-95`
-in the current tree); `commands/setup-opencode.ts:99-101,150-168` (the new-file and
-existing-file compaction writes) is now `:112-114` and `:163-175`. The existing checks: `lib/eidnara-modes.test.ts:21` ("derives
+are now lines 17-64 at `d7b330113`
+(`packages/cli/src/lib/eidnara-modes.ts:19-95` in the current tree and in the
+tree of #1329); lines 99-101 and 150-168 of `commands/setup-opencode.ts` (the
+new-file and existing-file compaction writes) are lines 112-114 and 163-175 at
+`d7b330113` (`packages/cli/src/commands/setup-opencode.ts:122-124` and
+`:175-187` in the tree of #1329). The existing checks: `lib/eidnara-modes.test.ts:21` ("derives
 every mode from the shared config and defaults to enabled") is now `:24`,
 renamed "derives every mode from the shared config through the plugin
 loader", and asserts `compactionEnabled: false` for a missing file;
@@ -70,9 +76,9 @@ Witnesses at HEAD:
   ("reports a rejected user tier as unresolved"), `:121` ("resolves the
   compaction mode setup produces once it writes the summarizer model").
 - `packages/cli/src/commands/setup-opencode.test.ts:670` and `:689`.
-- `packages/cli/src/commands/setup-opencode-authority.test.ts:136` (fresh
-  native setup writes `{ auto: true }`), `:165` (model setup writes both
-  false), `:221` (native repair keeps `prune: true`).
+- `packages/cli/src/commands/setup-opencode-authority.test.ts:142` (fresh
+  native setup writes `{ auto: true }`), `:293` (model setup writes both
+  false), `:349` (native repair keeps `prune: true`), in the tree of #1329.
 
 Gate results of the runs cited:
 
