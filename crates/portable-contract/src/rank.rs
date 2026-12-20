@@ -59,15 +59,25 @@ pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> 
     if terms.is_empty() {
         return Vec::new();
     }
-    let counted: Vec<Counted<'_>> = entries
+    let (positions, counted): (Vec<usize>, Vec<Counted<'_>>) = entries
         .iter()
-        .map(|entry| Counted {
-            matched: matched_terms(&terms, entry.text),
-            recency: entry.recency,
-            id: entry.id,
+        .enumerate()
+        .filter_map(|(position, entry)| {
+            let matched = matched_terms(&terms, entry.text);
+            (matched > 0).then_some((
+                position,
+                Counted {
+                    matched,
+                    recency: entry.recency,
+                    id: entry.id,
+                },
+            ))
         })
-        .collect();
+        .unzip();
     rank_counted(limit, &counted)
+        .into_iter()
+        .map(|hit| positions[hit])
+        .collect()
 }
 
 /// An entry of [`rank_counted`]: the count [`matched_terms`] gave for its text, its recency and its id.

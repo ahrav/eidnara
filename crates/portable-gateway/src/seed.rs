@@ -7,18 +7,15 @@ use portable_contract::{BindRequest, MAX_REVISION, Refusal};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::GatewayConfig;
 use crate::identity::tagged_digest;
 use crate::route::{self, Failure, Route, Wire};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
 
 /// The source kind of every seeded commit, as the memory tool writes.
 const SOURCE_KIND: &str = "assistant";
-
-/// The kernel domain of every memory the tool writes.
-const DOMAIN: &str = "memory";
 
 /// The lineage every memory the tool writes names.
 const LINEAGE: &str = "eidnara_memory";
@@ -189,7 +186,7 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
     let spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
-        "domain_id": DOMAIN,
+        "domain_id": MEMORY_DOMAIN,
         "decision_kind": category,
         "payload": {"summary": text, "rationale": ""},
         "source_id": LINEAGE,
@@ -227,7 +224,7 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
             Failure::Unknown(code) => SeedError::Unknown(code),
         })?;
     let state = &answer["state"];
-    if state["kind"] == "available" {
+    if state["kind"] == AVAILABLE {
         return Ok(());
     }
     let word = |field: &str| state[field].as_str().unwrap_or("none").to_owned();
