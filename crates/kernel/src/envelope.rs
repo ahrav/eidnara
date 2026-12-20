@@ -2215,7 +2215,8 @@ pub(super) enum SnapshotReader<'b> {
     /// The wait for a free reader ends at the budget's deadline or interrupt.
     Waited(&'b crate::applicability::EvalBudget),
     /// The wait and every statement end there: the reader's progress handler asks the budget as the
-    /// statements run.
+    /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
+    /// `LimitedConnection::new`), so a statement that meets a busy lock answers [`KernelError::Busy`] at once.
     Limited(&'b crate::applicability::EvalBudget),
 }
 
