@@ -98,7 +98,8 @@ impl fmt::Debug for SeedStatement<'_> {
 
 /// The memory a statement wrote, or retired. A correct writes at `revision` plus one whatever the stored row holds,
 /// so a predecessor is a value the seeding function returned.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Written {
     pub object_id: String,
     pub revision: u64,

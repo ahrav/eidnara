@@ -1,9 +1,11 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
-//! memory through the daemon's commit.
+//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
-//! no value this crate returns carries that key, and the crate writes no log. It never starts a daemon and sends
+//! no value this crate returns carries that key, and the crate writes no log of its own: [`serve`] writes its
+//! diagnostics to the writer its caller names, and they hold no key, handle, query, memory text or workspace id. It
+//! never starts a daemon and sends
 //! no start request: it connects to the connection file its caller names, and every route it opens is on the
 //! module `context` with harness `cli`, which takes no part in the daemon's background work.
 //!
@@ -75,10 +77,12 @@ mod identity;
 mod read;
 mod route;
 mod seed;
+mod serve;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -91,6 +95,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedMemory, SeedStatement, Written, seed};
+pub use serve::{SEEDING_MARKER, SeedLine, Served, seeding_allowed, serve};
 
 use find::Clock;
 use identity::Identity;
@@ -220,6 +225,8 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
+    /// Set at the first call of a Find or a Read whose connection to the daemon ended.
+    lost: AtomicBool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -254,6 +261,7 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+            lost: AtomicBool::new(false),
         }
     }
 
@@ -355,6 +363,20 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
+    /// Whether the daemon is lost: a call of a Find or a Read found its connection to the daemon ended. The
+    /// internal client does not reconnect, so no later call of the gateway reaches the daemon.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// The gateway's daemon, watched for the end of its connection.
+    fn watched(&self) -> route::Watched<'_, D> {
+        route::Watched {
+            daemon: &self.daemon,
+            lost: &self.lost,
+        }
+    }
+
     /// Answers a Find received at `received`, checked in the contract's order: a request that carries
     /// `candidates` is refused with `malformed_request`, since no source of this build takes them; an unknown
     /// handle, a Find before Bind and a binding that does not allow Find answer `denied` for every requested
@@ -387,7 +409,7 @@ impl<D: Daemon> Gateway<D> {
         let (results, coverage) = match binding {
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
-                    &self.daemon,
+                    &self.watched(),
                     &binding.route,
                     &self.clock,
                     request,
@@ -440,7 +462,14 @@ impl<D: Daemon> Gateway<D> {
             .filter(|binding| binding.allows(&request.source, Operation::Read));
         let outcome = match binding {
             Some(binding) => {
-                read::read(&self.daemon, &binding.route, &self.clock, request, received).await
+                read::read(
+                    &self.watched(),
+                    &binding.route,
+                    &self.clock,
+                    request,
+                    received,
+                )
+                .await
             }
             None => ReadOutcome::Denied,
         };

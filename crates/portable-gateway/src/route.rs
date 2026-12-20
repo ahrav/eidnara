@@ -7,6 +7,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use host_runtime::{
@@ -207,6 +208,52 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         route.send(&body, limit).await.map_err(CallFailed::from)
+    }
+}
+
+/// The seam `daemon` with a mark that the first call whose connection to the daemon ended sets, so the gateway
+/// learns that its daemon is lost from the calls Find and Read make.
+pub(crate) struct Watched<'a, D> {
+    pub(crate) daemon: &'a D,
+    pub(crate) lost: &'a AtomicBool,
+}
+
+impl<D: Daemon> Watched<'_, D> {
+    fn noted(&self, answer: Result<Vec<u8>, CallFailed>) -> Result<Vec<u8>, CallFailed> {
+        if answer == Err(CallFailed::Unanswered) {
+            self.lost.store(true, Ordering::Relaxed);
+        }
+        answer
+    }
+}
+
+impl<D: Daemon> Daemon for Watched<'_, D> {
+    type Route = D::Route;
+
+    fn open(
+        &self,
+        root: &Path,
+        session: &str,
+    ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send {
+        self.daemon.open(root, session)
+    }
+
+    async fn read(
+        &self,
+        route: &Self::Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.noted(self.daemon.read(route, rows, limit).await)
+    }
+
+    async fn chain(
+        &self,
+        route: &Self::Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.noted(self.daemon.chain(route, ids, limit).await)
     }
 }
 
