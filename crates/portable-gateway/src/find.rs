@@ -148,18 +148,17 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the contract serves the row: a memory-domain decision that the surface does not mark `hidden` and
-    /// whose class is not `secret`, with an object id of a key's length, a revision in `0..=MAX_REVISION`, a source
-    /// kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision
-    /// text fields of at most `MAX_TEXT_FIELD_BYTES` each. The object id's bound also bounds the bytes of a chain
-    /// lookup's and a heads read's request, which name at most 32 ids.
-    pub(crate) fn in_contract(&self) -> bool {
+    /// Whether the scan ranks the row: a memory-domain decision that the surface does not mark `hidden` and whose
+    /// class is not `secret`, with a revision in `0..=MAX_REVISION`, a source kind of at most
+    /// `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision text fields of
+    /// at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is not tested: the contract bounds a record's
+    /// key, its chain's first id, and a corrected record's head has another id.
+    fn ranks(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
             && self.visibility != "hidden"
             && object.sensitivity != "secret"
-            && (KEY_BYTES.0..=KEY_BYTES.1).contains(&object.object_id.len())
             && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
@@ -169,6 +168,19 @@ impl Row {
                     && text(&decision.payload.rationale)
             })
     }
+
+    /// Whether the contract serves the row and the gateway names it to the daemon: a row the scan ranks
+    /// ([`Row::ranks`]) whose object id [`named`] admits.
+    pub(crate) fn in_contract(&self) -> bool {
+        self.ranks() && named(&self.object.object_id)
+    }
+}
+
+/// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
+/// length. A record never corrected has its object id as its key, so the bound leaves out no such record that the
+/// contract serves, and it bounds the bytes of the two requests, which name at most 32 ids.
+fn named(id: &str) -> bool {
+    (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -215,7 +227,7 @@ struct Memory {
 
 impl Memory {
     fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
-        if !row.in_contract() {
+        if !row.ranks() {
             return None;
         }
         let revision = u64::try_from(row.object.source_revision).ok()?;
@@ -231,10 +243,14 @@ impl Memory {
         text.push('\n');
         text.push_str(&rationale);
         let matched = matched_terms(terms, &text);
+        let mut object_id = row.object.object_id;
+        // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
+        // key's length decide against every id that is named.
+        object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
         (matched > 0).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
-            object_id: row.object.object_id,
+            object_id,
             revision,
         })
     }
@@ -289,7 +305,9 @@ impl Budget<'_> {
 /// `unavailable`. `search` checks the budget once the query's terms are read, before matching each row and after
 /// `keys` returns. A query with no term reads no row: it answers `complete` while the budget lasts and
 /// `unavailable` once it is spent. On expiry behind a page, `search` returns empty results, with `deadline` unless
-/// an earlier cause set the gap. The rows [`keys`] leaves out are not replaced from below the limit.
+/// an earlier cause set the gap. A kept row whose object id the gateway does not name ([`named`]) is left out ahead
+/// of the lookup with `read_interrupted`. Neither such a row nor one [`keys`] leaves out is replaced from below the
+/// limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -328,8 +346,8 @@ pub(crate) async fn search<D: Daemon>(
         let page = page.filter(|page| {
             page.follows(cursor.as_ref())
                 && page.rows.iter().all(|row| {
-                    // An id is one row of a scan. The ids of the binding's memory alone are held, so the set stays
-                    // within the scan bound and one page.
+                    // An id is one row of a scan. The ids the gateway names, of the binding's memory alone, are
+                    // held, so the set stays within the scan bound and one page, each id within a key's length.
                     !row.in_contract() || read_ids.insert(row.object.object_id.clone())
                 })
         });
@@ -350,7 +368,7 @@ pub(crate) async fn search<D: Daemon>(
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
-            if row.in_contract() {
+            if row.ranks() {
                 if memories_read >= scan_bound {
                     bound_met = true;
                     break;
@@ -374,6 +392,11 @@ pub(crate) async fn search<D: Daemon>(
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    // A kept row whose id the gateway does not name has no lookup to give its key: the row may be the head of a
+    // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
+    let ranked = kept.len();
+    kept.retain(|memory| named(&memory.object_id));
+    let gap = gap.or((kept.len() < ranked).then_some(Gap::ReadInterrupted));
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };
