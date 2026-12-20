@@ -2,16 +2,18 @@
 //! (`gateway --release-idle-ms 0`) and opens its route again for the next Find or Read. The tests start this
 //! crate's own `eidnara-host` with a development payload as child processes, as `portable_build.rs` does, and
 //! show what the lead asked of the idea: a route opened again reaches its own workspace alone; a gateway whose
-//! daemon was restarted, or behind whose connection file another daemon stands, answers `unavailable` and ends,
-//! and never answers from the other daemon's store; and a request that finds every connection of the daemon
-//! taken answers `unavailable` within the gateway's wait and leaves the gateway serving.
+//! daemon was stopped or restarted, or behind whose connection file another daemon stands, answers `unavailable`
+//! and ends, and never answers from the other daemon's store, where a gateway that holds its connection cannot
+//! see the swap; a workspace mapped to a directory that was moved or replaced is answered by Bind's identity or
+//! `unavailable`, never as another project; and a request that finds every connection of the daemon taken
+//! answers `unavailable` within the gateway's wait and leaves the gateway serving.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -93,10 +95,19 @@ impl Build {
 
     /// Puts one memory through the seeding mode, sent again while every connection is still counted taken.
     fn put(&self, workspace: &str, summary: &str, rationale: &str) {
+        self.put_in(workspace, None, summary, rationale);
+    }
+
+    /// Puts one memory of `workspace`, which is the existing project at `directory` where one is given.
+    fn put_in(&self, workspace: &str, directory: Option<&Path>, summary: &str, rationale: &str) {
         let memory = json!({"category": "FACT", "summary": summary, "rationale": rationale,
             "source_kind": "assistant", "lineage": "eidnara_memory"});
-        let statement =
+        let mut statement =
             json!({"workspace": workspace, "write": {"put": {"name": "n", "memory": memory}}});
+        if let Some(directory) = directory {
+            statement["directory"] = json!(directory);
+            statement["existing_project"] = json!(true);
+        }
         let deadline = Instant::now() + WAIT;
         loop {
             let output = (self
@@ -129,6 +140,12 @@ struct Gateway {
 impl Gateway {
     /// Starts a gateway with `args` and binds `workspace` on it.
     fn bound(build: &Build, args: &[&str], workspace: &str) -> Self {
+        Self::bound_in(build, args, workspace, None)
+    }
+
+    /// Starts a gateway with `args` and binds `workspace` on it, as the existing project at `directory` where
+    /// one is given.
+    fn bound_in(build: &Build, args: &[&str], workspace: &str, directory: Option<&Path>) -> Self {
         let mut command = build.command(&["gateway"]);
         command.args(args);
         let mut child = (command.stdin(Stdio::piped()).stdout(Stdio::piped()))
@@ -158,9 +175,13 @@ impl Gateway {
         let deadline = Instant::now() + WAIT;
         loop {
             gateway.sent += 1;
-            let bind = json!({"bind": {"request_id": format!("b-{}", gateway.sent), "versions": [1],
+            let mut bind = json!({"bind": {"request_id": format!("b-{}", gateway.sent), "versions": [1],
                 "workspace": workspace, "principal": "p-1", "host_session": "s-1",
                 "sources": ["memory"], "operations": ["find", "read"]}});
+            if let Some(directory) = directory {
+                bind["bind"]["directory"] = json!(directory);
+                bind["bind"]["existing_project"] = json!(true);
+            }
             let answer = gateway.exchange(&bind).expect("Bind is answered");
             if let Some(handle) = answer["handle"].as_str() {
                 gateway.handle = handle.to_owned();
@@ -299,7 +320,8 @@ fn a_route_opened_again_reaches_its_own_workspace_alone() {
 /// first store's directory is moved aside with its daemon running, a fresh data root takes its path and a second
 /// daemon starts there with a memory of the same workspace and name: the gateway answers `unavailable` and ends,
 /// where a reopen that did not hold the route to Bind's daemon would answer from the second store, whose own
-/// gateway reads its text.
+/// gateway reads its text. A gateway that holds its connection cannot see the swap: it goes on reading the first
+/// store, whose daemon still runs aside.
 #[test]
 fn a_gateway_whose_daemon_changed_between_two_requests_answers_unavailable_and_ends() {
     let build = Build::new();
@@ -315,6 +337,7 @@ fn a_gateway_whose_daemon_changed_between_two_requests_answers_unavailable_and_e
     let restarted_exit = restarted.finish();
     let mut moved = Gateway::bound(&build, &RELEASED, "ws-a");
     let rebound = rationale(&mut moved, &key, revision);
+    let mut holding = Gateway::bound(&build, &[], "ws-a");
 
     let root = build.root();
     std::fs::rename(&root, root.with_extension("aside")).expect("the first data root moves aside");
@@ -323,6 +346,8 @@ fn a_gateway_whose_daemon_changed_between_two_requests_answers_unavailable_and_e
     build.put("ws-a", "the words quorum", "of the second store");
     let after_swap = rationale(&mut moved, &key, revision);
     let moved_exit = moved.finish();
+    let held_after_swap = rationale(&mut holding, &key, revision);
+    let holding_exit = holding.finish();
     let mut second = Gateway::bound(&build, &RELEASED, "ws-a");
     let (second_key, second_revision) = second.found("quorum");
     let second_text = rationale(&mut second, &second_key, second_revision);
@@ -336,6 +361,10 @@ fn a_gateway_whose_daemon_changed_between_two_requests_answers_unavailable_and_e
     assert_eq!(rebound, "of the first store");
     assert_eq!(after_swap, "outcome \"unavailable\"");
     assert_eq!(moved_exit, 1);
+    assert_eq!(
+        (held_after_swap.as_str(), holding_exit),
+        ("of the first store", 0)
+    );
     assert_eq!(
         (second_text.as_str(), second_exit),
         ("of the second store", 0)
@@ -391,4 +420,90 @@ fn a_request_that_finds_every_connection_taken_is_unavailable_within_the_wait_an
     for holder in holders {
         assert_eq!(holder.finish(), 0);
     }
+}
+
+/// The daemon is stopped between two requests of two gateways that hold no connection. The one that is asked
+/// finds no daemon when it opens its route: it answers `unavailable` and ends with status 1, as a gateway that
+/// loses its daemon during a request does. The one that is asked nothing ends with status 0 at the end of its
+/// input, and never learns of the loss.
+#[test]
+fn a_gateway_that_finds_no_daemon_at_its_reopen_answers_unavailable_and_ends() {
+    let build = Build::new();
+    build.start();
+    let _stop = Stop(&build);
+    build.put("ws-a", "the words quorum", "of a");
+    let mut asked = Gateway::bound(&build, &RELEASED, "ws-a");
+    let silent = Gateway::bound(&build, &RELEASED, "ws-a");
+    let (key, revision) = asked.found("quorum");
+    let stopped = build.stop();
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(
+        rationale(&mut asked, &key, revision),
+        "outcome \"unavailable\""
+    );
+    assert_eq!(asked.find("quorum", 5000), None, "the output has ended");
+    assert_eq!((asked.finish(), silent.finish()), (1, 0));
+}
+
+/// A workspace mapped to a directory, bound by a gateway that holds its connection and by one that returns it,
+/// and three changes of the directory between two requests. Moved away: the held route goes on answering, and
+/// the reopen, whose stored real path no longer resolves to itself, answers `unavailable` until the directory is
+/// back. Replaced by a fresh directory at the same path: both answer the bound project's memory, since a project
+/// is its root's bytes for the daemon and the integrations alike. Replaced by a link to another project, which
+/// holds a memory under the same name: both answer `unavailable`, the held route by the daemon's check of each
+/// request's root and the reopen by its own check before and behind the open; neither answers from the other
+/// project. A reopen that sent the stored path unchecked bound the other project when it was run so: its Find
+/// answered `complete` over that project's memory and its Read of the bound key `missing`.
+#[test]
+fn a_mapped_workspace_whose_directory_changed_between_two_requests_is_never_another_project() {
+    let build = Build::new();
+    build.start();
+    let _stop = Stop(&build);
+    let projects = std::fs::canonicalize(build.scratch.path())
+        .expect("the scratch resolves")
+        .join("projects");
+    let (bound, other, aside) = (
+        projects.join("bound"),
+        projects.join("other"),
+        projects.join("aside"),
+    );
+    for project in [&bound, &other] {
+        std::fs::create_dir_all(project.join(".git")).expect("a project directory");
+    }
+    build.put_in(
+        "ws-m",
+        Some(&bound),
+        "the words quorum",
+        "of the bound project",
+    );
+    build.put_in(
+        "ws-o",
+        Some(&other),
+        "the words quorum",
+        "of the other project",
+    );
+    let mut held = Gateway::bound_in(&build, &[], "ws-m", Some(&bound));
+    let mut returned = Gateway::bound_in(&build, &RELEASED, "ws-m", Some(&bound));
+    let (key, revision) = returned.found("quorum");
+    let mut both = |held_reads: &str, returned_reads: &str| {
+        assert_eq!(rationale(&mut held, &key, revision), held_reads);
+        assert_eq!(rationale(&mut returned, &key, revision), returned_reads);
+    };
+    let unavailable = "outcome \"unavailable\"";
+    both("of the bound project", "of the bound project");
+
+    std::fs::rename(&bound, &aside).expect("the directory moves away");
+    both("of the bound project", unavailable);
+
+    std::fs::create_dir_all(bound.join(".git")).expect("a fresh directory at the path");
+    both("of the bound project", "of the bound project");
+    std::fs::remove_dir_all(&bound).expect("the fresh directory goes");
+
+    std::os::unix::fs::symlink(&other, &bound).expect("a link to the other project");
+    both(unavailable, unavailable);
+    std::fs::remove_file(&bound).expect("the link goes");
+
+    std::fs::rename(&aside, &bound).expect("the directory moves back");
+    both("of the bound project", "of the bound project");
+    assert_eq!((held.finish(), returned.finish()), (0, 0));
 }
