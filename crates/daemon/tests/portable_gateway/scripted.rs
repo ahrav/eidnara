@@ -1093,6 +1093,33 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     let both = vec![result("m-4"), result("busy")];
     assert_eq!(found, answer(both, complete()));
     fixture.calls();
+    // The reserve is the longest lookup's time: after one of 300 ms, a second of 101 ms leaves 599 ms, and no third
+    // lookup is sent. A first lookup read just in time leaves no time for a second: the budget's end is the cause.
+    let trio = ["m-4", "busy", "b-2"];
+    let mut three = busy();
+    three.push(memory(2, "b-2", "alpha"));
+    let second = chain(0, chains(&["busy", "unresolved"])).asking(&trio[1..]);
+    let first_of_three = chain(0, chains(&["m-4", "unresolved", "unresolved"])).asking(&trio);
+    fixture.script(vec![
+        read(0, page(three, false)),
+        Step {
+            took: limit_ms(300),
+            ..first_of_three
+        },
+        Step {
+            took: limit_ms(101),
+            ..second
+        },
+        heads(0, &["m-4", "busy"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    let both = vec![result("m-4"), result("busy")];
+    assert_eq!(found, answer(both, partial("read_interrupted")));
+    fixture.calls();
+    fixture.script(vec![read(0, page(busy(), false)), just_in_time(first())]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")));
+    fixture.calls();
 
     // A second lookup that outlasts the budget answers `deadline` and no result; where the first lookup had
     // already left a row out, that first cause stays.

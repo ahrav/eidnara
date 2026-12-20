@@ -462,10 +462,10 @@ fn decoded<T: DeserializeOwned>(
 ///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length, whose head is another
 /// object or is not live, or whose head no read serves as the row the scan ranked, is left out with the gap
-/// `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that outlasts the budget
-/// leaves out all of them, and a further lookup that does leaves out the ids it asked for, with `read_interrupted`
-/// or, where the budget ended, `deadline`; the first cause met stays. A call whose connection ends with time left
-/// is [`Lost`].
+/// `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that outlasts the budget leaves
+/// out all of them, and a further lookup that does, or that a spent budget keeps unsent, leaves out the ids it would
+/// ask for, with `read_interrupted` or, where the budget ended, `deadline`; the first cause met stays. A call whose
+/// connection ends with time left is [`Lost`].
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -491,9 +491,13 @@ async fn keys<D: Daemon>(
         .filter(|position| unresolved(&chains, position))
         .collect();
     let mut retry_gap = None;
-    while !again.is_empty() && budget.left() >= took.saturating_mul(2) {
-        let asked: Vec<&str> = again.iter().map(|&position| ids[position]).collect();
+    while !again.is_empty() {
         left = budget.left();
+        if left.is_zero() || left < took.saturating_mul(2) {
+            retry_gap = left.is_zero().then_some(Gap::Deadline);
+            break;
+        }
+        let asked: Vec<&str> = again.iter().map(|&position| ids[position]).collect();
         let Some(answers) = lookup(daemon, route, budget, &asked).await? else {
             retry_gap = Some(budget.gap());
             break;
