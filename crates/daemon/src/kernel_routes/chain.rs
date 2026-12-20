@@ -41,9 +41,12 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// walked and each remaining id of the bound project answer `unresolved`. A
 /// backward step reads every row whose link names the object, and each later
 /// fold into it adds one, so the hop bound alone leaves a request's reads
-/// unbounded. A load of an object a walk steps onto is one row, and so is each
-/// row a backward step reads. An id of a chain of `L` links with no fold or
-/// merge rows, named `k < L` links from its first id, reads `3L + k` rows, and
+/// unbounded. A load of an object a walk steps onto is one row, and so is the
+/// load of each predecessor of a merge a backward step meets, for its scope
+/// test, and each linked row a backward step examines; a linked row met with
+/// no row left ends the request's walks uncounted. An id of a chain of `L`
+/// links with no fold or merge rows, named `k < L` links from its first id,
+/// reads `3L + k` rows, and
 /// its head `2L`; a first id made by merging `p` records adds `2p` to each
 /// backward walk that reaches it. So every id of a chain of at most 65,000
 /// corrections resolves when it is asked first in a request, also where the
@@ -53,8 +56,10 @@ pub const MAX_CHAIN_ROWS: usize = 262_144;
 
 const _: () = assert!(4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS);
 
-/// `MAX_CHAIN_REPLY_BYTES` caps the bytes per reply for JSON-encoded entries
-/// from `Ok` results of `resolve`.
+/// The bytes the resolved entries of one reply take, encoded as JSON: one
+/// eighth of the wire cap, the share `kernel.read` gives its rows. The entry
+/// that passes it and each remaining id of the bound project answer
+/// `unresolved`, each after its own scope test.
 pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
 
 /// How long the route waits for a pooled reader.
@@ -67,18 +72,23 @@ struct ChainRequest {
 }
 
 /// One requested id's answer. `Absent` is the answer for an id the registry
-/// never held, an id outside the bound project, and an id whose chain steps
-/// outside it, so no entry tells one of them from another.
+/// never held, an id outside the bound project or of a row with no scope, and
+/// an id whose chain steps outside it, also through a predecessor of a merge,
+/// so no entry tells one of them from another.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
-    /// total; the entry carries no chain fact. The hop bound's cause stands
-    /// for good, since a chain only grows. The row total's depends on the ids
-    /// before it in the request, and stands for an id asked alone once the
-    /// rows its own walks read pass the total.
+    /// total, or the reply's entries passed its byte cap; the entry carries no
+    /// chain fact. The hop bound's cause stands for good, since a chain only
+    /// grows. The row total's and the byte cap's depend on the ids before it in
+    /// the request, and stand for an id asked alone once the rows its own walks
+    /// read, or its own entry's bytes, pass the total or the cap.
     Unresolved,
+    /// The id's chain. `first_id` and `head_first_id` differ where the named
+    /// id was folded into a head that began a chain of its own, as a merge's
+    /// survivor does.
     Resolved {
         /// The first id of the named id's own chain.
         first_id: String,
@@ -88,6 +98,8 @@ pub(crate) enum ChainEntry {
         head_first_id: String,
         /// The head's `source_revision`.
         head_revision: i64,
+        /// Whether the head has no invalidating commit. Whether a read surface
+        /// serves it is `kernel.read`'s.
         head_live: bool,
     },
 }
@@ -96,7 +108,9 @@ pub(crate) enum ChainEntry {
 enum Stop {
     Outside,
     HopBound,
-    RowsSpent,
+    /// The request's row total or the reply's byte cap ran out; it holds for
+    /// the rest of the request.
+    Spent,
     Kernel(KernelError),
 }
 
@@ -112,12 +126,13 @@ enum Direction {
     Forward,
     /// While exactly one object was superseded into the current one by the
     /// commit that created it. That count is fixed once the creating commit
-    /// closes, so a first id never changes. The step reads, and the row total
-    /// counts, every row whose link names the current object, whatever its
-    /// scope: on a store the daemon wrote these are the bound project's rows,
-    /// because the commit route admits a supersession only between objects
-    /// that pass the same project's scope test. A writer that links objects of
-    /// two projects would let another project's rows spend this total.
+    /// closes, so a first id never changes. The step examines, and the row
+    /// total counts, each row whose link names the current object, whatever
+    /// its scope, until the total runs out: on a store the daemon wrote these
+    /// are the bound project's rows, because the commit route admits a
+    /// supersession only between objects that pass the same project's scope
+    /// test. A writer that links objects of two projects would let another
+    /// project's rows spend this total.
     Backward,
 }
 
@@ -130,8 +145,9 @@ pub(crate) struct Bounds {
 }
 
 /// The object when it passes the bound project's scope test, else `None`. The
-/// test reports an unwritten or foreign object as `NotFound`, which here
-/// answers for this id alone instead of refusing the request.
+/// test reports an unwritten or foreign object, and an object of a row with no
+/// scope, as `NotFound`, which here answers for this id alone instead of
+/// refusing the request.
 fn in_project(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -145,7 +161,8 @@ fn in_project(
 }
 
 /// Walks from `start` in `direction` to the walk's end. Each object the walk
-/// steps onto is scope-tested, and its load is one row of the request's total.
+/// steps onto, and each predecessor of a merge a backward step meets, is
+/// scope-tested, and its load is one row of the request's total.
 fn walk(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -158,26 +175,7 @@ fn walk(
     loop {
         let next = match direction {
             Direction::Forward => current.object.superseded_by.clone(),
-            Direction::Backward => {
-                let SupersessionPredecessors::Read(predecessors) = envelope
-                    .supersession_predecessors(
-                        &current.object.object_id,
-                        current.object.created_commit_seq,
-                        &mut bounds.rows,
-                    )?
-                else {
-                    return Err(Stop::RowsSpent);
-                };
-                match <[String; 1]>::try_from(predecessors) {
-                    Ok([previous]) => Some(previous),
-                    Err(merged) => {
-                        for object_id in &merged {
-                            member(envelope, filter, bounds, object_id)?;
-                        }
-                        None
-                    }
-                }
-            }
+            Direction::Backward => sole_predecessor(envelope, filter, bounds, &current)?,
         };
         let Some(next) = next else {
             return Ok(current);
@@ -190,13 +188,41 @@ fn walk(
     }
 }
 
+/// The one object superseded into `current` by the commit that created it,
+/// or `None` where that commit superseded none or several. The predecessors
+/// of a merge end the walk, and each is loaded, counted and scope-tested
+/// first, since the first id rests on each of them.
+fn sole_predecessor(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    bounds: &mut Bounds,
+    current: &ObjectState,
+) -> Result<Option<String>, Stop> {
+    let SupersessionPredecessors::Read(mut predecessors) = envelope.supersession_predecessors(
+        &current.object.object_id,
+        current.object.created_commit_seq,
+        &mut bounds.rows,
+    )?
+    else {
+        return Err(Stop::Spent);
+    };
+    if predecessors.len() == 1 {
+        return Ok(predecessors.pop());
+    }
+    for object_id in &predecessors {
+        member(envelope, filter, bounds, object_id)?;
+    }
+    Ok(None)
+}
+
+/// Loads `object_id` for one row of the total and scope-tests it.
 fn member(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
     object_id: &str,
 ) -> Result<ObjectState, Stop> {
-    bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::RowsSpent)?;
+    bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::Spent)?;
     in_project(envelope, filter, object_id)?.ok_or(Stop::Outside)
 }
 
@@ -230,8 +256,8 @@ fn resolve(
 }
 
 /// The entries of `ids` in request order. Each id's scope test comes before
-/// any walk, also once the row total is spent, so a foreign id answers
-/// `absent` wherever it stands in the request.
+/// any walk, also once the row total or the reply's byte cap is spent, so a
+/// foreign id answers `absent` wherever it stands in the request.
 pub(crate) fn chain_entries(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -247,26 +273,20 @@ pub(crate) fn chain_entries(
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry = match resolve(envelope, filter, &mut bounds, named) {
-                Ok(entry) => entry,
-                Err(Stop::Outside) => return Ok(ChainEntry::Absent),
-                Err(Stop::HopBound) => return Ok(ChainEntry::Unresolved),
-                Err(Stop::RowsSpent) => {
-                    spent = true;
-                    return Ok(ChainEntry::Unresolved);
-                }
-                Err(Stop::Kernel(error)) => return Err(error),
-            };
-            let encoded = serde_json::to_vec(&entry).map_or(usize::MAX, |bytes| bytes.len());
-            match bounds.reply_bytes.checked_sub(encoded) {
-                Some(left) => {
-                    bounds.reply_bytes = left;
-                    Ok(entry)
-                }
-                None => {
+            let entry = resolve(envelope, filter, &mut bounds, named).and_then(|entry| {
+                let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
+                bounds.reply_bytes = bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
+                Ok(entry)
+            });
+            match entry {
+                Ok(entry) => Ok(entry),
+                Err(Stop::Outside) => Ok(ChainEntry::Absent),
+                Err(Stop::HopBound) => Ok(ChainEntry::Unresolved),
+                Err(Stop::Spent) => {
                     spent = true;
                     Ok(ChainEntry::Unresolved)
                 }
+                Err(Stop::Kernel(error)) => Err(error),
             }
         })
         .collect()
