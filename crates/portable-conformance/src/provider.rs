@@ -142,8 +142,9 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`, and a Bind that
-    /// passes the checks ahead of the store is refused with `daemon_unreachable`.
+    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`, a Bind that
+    /// passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
+    /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood, and a copied record that the binding may no longer see is no result.
