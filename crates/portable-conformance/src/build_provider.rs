@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -129,6 +129,11 @@ impl BuildProvider {
         env: Vec<(OsString, OsString)>,
         data_root: &Path,
     ) -> Result<Self, ProviderError> {
+        let normal =
+            |path: &Path| (path.components()).all(|part| matches!(part, Component::Normal(_)));
+        if !normal(launcher) || !normal(payload_dir) {
+            return Err(error("a path in the build file leaves the archive"));
+        }
         let scratch = Scratch::new()?;
         let copy = scratch.0.join("build.base32");
         std::fs::copy(build_file, &copy).map_err(|cause| failed("the build file", cause))?;

@@ -1025,6 +1025,14 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     assert!(
         from("../bin/launcher", "payload").is_err() && from("bin/launcher", "/payload").is_err()
     );
+    // A parent component is refused before extraction, even where the path resolves inside the archive.
+    let parent = from("bin/../bin/launcher", "payload").err();
+    assert!(
+        parent
+            .as_ref()
+            .is_some_and(|error| error.0.contains("leaves the archive")),
+        "{parent:?}"
+    );
     let mut provider = from("bin/launcher", "payload").expect("the build file unpacks");
     assert_eq!(
         provider.build_identity(),
