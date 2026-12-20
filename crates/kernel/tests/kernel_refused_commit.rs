@@ -57,8 +57,8 @@ impl Files {
         std::fs::read(&self.log).unwrap()
     }
 
-    /// After the store closes, the read-only connection reads the state recovered from the
-    /// retained WAL.
+    /// The commit record count and the writer fence a read-only connection sees: behind the log's
+    /// index while the store is open, and recovered from the retained WAL once the store closes.
     fn records_and_fence(&self) -> (i64, i64) {
         let connection =
             Connection::open_with_flags(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -78,6 +78,7 @@ impl Files {
 
 fn refuse_b(store: &KernelStore, root: &Path, files: &Files, count: usize) -> usize {
     let log_before = files.log_bytes();
+    assert!(!log_before.is_empty(), "A stands in the log before B");
     let fault = fail_log_syncs(root, count);
     let refused = insert_domain(store, "b", 2);
     assert!(matches!(refused, Err(KernelError::Io)), "{refused:?}");

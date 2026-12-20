@@ -134,6 +134,7 @@ async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
 
     let log_path = daemon.kernel_log();
     let log_before = std::fs::read(&log_path).unwrap();
+    assert!(!log_before.is_empty(), "A stands in the log before B");
     let fault = fail_log_syncs(log_path.parent().unwrap(), 1);
     let refused = daemon.commit("create-b", vec![insert_decision(2)]).await;
     assert_eq!(state_kind(&refused), "unavailable", "{refused}");
@@ -145,6 +146,10 @@ async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
         "the refused frames follow the log's last commit"
     );
     assert_eq!(daemon.read_text("explicit_search").await, before);
+    assert!(
+        std::fs::read(&log_path).unwrap() == log,
+        "the read leaves the refused frames as the refusal left them"
+    );
     (first, before)
 }
 
@@ -155,7 +160,7 @@ async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
 async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
     install_log_sync_faults();
     let daemon = KernelDaemon::start().await;
-    let (_, before) = refuse_b(&daemon).await;
+    let (first, before) = refuse_b(&daemon).await;
     let log_path = daemon.kernel_log();
     let log = std::fs::read(&log_path).unwrap();
     let data = daemon.shutdown_keeping_data().await;
@@ -173,6 +178,8 @@ async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
     let resent = restarted.commit("create-b", vec![insert_decision(2)]).await;
     assert_eq!(state_kind(&resent), "available", "{resent}");
     assert_eq!(resent["receipt"]["replayed"], false);
+    let a = first["receipt"]["commit_seq"].as_i64().unwrap();
+    assert_eq!(resent["receipt"]["commit_seq"], a + 1);
     let read = restarted.read("explicit_search", None, None).await;
     assert_eq!(
         object_ids(&read),
@@ -191,10 +198,8 @@ async fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_t
     let resent = daemon.commit("create-b", vec![insert_decision(2)]).await;
     assert_eq!(state_kind(&resent), "available", "{resent}");
     assert_eq!(resent["receipt"]["replayed"], false);
-    assert_eq!(
-        resent["receipt"]["commit_seq"].as_i64(),
-        first["receipt"]["commit_seq"].as_i64().map(|seq| seq + 1)
-    );
+    let a = first["receipt"]["commit_seq"].as_i64().unwrap();
+    assert_eq!(resent["receipt"]["commit_seq"], a + 1);
     let read = daemon.read("explicit_search", None, None).await;
     assert_eq!(
         object_ids(&read),
