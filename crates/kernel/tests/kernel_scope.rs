@@ -867,7 +867,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     );
     // A continuation takes the form it is passed, whatever the rule would choose at its bounds: after `d-one-2`,
     // a walk passed where the rule reads by the commits serves the walk's rows, and the commits passed where the
-    // rule walks serve the rest of `d-one-2`'s commit alone.
+    // rule walks, at three rows, serve `d-ranged-1` where the walk serves `d-branch-1`.
     let d_one_2 = read(tip, "one", 1)
         .into_iter()
         .find(|row| row.object.object_id == "d-one-2")
@@ -901,11 +901,8 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     let owned = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
     assert_eq!(continued(100, Some(false)), (false, owned(&walked[1..])));
     assert_eq!(continued(100, None), (true, owned(&by_commits[1..])));
-    assert_eq!(
-        continued(1, Some(true)),
-        (true, vec!["d-one-3".to_string()])
-    );
-    assert!(!continued(1, None).0);
+    assert_eq!(continued(3, None), (false, owned(&walked[1..4])));
+    assert_eq!(continued(3, Some(true)), (true, owned(&by_commits[1..4])));
 
     // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
     // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
