@@ -589,8 +589,8 @@ const StatusDialog = props => {
           }
         })), null);
         _$insert(_el$48, (() => {
-          var _c$11 = _$memo(() => s().readyConditionalNoteCount > 0);
-          return () => _c$11() && _$createComponent(R, {
+          var _c$12 = _$memo(() => s().readyConditionalNoteCount > 0);
+          return () => _c$12() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -604,8 +604,8 @@ const StatusDialog = props => {
           });
         })(), null);
         _$insert(_el$48, (() => {
-          var _c$12 = _$memo(() => !!s().lastMemoryClassifierRunAt);
-          return () => _c$12() && _$createComponent(R, {
+          var _c$13 = _$memo(() => !!s().lastMemoryClassifierRunAt);
+          return () => _c$13() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -848,8 +848,8 @@ const StatusDialog = props => {
         _$insertNode(_el$77, _el$78);
         _$insertNode(_el$78, _$createTextNode(`History Compression`));
         _$insert(_el$68, (() => {
-          var _c$13 = _$memo(() => typeof s().boundaryPresent === "boolean");
-          return () => _c$13() && _$createComponent(R, {
+          var _c$14 = _$memo(() => typeof s().boundaryPresent === "boolean");
+          return () => _c$14() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -860,8 +860,8 @@ const StatusDialog = props => {
           });
         })(), null);
         _$insert(_el$68, (() => {
-          var _c$14 = _$memo(() => s().coverageOrdinal !== undefined);
-          return () => _c$14() && _$createComponent(R, {
+          var _c$15 = _$memo(() => s().coverageOrdinal !== undefined);
+          return () => _c$15() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -872,8 +872,8 @@ const StatusDialog = props => {
           });
         })(), null);
         _$insert(_el$68, (() => {
-          var _c$15 = _$memo(() => typeof s().boundaryPresent === "boolean");
-          return () => _c$15() && _$createComponent(R, {
+          var _c$16 = _$memo(() => typeof s().boundaryPresent === "boolean");
+          return () => _c$16() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -893,8 +893,8 @@ const StatusDialog = props => {
           }
         }), null);
         _$insert(_el$68, (() => {
-          var _c$16 = _$memo(() => s().compressionBudget != null);
-          return () => _c$16() && _$createComponent(R, {
+          var _c$17 = _$memo(() => s().compressionBudget != null);
+          return () => _c$17() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -905,8 +905,8 @@ const StatusDialog = props => {
           });
         })(), null);
         _$insert(_el$68, (() => {
-          var _c$17 = _$memo(() => !!s().lastMemoryClassifierRunAt);
-          return () => _c$17() && _$createComponent(R, {
+          var _c$18 = _$memo(() => !!s().lastMemoryClassifierRunAt);
+          return () => _c$18() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -980,18 +980,31 @@ const StatusDialog = props => {
       })();
     })(), _el$18);
     _$insert(_el$4, (() => {
-      var _c$9 = _$memo(() => !!s().lastTransformError);
+      var _c$9 = _$memo(() => !!s().memoryNotice);
       return () => _c$9() && (() => {
         var _el$90 = _$createElement("box"),
-          _el$91 = _$createElement("text"),
-          _el$92 = _$createTextNode(`⚠ `);
+          _el$91 = _$createElement("text");
         _$insertNode(_el$90, _el$91);
         _$setProp(_el$90, "marginTop", 1);
         _$setProp(_el$90, "width", "100%");
-        _$insertNode(_el$91, _el$92);
-        _$insert(_el$91, () => s().lastTransformError, null);
-        _$effect(_$p => _$setProp(_el$91, "fg", t().error, _$p));
+        _$insert(_el$91, () => s().memoryNotice);
+        _$effect(_$p => _$setProp(_el$91, "fg", t().warning, _$p));
         return _el$90;
+      })();
+    })(), _el$18);
+    _$insert(_el$4, (() => {
+      var _c$0 = _$memo(() => !!s().lastTransformError);
+      return () => _c$0() && (() => {
+        var _el$92 = _$createElement("box"),
+          _el$93 = _$createElement("text"),
+          _el$94 = _$createTextNode(`⚠ `);
+        _$insertNode(_el$92, _el$93);
+        _$setProp(_el$92, "marginTop", 1);
+        _$setProp(_el$92, "width", "100%");
+        _$insertNode(_el$93, _el$94);
+        _$insert(_el$93, () => s().lastTransformError, null);
+        _$effect(_$p => _$setProp(_el$93, "fg", t().error, _$p));
+        return _el$92;
       })();
     })(), _el$18);
     _$insertNode(_el$18, _el$19);
@@ -1012,8 +1025,8 @@ const StatusDialog = props => {
       }
     }), null);
     _$insert(_el$18, (() => {
-      var _c$0 = _$memo(() => !!s().searchAdmission);
-      return () => _c$0() && _$createComponent(R, {
+      var _c$1 = _$memo(() => !!s().searchAdmission);
+      return () => _c$1() && _$createComponent(R, {
         get t() {
           return t();
         },
@@ -1044,8 +1057,8 @@ const StatusDialog = props => {
       }
     }), null);
     _$insert(_el$22, (() => {
-      var _c$1 = _$memo(() => !!s().loggerDiagnostics?.lastErrorMessage);
-      return () => _c$1() && _$createComponent(R, {
+      var _c$10 = _$memo(() => !!s().loggerDiagnostics?.lastErrorMessage);
+      return () => _c$10() && _$createComponent(R, {
         get t() {
           return t();
         },
@@ -1059,8 +1072,8 @@ const StatusDialog = props => {
       });
     })(), null);
     _$insert(_el$22, (() => {
-      var _c$10 = _$memo(() => !!s().loggerDiagnostics?.lastErrorTime);
-      return () => _c$10() && _$createComponent(R, {
+      var _c$11 = _$memo(() => !!s().loggerDiagnostics?.lastErrorTime);
+      return () => _c$11() && _$createComponent(R, {
         get t() {
           return t();
         },
@@ -1194,11 +1207,11 @@ function renderTuiProbeCustomArm(api, result) {
     api.ui.dialog.replace(() => {
       try {
         return (() => {
-          var _el$93 = _$createElement("box"),
-            _el$94 = _$createElement("text");
-          _$insertNode(_el$93, _el$94);
-          _$insertNode(_el$94, _$createTextNode(`probe`));
-          return _el$93;
+          var _el$95 = _$createElement("box"),
+            _el$96 = _$createElement("text");
+          _$insertNode(_el$95, _el$96);
+          _$insertNode(_el$96, _$createTextNode(`probe`));
+          return _el$95;
         })();
       } catch (error) {
         result.customThrew = probeErrorMessage(error);
@@ -1272,11 +1285,11 @@ function reportTuiProbe(api, result) {
   if (result.customThrew === null) {
     try {
       api.ui.dialog.replace(() => (() => {
-        var _el$96 = _$createElement("box"),
-          _el$97 = _$createElement("text");
-        _$insertNode(_el$96, _el$97);
-        _$insert(_el$97, summary);
-        return _el$96;
+        var _el$98 = _$createElement("box"),
+          _el$99 = _$createElement("text");
+        _$insertNode(_el$98, _el$99);
+        _$insert(_el$99, summary);
+        return _el$98;
       })());
       return;
     } catch (error) {
