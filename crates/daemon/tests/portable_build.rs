@@ -288,7 +288,8 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         Some(1),
         "a refusal word it does not know: {output:?}"
     );
-    // On `changed`, the client retries Read with the key and revision from the reply.
+    // On `changed`, the client reads again the key at the revision the reply returned; a follow of the moved key
+    // at the old revision reads `missing` here.
     let handle = "a".repeat(64);
     let (first, moved) = (
         "mem_".to_owned() + &"1".repeat(32),
@@ -298,7 +299,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         r#"read -r l; echo '{{"request_id":"c1","version":1,"handle":"{handle}","capabilities":[{{"source":"memory","operations":["find","read"]}}],"scope":{{"workspace":"{workspace}","principal":"reference-client"}}}}'
 read -r l; echo '{{"request_id":"c2","results":[{{"source":"memory","key":"{first}","revision":1}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}'
 read -r l; echo '{{"request_id":"c3","outcome":"changed","key":"{moved}","revision":2}}'
-read -r l; case "$l" in *'"{moved}"'*) echo '{{"request_id":"c4","outcome":"content","revision":2,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"workspace"}}}}' ;; *) echo '{{"request_id":"c4","outcome":"missing"}}' ;; esac
+read -r l; case "$l" in *'"key":"{moved}","revision":2,'*) echo '{{"request_id":"c4","outcome":"content","revision":2,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"workspace"}}}}' ;; *) echo '{{"request_id":"c4","outcome":"missing"}}' ;; esac
 read -r l"#
     );
     let output = Command::new(&client)
