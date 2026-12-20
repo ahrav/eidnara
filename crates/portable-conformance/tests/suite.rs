@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use portable_conformance::{
     Case, CaseResult, Needed, NotServed, Report, Step, load_cases, run, run_dir,
 };
-use portable_contract::{Capability, MAX_LINE_BYTES, Operation};
+use portable_contract::{Capability, MAX_LINE_BYTES, MAX_REVISION, Operation};
 use serde_json::Value;
 use stub::{BUILD, Fault, Stub, capability, memory_only};
 
@@ -180,6 +180,10 @@ fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
 #[test]
 fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
     let cases = passing_cases();
+    let past = format!(
+        "a result names the revision {}, over MAX_REVISION",
+        MAX_REVISION + 1
+    );
     let named = [
         (Fault::Rekeys, CHANGED, "a correction keeps its key"),
         (
@@ -198,11 +202,7 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             "a key of 513 bytes, outside KEY_BYTES, 1 to 512 bytes",
         ),
         (Fault::RevisionOutOfBounds, PASSES, "over MAX_REVISION"),
-        (
-            Fault::ResultOutOfBounds,
-            PASSES,
-            "a result names the revision 9007199254740992, over MAX_REVISION",
-        ),
+        (Fault::ResultOutOfBounds, PASSES, past.as_str()),
         (
             Fault::EmptyHandle,
             PASSES,
