@@ -134,8 +134,9 @@ pub struct Client {
     /// The count of the latest request a [`Canceller`] cancelled.
     cancelled: Arc<AtomicU64>,
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
-    /// end it sends, and by the client when it ends the gateway. The client reads it before it hands a line to the
-    /// writer, the writer before each write, and the reader's discard of a long line before its reads.
+    /// end it sends, by the reader when it reads a last line with no newline, ahead of that line, and by the client
+    /// when it ends the gateway. The client reads it before it hands a line to the writer, the writer before each
+    /// write, and the reader's discard of a long line before its reads.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -520,8 +521,8 @@ impl Drop for EndOnExit {
 }
 
 /// Sends each line of `reader` that holds at most [`MAX_LINE_BYTES`] with its newline, and a last line that holds
-/// no newline under the same bound, until the end of the output or a read error. The rest of a longer line is
-/// discarded unkept, and the discard stops when the client has ended.
+/// no newline under the same bound, until the end of the output or a read error; the latch is set before that last
+/// line is sent. The rest of a longer line is discarded unkept, and the discard stops when the client has ended.
 fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     loop {
@@ -537,6 +538,11 @@ fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
             // A line, or the last one with no newline at the end of the output, which the decoder reads alike.
             Ok(_) => {
                 let last = !line.ends_with(b"\n");
+                // The reader knows the output has ended once it reads such a line, so the latch shows that end
+                // before the line waits on the slot, and the end still comes behind the line.
+                if last {
+                    events.1.store(true, Ordering::SeqCst);
+                }
                 if events.0.send(Event::Line(line)).is_err() || last {
                     return;
                 }
@@ -1031,6 +1037,60 @@ mod tests {
         );
         assert!(written.is_empty(), "the line was not written");
         assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
+    /// The reader that reaches the end of the output on a last line with no newline sets the latch before the line
+    /// waits on the full slot, so a request that starts then meets the end and hands nothing over.
+    #[test]
+    fn a_last_line_with_no_newline_shows_the_end_while_it_waits_on_the_full_slot() {
+        let (mut client, wake, queue) = bare_client(false);
+        wake.send(Event::Wake).unwrap();
+        let guard = EndOnExit(wake, Arc::clone(&client.closed));
+        let reader = thread::spawn(move || {
+            read_lines(&br#"{"request_id":"c1","outcome":"missing"}"#[..], &guard);
+        });
+        let waited = Instant::now();
+        while !client.closed.load(Ordering::SeqCst) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(5),
+                "the latch shows the end while the last line waits"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        let outcome = client.exchange::<ReadAnswer>(&read_request(5000), Duration::from_secs(5));
+        assert!(matches!(outcome, Outcome::Closed));
+        assert!(queue.try_recv().is_err(), "no line was handed over");
+        assert!(client.take_end());
+        reader.join().unwrap();
+    }
+
+    /// The latch is set early for a last line with no newline alone: a line with its newline, and the full prefix
+    /// of a longer line, leave it unset while the output stays open.
+    #[test]
+    fn a_line_with_its_newline_or_a_long_line_s_prefix_sets_no_latch() {
+        let (source, mut output) = std::io::pipe().unwrap();
+        let mut input = vec![b'x'; MAX_LINE_BYTES];
+        input.extend_from_slice(b"x\nshort\n");
+        // The writing thread keeps the output open until the test drops it, and writes past a pipe's buffer.
+        let writing = thread::spawn(move || {
+            output.write_all(&input).unwrap();
+            output
+        });
+        let (sender, events) = mpsc::sync_channel(4);
+        let closed = Arc::new(AtomicBool::new(false));
+        let guard = EndOnExit(sender, Arc::clone(&closed));
+        let reader = thread::spawn(move || read_lines(BufReader::new(source), &guard));
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(Event::Line(line)) if line == b"short\n"
+        ));
+        assert!(!closed.load(Ordering::SeqCst), "the output stays open");
+        drop(writing.join().unwrap());
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(Event::End)
+        ));
+        reader.join().unwrap();
     }
 
     /// The encoding takes a line of one byte under the bound, which its newline brings to the bound, and no more.
