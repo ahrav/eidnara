@@ -30,7 +30,7 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// decoded answer still fails the case.
 ///
 /// A provider over a process bounds every wait: a Find or a Read by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
-/// other call by a bound of its own; at the bound it ends the gateway and returns `ProviderError`. A call that
+/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns `ProviderError`. A call that
 /// returns `ProviderError` fails its case at that step (`Fault::FailsFinds` in
 /// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
@@ -83,7 +83,7 @@ pub trait Provider {
 pub struct Opened {
     /// An absolute directory under which the case's directory names stand: the suite gives a directory `d` the
     /// path `<root>/d`, the same path for every workspace that names `d`. It holds at most [`MAX_ROOT_BYTES`] and no
-    /// NUL byte, or every case fails before its first step
+    /// NUL byte, or the case fails before its first step
     /// (`a_provider_root_out_of_bounds_fails_every_case_before_any_step`).
     pub root: String,
 }
