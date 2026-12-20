@@ -33,8 +33,10 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 #[serde(deny_unknown_fields)]
 pub struct Case {
     pub name: String,
-    /// The capability the case needs. A case that names one is not served when the first accepted Bind answer
-    /// of the case does not list it; a case that names none always runs.
+    /// A capability the case needs beside those of its calls: a Find or a Read needs its operation on each source
+    /// that its binding allows, unless its line is malformed or the case expects the refusal or `denied`. A case is
+    /// not served when the first accepted Bind answer of the case does not list each one it needs; a case that
+    /// needs none always runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find reads, set through the provider when the case opens.
@@ -436,8 +438,9 @@ struct Declared {
     homes: HashMap<String, String>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
-    /// The capability the case names, which serves it once a Bind classes the case.
-    needed: Option<Needed>,
+    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then those
+    /// of its calls.
+    needed: Vec<Needed>,
 }
 
 impl Declared {
@@ -498,10 +501,22 @@ impl Declared {
         Ok(())
     }
 
-    /// Whether the case's capability, once a Bind has classed the case, serves the source for the operation.
+    /// Whether a capability the case needs, once a Bind has classed the case, serves the source for the operation.
     fn serves(&self, source: &str, operation: Operation) -> bool {
-        let needed = self.needed.as_ref();
-        self.classed && needed.is_some_and(|n| n.source == source && n.operation == operation)
+        let needs = |n: &Needed| n.source == source && n.operation == operation;
+        self.classed && self.needed.iter().any(needs)
+    }
+
+    /// Adds the operation on each of these sources that the call's binding allows to what the case needs.
+    fn uses(&mut self, grant: Option<Grant>, operation: Operation, sources: Vec<&String>) {
+        let allowed = |source: &str| grant.as_ref().is_some_and(|g| g.allows(source, operation));
+        for source in sources
+            .into_iter()
+            .filter(|source| allowed(source))
+            .cloned()
+        {
+            union(&mut self.needed, &[Needed { source, operation }]);
+        }
     }
 }
 
@@ -523,6 +538,11 @@ impl Grant {
 impl Case {
     /// Refuses a case whose names, statements or expectations no provider's answers can meet.
     pub fn check(&self) -> Result<(), String> {
+        self.needs().map(drop)
+    }
+
+    /// Checks the case and returns every capability it needs, the one it names first.
+    pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -537,8 +557,14 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
+        // The second walk holds each `denied` the case expects against every need, a later call's among them.
+        let needed = self.walk(self.capability.iter().cloned().collect())?;
+        self.walk(needed)
+    }
+
+    fn walk(&self, needed: Vec<Needed>) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
-            needed: self.capability.clone(),
+            needed,
             ..Declared::default()
         };
         for (index, step) in self.steps.iter().enumerate() {
@@ -566,7 +592,7 @@ impl Case {
                 "{name:?} expects nothing of its answer, and no later call compares with it"
             ));
         }
-        Ok(())
+        Ok(declared.needed)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
@@ -717,6 +743,19 @@ impl Case {
                 }
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
+                if find.reply() != Some(true) && class.expect.refused.is_none() {
+                    let stated = class.expect.sources.iter().flatten();
+                    let denied: Vec<&SourceReport> = stated
+                        .filter(|report| report.coverage == Coverage::Denied)
+                        .collect();
+                    let asked =
+                        |source: &&String| denied.iter().all(|report| report.source != **source);
+                    let grant = declared
+                        .grant(&find.gateway, find.handle_of.as_ref())
+                        .cloned();
+                    let used = find.sources.iter().filter(asked).collect();
+                    declared.uses(grant, Operation::Find, used);
+                }
                 if find.name.is_some() || equal_to.is_some() {
                     let class = class.with(find, declared.snapshot());
                     (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
@@ -761,6 +800,12 @@ impl Case {
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
+                if read.reply() == Some(false) && class.expect.outcome != Some(ReadWord::Denied) {
+                    let grant = declared
+                        .grant(&read.gateway, read.handle_of.as_ref())
+                        .cloned();
+                    declared.uses(grant, Operation::Read, vec![&read.source]);
+                }
                 if read.name.is_some() || equal_to.is_some() {
                     let class = class.with(read, declared.snapshot());
                     (declared.equal_reads).record(read.name.as_ref(), equal_to, class);

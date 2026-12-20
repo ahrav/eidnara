@@ -459,6 +459,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         put("big", "s", "l").replace(&name, &format!("{name}{long}"))
     };
     let includes_big = find(r#"{"includes": ["big"]}"#);
+    let denied = find(&reports(r#""outcome": "denied""#, ""));
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
     let correct_big = r#", {"correct": {"memory": "big", "summary": "s2", "rationale": "r2"}}"#;
     let refused = [
@@ -586,6 +587,9 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         (format!("{}{includes_big}", over("category", 512 * 1024)), "passes a bound".into()),
         (format!("{}{includes_big}", over("writer", 4096)), "passes a bound".into()),
         (find(r#"{"excludes": ["lost"]}"#), "\"lost\" is not declared".into()),
+        // A Find of the case needs the source, before this one or after it, so no answer reports it denied.
+        (format!("{}{denied}", find(r#"{"includes": ["kept"]}"#)), "its report is not denied".into()),
+        (format!("{denied}{}", find(r#"{"includes": ["kept"]}"#)), "its report is not denied".into()),
         (
             r#", {"workspace": {"name": "b", "directory": "d"}}, {"workspace": {"name": "c", "directory": "d", "unresolved": true}}"#.to_owned(),
             "both resolves and does not".into(),
@@ -661,6 +665,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "w".repeat(200),
             "d".repeat(255)
         ),
+        denied,
         find(r#"{"count": 5}"#),
         find(r#"{"refused": "malformed_request"}"#)
             .replace(r#""expect""#, &format!("{candidates}\"expect\"")),

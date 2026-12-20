@@ -569,6 +569,13 @@ fn a_memory_is_found_in_the_memory_source_alone_and_the_reports_keep_the_request
         r#"{"count": 2, "includes": ["m"]}"#,
     );
     assert_eq!(alone(&mut both(), &two), CaseResult::Pass);
+    // The Find needs each source it asks, the second too.
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &two),
+        CaseResult::NotServed {
+            capability: derived_find()
+        }
+    );
     let mut swapped = both();
     swapped.fault = Some(Fault::SwapsReports);
     assert!(
@@ -661,6 +668,97 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_with_no_capability_ru
         alone(&mut Stub::new(|_| vec![]), &no_capability),
         CaseResult::Pass
     );
+}
+
+#[test]
+fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_uses() {
+    fn read_only(_bind: usize) -> Vec<Capability> {
+        let mut memory = capability("memory");
+        memory.operations = vec![Operation::Read];
+        vec![memory]
+    }
+    // CHANGED and REFUSALS name Read on `memory` and Find on it too; RESTART Reads alone. A suite that classed a
+    // case by the capability it names alone would run the two and fail them on their denied Finds.
+    let report = run(&mut Stub::new(read_only), &passing_cases(), HOST_REVISION);
+    let memory_find = Needed {
+        source: "memory".into(),
+        operation: Operation::Find,
+    };
+    for name in [CHANGED, REFUSALS] {
+        let lacks_find = CaseResult::NotServed {
+            capability: memory_find.clone(),
+        };
+        assert_eq!(result(&report, name), &lacks_find, "{name}");
+    }
+    assert_eq!(result(&report, RESTART), &CaseResult::Pass);
+    assert!(report.passed, "{report:?}");
+
+    // Calls that add no need: a Find of a source the case expects denied, a Find whose line is malformed, a Read
+    // the case expects denied, and a Read of a source its binding does not allow.
+    let no_needs = r#"{"name": "none", "steps": [{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+          "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"find": {"gateway": "g", "query": "q", "sources": ["memory", "derived"], "limit": 5, "deadline_ms": 1000,
+          "expect": {"sources": [{"source": "memory", "outcome": "complete", "freshness": "current"},
+            {"source": "derived", "outcome": "denied"}]}}},
+        {"find": {"gateway": "g", "query": "q", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+          "extra": {"u": 1}, "expect": {"refused": "malformed_request"}}},
+        {"read": {"gateway": "g", "source": "derived", "key": "unwritten", "deadline_ms": 1000,
+          "expect": {"outcome": "denied"}}},
+        {"read": {"gateway": "g", "source": "elsewhere", "key": "unwritten", "deadline_ms": 1000, "name": "x",
+          "expect": {}}},
+        {"read": {"gateway": "g", "source": "elsewhere", "key": "unwritten", "deadline_ms": 1000,
+          "expect": {"equal_to": "x"}}}]}"#;
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), no_needs),
+        CaseResult::Pass
+    );
+
+    // This case needs Find on `derived`, which it names, and Read on `memory`, which its call uses. Its Bind, the
+    // run's first, lists neither. The run fails only where its other Binds list both.
+    let two_needs = r#"{"name": "two", "capability": {"source": "derived", "operation": "find"}, "steps": [
+        {"workspace": {"name": "a"}},
+        {"put": {"memory": "m", "workspace": "a", "category": "c", "summary": "q", "rationale": "r",
+          "writer": "w", "lineage": "l"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+          "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m"}, "deadline_ms": 1000,
+          "expect": {"outcome": "content", "memory": "m"}}}]}"#;
+    let binds_alone = TWO_BINDS.replace(
+        r#""capability": {"source": "derived", "operation": "find"}, "#,
+        "",
+    );
+    let cases: Vec<Case> = [two_needs, binds_alone.as_str()]
+        .iter()
+        .map(|text| serde_json::from_str(text).unwrap())
+        .collect();
+    fn one_listed_later(bind: usize) -> Vec<Capability> {
+        if bind == 1 {
+            vec![capability("derived")]
+        } else {
+            vec![]
+        }
+    }
+    fn both_listed_later(bind: usize) -> Vec<Capability> {
+        if bind == 1 {
+            vec![capability("derived"), capability("memory")]
+        } else {
+            vec![]
+        }
+    }
+    let report = run(&mut Stub::new(one_listed_later), &cases, HOST_REVISION);
+    let not_served = NotServed {
+        case: "two".into(),
+        capability: derived_find(),
+    };
+    assert_eq!(report.not_served, vec![not_served.clone()]);
+    assert!(
+        report.listed_but_not_served.is_empty() && report.passed,
+        "{report:?}"
+    );
+    let report = run(&mut Stub::new(both_listed_later), &cases, HOST_REVISION);
+    assert_eq!(report.listed_but_not_served, vec![not_served]);
+    assert!(!report.passed);
 }
 
 #[test]

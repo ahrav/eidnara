@@ -39,10 +39,11 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the capability the provider's Bind answer did not list.
+    /// Every case that was not served, with the first capability it needs that the provider's Bind answer did not
+    /// list.
     pub not_served: Vec<NotServed>,
-    /// The cases that were not served although another Bind answer of the run listed their capability. Any of
-    /// them fails the run.
+    /// The cases that were not served although the Bind answers of the run list, between them, every capability
+    /// that the case's own Bind answer lacked. Any of them fails the run.
     pub listed_but_not_served: Vec<NotServed>,
     /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty.
     pub passed: bool,
@@ -95,6 +96,7 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
         provider,
         sent: 0,
         listed: HashSet::new(),
+        lacking: Vec::new(),
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -116,8 +118,9 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
         .collect();
     let listed_but_not_served: Vec<NotServed> = not_served
         .iter()
-        .filter(|case| run.listed.contains(&case.capability))
-        .cloned()
+        .zip(&run.lacking)
+        .filter(|(_, lacking)| lacking.iter().all(|needed| run.listed.contains(needed)))
+        .map(|(case, _)| case.clone())
         .collect();
     let passed = listed_but_not_served.is_empty()
         && cases.iter().any(|case| case.result == CaseResult::Pass)
@@ -141,15 +144,17 @@ struct Run<'p> {
     sent: u64,
     /// Every capability an accepted Bind answer of the run listed.
     listed: HashSet<Needed>,
+    /// For each case that was not served, in the run's order, every capability its Bind answer lacked.
+    lacking: Vec<Vec<Needed>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
 /// named.
-struct CaseState<'c> {
+struct CaseState {
     number: usize,
     root: String,
-    /// The capability the case needs, until the first accepted Bind answer classes the case.
-    pending: Option<&'c Needed>,
+    /// The capabilities the case needs, until the first accepted Bind answer classes the case.
+    pending: Option<Vec<Needed>>,
     workspaces: HashMap<String, BindTarget>,
     memories: HashMap<String, Remembered>,
     handles: HashMap<String, String>,
@@ -226,7 +231,7 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
 
 impl Run<'_> {
     fn case(&mut self, number: usize, case: &Case) -> CaseResult {
-        let opened = case.check().and_then(|()| {
+        let opened = case.needs().and_then(|needs| {
             let root = self.provider.open(case.scan_bound).map_err(failed)?.root;
             if !root.starts_with('/') {
                 Err("the provider's root is not an absolute path".to_owned())
@@ -237,17 +242,17 @@ impl Run<'_> {
             } else if root.contains('\0') {
                 Err("the provider's root holds a NUL byte".to_owned())
             } else {
-                Ok(root)
+                Ok((root, needs))
             }
         });
-        let root = match opened {
-            Ok(root) => root,
+        let (root, needs) = match opened {
+            Ok(opened) => opened,
             Err(reason) => return CaseResult::Fail { step: None, reason },
         };
         let mut state = CaseState {
             number,
             root,
-            pending: case.capability.as_ref(),
+            pending: Some(needs),
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             handles: HashMap::new(),
@@ -462,11 +467,13 @@ impl Run<'_> {
                 let grant = (granted, offered.clone());
                 state.grants.insert(bind.gateway.clone(), grant);
                 self.listed.extend(offered.iter().cloned());
-                Ok(state
-                    .pending
-                    .take()
-                    .filter(|needed| !offered.contains(needed))
-                    .cloned())
+                let needs = state.pending.take().into_iter().flatten();
+                let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
+                let first = lacking.first().cloned();
+                if first.is_some() {
+                    self.lacking.push(lacking);
+                }
+                Ok(first)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
                 if *expected == refusal =>
@@ -520,7 +527,7 @@ fn served_versions(
     }
 }
 
-impl CaseState<'_> {
+impl CaseState {
     /// Whether the call's handle is its own gateway's binding, and both the Bind request and the Bind answer's
     /// capabilities allow the operation on the source.
     fn allows(
