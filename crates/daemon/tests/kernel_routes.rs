@@ -7266,6 +7266,7 @@ async fn project_chunk_ids(daemon: &Daemon, after: Option<(i64, &str)>) -> Vec<S
                 dimension: Dimension::Project,
                 value: &value,
             }),
+            None,
         )
         .unwrap()
         .rows
@@ -7403,6 +7404,159 @@ async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unsupported"));
     assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn another_writers_undecodable_scope_in_a_listed_commit_leaves_the_page_served() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let store = daemon.store();
+    let project_scope = daemon.project_scope_id().await;
+    let value = store.scope_terms(&project_scope).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    commit_range_scope(&store, &value);
+    commit_admitted(
+        &store,
+        "beside-a-range",
+        vec![
+            store_decision(10, "scope-elsewhere", "lineage-10"),
+            store_decision(11, "scope-branch", "lineage-11"),
+        ],
+    );
+    commit_admitted(
+        &store,
+        "beside-the-project",
+        vec![
+            store_decision(12, &project_scope, "lineage-12"),
+            store_decision(13, "scope-branch", "lineage-13"),
+        ],
+    );
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "available", None);
+    assert_eq!(
+        served_order(&read),
+        [
+            "store-decision-object-12",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+fn commit_range_scope(store: &kernel::KernelStore, value: &str) {
+    store
+        .commit(intent("range-scope"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "scope-elsewhere".to_string(),
+                object_id: "scope-elsewhere".to_string(),
+                domain_id: DOMAIN.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope-elsewhere".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some(format!("{value}~")),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
+    const NEWER: i64 = 4093;
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let older = daemon
+        .commit("older", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&older, "available", None);
+    let project_scope = daemon.project_scope_id().await;
+    let value = store.scope_terms(&project_scope).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    commit_branch_scoped_decision(&store, 9);
+    commit_range_scope(&store, &value);
+    let unscoped: Vec<i64> = (100..4400).collect();
+    for (batch, indexes) in unscoped.chunks(256).enumerate() {
+        let specs = indexes
+            .iter()
+            .map(|&index| sized_decision(index, None, 16))
+            .collect();
+        commit_admitted(&store, &format!("unscoped-{batch}"), specs);
+    }
+    let large = (20_000..20_020)
+        .map(|index| sized_decision(index, Some("scope-elsewhere"), 480 * 1024))
+        .collect();
+    commit_admitted(&store, "large-range", large);
+    let newer: Vec<i64> = (10..10 + NEWER).collect();
+    for (batch, indexes) in newer.chunks(256).enumerate() {
+        let operations = indexes.iter().copied().map(insert_decision).collect();
+        let response = daemon
+            .commit(&format!("newer-{batch}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let chunk = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            None,
+            daemon::kernel_routes::read::MAX_READ_ROWS + 1,
+            daemon::kernel_routes::read::MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+        )
+        .unwrap();
+    assert!(chunk.scope_commits);
+    assert!(!chunk.exhausted);
+    assert_eq!(chunk.rows.len(), NEWER as usize + 20);
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "available", None);
+    assert_eq!(read["truncated"], false);
+    let served = served_order(&read);
+    assert_eq!(served.len(), NEWER as usize + 1);
+    assert_eq!(served[NEWER as usize], "decision-object-1");
+
+    core_connection(&daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('not json' AS BLOB))",
+            [&project_scope],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
 }
 

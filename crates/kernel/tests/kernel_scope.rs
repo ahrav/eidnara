@@ -390,10 +390,9 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 /// in serving order, every row whose scope can match the term: a decision and an observation of an exact, a set,
 /// a range and a redacted term, also inside a commit that another scope shares, after a position inside a
 /// commit, within a payload budget that ends each chunk, and at a snapshot before the row's retirement. It
-/// leaves out a commit that holds no such row, so a row with no scope and a row whose scope has no term on the
-/// dimension are served only where they share a commit. A chunk those rows can fill, and a scope whose rows
-/// outnumber the rest of the store, are read by the walk, which serves every row the full read keeps. The
-/// expected rows are listed by hand from the commits below.
+/// serves the rows of those scopes alone, from their commits. A chunk of fewer rows than those, and a scope
+/// whose rows outnumber the rest of the store, are read by the walk, which serves every row the full read
+/// keeps. The expected rows are listed by hand from the commits below.
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
@@ -583,7 +582,8 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     // within `payload_budget`, and the number of chunks read.
     let read_within = |requested: i64, value: &str, min_rows: usize, payload_budget: u64| {
         let mut served: Vec<ChunkRow> = Vec::new();
-        for chunks in 1.. {
+        let mut scope_commits = None;
+        for chunks in 1..=32 {
             let after = served.last().map(|entry| ServingPosition {
                 created_commit_seq: entry.row.object.created_commit_seq,
                 object_id: &entry.row.object.object_id,
@@ -599,6 +599,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                         dimension: Dimension::Project,
                         value,
                     }),
+                    scope_commits,
                 )
                 .unwrap();
             // A chunk that leaves rows unread holds a row to continue from.
@@ -606,13 +607,14 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                 chunk.exhausted || !chunk.rows.is_empty(),
                 "{value} {min_rows}"
             );
+            scope_commits = Some(chunk.scope_commits);
             let exhausted = chunk.exhausted;
             served.extend(chunk.rows);
             if exhausted {
                 return (served, chunks);
             }
         }
-        unreachable!()
+        panic!("{value} {min_rows} {payload_budget}: no exhausted chunk in 32")
     };
     let read = |requested: i64, value: &str, min_rows: usize| -> Vec<VisibleRow> {
         read_within(requested, value, min_rows, u64::MAX)
@@ -648,8 +650,8 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         rows
     };
 
-    // The walk keeps the rows with no scope and the scope with no project term; the read by commits serves them
-    // only from a commit a matching row shares, which `d-none-2` does.
+    // The walk includes unscoped rows and rows whose scope lacks a project term. The commit read returns the rows
+    // of the matching scopes alone, and leaves out `d-none-2` beside `d-either-1`.
     let walked = [
         "d-one-2",
         "d-one-3",
@@ -668,15 +670,14 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         "d-ranged-1",
         "d-redacted-1",
         "d-either-1",
-        "d-none-2",
     ];
     // The full read keeps every row the scope prefilter keeps, whatever the chunk read leaves out.
     assert_eq!(
         full_read("one"),
         sorted(walked.map(str::to_string).to_vec())
     );
-    // Seven rows name a scope that can match `one`. A chunk they cannot fill is read by their commits, also
-    // when a payload budget of one byte ends each chunk at a commit; a chunk they can fill walks.
+    // Seven candidate rows match the `one` scope lookup, so `min_rows >= 7` selects the commit read, also when a
+    // payload budget of one byte ends each chunk at a commit; `min_rows` of six or fewer walks.
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
     let (budgeted, chunks) = read_within(tip, "one", 100, 1);
     // A chunk ends at each commit that holds a decision: those of `d-one-2`, of `o-one-1` and `d-ranged-1`, of
@@ -707,8 +708,8 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .filter(|entry| by_commits.contains(&entry.row.object.object_id.as_str()))
             .collect::<Vec<ChunkRow>>()
     );
-    // `two` names five decisions and no observation: five rows cannot fill a chunk of five and are read by their
-    // commits; they can fill a chunk of four, which walks and serves the rows with no scope and the `branch` row.
+    // `two` names five decisions and no observation: `min_rows` 5 selects the commit read; `min_rows` 4 walks and
+    // serves the rows with no scope and the `branch` row.
     assert_eq!(
         ids(&read(tip, "two", 5)),
         [
@@ -742,7 +743,6 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             "d-ranged-1",
             "d-redacted-1",
             "d-either-1",
-            "d-none-2",
             "d-one-1"
         ]
     );
@@ -766,6 +766,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
                     dimension: Dimension::Project,
                     value: "one",
                 }),
+                None,
             )
             .unwrap();
         assert!(chunk.exhausted);
@@ -775,7 +776,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .map(|entry| entry.row.object.object_id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(after("d-either-1"), ["d-none-2", "d-one-1"]);
+    assert_eq!(after("d-either-1"), ["d-one-1"]);
     assert_eq!(
         after("d-one-2"),
         by_commits[1..]
@@ -834,6 +835,116 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     assert_eq!(filler.len(), 45);
     assert!(filler.contains(&"d-none-1".to_string()));
     assert_eq!(sorted(filler), full_read("filler"));
+
+    // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
+    // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
+    let changed = Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE decisions SET decision_kind=CAST(x'ff' AS TEXT) WHERE object_id='d-none-2'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(
+        store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                None,
+                usize::MAX,
+                u64::MAX,
+                None,
+                None,
+            )
+            .is_err()
+    );
+    assert_eq!(ids(&read(tip, "one", 100)), by_commits);
+}
+
+/// The read uses scope commits when both `count <= min_rows` and `count <= MAX(rowid) - count` hold, where
+/// `count` counts matching rows and `MAX(rowid)` comes from `object_registry`. The rows are observations alone,
+/// so the observation count's stop one row past `min_rows` decides the first bound.
+#[test]
+fn the_read_by_commits_takes_both_bounds_of_its_rule_inclusively() {
+    use kernel::{Dimension, ObservationPayload, ObservationSpec, ScopeTermFilter, Surface};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("scope", '1'), |envelope| {
+            envelope.insert_scope(scope(1))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let stored = || -> usize {
+        let path = directory.path().join("kernel.sqlite");
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row("SELECT MAX(rowid) FROM object_registry", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .map(|rowid| usize::try_from(rowid).unwrap())
+            .unwrap()
+    };
+    let observe = |index: usize| {
+        store
+            .commit(intent(&format!("observation-{index}"), '1'), |envelope| {
+                envelope.insert_observation(ObservationSpec {
+                    observation_id: format!("observation-{index}"),
+                    object_id: format!("observation-object-{index}"),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: Some("scope".to_string()),
+                    anchor_id: None,
+                    evidence_id: None,
+                    observation_kind: "implementation".to_string(),
+                    payload: ObservationPayload {
+                        summary: format!("observed {index}"),
+                        classification: "implemented".to_string(),
+                        detail: None,
+                    },
+                    observed_at: 1,
+                    dependencies: Vec::new(),
+                    source_kind: "fixture".to_string(),
+                    source_id: format!("observation-{index}"),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+    };
+    let by_commits = |min_rows: usize| {
+        store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                None,
+                min_rows,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "eidnara",
+                }),
+                None,
+            )
+            .unwrap()
+            .scope_commits
+    };
+
+    // As many observations of the scope as the store holds other rows: both bounds hold with equality.
+    let others = stored();
+    for index in 0..others {
+        observe(index);
+    }
+    assert_eq!(stored(), 2 * others);
+    assert!(by_commits(others));
+    assert!(!by_commits(others - 1));
+    // The extra observation makes `MAX(rowid) - count < count` while `min_rows == count`.
+    observe(others);
+    assert!(!by_commits(others + 1));
 }
 
 #[test]

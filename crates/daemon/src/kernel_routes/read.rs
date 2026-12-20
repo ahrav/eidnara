@@ -307,7 +307,10 @@ fn newest_page(
     let mut unread: Vec<usize> = Vec::new();
     let mut payload_bytes: u64 = 0;
     let mut position = before;
-    let read_chunk = |position: Option<&ReadCursor>, rows: usize, payload_bytes: u64| {
+    let read_chunk = |position: Option<&ReadCursor>,
+                      rows: usize,
+                      payload_bytes: u64,
+                      scope_commits: Option<bool>| {
         store.visible_chunk_as_of_in_scope(
             surface,
             requested,
@@ -315,10 +318,13 @@ fn newest_page(
             (MAX_READ_ROWS + 1 - rows).max(MIN_CHUNK_ROWS),
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
             Some(scope),
+            scope_commits,
         )
     };
-    let mut chunk = read_chunk(position.as_ref(), 0, 0)?;
+    let mut chunk = read_chunk(position.as_ref(), 0, 0, None)?;
     let tip = chunk.tip;
+    // The first chunk selects the traversal mode (walk or scoped commits) for the entire page.
+    let scope_commits = Some(chunk.scope_commits);
     rows.reserve(chunk.rows.len().min(MAX_READ_ROWS));
     let truncated = 'page: loop {
         let last = chunk.rows.last().map(|entry| ReadCursor {
@@ -352,7 +358,7 @@ fn newest_page(
             Some(last) if !chunk.exhausted => position = Some(last),
             _ => break false,
         }
-        chunk = read_chunk(position.as_ref(), rows.len(), payload_bytes)?;
+        chunk = read_chunk(position.as_ref(), rows.len(), payload_bytes, scope_commits)?;
     };
     if !unread.is_empty() {
         // The page's payloads are within the byte budget, so the decisions read here are too.

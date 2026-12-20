@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "804226bd9c98d8ef218a3eca2a10d98ad7cefce1866134851b34989e8dc49427";
+    "3cbec8e5fe857fb1637890062643581b58854afb30bd60bd53403d338b9e2d90";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -246,9 +246,12 @@ pub struct VisibleChunk {
     /// Rows in serving order. The chunk holds each commit it reaches whole, and the commit of the position it
     /// follows from the row after that position.
     pub rows: Vec<ChunkRow>,
-    /// The read holds no row after the last of `rows`: the snapshot holds no visible row after it, or, for a
-    /// read by the commits of a scope, those commits hold none.
+    /// `true` marks the end of the snapshot's visible rows or, for a scope-specific commit read, the end of the
+    /// selected commits' visible rows.
     pub exhausted: bool,
+    /// `true` marks a scope-specific commit read; `exhausted` then marks the end of the selected commits' visible
+    /// rows.
+    pub scope_commits: bool,
 }
 
 /// One row of a [`VisibleChunk`].
@@ -3245,18 +3248,17 @@ impl KernelStore {
     /// A chunk of the rows that follow `after` in serving order, newest first, each decision object with its
     /// decision. The read stops at the end of the commit that brings the chunk to `min_rows` rows or its decision
     /// payloads past `payload_budget` bytes. A `min_rows` of zero reads as one, so a chunk that leaves rows
-    /// unread holds a row to continue from.
+    /// unread holds a row to continue from. Read on from each chunk's last row until `exhausted`.
     ///
-    /// With no `scope`, the chunk holds every row [`Self::visible_as_of_in_scope`] serves after `after`: the read
-    /// walks commits from the newest, so its cost follows the rows it returns and the rows it judges hidden on
-    /// the way, and `exhausted` says that the snapshot holds no visible row after the chunk.
+    /// With no `scope`, the chunks hold every row [`Self::visible_as_of_in_scope`] serves after `after`, read by
+    /// a walk of the commits from the newest.
     ///
-    /// With a `scope` term, the chunk holds, in the same order, every row whose own scope can match the term; a
+    /// With a `scope` term, the chunks hold, in the same order, every row whose own scope can match the term; a
     /// row with no scope, or whose scope has no term on the dimension, may be left out. Where the rows that name
-    /// a matching scope are at most `min_rows` and no more than the store's other rows, the read visits only the
-    /// commits that created them, so its cost follows those commits whatever other commits hold: it serves a row
-    /// it may leave out only where the row shares such a commit, and `exhausted` says that those commits hold no
-    /// row after the chunk. Otherwise it walks every commit.
+    /// a matching scope are at most `min_rows` and no more than the store's other rows, the read takes the
+    /// scope-specific commit read (`scope_commits`); otherwise it walks every commit. A continuation passes the
+    /// `scope_commits` of the chunk it continues, so every chunk of a read takes its first chunk's form.
+    #[allow(clippy::too_many_arguments)] // A continuation's form travels with its position and bounds.
     pub fn visible_chunk_as_of_in_scope(
         &self,
         surface: Surface,
@@ -3265,28 +3267,35 @@ impl KernelStore {
         min_rows: usize,
         payload_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
     ) -> Result<VisibleChunk, KernelError> {
         let min_rows = min_rows.max(1);
-        let (tip, (rows, exhausted)) = self.read_snapshot(requested, |tx, _| {
-            let scope = match scope {
-                Some(term) if scope_rows_are_few(tx, term, min_rows)? => ChunkScope::Commits(term),
-                scope => ChunkScope::Walk(scope),
-            };
-            served_chunk(
-                tx,
-                surface,
-                requested,
-                after,
-                min_rows,
-                payload_budget,
-                scope,
-            )
-        })?;
+        let (tip, (scope_commits, (rows, exhausted))) =
+            self.read_snapshot(requested, |tx, _| {
+                let scope = match (scope, scope_commits) {
+                    (Some(term), Some(true)) => ChunkScope::Commits(term),
+                    (Some(term), None) if scope_rows_are_few(tx, term, min_rows)? => {
+                        ChunkScope::Commits(term)
+                    }
+                    (scope, _) => ChunkScope::Walk(scope),
+                };
+                let chunk = served_chunk(
+                    tx,
+                    surface,
+                    requested,
+                    after,
+                    min_rows,
+                    payload_budget,
+                    scope,
+                )?;
+                Ok((matches!(scope, ChunkScope::Commits(_)), chunk))
+            })?;
         Ok(VisibleChunk {
             known_as_of: requested,
             tip,
             rows,
             exhausted,
+            scope_commits,
         })
     }
 
@@ -3643,23 +3652,6 @@ enum ChunkScope<'a> {
     Commits(ScopeTermFilter<'a>),
 }
 
-impl<'a> ChunkScope<'a> {
-    fn term(self) -> Option<ScopeTermFilter<'a>> {
-        match self {
-            Self::Walk(term) => term,
-            Self::Commits(term) => Some(term),
-        }
-    }
-
-    /// The page statement for the objects created at or before `newest`.
-    fn selection(self, newest: i64) -> ServedSelection<'static> {
-        match self {
-            Self::Walk(_) => ServedSelection::Page(newest),
-            Self::Commits(_) => ServedSelection::ScopedPage(newest),
-        }
-    }
-}
-
 /// The visible rows of `surface` that follow `after` in serving order in the commits `scope` visits, and whether
 /// those commits hold none after them. Commits are read whole from the newest one at or before `after`: the page
 /// statement orders objects by commit, so the rows of each commit are sorted by `object_id` here. Reading stops
@@ -3675,6 +3667,10 @@ fn served_chunk(
     scope: ChunkScope<'_>,
 ) -> Result<(Vec<ChunkRow>, bool), KernelError> {
     let newest = after.map_or(requested, |after| after.created_commit_seq);
+    let (selection, term) = match scope {
+        ChunkScope::Walk(term) => (ServedSelection::Page(newest), term),
+        ChunkScope::Commits(term) => (ServedSelection::ScopedPage(newest), Some(term)),
+    };
     // Drafts are finished in batches so that one approval lookup covers every commit of a batch. Returns the
     // payload bytes of the rows the batch adds.
     let finish = |drafts: &mut Vec<Draft>,
@@ -3711,57 +3707,51 @@ fn served_chunk(
                 }),
         )
     };
-    served_query(
-        tx,
-        requested,
-        scope.selection(newest),
-        scope.term(),
-        |rows| {
-            let reserved = min_rows.min(CHUNK_ROWS_RESERVED);
-            let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
-            let mut visible_bytes: u64 = 0;
-            let mut drafts: Vec<Draft> = Vec::with_capacity(reserved);
-            // One entry per draft: the decision of an object the surface can serve.
-            let mut decisions: Vec<Option<ChunkDecision>> = Vec::with_capacity(reserved);
-            let mut draft_bytes: u64 = 0;
-            let mut held_bytes: u64 = 0;
-            let mut commit = None;
-            while let Some(row) = rows.next().map_err(map_sqlite)? {
-                let created: i64 = row.get(CREATED_COMMIT_SEQ_COLUMN).map_err(map_sqlite)?;
-                if commit != Some(created) {
-                    if visible.len() + drafts.len() >= min_rows
-                        || visible_bytes.saturating_add(draft_bytes) > payload_budget
-                    {
-                        let added = finish(&mut drafts, &mut decisions, &mut visible)?;
-                        visible_bytes = visible_bytes.saturating_add(added);
-                        draft_bytes = 0;
-                        if visible.len() >= min_rows || visible_bytes > payload_budget {
-                            return Ok((visible, false));
-                        }
-                    }
-                    commit = Some(created);
-                }
-                fold_history_row(&mut drafts, row, Some(surface))?;
-                if decisions.len() < drafts.len() {
-                    decisions.push(None);
-                }
-                // The decision is read from the first row that leaves the object servable after `after`; every
-                // row of an object carries the same decision columns.
-                if let (Some(draft), Some(decision @ None)) = (drafts.last(), decisions.last_mut())
-                    && let Some(object) = &draft.latest.object
-                    && after.is_none_or(|after| after.precedes(object))
+    served_query(tx, requested, selection, term, |rows| {
+        let reserved = min_rows.min(CHUNK_ROWS_RESERVED);
+        let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
+        let mut visible_bytes: u64 = 0;
+        let mut drafts: Vec<Draft> = Vec::with_capacity(reserved);
+        // One entry per draft: the decision of an object the surface can serve.
+        let mut decisions: Vec<Option<ChunkDecision>> = Vec::with_capacity(reserved);
+        let mut draft_bytes: u64 = 0;
+        let mut held_bytes: u64 = 0;
+        let mut commit = None;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let created: i64 = row.get(CREATED_COMMIT_SEQ_COLUMN).map_err(map_sqlite)?;
+            if commit != Some(created) {
+                if visible.len() + drafts.len() >= min_rows
+                    || visible_bytes.saturating_add(draft_bytes) > payload_budget
                 {
-                    *decision = chunk_decision(row, requested, &mut held_bytes, payload_budget)
-                        .map_err(map_sqlite)?;
-                    if let Some(decision) = decision {
-                        draft_bytes = draft_bytes.saturating_add(decision.payload_bytes);
+                    let added = finish(&mut drafts, &mut decisions, &mut visible)?;
+                    visible_bytes = visible_bytes.saturating_add(added);
+                    draft_bytes = 0;
+                    if visible.len() >= min_rows || visible_bytes > payload_budget {
+                        return Ok((visible, false));
                     }
+                }
+                commit = Some(created);
+            }
+            fold_history_row(&mut drafts, row, Some(surface))?;
+            if decisions.len() < drafts.len() {
+                decisions.push(None);
+            }
+            // The decision is read from the first row that leaves the object servable after `after`; every
+            // row of an object carries the same decision columns.
+            if let (Some(draft), Some(decision @ None)) = (drafts.last(), decisions.last_mut())
+                && let Some(object) = &draft.latest.object
+                && after.is_none_or(|after| after.precedes(object))
+            {
+                *decision = chunk_decision(row, requested, &mut held_bytes, payload_budget)
+                    .map_err(map_sqlite)?;
+                if let Some(decision) = decision {
+                    draft_bytes = draft_bytes.saturating_add(decision.payload_bytes);
                 }
             }
-            finish(&mut drafts, &mut decisions, &mut visible)?;
-            Ok((visible, true))
-        },
-    )
+        }
+        finish(&mut drafts, &mut decisions, &mut visible)?;
+        Ok((visible, true))
+    })
 }
 
 /// The decision the page statement joined to a decision object, when the snapshot holds one. `held_bytes` counts
@@ -3812,8 +3802,10 @@ pub(crate) enum ServedSelection<'a> {
     /// each with the decision columns a page serves.
     Page(i64),
     /// [`Self::Page`] over the commits that created a decision or an observation whose scope can match the
-    /// bound scope term. The statement seeks those commits in the registry's commit index, so its cost follows
-    /// the rows of those commits and not the decisions and observations of other scopes.
+    /// bound scope term, holding the objects of those scopes alone. The statement seeks those commits in the
+    /// registry's commit index, so its cost follows the rows of those commits and not the decisions and
+    /// observations of other scopes; a scope whose term the prefilter keeps unjudged, such as a range, counts
+    /// as one that can match.
     ScopedPage(i64),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
@@ -3878,11 +3870,9 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     let s_trigger_evidence = trigger_evidence_sensitivity_sql("s.trigger_object_id");
     let support_evidence = strictest_support_evidence_sql("dec.decision_id");
     let matching_scopes = matching_scopes_sql();
-    // A row the scope predicate keeps for a matching scope is a decision or an observation that names it, so
-    // the commits that created those rows hold every such row. Rows the predicate keeps for another reason, a
-    // row with no scope or a scope with no term on the dimension, are read only where they share such a commit.
-    // The list names its indexes and its join order, so the planner lists the commits through the scope
-    // indexes whatever statistics a store holds.
+    // The commits that created a decision or an observation of a matching scope hold every row of those scopes,
+    // the rows the scoped form serves. The list names its indexes and its join order, so the planner lists the
+    // commits through the scope indexes whatever statistics a store holds.
     let scoped_commits = format!(
         "o.created_commit_seq IN (
                     SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
@@ -3900,7 +3890,10 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     // of seeks on the invalidation column.
     let registry = match selection {
         ServedSelection::ScopedPage(_) => "+o.",
-        _ => "o.",
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_) => "o.",
     };
     let page_columns = format!(
         ",dec.created_commit_seq AS dec_created_commit_seq,
@@ -3950,8 +3943,21 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             "COALESCE(dec.evidence_id,obs.evidence_id)",
         ),
     };
-    // The scope predicate keeps a row of a matching scope, a row with no scope, and a row whose scope has no term
-    // on the requested dimension: such a scope matches every value of it in `scope_matches`.
+    // For `All`, `Named`, `DomainDecisions`, and `Page`, unscoped rows and scopes that omit `:scope_dimension`
+    // match every value of that dimension.
+    let unmatched = match selection {
+        ServedSelection::ScopedPage(_) => String::new(),
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_) => format!(
+            "
+                    OR {scope_expr} IS NULL
+                    OR {scope_expr} NOT IN (
+                        SELECT t.scope_id FROM scope_term t
+                        WHERE t.dimension=:scope_dimension)"
+        ),
+    };
     format!(
         "SELECT o.object_id,o.object_kind,o.domain_id,o.source_kind,o.source_id,
                     o.source_revision,o.created_commit_seq,NULL AS invalidated_commit_seq,
@@ -4009,11 +4015,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     OR :governing_as_of<{registry}invalidated_commit_seq)
                AND (:scope_dimension IS NULL
                     OR {scope_expr} IN (
-                        {matching_scopes})
-                    OR {scope_expr} IS NULL
-                    OR {scope_expr} NOT IN (
-                        SELECT t.scope_id FROM scope_term t
-                        WHERE t.dimension=:scope_dimension))
+                        {matching_scopes}){unmatched})
              {order}"
     )
 }
@@ -4059,7 +4061,8 @@ const STORE_ROWS_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM object_registry
 /// a matching scope cannot fill the chunk. The read by commits lists each of those rows once a chunk. So the
 /// commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
 /// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
-/// past `min_rows`.
+/// past `min_rows`, and it takes every decision and observation stored under a matching scope, retired, hidden
+/// and newer than the snapshot alike.
 fn scope_rows_are_few(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
@@ -4067,24 +4070,21 @@ fn scope_rows_are_few(
 ) -> Result<bool, KernelError> {
     let min_rows = i64::try_from(min_rows).unwrap_or(i64::MAX);
     let named: i64 = tx
-        .prepare_cached(&SCOPE_ROWS_SQL)
-        .and_then(|mut statement| {
-            statement.query_row(
-                rusqlite::named_params! {
-                    ":scope_dimension": scope.dimension.as_str(),
-                    ":scope_value": scope.value,
-                    ":limit": min_rows.saturating_add(1),
-                },
-                |row| row.get(0),
-            )
-        })
+        .query_row_cached(
+            &SCOPE_ROWS_SQL,
+            rusqlite::named_params! {
+                ":scope_dimension": scope.dimension.as_str(),
+                ":scope_value": scope.value,
+                ":limit": min_rows.saturating_add(1),
+            },
+            |row| row.get(0),
+        )
         .map_err(map_sqlite)?;
     if named > min_rows {
         return Ok(false);
     }
     let stored: i64 = tx
-        .prepare_cached(STORE_ROWS_SQL)
-        .and_then(|mut statement| statement.query_row([], |row| row.get(0)))
+        .query_row_cached(STORE_ROWS_SQL, [], |row| row.get(0))
         .map_err(map_sqlite)?;
     Ok(named <= stored.saturating_sub(named))
 }
@@ -6391,6 +6391,7 @@ mod tests {
             "static SCOPE_ROWS_SQL:",
             "const STORE_ROWS_SQL:",
             "enum ChunkScope<",
+            "fn served_classes_sql(",
             "fn served_query<",
             "fn fold_history_row(",
             "fn draft_approvals(",
@@ -6843,18 +6844,18 @@ mod tests {
     #[test]
     fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
         let alone = scoped_chunk_steps(0, true);
+        let beside_few = scoped_chunk_steps(12, true);
         let beside = scoped_chunk_steps(400, true);
-        let beside_more = scoped_chunk_steps(4000, true);
-        assert_eq!((alone.rows, beside.rows, beside_more.rows), (1, 1, 1));
-        for (others, read) in [(400, &beside), (4000, &beside_more)] {
+        assert_eq!((alone.rows, beside_few.rows, beside.rows), (1, 1, 1));
+        for (others, read) in [(12, &beside_few), (400, &beside)] {
             assert!(
                 read.rule <= alone.rule + 8 && read.statement <= alone.statement + 8,
                 "one row cost {alone:?} alone and {read:?} beside {others} rows of another project"
             );
         }
         assert!(
-            beside_more.capped <= beside.capped + 8,
-            "a count stopped at five rows cost {beside:?} over 400 rows and {beside_more:?} over 4,000"
+            beside.capped <= beside_few.capped + 8,
+            "a count stopped at five rows cost {beside_few:?} over 12 rows and {beside:?} over 400"
         );
         let walked_alone = scoped_chunk_steps(0, false);
         let walked = scoped_chunk_steps(400, false);
