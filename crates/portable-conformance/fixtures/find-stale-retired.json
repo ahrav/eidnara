@@ -10,9 +10,21 @@
       "count": 2,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
     }}},
+    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
     {"store": {"behind": {"source": "derived"}}},
     {"retire": {"memory": "one"}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "newer", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}},

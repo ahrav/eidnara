@@ -7,29 +7,32 @@
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
     {"bind": {"gateway": "k", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "f", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"workspace": {"name": "d", "directory": "absent", "existing_project": true, "unresolved": true}},
     {"store": "unavailable"},
     {"read": {"gateway": "k", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
+    {"find": {"gateway": "f", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}},
     {"read": {"gateway": "g", "source": "elsewhere", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
     {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
+    {"bind": {"gateway": "g", "workspace": "d", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
     {"find": {"gateway": "g", "query": "victor", "sources": ["elsewhere", "memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "elsewhere", "outcome": "denied"}, {"source": "memory", "outcome": "unavailable"}]
     }}},
-    {"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
-      "count": 0,
-      "sources": [{"source": "memory", "outcome": "unavailable"}]
-    }}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
     {"find": {"gateway": "u", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "denied"}]
     }}},
     {"read": {"gateway": "u", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
-    {"workspace": {"name": "d", "directory": "absent", "existing_project": true, "unresolved": true}},
+    {"bind": {"gateway": "w", "workspace": "d", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "unsupported_version"}}},
+    {"bind": {"gateway": "w", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}},
     {"bind": {"gateway": "v", "workspace": "d", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "directory_unresolved"}}},
-    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}}
+    {"bind": {"gateway": "v", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}}
   ]
 }

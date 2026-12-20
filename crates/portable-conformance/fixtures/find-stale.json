@@ -55,10 +55,15 @@
     }}},
     {"find": {"gateway": "g", "query": "quebec", "sources": ["memory", "derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "includes": ["early", "late"],
+      "excludes": ["theirs", "theirs-two", "theirs-late"],
       "sources": [
         {"source": "memory", "outcome": "complete", "freshness": "current"},
         {"source": "derived", "outcome": "complete", "freshness": "stale"}
       ]
+    }}},
+    {"find": {"gateway": "g", "query": "workspace", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}}
   ]
 }

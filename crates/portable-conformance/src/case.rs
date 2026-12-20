@@ -168,13 +168,13 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
-    /// Memories each found under its current key and revision.
+    /// Memories each found among the memory source's results under its current key and revision.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
-    /// Memories found under no key they were ever stored under.
+    /// Each excluded memory's set of stored keys must be disjoint from the memory source's result keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
-    /// Pairs of memories, the first ranked ahead of the second.
+    /// Pairs of memories among the memory source's results, the first ranked ahead of the second.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before: Vec<(String, String)>,
     /// One report for each requested source, in the request's order, in the contract's own form.

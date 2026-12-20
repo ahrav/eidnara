@@ -15,6 +15,12 @@
       "excludes": ["lapsed"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
+    {"find": {"gateway": "g", "query": "romeo sierra", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["lasting"],
+      "excludes": ["lapsed"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
     {"find": {"gateway": "g", "query": "tango", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,
       "includes": ["unparsed", "decision"],
