@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "3cbec8e5fe857fb1637890062643581b58854afb30bd60bd53403d338b9e2d90";
+    "6212f089a21f31065fbbfcf6874e43e1db3b6417c7af4f1b3601ccbfc6a57491";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -243,14 +243,15 @@ impl ServingPosition<'_> {
 pub struct VisibleChunk {
     pub known_as_of: i64,
     pub tip: i64,
-    /// Rows in serving order. The chunk holds each commit it reaches whole, and the commit of the position it
+    /// Rows in serving order. The chunk holds each commit it reaches whole, as the read's form keeps its rows (a
+    /// read by a scope's commits keeps the rows of the matching scopes alone), and the commit of the position it
     /// follows from the row after that position.
     pub rows: Vec<ChunkRow>,
-    /// `true` marks the end of the snapshot's visible rows or, for a scope-specific commit read, the end of the
-    /// matching scopes' rows in the selected commits.
+    /// `true` marks the end of the rows the read keeps: for a walk, the snapshot's visible rows; for a read by a
+    /// scope's commits, the matching scopes' rows in the commits that created a row of a matching scope.
     pub exhausted: bool,
-    /// `true` marks a scope-specific commit read; `exhausted` then marks the end of the matching scopes' rows in
-    /// the selected commits.
+    /// `true` marks a read by a scope's commits: only the commits that created a decision or an observation of a
+    /// matching scope are visited. A continuation of the same read passes it back, so the read keeps one form.
     pub scope_commits: bool,
 }
 
@@ -3256,10 +3257,16 @@ impl KernelStore {
     /// With a `scope` term, the chunks hold, in the same order, every row whose own scope can match the term; a
     /// row with no scope, or whose scope has no term on the dimension, may be left out. A scope whose term on the
     /// dimension the statement cannot judge (a range, a redacted value, another operator) counts as one that can
-    /// match. Where the rows that name a matching scope are at most `min_rows` and no more than the store's other
-    /// rows, the read takes the scope-specific commit read (`scope_commits`); otherwise it walks every commit. A
-    /// continuation passes the `scope_commits` of the chunk it continues, so every chunk of a read takes its first
-    /// chunk's form; a first chunk, with no `after`, decides by the rule alone.
+    /// match, so a defect in such a scope or its rows can still fail a chunk. Where the rows that name a matching
+    /// scope are at most `min_rows` and no more than the store's other rows, the read visits only the commits
+    /// that created a decision or an observation of a matching scope, and keeps those scopes' rows alone
+    /// ([`VisibleChunk::scope_commits`]); otherwise it walks every commit.
+    ///
+    /// `scope_commits` carries the form between the chunks of one read. `None` decides by the rule, at any
+    /// position. A continuation of the same read, with `after` set, passes the `scope_commits` of the chunk it
+    /// continues, so every chunk of the read takes its first chunk's form: `Some(true)` reads by the commits and
+    /// `Some(false)` walks. A chunk with no `after` decides by the rule whatever it is passed. Pass a form only
+    /// back to the read, at the same snapshot and term, that returned it.
     #[allow(clippy::too_many_arguments)] // A continuation's form travels with its position and bounds.
     pub fn visible_chunk_as_of_in_scope(
         &self,
@@ -3655,8 +3662,9 @@ enum ChunkScope<'a> {
     Commits(ScopeTermFilter<'a>),
 }
 
-/// The visible rows of `surface` that follow `after` in serving order in the commits `scope` visits, and whether
-/// those commits hold none after them. Commits are read whole from the newest one at or before `after`: the page
+/// The visible rows of `surface` that follow `after` in serving order in the commits `scope` visits, as its form
+/// keeps them, and whether those commits hold no more such rows after them. Commits are read whole from the
+/// newest one at or before `after`: the page
 /// statement orders objects by commit, so the rows of each commit are sorted by `object_id` here. Reading stops
 /// at the first commit boundary with `min_rows` rows gathered or with their decision payloads past
 /// `payload_budget` bytes.
@@ -3807,8 +3815,8 @@ pub(crate) enum ServedSelection<'a> {
     /// [`Self::Page`] over the commits that created a decision or an observation whose scope can match the
     /// bound scope term, holding the objects of those scopes alone. The statement seeks those commits in the
     /// registry's commit index, so its cost follows the rows of those commits and not the decisions and
-    /// observations of other scopes; a scope whose term the prefilter keeps unjudged, such as a range, counts
-    /// as one that can match.
+    /// observations of other scopes in other commits; a scope whose term the prefilter keeps unjudged, such as a
+    /// range, counts as one that can match.
     ScopedPage(i64),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
@@ -3948,7 +3956,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     };
     // For `All`, `Named`, `DomainDecisions`, and `Page`, unscoped rows and scopes that omit `:scope_dimension`
     // match every value of that dimension.
-    let unmatched = match selection {
+    let unconstrained = match selection {
         ServedSelection::ScopedPage(_) => String::new(),
         ServedSelection::All
         | ServedSelection::Named(_)
@@ -4018,7 +4026,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     OR :governing_as_of<{registry}invalidated_commit_seq)
                AND (:scope_dimension IS NULL
                     OR {scope_expr} IN (
-                        {matching_scopes}){unmatched})
+                        {matching_scopes}){unconstrained})
              {order}"
     )
 }
@@ -4061,8 +4069,8 @@ const STORE_ROWS_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM object_registry
 
 /// Whether a chunk of `min_rows` rows is read by the commits of `scope` and not by a walk of every commit. A
 /// walk stops where the chunk is full, so it passes every other row of the store only when the rows that name
-/// a matching scope cannot fill the chunk. The read by commits lists each of those rows once a chunk. So the
-/// commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
+/// a matching scope are too few to fill the chunk. The read by commits lists each of those rows once a chunk. So
+/// the commits are read when at most `min_rows` rows name a matching scope and the store holds at least as many
 /// other rows, with the registry's highest row id standing for the rows of the store. The count stops one row
 /// past `min_rows`, and it takes every decision and observation stored under a matching scope, retired, hidden
 /// and newer than the snapshot alike.

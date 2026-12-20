@@ -589,6 +589,13 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                     .count();
                 let len = rows.len();
                 served.extend(rows);
+                // A chunk that repeats rows would grow the read past the snapshot's rows instead of ending it.
+                assert!(
+                    served.len() <= expected.len(),
+                    "{surface:?} min_rows {min_rows}: {} rows of {}",
+                    served.len(),
+                    expected.len()
+                );
                 if chunk.exhausted {
                     break;
                 }

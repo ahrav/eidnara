@@ -386,8 +386,9 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
     );
 }
 
-/// A chunk read under a project term whose rows cannot fill it is read by the commits of its scope, and serves,
-/// in serving order, every row whose scope can match the term: a decision and an observation of an exact, a set,
+/// A chunk read under a project term whose rows are at most the rows it asks for, and no more than the store's
+/// other rows, is read by the commits of its scope, and serves, in serving order, every row whose scope can match
+/// the term: a decision and an observation of an exact, a set,
 /// a range and a redacted term, also inside a commit that another scope shares, after a position inside a
 /// commit, within a payload budget that ends each chunk, and at a snapshot before the row's retirement. It
 /// serves the rows of those scopes alone, from their commits. A chunk of fewer rows than those, and a scope

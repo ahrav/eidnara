@@ -302,6 +302,10 @@ fn newest_page(
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
     let mut terms = stored_terms(store);
+    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
+    // reads by: the read by the scope's commits finds the scope's rows through its stored terms, so it would
+    // leave the rows of a damaged scope out and answer as if the project held none.
+    terms(&project.scope_id())?;
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     // Positions in `rows` of the decision objects whose chunk carried no payload the page can serve as stored.
     let mut unread: Vec<usize> = Vec::new();
@@ -323,7 +327,9 @@ fn newest_page(
     };
     let mut chunk = read_chunk(position.as_ref(), 0, 0, None)?;
     let tip = chunk.tip;
-    // The first chunk selects the traversal mode (walk or scoped commits) for the entire page.
+    // The first chunk selects the form (walk or the scope's commits) for the entire page: a continuation that
+    // walked where its first chunk read by the commits would visit every other project's rows after the position,
+    // and would meet rows of other writers that the first chunk's form leaves out.
     let scope_commits = Some(chunk.scope_commits);
     rows.reserve(chunk.rows.len().min(MAX_READ_ROWS));
     let truncated = 'page: loop {

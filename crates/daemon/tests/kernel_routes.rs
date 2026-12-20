@@ -7115,7 +7115,8 @@ fn sized_decision(index: i64, scope_id: Option<&str>, summary_bytes: usize) -> D
 }
 
 /// A project's page serves its rows on both sides of more decisions with no scope than the row cap, and reports
-/// no truncation. Three rows cannot fill a page, so the kernel reads the project's commits and leaves those
+/// no truncation. Three rows are at most the rows a page's first chunk asks for, so the kernel reads the
+/// project's commits and leaves those
 /// decisions out. Once the project's rows can fill a page the kernel walks: its scope prefilter keeps a decision
 /// with no scope for every project, the route's scope filter serves it to none, and a page whose chunk holds
 /// more of those than the rows it asked for reads on.
@@ -7307,7 +7308,8 @@ fn commit_branch_scoped_decision(store: &kernel::KernelStore, index: i64) {
 }
 
 /// The project's rows 1 and 2, then another writer's decision 9 under a scope with no project term in a commit
-/// of its own, then the project's row 3. The project's rows cannot fill a page, so the kernel reads the
+/// of its own, then the project's row 3. The project's rows are at most the rows a page's first chunk asks for,
+/// so the kernel reads the
 /// project's commits, and its chunk leaves decision 9 out.
 async fn project_beside_a_branch_scoped_decision() -> Daemon {
     let daemon = Daemon::start().await;
@@ -7403,6 +7405,28 @@ async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
 
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unsupported"));
+    assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The project's own scope with a term whose stored dimension is not UTF-8 fails the project's page closed. The
+/// read by the scope's commits cannot find the scope's rows by that term, so without the route's check of the
+/// project's own scope the page would answer `available` with no rows.
+#[tokio::test]
+async fn an_undecodable_dimension_of_the_projects_own_scope_fails_its_page() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let scope_id = daemon.project_scope_id().await;
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET dimension=CAST(x'70726f6a656374ff' AS TEXT)
+             WHERE scope_id=?1 AND dimension='project'",
+            [&scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unavailable"));
     assert!(read.get("rows").is_none(), "{read}");
     daemon.handler.shutdown().await.unwrap();
 }
