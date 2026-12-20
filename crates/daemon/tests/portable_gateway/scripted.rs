@@ -2614,9 +2614,10 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 }
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
-/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
-/// failure reads as a standing connection. The retirement codes are read from the client's source, so one that the
-/// gateway's list lacks fails here.
+/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; so does the
+/// code the client refuses a call with once its writer takes no further frame, which it gives for a writer that
+/// has ended as for a full queue. A call's own failure reads as a standing connection. The retirement codes are
+/// read from the client's source, so one that the gateway's list lacks fails here.
 #[test]
 fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let source = include_str!("../../../host-runtime/src/client.rs");
@@ -2627,7 +2628,8 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
-    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's.
+    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
+    // and the client's code for a writer that takes no further frame.
     codes.extend([
         "connection_retired",
         "generation_retired",
@@ -2636,6 +2638,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         "route_gone",
         "host.unknown_channel",
         "host.cancelled",
+        "writer_queue_full",
     ]);
     for code in codes {
         assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
@@ -2643,7 +2646,8 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let standing = [
         "deadline_expired",
         "host.server_busy",
-        "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
         "handler_failed",
     ];
     for code in standing {

@@ -40,18 +40,22 @@ pub struct Unreachable;
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
     /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
-    /// queue or its pending calls are full and for a body past its bound.
+    /// pending calls or its queued bytes are at their bound and for a body past its bound.
     Answered,
-    /// The route or the connection to the daemon ended before the call got an answer.
+    /// The route or the connection to the daemon ended before the call got an answer, or the client's writer takes
+    /// no further frame.
     Unanswered,
 }
 
 /// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
 /// route it closes, the internal client's for a connection it retired or a route no longer live, and every code the
 /// client settles a connection's pending calls with when it retires or closes the connection (the codes its
-/// `retire` and `settle_all` are called with). A code this list lacks reads as a standing connection, so a test
-/// holds the list to the client's source.
-const ROUTE_ENDED: [&str; 22] = [
+/// `retire` and `settle_all` are called with). The client's `writer_queue_full` stands among them: the client
+/// reports a writer channel that has closed under that code too, and the gateway works one request at a time, so
+/// the writer's queue is full only where the writer has ended or the daemon reads nothing, and neither serves a
+/// further call. A code this list lacks reads as a standing connection, so a test holds the list to the client's
+/// source.
+const ROUTE_ENDED: [&str; 23] = [
     "host.unknown_channel",
     "host.cancelled",
     "connection_retired",
@@ -74,6 +78,7 @@ const ROUTE_ENDED: [&str; 22] = [
     "owner_close_dropped",
     "invalid_shutdown_response",
     "invalid_host_status_response",
+    "writer_queue_full",
 ];
 
 impl CallFailed {
@@ -388,8 +393,9 @@ mod tests {
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
         assert_eq!(kind("eof"), CallFailed::Unanswered);
         assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
+        assert_eq!(kind("writer_queue_full"), CallFailed::Unanswered);
         for refused in [
-            "writer_queue_full",
+            "queued_byte_capacity",
             "pending_capacity",
             "body_too_large",
             "unexpected_stream",
