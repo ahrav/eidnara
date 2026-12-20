@@ -723,32 +723,44 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
             "the Bind tried its connect through the window"
         );
     }
+    let started = Instant::now();
     assert_eq!(
         seed(&config, &further, &put("m", "never written")).await,
         Err(SeedError::Refused(Refusal::DaemonBusy))
+    );
+    assert!(
+        started.elapsed() >= BUSY_WINDOW,
+        "the seed tried its connect through the window"
     );
     assert_eq!(
         daemon.tip().await,
         tip,
         "a refused Bind and seed write nothing"
     );
-    for (gateway, handle, memory) in &bound {
-        let request = FindRequest {
-            request_id: "f-1".to_owned(),
-            handle: handle.clone(),
-            query: "bounded".to_owned(),
-            sources: vec!["memory".to_owned()],
-            limit: 32,
-            deadline_ms: 5000,
-            candidates: None,
-        };
-        let answer = serde_json::to_value(gateway.find(&request, Received::now()).await).unwrap();
-        // A seeded memory is the assistant's, which the store serves as inferred.
-        let result = json!({"source": "memory", "key": memory.object_id, "revision": memory.revision, "label": "inferred"});
-        assert_eq!(answer["results"], json!([result]), "{answer}");
-        let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-        assert_eq!(answer["sources"], json!([complete]), "{answer}");
-    }
+    // At the daemon's bound, bound gateways still serve Find requests even as a further Bind receives `daemon_busy`.
+    let finds = async {
+        for (gateway, handle, memory) in &bound {
+            let request = FindRequest {
+                request_id: "f-1".to_owned(),
+                handle: handle.clone(),
+                query: "bounded".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 32,
+                deadline_ms: 5000,
+                candidates: None,
+            };
+            let answer =
+                serde_json::to_value(gateway.find(&request, Received::now()).await).unwrap();
+            // A seeded memory is the assistant's, which the store serves as inferred.
+            let result = json!({"source": "memory", "key": memory.object_id, "revision": memory.revision, "label": "inferred"});
+            assert_eq!(answer["results"], json!([result]), "{answer}");
+            let complete =
+                json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+            assert_eq!(answer["sources"], json!([complete]), "{answer}");
+        }
+    };
+    let (busy, ()) = tokio::join!(refused.bind(&further), finds);
+    assert_eq!(refusal_of(&busy), Refusal::DaemonBusy);
     let (closed, ..) = bound.remove(0);
     closed.close().await;
     handle_of(&refused.bind(&further).await);
@@ -1711,23 +1723,16 @@ impl Drop for ScriptedHost {
     }
 }
 
-/// Evaluates `$call` until its route's open reaches `$host`. A call sent right after another's end can find the
-/// host still ending that connection and is then refused with no open, as the crate's note on connections says.
 macro_rules! reached {
     ($host:expr, $call:expr) => {{
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let seen = $host.opens().len();
-            let answer = $call;
-            if $host.opens().len() > seen {
-                break answer;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "no open reached the scripted host"
-            );
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let seen = $host.opens().len();
+        let answer = $call;
+        assert_eq!(
+            $host.opens().len(),
+            seen + 1,
+            "one open reached the scripted host"
+        );
+        answer
     }};
 }
 
