@@ -14,9 +14,12 @@
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
 //! caller; a release that adds a variant raises the minor version too.
 //!
-//! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions that
-//! every provider calls: the expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is
-//! outside the contract.
+//! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
+//! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is outside the contract, since
+//! scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
+//! `tests/fixtures/plugin-parity.json`, whose vectors the plugins' search runs too. In this tree the crate's own
+//! tests call them; the gateway calls neither, and the conformance crate's test stub and the TypeScript plugins
+//! rank with their own code.
 
 #![forbid(unsafe_code)]
 
