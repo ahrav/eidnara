@@ -9,6 +9,6 @@ publish.workspace = true
 description = "The conformance suite of the portable contract: case files run against any provider behind one interface, each case reported as passed, failed or not served."
 
 [dependencies]
-portable-contract = { path = "../portable-contract" }
+portable-contract = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
