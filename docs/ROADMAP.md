@@ -139,3 +139,12 @@ unsized.
   before its commit gate opens (30 ms and 100 ms against a 400 ms hold); no CI run has failed on them.
 - A review flagged the HTTP client of the pinned Bun 1.3.14, which `scripts/host-inputs.ts` downloads with; the
   claim is unverified, and every download is checked against the locked SHA-256.
+
+## The portable memory interface
+
+Any harness that can call a tool or a library reaches Eidnara's memory through a versioned public contract. The
+first milestone is a release that publishes the contract, shared fixtures, a reference client, conformance tests,
+and a pinned build that installs, through which a caller binds behind a trusted gateway and finds and reads
+existing memory (D24).
+What follows, in no set order: a tool-only harness and a native host, ranking over a host's own records, retention
+classes, explicit writes and corrections, scopes and sharing, optional capabilities, and an evaluation.
