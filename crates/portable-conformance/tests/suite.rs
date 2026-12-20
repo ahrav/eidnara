@@ -5,10 +5,12 @@ mod stub;
 
 use std::path::{Path, PathBuf};
 
-use portable_conformance::{CaseResult, Needed, NotServed, Report, load_cases, run, run_dir};
-use portable_contract::Operation;
+use portable_conformance::{
+    Case, CaseResult, Needed, NotServed, Report, Step, load_cases, run, run_dir,
+};
+use portable_contract::{Capability, MAX_LINE_BYTES, Operation};
 use serde_json::Value;
-use stub::{BUILD, Stub, capability, memory_only};
+use stub::{BUILD, Fault, Stub, capability, memory_only};
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -83,59 +85,96 @@ fn the_scan_bound_restart_correction_isolation_and_refusal_cases_pass() {
     }
 }
 
-type Breaks = fn(&mut Stub);
+/// These sample cases set a passing baseline, so a provider fault can change the run's verdict.
+fn passing_cases() -> Vec<Case> {
+    let mut cases = load_cases(&cases("sample")).expect("the sample cases load");
+    cases.retain(|case| case.name != FAILS);
+    cases
+}
 
-/// A sample run on a stub made wrong in one way.
-fn broken_run(breaks: Breaks) -> Report {
+fn faulty(fault: Fault) -> Stub {
     let mut stub = Stub::new(memory_only);
-    breaks(&mut stub);
-    sample_run(&mut stub)
+    stub.fault = Some(fault);
+    stub
 }
 
 #[test]
 fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
-    let broken: [(Breaks, &str, usize); 20] = [
-        (|stub| stub.unbounded = true, SCAN_BOUND, 6),
+    let cases = passing_cases();
+    assert!(run(&mut Stub::new(memory_only), &cases, HOST_REVISION).passed);
+    let broken = [
+        (Fault::Unbounded, SCAN_BOUND, 6),
         // The first comparison that fails is the one by `equal_to` alone.
-        (|stub| stub.leaky = true, ISOLATION, 7),
-        (|stub| stub.reversed = true, PASSES, 5),
-        (|stub| stub.any_revision = true, CHANGED, 4),
-        (|stub| stub.forgets_on_close = true, RESTART, 6),
-        (|stub| stub.wrong_id = true, PASSES, 4),
-        (|stub| stub.leaky_reads = true, ISOLATION, 8),
-        (|stub| stub.wrong_lineage = true, PASSES, 6),
-        (|stub| stub.foreign_result = true, ISOLATION, 4),
-        (|stub| stub.results_ahead = true, ISOLATION, 4),
-        (|stub| stub.wrong_summary = true, PASSES, 6),
-        (|stub| stub.changed_ahead = true, CHANGED, 4),
-        (|stub| stub.unoffered_version = true, RESTART, 2),
-        (|stub| stub.unlisted_versions = true, REFUSALS, 10),
-        (|stub| stub.wrong_source_kind = true, PASSES, 6),
-        (|stub| stub.foreign_scope = true, RESTART, 3),
-        (|stub| stub.wrong_principal = true, PASSES, 4),
-        (|stub| stub.versions_on_refusal = true, REFUSALS, 9),
-        (|stub| stub.overlapping_versions = true, REFUSALS, 10),
-        (|stub| stub.finds_retired = true, CHANGED, 8),
+        (Fault::Leaky, ISOLATION, 7),
+        (Fault::LeakyReads, ISOLATION, 8),
+        (Fault::Reversed, PASSES, 5),
+        (Fault::WrongId, PASSES, 4),
+        (Fault::WrongFindId, PASSES, 5),
+        (Fault::WrongReadId, PASSES, 6),
+        (Fault::DropsRefusalIds, REFUSALS, 5),
+        (Fault::ResultsAhead, ISOLATION, 4),
+        (Fault::ResultOutOfBounds, PASSES, 5),
+        (Fault::ForeignResult, ISOLATION, 4),
+        (Fault::DropsReports, ISOLATION, 4),
+        (Fault::FindsRetired, CHANGED, 8),
+        (Fault::ResultsWhenLost, REFUSALS, 12),
+        (Fault::CompleteWhenLost, REFUSALS, 12),
+        (Fault::ServesMalformedFind, REFUSALS, 5),
+        (Fault::RefusesFind, PASSES, 5),
+        (Fault::FailsFinds, PASSES, 5),
+        (Fault::AnyRevision, CHANGED, 4),
+        (Fault::ContentAtOtherRevision, PASSES, 6),
+        (Fault::WrongSummary, PASSES, 6),
+        (Fault::WrongLineage, PASSES, 6),
+        (Fault::WrongSourceKind, PASSES, 6),
+        (Fault::ForeignScope, RESTART, 3),
+        (Fault::ChangedAhead, CHANGED, 4),
+        (Fault::ChangedOtherKey, CHANGED, 4),
+        (Fault::MissingWhenLost, REFUSALS, 13),
+        (Fault::ServesMalformedRead, REFUSALS, 6),
+        (Fault::RefusesRead, PASSES, 6),
+        (Fault::ForgetsOnClose, RESTART, 6),
+        (Fault::UnofferedVersion, RESTART, 2),
+        (Fault::WrongPrincipal, PASSES, 4),
+        (Fault::EmptyHandle, PASSES, 4),
+        (Fault::LongHandle, PASSES, 4),
+        (Fault::UnlistedVersions, REFUSALS, 10),
+        (Fault::OverlappingVersions, REFUSALS, 10),
+        (Fault::ZeroVersion, REFUSALS, 10),
+        (Fault::EmptyVersions, REFUSALS, 10),
+        (Fault::VersionsOnRefusal, REFUSALS, 9),
+        (Fault::BindsTwice, REFUSALS, 9),
+        (Fault::OtherRefusal, REFUSALS, 9),
+        (Fault::RefusesBinds, PASSES, 4),
+        (Fault::Rekeys, CHANGED, 2),
+        (Fault::KeepsRevision, CHANGED, 2),
+        (Fault::SharedKey, PASSES, 2),
+        (Fault::StoresNoPair, PASSES, 1),
+        (Fault::RevisionOutOfBounds, PASSES, 1),
     ];
-    for (breaks, name, step) in broken {
-        let report = broken_run(breaks);
+    for (fault, name, step) in broken {
+        let report = run(&mut faulty(fault), &cases, HOST_REVISION);
         assert!(
             matches!(result(&report, name), CaseResult::Fail { step: Some(at), .. } if *at == step),
-            "{name}: {:?}",
+            "{fault:?}: {:?}",
             result(&report, name)
         );
-        assert!(!report.passed);
+        assert!(!report.passed, "{fault:?}");
     }
-    let report = broken_run(|stub| stub.wrong_id = true);
+    let report = run(&mut faulty(Fault::FailsFinds), &cases, HOST_REVISION);
+    assert!(
+        matches!(result(&report, PASSES), CaseResult::Fail { reason, .. } if reason.contains("the stub's Find broke"))
+    );
+    assert_eq!(result(&report, RESTART), &CaseResult::Pass);
+    let report = run(&mut faulty(Fault::WrongId), &cases, HOST_REVISION);
     let failed =
         |case: &portable_conformance::CaseReport| matches!(case.result, CaseResult::Fail { .. });
     assert!(report.cases.iter().all(failed), "{report:?}");
 }
 
-/// One case run alone on a stub with this listing.
-fn alone(listing: stub::Listing, case: &str) -> CaseResult {
-    let case: portable_conformance::Case = serde_json::from_str(case).unwrap();
-    let report = run(&mut Stub::new(listing), &[case], HOST_REVISION);
+fn alone(stub: &mut Stub, case: &str) -> CaseResult {
+    let case: Case = serde_json::from_str(case).unwrap();
+    let report = run(stub, &[case], HOST_REVISION);
     report.cases[0].result.clone()
 }
 
@@ -165,9 +204,23 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_with_no_capability_ru
         }
     }
     // The refused Bind lists nothing, so a suite that classed by it would leave the case unserved.
-    assert_eq!(alone(derived_first, TWO_BINDS), CaseResult::Pass);
     assert_eq!(
-        alone(derived_second, TWO_BINDS),
+        alone(&mut Stub::new(derived_first), TWO_BINDS),
+        CaseResult::Pass
+    );
+    assert_eq!(
+        alone(&mut Stub::new(derived_second), TWO_BINDS),
+        CaseResult::NotServed {
+            capability: derived_find()
+        }
+    );
+    fn derived_read_only(_bind: usize) -> Vec<Capability> {
+        let mut read_only = capability("derived");
+        read_only.operations = vec![Operation::Read];
+        vec![read_only]
+    }
+    assert_eq!(
+        alone(&mut Stub::new(derived_read_only), TWO_BINDS),
         CaseResult::NotServed {
             capability: derived_find()
         }
@@ -176,14 +229,62 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_with_no_capability_ru
         r#""capability": {"source": "derived", "operation": "find"}, "#,
         "",
     );
-    assert_eq!(alone(|_| vec![], &no_capability), CaseResult::Pass);
+    assert_eq!(
+        alone(&mut Stub::new(|_| vec![]), &no_capability),
+        CaseResult::Pass
+    );
 }
 
-/// The sample cases without the one that fails, so that the run's verdict turns on the not-served case alone.
-fn passing_cases() -> Vec<portable_conformance::Case> {
-    let mut cases = load_cases(&cases("sample")).expect("the sample cases load");
-    cases.retain(|case| case.name != FAILS);
-    cases
+#[test]
+fn a_line_over_the_bound_is_refused_without_a_request_id_and_the_case_passes() {
+    let text = r#"{"name": "t", "steps": [
+        {"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+          "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+        {"find": {"gateway": "g", "query": "kilo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+          "expect": {"refused": "malformed_request"}}}]}"#;
+    let mut case: Case = serde_json::from_str(text).unwrap();
+    let Step::Find(find) = &mut case.steps[2] else {
+        panic!("step 2 is a Find")
+    };
+    let pad = Value::String("x".repeat(MAX_LINE_BYTES));
+    find.extra.insert("pad".into(), pad);
+    let report = run(&mut Stub::new(memory_only), &[case], HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
+#[test]
+fn the_suite_sends_an_unwritten_key_outside_the_keys_the_provider_issued() {
+    let mut stub = Stub::new(memory_only);
+    stub.unwritten_keys = true;
+    let report = run(&mut stub, &passing_cases(), HOST_REVISION);
+    assert_eq!(result(&report, ISOLATION), &CaseResult::Pass, "{report:?}");
+}
+
+#[test]
+fn a_provider_root_out_of_bounds_fails_every_case_before_any_step() {
+    let cases = passing_cases();
+    for root in [
+        "relative".to_owned(),
+        format!("/{}", "r".repeat(3840)),
+        "/stub\0root".to_owned(),
+    ] {
+        let mut stub = Stub::new(memory_only);
+        stub.root = root;
+        let report = run(&mut stub, &cases, HOST_REVISION);
+        let before_any_step = |case: &portable_conformance::CaseReport| {
+            matches!(case.result, CaseResult::Fail { step: None, .. })
+        };
+        assert!(report.cases.iter().all(before_any_step), "{report:?}");
+        assert_eq!(stub.calls, cases.len(), "open alone is called");
+        assert_eq!(
+            serde_json::to_value(&report).unwrap()["cases"][0]["step"],
+            Value::Null
+        );
+    }
+    let mut stub = Stub::new(memory_only);
+    stub.root = format!("/{}", "r".repeat(3839));
+    assert!(run(&mut stub, &cases, HOST_REVISION).passed);
 }
 
 #[test]
@@ -311,7 +412,7 @@ fn numbers(value: &Value, found: &mut Vec<u64>) {
 #[test]
 fn no_sample_case_or_test_holds_a_key_handle_or_revision_the_provider_issued() {
     let mut stub = Stub::new(memory_only);
-    sample_run(&mut stub);
+    let _ = sample_run(&mut stub);
     assert!(!stub.issued_keys.is_empty() && !stub.issued_handles.is_empty());
     let mut texts = vec![
         include_str!("suite.rs").to_owned(),

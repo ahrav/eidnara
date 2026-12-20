@@ -5,18 +5,19 @@
 use std::collections::HashMap;
 
 use portable_conformance::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MemoryContent, Operation, Provenance, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
-    choose_version,
+    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, Operation, Provenance,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
+    choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
 
-/// The capabilities the stub lists on the run's Bind with this number, counted from 0.
+/// The capabilities the stub lists on an accepted Bind, given the Bind's zero-based index among the run's
+/// accepted Binds.
 pub type Listing = fn(usize) -> Vec<Capability>;
 
 /// Find and Read on `memory`, and nothing on the derived source.
@@ -32,65 +33,77 @@ pub fn capability(source: &str) -> Capability {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Leaky,
+    LeakyReads,
+    Unbounded,
+    WrongId,
+    WrongFindId,
+    WrongReadId,
+    Reversed,
+    OverLimit,
+    ResultsAhead,
+    ResultOutOfBounds,
+    ForeignResult,
+    DropsReports,
+    FindsRetired,
+    ResultsWhenLost,
+    CompleteWhenLost,
+    CurrentWhenBehind,
+    ServesMalformedFind,
+    RefusesFind,
+    FailsFinds,
+    AnyRevision,
+    ContentAtOtherRevision,
+    WrongSummary,
+    WrongLineage,
+    WrongSourceKind,
+    ForeignScope,
+    ChangedAhead,
+    ChangedOtherKey,
+    MissingWhenLost,
+    ServesMalformedRead,
+    RefusesRead,
+    ForgetsOnClose,
+    UnofferedVersion,
+    WrongPrincipal,
+    EmptyHandle,
+    LongHandle,
+    UnlistedVersions,
+    OverlappingVersions,
+    ZeroVersion,
+    EmptyVersions,
+    VersionsOnRefusal,
+    BindsTwice,
+    OtherRefusal,
+    RefusesBinds,
+    Rekeys,
+    KeepsRevision,
+    SharedKey,
+    StoresNoPair,
+    RevisionOutOfBounds,
+    DropsRefusalIds,
+}
+
 pub struct Stub {
     listing: Listing,
     binds: usize,
-    /// Every call of the interface, `build_identity` aside.
     pub calls: usize,
+    pub fault: Option<Fault>,
+    pub root: String,
+    pub unwritten_keys: bool,
     pub issued_keys: Vec<String>,
     pub issued_handles: Vec<String>,
     pub issued_revisions: Vec<u64>,
+    pub received_ids: Vec<String>,
     scan_bound: Option<u32>,
-    /// A workspace's scope: its existing project's directory, or its own id.
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
     gateways: HashMap<String, Binding>,
     unavailable: bool,
     behind: Option<String>,
-    /// A wrong provider for the isolation case: every binding sees every workspace's rows.
-    pub leaky: bool,
-    /// A wrong provider for the scan-bound case: it reads every row whatever the bound.
-    pub unbounded: bool,
-    /// A wrong provider for every case: its answers carry another request id than the one sent.
-    pub wrong_id: bool,
-    /// A wrong provider for the ranking case: it ranks the results the wrong way round.
-    pub reversed: bool,
-    /// A wrong provider for the correction case: it answers content at any revision the caller holds.
-    pub any_revision: bool,
-    /// A wrong provider for the restart case: closing a gateway loses the store's rows.
-    pub forgets_on_close: bool,
-    /// A wrong provider for the isolation case's Reads: a Read sees every workspace's rows.
-    pub leaky_reads: bool,
-    /// A wrong provider for provenance: a Read answers another lineage than the writer chose.
-    pub wrong_lineage: bool,
-    /// A wrong provider for provenance: a Read answers another source kind than the writer.
-    pub wrong_source_kind: bool,
-    /// A wrong provider for provenance: a Read answers a scope word this crate does not know.
-    pub foreign_scope: bool,
-    /// A wrong provider for the principal: the binding's scope names another principal.
-    pub wrong_principal: bool,
-    /// A wrong provider for Bind's other refusals: `already_bound` comes with served versions.
-    pub versions_on_refusal: bool,
-    /// A wrong provider for retirement: a Find still returns a retired memory.
-    pub finds_retired: bool,
-    /// The directories a workspace statement asked to leave absent.
     unresolved: Vec<String>,
-    /// A wrong provider for Bind: `unsupported_version` lists the request's own versions as served.
-    pub overlapping_versions: bool,
-    /// A wrong provider for ranking: a Find answers each result one revision ahead of its record.
-    pub results_ahead: bool,
-    /// A wrong provider for content: a Read answers another summary than the record holds.
-    pub wrong_summary: bool,
-    /// A wrong provider for `changed`: it names a revision one ahead of the record's.
-    pub changed_ahead: bool,
-    /// A wrong provider for Bind: the binding's version is one the request did not offer.
-    pub unoffered_version: bool,
-    /// A wrong provider for the result bounds: a Find adds a result of a source nobody asked for.
-    pub foreign_result: bool,
-    /// A wrong provider for Bind: `unsupported_version` comes without the served versions.
-    pub unlisted_versions: bool,
-    /// Every request id the stub received, in order.
-    pub received_ids: Vec<String>,
 }
 
 struct Row {
@@ -114,64 +127,67 @@ impl Stub {
             listing,
             binds: 0,
             calls: 0,
+            fault: None,
+            root: "/stub/root".into(),
+            unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),
             issued_revisions: Vec::new(),
+            received_ids: Vec::new(),
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
             gateways: HashMap::new(),
             unavailable: false,
             behind: None,
-            leaky: false,
-            unbounded: false,
-            wrong_id: false,
-            reversed: false,
-            any_revision: false,
-            forgets_on_close: false,
-            leaky_reads: false,
-            wrong_lineage: false,
-            wrong_source_kind: false,
-            foreign_scope: false,
-            wrong_principal: false,
-            versions_on_refusal: false,
-            finds_retired: false,
-            overlapping_versions: false,
-            results_ahead: false,
-            wrong_summary: false,
-            changed_ahead: false,
-            unoffered_version: false,
             unresolved: Vec::new(),
-            foreign_result: false,
-            unlisted_versions: false,
-            received_ids: Vec::new(),
         }
     }
 
-    /// A revision no earlier statement was given; revisions skip numbers, as a provider's may.
+    fn is(&self, fault: Fault) -> bool {
+        self.fault == Some(fault)
+    }
+
     fn revision(&mut self) -> u64 {
-        let revision = 7001 + 13 * self.issued_revisions.len() as u64;
+        let revision = if self.is(Fault::RevisionOutOfBounds) {
+            MAX_REVISION + 1
+        } else {
+            7001 + 13 * self.issued_revisions.len() as u64
+        };
         self.issued_revisions.push(revision);
         revision
     }
 
-    fn row(&mut self, key: &str) -> Result<&mut Row, ProviderError> {
-        self.rows
-            .iter_mut()
-            .find(|row| row.key == key)
-            .ok_or_else(|| ProviderError(format!("no row holds the key {key:?}")))
+    fn key(&mut self) -> String {
+        let key = match self.issued_keys.len() {
+            0 if self.unwritten_keys => UNWRITTEN_KEY.to_owned(),
+            n if self.unwritten_keys => format!("{UNWRITTEN_KEY}-{n}"),
+            n => format!("stub-key-{n}"),
+        };
+        self.issued_keys.push(key.clone());
+        key
     }
 
-    fn answered_id(&mut self, sent: &str) -> String {
-        self.received_ids.push(sent.to_owned());
-        if self.wrong_id {
-            format!("{sent}-other")
+    fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
+        self.rows
+            .iter_mut()
+            .find(|row| row.key == key && row.revision == revision)
+            .ok_or_else(|| ProviderError(format!("no row holds {key:?} at revision {revision}")))
+    }
+
+    fn receive(&mut self, sent_id: &str, line: &[u8], wrong: bool) -> (Option<String>, bool) {
+        self.received_ids.push(sent_id.to_owned());
+        let (id, malformed) = match decode_request(line) {
+            Ok(request) => (Some(request.request_id().to_owned()), false),
+            Err(Malformed { request_id }) => (request_id, true),
+        };
+        if wrong || self.is(Fault::WrongId) {
+            (id.map(|id| format!("{id}-other")), malformed)
         } else {
-            sent.to_owned()
+            (id, malformed)
         }
     }
 
-    /// The binding a request names, when its handle is the gateway's and the binding allows the operation.
     fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
         self.gateways
             .get(gateway)
@@ -210,7 +226,7 @@ impl Provider for Stub {
         self.unavailable = false;
         self.behind = None;
         Ok(Opened {
-            root: "/stub/root".into(),
+            root: self.root.clone(),
         })
     }
 
@@ -231,8 +247,10 @@ impl Provider for Stub {
                 Ok(None)
             }
             Statement::Put { workspace, memory } => {
-                let key = format!("stub-key-{}", self.issued_keys.len());
-                self.issued_keys.push(key.clone());
+                let key = match self.rows.first() {
+                    Some(first) if self.is(Fault::SharedKey) => first.key.clone(),
+                    _ => self.key(),
+                };
                 let revision = self.revision();
                 self.rows.push(Row {
                     scope: self.scopes[workspace].clone(),
@@ -241,26 +259,33 @@ impl Provider for Stub {
                     memory: memory.clone(),
                     live: true,
                 });
-                Ok(Some(Stored { key, revision }))
+                Ok((!self.is(Fault::StoresNoPair)).then_some(Stored { key, revision }))
             }
             Statement::Correct {
                 key,
+                revision: held,
                 summary,
                 rationale,
-                ..
             } => {
-                let revision = self.revision();
-                let row = self.row(key)?;
+                self.row(key, *held)?;
+                let revision = if self.is(Fault::KeepsRevision) {
+                    *held
+                } else {
+                    self.revision()
+                };
+                let row = self.row(key, *held)?;
                 row.revision = revision;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
-                Ok(Some(Stored {
-                    key: key.clone(),
-                    revision,
-                }))
+                let key = if self.is(Fault::Rekeys) {
+                    format!("{key}-rekeyed")
+                } else {
+                    key.clone()
+                };
+                Ok(Some(Stored { key, revision }))
             }
-            Statement::Retire { key, .. } => {
-                self.row(key)?.live = false;
+            Statement::Retire { key, revision } => {
+                self.row(key, *revision)?.live = false;
                 Ok(None)
             }
         }
@@ -282,30 +307,36 @@ impl Provider for Stub {
     ) -> Result<BindAnswer, ProviderError> {
         self.calls += 1;
         let request = &sent.request;
-        let request_id = self.answered_id(&request.request_id);
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), false);
         let answer = |body| BindAnswer {
-            request_id: Some(request_id.clone()),
+            request_id: request_id.clone(),
             body,
         };
         let refused = |refusal, versions| answer(BindBody::Refused { refusal, versions });
-        if !sent.extra.is_empty() {
+        if malformed {
             return Ok(refused(Refusal::MalformedRequest, None));
         }
-        if self.gateways.contains_key(gateway) {
-            let versions = self.versions_on_refusal.then(|| SERVED_VERSIONS.to_vec());
+        if self.gateways.contains_key(gateway) && !self.is(Fault::BindsTwice) {
+            if self.is(Fault::OtherRefusal) {
+                return Ok(refused(Refusal::DaemonUnreachable, None));
+            }
+            let unshared = request.versions.iter().max().map_or(1, |most| most + 1);
+            let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![unshared]);
             return Ok(refused(Refusal::AlreadyBound, versions));
         }
+        if self.is(Fault::RefusesBinds) {
+            return Ok(refused(Refusal::DaemonUnreachable, None));
+        }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
-            let mut served = (!self.unlisted_versions).then(|| SERVED_VERSIONS.to_vec());
-            if self.overlapping_versions {
-                served = Some(request.versions.clone());
-            }
+            let served = match self.fault {
+                Some(Fault::UnlistedVersions) => None,
+                Some(Fault::OverlappingVersions) => Some(request.versions.clone()),
+                Some(Fault::ZeroVersion) => Some(vec![0]),
+                Some(Fault::EmptyVersions) => Some(vec![]),
+                _ => Some(SERVED_VERSIONS.to_vec()),
+            };
             return Ok(refused(Refusal::UnsupportedVersion, served));
         };
-        let handle = format!("stub-handle-{}", self.issued_handles.len());
-        self.issued_handles.push(handle.clone());
-        let listed = (self.listing)(self.binds);
-        self.binds += 1;
         let mapped = request.existing_project;
         if mapped
             && request
@@ -315,6 +346,14 @@ impl Provider for Stub {
         {
             return Ok(refused(Refusal::DirectoryUnresolved, None));
         }
+        let handle = match self.fault {
+            Some(Fault::EmptyHandle) => String::new(),
+            Some(Fault::LongHandle) => "h".repeat(129),
+            _ => format!("stub-handle-{}", self.issued_handles.len()),
+        };
+        self.issued_handles.push(handle.clone());
+        let listed = (self.listing)(self.binds);
+        self.binds += 1;
         let binding = Binding {
             handle: handle.clone(),
             scope: scope_of(&request.workspace, request.directory.as_ref(), mapped),
@@ -322,17 +361,18 @@ impl Provider for Stub {
             listed: listed.clone(),
         };
         self.gateways.insert(gateway.into(), binding);
+        let principal = if self.is(Fault::WrongPrincipal) {
+            "another".into()
+        } else {
+            request.principal.clone()
+        };
         Ok(answer(BindBody::Bound {
-            version: version + u32::from(self.unoffered_version),
+            version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
             scope: BindingScope {
                 workspace: request.workspace.clone(),
-                principal: if self.wrong_principal {
-                    "another".into()
-                } else {
-                    request.principal.clone()
-                },
+                principal,
             },
         }))
     }
@@ -343,15 +383,24 @@ impl Provider for Stub {
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         self.calls += 1;
+        if self.is(Fault::FailsFinds) {
+            return Err(ProviderError("the stub's Find broke".into()));
+        }
         let request = &sent.request;
-        let request_id = self.answered_id(&request.request_id);
+        let wrong = self.is(Fault::WrongFindId);
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
         let answer = |body| FindAnswer {
-            request_id: Some(request_id.clone()),
+            request_id: request_id.clone(),
             body,
         };
-        if !sent.extra.is_empty() || request.candidates.is_some() {
+        if (malformed && !self.is(Fault::ServesMalformedFind))
+            || request.candidates.is_some()
+            || self.is(Fault::RefusesFind)
+        {
             let refusal = Refusal::MalformedRequest;
-            return Ok(answer(FindBody::Refused { refusal }));
+            let request_id = request_id.filter(|_| !self.is(Fault::DropsRefusalIds));
+            let body = FindBody::Refused { refusal };
+            return Ok(FindAnswer { request_id, body });
         }
         let binding = self.binding(gateway, &request.handle, Operation::Find);
         let terms: Vec<&str> = request.query.split_whitespace().collect();
@@ -367,24 +416,30 @@ impl Provider for Stub {
             let source = source.clone();
             sources.push(SourceReport { source, coverage });
         }
-        // More matched terms first, then the newer row first.
         ranked
             .sort_by_key(|&(matched, row, _)| (std::cmp::Reverse(matched), std::cmp::Reverse(row)));
-        if self.reversed {
+        if self.is(Fault::Reversed) {
             ranked.reverse();
         }
+        let limit = if self.is(Fault::OverLimit) {
+            usize::MAX
+        } else {
+            request.limit as usize
+        };
         let mut results: Vec<FindResult> = ranked
             .into_iter()
             .map(|(_, _, result)| result)
-            .take(request.limit as usize)
+            .take(limit)
             .collect();
-        if self.foreign_result {
-            results.push(FindResult {
-                source: "elsewhere".into(),
-                key: "stub-foreign".into(),
-                revision: 1,
-                label: None,
-            });
+        if let Some(first) = results.first_mut() {
+            match self.fault {
+                Some(Fault::ForeignResult) => first.source = "elsewhere".into(),
+                Some(Fault::ResultOutOfBounds) => first.revision = MAX_REVISION + 1,
+                _ => {}
+            }
+        }
+        if self.is(Fault::DropsReports) {
+            sources.clear();
         }
         Ok(answer(FindBody::Found { results, sources }))
     }
@@ -396,12 +451,13 @@ impl Provider for Stub {
     ) -> Result<ReadAnswer, ProviderError> {
         self.calls += 1;
         let request = &sent.request;
-        let request_id = self.answered_id(&request.request_id);
+        let wrong = self.is(Fault::WrongReadId);
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
         let answer = |body| ReadAnswer {
-            request_id: Some(request_id.clone()),
+            request_id: request_id.clone(),
             body,
         };
-        if !sent.extra.is_empty() {
+        if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
             let refusal = Refusal::MalformedRequest;
             return Ok(answer(ReadBody::Refused { refusal }));
         }
@@ -410,50 +466,22 @@ impl Provider for Stub {
             .filter(|binding| binding.serves(&request.source, Operation::Read));
         let outcome = match binding {
             None => ReadOutcome::Denied,
+            Some(_) if self.unavailable && self.is(Fault::MissingWhenLost) => ReadOutcome::Missing,
             Some(_) if self.unavailable => ReadOutcome::Unavailable,
             Some(binding) => {
                 let row = self.rows.iter().find(|row| {
                     row.key == request.key
-                        && (self.leaky || self.leaky_reads || row.scope == binding.scope)
+                        && (self.is(Fault::LeakyReads) || row.scope == binding.scope)
                         && row.live
                 });
                 match row {
                     None => ReadOutcome::Missing,
-                    Some(row) if row.revision != request.revision && !self.any_revision => {
-                        ReadOutcome::Changed {
-                            key: row.key.clone(),
-                            revision: row.revision + u64::from(self.changed_ahead),
-                        }
+                    Some(row)
+                        if row.revision != request.revision && !self.is(Fault::AnyRevision) =>
+                    {
+                        self.changed(row)
                     }
-                    Some(row) => ReadOutcome::Content {
-                        revision: request.revision,
-                        content: MemoryContent {
-                            summary: if self.wrong_summary {
-                                "another".into()
-                            } else {
-                                row.memory.content.summary.clone()
-                            },
-                            ..row.memory.content.clone()
-                        },
-                        provenance: Provenance {
-                            source_kind: if self.wrong_source_kind {
-                                "another".into()
-                            } else {
-                                row.memory.writer.clone()
-                            },
-                            lineage: if self.wrong_lineage {
-                                "another".into()
-                            } else {
-                                row.memory.lineage.clone()
-                            },
-                            label: None,
-                            scope: if self.foreign_scope {
-                                Scope::Unrecognized
-                            } else {
-                                Scope::Workspace
-                            },
-                        },
-                    },
+                    Some(row) => self.content(request.revision, row),
                 }
             }
         };
@@ -463,7 +491,7 @@ impl Provider for Stub {
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.calls += 1;
         self.gateways.remove(gateway);
-        if self.forgets_on_close {
+        if self.is(Fault::ForgetsOnClose) {
             self.rows.clear();
         }
         Ok(())
@@ -471,8 +499,44 @@ impl Provider for Stub {
 }
 
 impl Stub {
-    /// Reads the binding's live rows of one source up to the scan bound, adds each that holds a query term to
-    /// `ranked` with its count of matched terms and its row number, and answers the source's coverage.
+    fn changed(&self, row: &Row) -> ReadOutcome {
+        let key = if self.is(Fault::ChangedOtherKey) {
+            format!("{}-other", row.key)
+        } else {
+            row.key.clone()
+        };
+        let revision = row.revision + u64::from(self.is(Fault::ChangedAhead));
+        ReadOutcome::Changed { key, revision }
+    }
+
+    fn content(&self, revision: u64, row: &Row) -> ReadOutcome {
+        let mut content = row.memory.content.clone();
+        if self.is(Fault::WrongSummary) {
+            content.summary = "another".into();
+        }
+        let pick = |fault, wrong: &str, right: &String| {
+            if self.is(fault) {
+                wrong.to_owned()
+            } else {
+                right.clone()
+            }
+        };
+        ReadOutcome::Content {
+            revision: revision + u64::from(self.is(Fault::ContentAtOtherRevision)),
+            content,
+            provenance: Provenance {
+                source_kind: pick(Fault::WrongSourceKind, "another", &row.memory.writer),
+                lineage: pick(Fault::WrongLineage, "another", &row.memory.lineage),
+                label: None,
+                scope: if self.is(Fault::ForeignScope) {
+                    Scope::Unrecognized
+                } else {
+                    Scope::Workspace
+                },
+            },
+        }
+    }
+
     fn scan(
         &self,
         binding: &Binding,
@@ -480,27 +544,32 @@ impl Stub {
         terms: &[&str],
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
-        if self.unavailable {
-            return Coverage::Unavailable;
-        }
-        let freshness = if self.behind.as_deref() == Some(source) {
-            Freshness::Stale
-        } else {
-            Freshness::Current
-        };
+        let freshness =
+            if self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind) {
+                Freshness::Stale
+            } else {
+                Freshness::Current
+            };
         if terms.is_empty() {
             return Coverage::Complete { freshness };
+        }
+        if self.unavailable && self.is(Fault::CompleteWhenLost) {
+            return Coverage::Complete { freshness };
+        }
+        if self.unavailable && !self.is(Fault::ResultsWhenLost) {
+            return Coverage::Unavailable;
         }
         let visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, row)| {
-                (self.leaky || row.scope == binding.scope) && (row.live || self.finds_retired)
+                (self.is(Fault::Leaky) || row.scope == binding.scope)
+                    && (row.live || self.is(Fault::FindsRetired))
             })
             .collect();
         let bound = match self.scan_bound {
-            Some(bound) if !self.unbounded => (bound as usize).min(visible.len()),
+            Some(bound) if !self.is(Fault::Unbounded) => (bound as usize).min(visible.len()),
             _ => visible.len(),
         };
         for &(number, row) in &visible[..bound] {
@@ -512,13 +581,15 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: row.revision + u64::from(self.results_ahead),
+                    revision: row.revision + u64::from(self.is(Fault::ResultsAhead)),
                     label: None,
                 };
                 ranked.push((matched, number, result));
             }
         }
-        if bound < visible.len() {
+        if self.unavailable {
+            Coverage::Unavailable
+        } else if bound < visible.len() {
             let gap = Gap::ScanBound;
             Coverage::Partial { gap, freshness }
         } else {
