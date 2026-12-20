@@ -247,8 +247,10 @@ pub struct VisibleChunk {
     /// read by a scope's commits keeps the rows of the matching scopes alone), and the commit of the position it
     /// follows from the row after that position.
     pub rows: Vec<ChunkRow>,
-    /// `true` marks the end of the rows the read keeps: for a walk, the snapshot's visible rows; for a read by a
-    /// scope's commits, the matching scopes' rows in the commits that created a row of a matching scope.
+    /// `true` marks the end of the rows the read keeps. For a walk with no term, those are the snapshot's visible
+    /// rows; for a walk with a term, the visible rows the scope prefilter keeps: rows whose scope can match the
+    /// term, rows with no scope, and rows whose scope has no term on the dimension. For a read by a scope's
+    /// commits, the matching scopes' rows in the commits that created a row of a matching scope.
     pub exhausted: bool,
     /// `true` marks a read by a scope's commits: only the commits that created a decision or an observation of a
     /// matching scope are visited. A continuation of the same read passes it back, so the read keeps one form.

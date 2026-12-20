@@ -297,7 +297,9 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.tip()?,
     };
-    // The kernel keeps rows whose scope names another project out of each chunk, so the page decodes and judges the project's rows alone.
+    // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
+    // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
+    // rows with no scope and the rows whose scope has no project term, which the scope filter below drops.
     let scope = project.scope_term();
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
