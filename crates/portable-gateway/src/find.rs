@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_REVISION,
-    expired, matched_terms, query_terms, rank_counted,
+    TermMatcher, expired, rank_counted,
 };
 use serde::Deserialize;
 
@@ -124,8 +124,8 @@ struct Memory {
 
 impl Memory {
     /// The row's memory where the scan keeps it: a memory decision whose stored revision is within the contract's
-    /// range, that has not expired at `unix_ms` and that contains at least one of `terms`.
-    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
+    /// range, that has not expired at `unix_ms` and that contains at least one term of `terms`.
+    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let decision = row.decision?;
         let revision = u64::try_from(row.object.source_revision)
             .ok()
@@ -137,7 +137,7 @@ impl Memory {
             return None;
         }
         let text = format!("{}\n{}", payload.summary, payload.rationale);
-        let matched = matched_terms(terms, &text);
+        let matched = terms.matched(&text);
         (matched > 0).then(|| Self {
             matched,
             recency: u64::try_from(row.object.created_commit_seq).unwrap_or(0),
@@ -224,7 +224,7 @@ pub(crate) async fn search<D: Daemon>(
     let complete = Coverage::Complete {
         freshness: Freshness::Current,
     };
-    let terms = query_terms(&request.query);
+    let terms = TermMatcher::new(&request.query);
     if terms.is_empty() {
         return (Vec::new(), complete);
     }
