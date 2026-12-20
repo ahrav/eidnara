@@ -27871,6 +27871,20 @@ mod tests {
             1,
             "the same rows under the pi profile name the assistant's source"
         );
+        handler.purge_session_state("ses", "session_delete");
+        store
+            .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs")
+            .unwrap();
+        let mut swapped = rows.clone();
+        swapped.swap(0, 1);
+        request.native_messages = Some(swapped);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
+                .await,
+            0,
+            "a message is a source only where its wire role and its row's role are both `assistant`"
+        );
     }
 
     #[tokio::test]
