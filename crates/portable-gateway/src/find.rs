@@ -148,17 +148,17 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the scan ranks the row: a memory-domain decision that the surface does not mark `hidden` and whose
-    /// class is not `secret`, with a revision in `0..=MAX_REVISION`, a source kind of at most
-    /// `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision text fields of
-    /// at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is not tested: the contract bounds a record's
-    /// key, its chain's first id, and a corrected record's head has another id.
+    /// Whether the scan ranks the row: a memory-domain decision that the surface marks `visible` or `labeled` and whose
+    /// class is `normal` or `sensitive`, the contract's words, with a revision in `0..=MAX_REVISION`, a source kind of
+    /// at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision text
+    /// fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is not tested: the contract bounds a
+    /// record's key, its chain's first id, and a corrected record's head has another id.
     fn ranks(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
-            && self.visibility != "hidden"
-            && object.sensitivity != "secret"
+            && matches!(self.visibility.as_str(), "visible" | "labeled")
+            && matches!(object.sensitivity.as_str(), "normal" | "sensitive")
             && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES

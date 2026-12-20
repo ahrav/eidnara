@@ -1694,12 +1694,13 @@ async fn a_result_carries_the_mark_served_at_the_tip() {
 }
 
 /// Only scanned rows the contract serves count toward the result limit: a row within the byte bounds for its source
-/// kind, lineage and text fields, each a count of bytes that a row at the bound meets and a row one byte past it
-/// does not, that the surface does not mark `hidden` and whose class is not `secret`. A row whose own object id is
-/// one byte past a key's length may be the head of a record whose key is within it: it ranks, and among the best
-/// `limit` it is left out with `read_interrupted`, named in no lookup and no read, its place not filled from below;
-/// below the limit it changes nothing. A head row that is not a row the contract serves, or is not the row the scan
-/// ranked, leaves its result out with `read_interrupted`.
+/// kind, lineage and text fields, each a count of bytes that a row at the bound meets and a row one byte past it does
+/// not, that the surface marks `visible` or `labeled` and whose class is `normal` or `sensitive`, so a mark or a class
+/// the gateway does not know leaves the row out. A row whose own object id is one byte past a key's length may be the
+/// head of a record whose key is within it: it ranks, and among the best `limit` it is left out with
+/// `read_interrupted`, named in no lookup and no read, its place not filled from below; below the limit it changes
+/// nothing. A head row that is not a row the contract serves, or is not the row the scan ranked, leaves its result out
+/// with `read_interrupted`.
 #[tokio::test]
 async fn rows_past_the_contract_bounds_are_no_result() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1722,6 +1723,10 @@ async fn rows_past_the_contract_bounds_are_no_result() {
     hidden["visibility"] = json!("hidden");
     let mut secret = memory(2, "m-2", "alpha");
     secret["object"]["sensitivity"] = json!("secret");
+    let mut unknown_mark = memory(3, "m-3b", "alpha");
+    unknown_mark["visibility"] = json!("shown");
+    let mut unknown_class = memory(2, "m-2b", "alpha");
+    unknown_class["object"]["sensitivity"] = json!("internal");
     let longest_id = format!("self{}", "i".repeat(508));
     let past_id = format!("{longest_id}i");
     let mut hidden_past_id = memory(2, &"n".repeat(513), "alpha");
@@ -1735,7 +1740,9 @@ async fn rows_past_the_contract_bounds_are_no_result() {
         within,
         with_rationale(memory(4, "m-4", &at_bound), &at_bound),
         hidden,
+        unknown_mark,
         secret,
+        unknown_class,
         hidden_past_id,
         memory(1, &longest_id, "alpha"),
         memory(0, &past_id, "alpha"),
