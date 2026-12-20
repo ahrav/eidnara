@@ -104,7 +104,8 @@ pub enum SeedError {
 ///
 /// # Panics
 ///
-/// Panics where a call that reaches the daemon runs outside a Tokio runtime with its I/O and time drivers.
+/// Panics where a call that goes on to the connection, whether or not a daemon answers there, runs outside a Tokio
+/// runtime with its I/O and time drivers.
 pub async fn seed(
     config: &GatewayConfig,
     bind: &BindRequest,

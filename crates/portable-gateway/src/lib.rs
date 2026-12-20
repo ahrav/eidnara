@@ -11,8 +11,10 @@
 //!
 //! # Runtime and connections
 //!
-//! A Bind, a [`seed`] call or a [`Gateway::close`] that reaches the daemon runs on a Tokio runtime with its I/O and
-//! time drivers enabled, and panics outside one; a refusal decided before the connection, and closing an unbound
+//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
+//! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
+//! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
 //! gateway, need none. A successful Bind starts its client's tasks on the runtime that polled it, which must keep
 //! running until the binding is closed or dropped. Where it stops first, those tasks end with it and no request
 //! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
@@ -272,7 +274,8 @@ impl Gateway {
     /// # Panics
     ///
     /// Panics when the operating system's random source fails, since no handle can then be made, and where a Bind
-    /// that reaches the daemon runs outside a Tokio runtime with its I/O and time drivers.
+    /// that goes on to the connection, whether or not a daemon answers there, runs outside a Tokio runtime with its
+    /// I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
         let refused = |refusal, versions| BindAnswer {
