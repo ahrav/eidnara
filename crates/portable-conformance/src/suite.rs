@@ -651,10 +651,11 @@ impl Run<'_> {
             };
             if sources
                 .iter()
-                .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
+                .any(|report| allowed(&report.source) == (report.coverage == Coverage::Denied))
             {
                 return Err(
-                    "a source the binding does not allow Find on is not reported denied".into(),
+                    "a source is reported denied exactly where the binding does not allow Find on it"
+                        .into(),
                 );
             }
         }
@@ -858,10 +859,9 @@ impl Run<'_> {
         }
         let (gateway, handle_of) = (&read.gateway, read.handle_of.as_ref());
         let allowed = state.allows(gateway, handle_of, &sent.request.source, Operation::Read);
-        if !allowed
-            && matches!(&answer.body, ReadBody::Answered(outcome) if *outcome != ReadOutcome::Denied)
+        if matches!(&answer.body, ReadBody::Answered(outcome) if allowed == (*outcome == ReadOutcome::Denied))
         {
-            return Err("a Read the binding does not allow is not answered denied".into());
+            return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
         let expect = &read.expect;
         read_met(state, &sent.request, expect, &answer.body)?;

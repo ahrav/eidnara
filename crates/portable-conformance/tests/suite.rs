@@ -374,6 +374,7 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         put("m1"),
         only("find")
     );
+    let granted_find = ungranted_find.replace(&only("read"), bind);
     // Three memories match and two fit the limit; a memory of each of three, two and one of the query's terms
     // rank in that order; a retired memory is no result; a memory of another workspace is missing; and a Read of
     // a closed gateway is denied.
@@ -433,6 +434,8 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         (&equal_reads, Fault::ContentAtOtherRevision, 3),
         (&ungranted_find, Fault::IgnoresGrant, 3),
         (&ungranted_read, Fault::IgnoresGrant, 3),
+        (&granted_find, Fault::DeniesGranted, 3),
+        (&equal_reads, Fault::DeniesGranted, 3),
         (&prefix, Fault::PartialWhenCut, 6),
         (&equal_reads, Fault::ChangedSentPair, 3),
         (&equal_reads, Fault::UnofferedVersion, 2),
