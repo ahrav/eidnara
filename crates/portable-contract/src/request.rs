@@ -17,10 +17,10 @@ use crate::{
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
-/// these types checks field names, JSON types and the number of entries of each list the contract bounds, but no
-/// other range, and it also reads a struct from a JSON array, so a
-/// provider decodes request lines through `decode_request`. The derived `Debug` of a request and of a candidate
-/// prints the handle, the query, the workspace id and the fields it holds, so a provider keeps it out of its log.
+/// these types checks field names, JSON types and that no list the contract bounds holds more entries than its
+/// bound, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
+/// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
+/// workspace id and the fields it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {

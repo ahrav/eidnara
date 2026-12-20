@@ -777,8 +777,9 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
             many.len()
         );
         // A line of two entries past the bound ends its decode where the long line does: at the first entry past
-        // the bound, with an entry behind it. So the two allocate the same, and a cap above the bound, or the bound
-        // of another list, which decodes the shorter line's list whole, fails here.
+        // the bound, with an entry behind it. So the two allocate the same. A cap above the bound ends the shorter
+        // line's decode at its last entry, with no entry behind it, or decodes its list whole, and fails here, as
+        // does a larger bound of another list; a smaller bound fails the decode at the limit above.
         let past = line(&vec![first.as_str(); limit + 2].join(","));
         let (one_past, _) = allocated(|| decode_request(past.as_bytes()));
         assert_eq!(
