@@ -406,7 +406,7 @@ impl<'de> Visitor<'de> for UniqueVisitor {
 }
 
 /// What a case has declared up to a step.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Declared {
     workspaces: HashMap<String, WorkspaceStatement>,
     memories: HashSet<String>,
@@ -424,8 +424,8 @@ struct Declared {
     reads: HashMap<String, bool>,
     /// The named calls whose answers equal one another, each class with its calls' expectations together: a
     /// Find's with the least limit among them, a Read's with the corrections of the memory it names.
-    equal_finds: Equal<(FindExpect, u32, Vec<String>)>,
-    equal_reads: Equal<(ReadExpect, Option<usize>)>,
+    equal_finds: Equal<Class<FindExpect, FindCall>>,
+    equal_reads: Equal<Class<ReadExpect, ReadCall>>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
 }
@@ -475,6 +475,7 @@ impl Declared {
 }
 
 /// The sources and operation words of the Bind that made a binding.
+#[derive(Clone)]
 struct Grant {
     sources: Vec<String>,
     operations: Vec<String>,
@@ -621,46 +622,82 @@ impl Case {
             }
             Step::Find(find) => {
                 extra_ok(&find.extra, &FIND_FIELDS)?;
+                find.expect.check(find, find.limit, declared)?;
                 let equal_to = find.expect.equal_to.as_ref();
-                let (held, limit) = match equal_to {
+                let class = match equal_to {
                     Some(earlier) => {
-                        let (prior, least, _) = declared.equal_finds.held(earlier)?;
-                        (find.expect.joined(prior)?, find.limit.min(*least))
+                        let class = declared.equal_finds.held(earlier)?;
+                        let expect = find.expect.joined(&class.expect)?;
+                        let limit = find.limit.min(class.limit);
+                        Class {
+                            expect,
+                            limit,
+                            ..class.clone()
+                        }
                     }
-                    None => (find.expect.clone(), find.limit),
+                    None => Class {
+                        expect: find.expect.clone(),
+                        limit: find.limit,
+                        ..Class::default()
+                    },
                 };
-                held.check(find, limit, declared)?;
+                for (call, then) in &class.calls {
+                    class
+                        .expect
+                        .check(call, class.limit, then)
+                        .map_err(earlier)?;
+                }
+                class.expect.check(find, class.limit, declared)?;
                 compared(&mut declared.finds, equal_to)?;
                 if let Some(longer) = &find.expect.prefix_of {
-                    held.prefix(find, limit, declared.equal_finds.held(longer)?)?;
+                    class
+                        .expect
+                        .prefix(find, class.limit, declared.equal_finds.held(longer)?)?;
                     compared(&mut declared.finds, Some(longer))?;
                 }
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
-                let held = (held, limit, find.sources.clone());
-                (declared.equal_finds).record(find.name.as_ref(), equal_to, held);
+                if find.name.is_some() || equal_to.is_some() {
+                    let class = class.with(find, declared.snapshot());
+                    (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
+                }
                 declared.gateways.insert(find.gateway.clone());
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
+                read.expect.check(read, declared)?;
                 let equal_to = read.expect.equal_to.as_ref();
-                let (held, at) = match equal_to {
+                let mut class = match equal_to {
                     Some(earlier) => {
-                        let (prior, at) = declared.equal_reads.held(earlier)?;
-                        (read.expect.joined(prior)?, *at)
+                        let class = declared.equal_reads.held(earlier)?;
+                        let expect = read.expect.joined(&class.expect)?;
+                        Class {
+                            expect,
+                            ..class.clone()
+                        }
                     }
-                    None => (read.expect.clone(), None),
+                    None => Class {
+                        expect: read.expect.clone(),
+                        ..Class::default()
+                    },
                 };
-                let memory = held.memory.as_ref();
+                let memory = class.expect.memory.as_ref();
                 let now = memory.map(|memory| declared.corrected.get(memory).map_or(0, |n| *n));
-                if at.is_some_and(|at| now != Some(at)) {
+                if class.at.is_some_and(|at| now != Some(at)) {
                     return Err("a Read equals an answer of its memory at another revision".into());
                 }
-                held.check(read, declared)?;
+                class.at = now;
+                for (call, then) in &class.calls {
+                    class.expect.check(call, then).map_err(earlier)?;
+                }
+                class.expect.check(read, declared)?;
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
-                (declared.equal_reads).record(read.name.as_ref(), equal_to, (held, now));
+                if read.name.is_some() || equal_to.is_some() {
+                    let class = class.with(read, declared.snapshot());
+                    (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
+                }
                 declared.gateways.insert(read.gateway.clone());
             }
         }
@@ -857,9 +894,11 @@ impl FindExpect {
         &self,
         find: &FindCall,
         limit: u32,
-        (longer, its_limit, its_sources): &(FindExpect, u32, Vec<String>),
+        longer: &Class<FindExpect, FindCall>,
     ) -> Result<(), String> {
-        if *its_limit <= limit {
+        let (its_limit, its_sources) = (longer.limit, &longer.calls[0].0.sources);
+        let longer = &longer.expect;
+        if its_limit <= limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
         if *its_sources != find.sources || longer.refused.is_some() {
@@ -957,8 +996,53 @@ fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
     one.is_some() && other.is_some() && one != other
 }
 
+/// One class of calls whose answers are equal: what each answer meets, and each call with the case as it stood at
+/// its step, so that a later call's expectation is checked against every earlier request of the class too.
+#[derive(Clone)]
+struct Class<E, C> {
+    expect: E,
+    /// The least limit of the class's Finds.
+    limit: u32,
+    /// How many corrections the memory the class's Reads name had.
+    at: Option<usize>,
+    calls: Vec<(C, Declared)>,
+}
+
+impl<E: Default, C> Default for Class<E, C> {
+    fn default() -> Self {
+        Self {
+            expect: E::default(),
+            limit: 0,
+            at: None,
+            calls: Vec::new(),
+        }
+    }
+}
+
+impl<E, C: Clone> Class<E, C> {
+    fn with(mut self, call: &C, then: Declared) -> Self {
+        self.calls.push((call.clone(), then));
+        self
+    }
+}
+
+fn earlier(reason: String) -> String {
+    format!("an earlier call it equals: {reason}")
+}
+
+impl Declared {
+    /// The case as it stands, without its classes of equal calls.
+    fn snapshot(&mut self) -> Declared {
+        let finds = std::mem::take(&mut self.equal_finds);
+        let reads = std::mem::take(&mut self.equal_reads);
+        let then = self.clone();
+        (self.equal_finds, self.equal_reads) = (finds, reads);
+        then
+    }
+}
+
 /// Named calls whose answers equal one another, in classes; each class holds its calls' expectations together.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Equal<E> {
     class: HashMap<String, usize>,
     held: Vec<E>,
