@@ -344,11 +344,13 @@ pub(crate) async fn search<D: Daemon>(
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
+            let mut on_page = HashSet::new();
             page.follows(cursor.as_ref())
                 && page.rows.iter().all(|row| {
-                    // An id is one row of a scan. The ids the gateway names, of the binding's memory alone, are
-                    // held, so the set stays within the scan bound and one page, each id within a key's length.
-                    !row.in_contract() || read_ids.insert(row.object.object_id.clone())
+                    // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
+                    // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
+                    let id = &row.object.object_id;
+                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
                 })
         });
         let Some(page) = page else {

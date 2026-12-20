@@ -1619,6 +1619,17 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
     let unavailable = answer(vec![], outcome("unavailable"));
+    // A page that holds an id twice, once as a row the contract leaves out and once as a row it serves.
+    let mut left_out = memory(9, "m-9", "alpha");
+    left_out["visibility"] = json!("hidden");
+    fixture.script(vec![read(
+        0,
+        page(vec![left_out, memory(8, "m-9", "alpha")], false),
+    )]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], outcome("unavailable")), "an id twice");
+    fixture.calls();
+
     let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
     let last = || read(0, page(vec![memory(8, "m-8", "alpha")], false));
     let refused = || Some(json!({"state": {"kind": "invalid", "reason": "project_mismatch"}}));
@@ -1817,9 +1828,10 @@ async fn a_reserved_path_that_appears_during_the_open_refuses_the_bind() {
 }
 
 /// A read of the heads that serves an id twice or one it was not asked for, also among as many rows as ids, or that
-/// stands at a state older than the scan's, is no answer. PC5: a body that arrives after the budget ended is none
-/// either, on every call, so a late first page is `unavailable` and a late later body answers `deadline` with no
-/// result; and so does a budget that ends while the gateway works on an answer it read in time.
+/// stands at a state older than the scan's, is no answer, and a scan's page that holds an id twice is none either. PC5:
+/// a body that arrives after the budget ended is none either, on every call, so a late first page is `unavailable` and
+/// a late later body answers `deadline` with no result; and so does a budget that ends while the gateway works on an
+/// answer it read in time.
 #[tokio::test]
 async fn answers_that_break_the_scans_rules_are_no_answers() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1850,6 +1862,17 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
         );
         fixture.calls();
     }
+
+    // A page that holds an id twice, once as a row the contract leaves out and once as a row it serves.
+    let mut left_out = memory(9, "m-9", "alpha");
+    left_out["visibility"] = json!("hidden");
+    fixture.script(vec![read(
+        0,
+        page(vec![left_out, memory(8, "m-9", "alpha")], false),
+    )]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], outcome("unavailable")), "an id twice");
+    fixture.calls();
 
     let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
     let last = || read(0, page(vec![memory(8, "m-8", "alpha")], false));
