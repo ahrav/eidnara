@@ -131,13 +131,13 @@ fn kernel_store(handler: &Handler) -> Arc<KernelStore> {
 }
 
 /// Opens the Kernel at `root` once the previous owner's lease is released: a dropped handler's background work can still hold it for a moment, as `reopen_store_after_restart` waits out for the memory store.
-fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
+async fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match KernelStore::open(root) {
             Ok(kernel) => return kernel,
             Err(kernel::KernelError::Held) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(20));
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
             Err(error) => panic!("reopen the kernel after a restart: {error}"),
         }
@@ -786,7 +786,7 @@ async fn captured_units_create_no_decision_and_stay_hidden_from_auto_inject_afte
     assert!(!captured.is_empty());
     drop(store);
     drop(handler);
-    let reopened = reopen_kernel_after_restart(&dir.path().join("kernel"));
+    let reopened = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
     let tip = reopened.tip().unwrap();
     let visible = reopened
         .visible_as_of_in_scope(Surface::AutoInject, tip, Some(&captured), None)
@@ -4613,4 +4613,27 @@ async fn settle_panicked(handler: &Handler, recorded: impl Fn() -> bool) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the panicking job's end was never recorded");
+}
+
+/// A task still queued when a test drops its handler owns the Kernel's lease and releases it after a timer of its own; the restart helper's timer wait between two tries lets the one runtime thread drive that task, so the next try opens the Kernel. On the paused clock the owner's timer fires at half the helper's interval whatever the host's load, and the helper's deadline runs on the wall clock: a helper that yields once, or waits less than the hold, and then blocks leaves the owner waiting until that deadline, and the correct helper opens after one retry.
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn the_kernel_reopen_yields_to_a_queued_task_that_holds_the_lease() {
+    let (handler, dir, _project) = capture_handler(capture_config(true), true).await;
+    let kernel = kernel_store(&handler);
+    let owner = tokio::spawn({
+        let kernel = Arc::clone(&kernel);
+        async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            drop(kernel)
+        }
+    });
+    drop((handler, kernel));
+    let started = tokio::time::Instant::now();
+    let _reopened = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    assert!(owner.is_finished(), "the queued owner ran first");
+    let waited = started.elapsed();
+    assert!(
+        (Duration::from_millis(20)..Duration::from_millis(40)).contains(&waited),
+        "one retry on the paused clock, waited {waited:?}"
+    );
 }

@@ -1,4 +1,6 @@
-//! The reference ranking function, which both providers of release 1 call; [`rank`] states its place.
+//! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
+//! own. In this tree the crate's own tests call it; the gateway does not, and the conformance crate's
+//! test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -55,9 +57,10 @@ pub fn query_terms(query: &str) -> Vec<String> {
 ///
 /// Beside the characters [`query_terms`] names, the plugins' search differs from this function in two places. It
 /// breaks a tie of ids by locale, where this function compares their bytes. And it looks a query whose every token
-/// is an object id up by id before it ranks, and answers those rows whatever their text; this function ranks
-/// alone, reads such an id as one term, and answers an entry only where its text holds the id. The contract's way
-/// from a key to its record is Read.
+/// is an object id, bare or as an `id@commit` token, up by id before it ranks, and answers those rows whatever their
+/// text; this function ranks alone, reads a bare id as one term and an `id@commit` token as two, the id and the
+/// commit's digits split at the `@`, where a commit of one digit is too short to be a term, and answers an entry
+/// only where its text holds one of them. The contract's way from a key to its record is Read.
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
 /// `limit` never gives its place away; the positions then index the entries it ranked. One call runs to its end
