@@ -3,6 +3,8 @@
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory that the derived state also copies", "writer": "agent:pi", "lineage": "theirs"}},
     {"put": {"memory": "early", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory the derived state copies", "writer": "agent:pi", "lineage": "early"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {

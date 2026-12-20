@@ -41,6 +41,15 @@
       "sources": [{"source": "memory", "outcome": "denied"}]
     }}},
     {"read": {"gateway": "g", "handle_of": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}}
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"find": {"gateway": "j", "query": "uniform", "sources": ["elsewhere"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "elsewhere", "outcome": "denied"}]
+    }}},
+    {"read": {"gateway": "j", "source": "elsewhere", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "u", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "g", "source": "elsewhere", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "i", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "g", "handle_of": "h", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
   ]
 }

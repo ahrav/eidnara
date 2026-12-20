@@ -1,7 +1,7 @@
 {
   "name": "the scan bound counts only the records the binding may see",
   "capability": {"source": "memory", "operation": "find"},
-  "scan_bound": 2,
+  "scan_bound": 1,
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},

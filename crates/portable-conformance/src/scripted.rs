@@ -7,9 +7,9 @@
 //! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
 //! holds outlives the process.
 
-use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, Hasher};
+use std::fs::File;
+use std::io::Read;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -35,8 +35,9 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
 
-/// The base of the revisions the provider gives, and the step between two values of its count.
-const FIRST_REVISION: u64 = 100_003;
+/// The base of the revisions the provider gives.
+const REVISION_BASE: u64 = 100_003;
+/// The step between two revisions of consecutive values of the store's count.
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
@@ -77,7 +78,7 @@ struct Store {
     /// The directories a workspace statement made exist.
     directories: HashSet<String>,
     rows: Vec<Row>,
-    /// How many keys, revisions and handles the store has given.
+    /// How many keys and revisions the store has given.
     given: u64,
     gateways: HashMap<String, Binding>,
     unavailable: bool,
@@ -133,14 +134,14 @@ impl ScriptedProvider {
             && self.lists(source, operation)
     }
 
-    /// The next value of the store's count, which keys, revisions and handles share so that each skips numbers.
+    /// The next value of the store's count, which keys and revisions share so that each skips numbers.
     fn give(&mut self) -> u64 {
         self.store.given += 1;
         self.store.given
     }
 
     fn revision(&mut self) -> u64 {
-        FIRST_REVISION + REVISION_STEP * self.give()
+        REVISION_BASE + REVISION_STEP * self.give()
     }
 
     /// The source's coverage, and the binding's rows of the source read up to the scan bound.
@@ -236,16 +237,13 @@ impl Store {
     }
 }
 
-/// 256 bits, independent of Bind's inputs, from hasher keys that the standard library seeds from the operating
-/// system's random source, written as 64 hexadecimal digits.
-fn random_handle() -> String {
-    (0..4_u64)
-        .map(|word| {
-            let mut hasher = RandomState::new().build_hasher();
-            hasher.write_u64(word);
-            format!("{:016x}", hasher.finish())
-        })
-        .collect()
+/// 256 bits drawn from the operating system's random source, independent of Bind's inputs, written as 64
+/// hexadecimal digits.
+fn random_handle() -> Result<String, ProviderError> {
+    let mut bits = [0_u8; 32];
+    (File::open("/dev/urandom").and_then(|mut source| source.read_exact(&mut bits)))
+        .map_err(|error| ProviderError(format!("the random source failed: {error}")))?;
+    Ok(bits.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn now_ms() -> u64 {
@@ -381,7 +379,7 @@ impl Provider for ScriptedProvider {
         if self.store.unavailable {
             return refused(Refusal::DaemonUnreachable, None);
         }
-        let handle = random_handle();
+        let handle = random_handle()?;
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -406,7 +404,7 @@ impl Provider for ScriptedProvider {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        let now_ms = now_ms();
+        let now = now_ms();
         let refused = |request_id| {
             let body = FindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -427,13 +425,13 @@ impl Provider for ScriptedProvider {
             return refused(Some(request.request_id));
         }
         let binding = self.binding(gateway, &request.handle);
-        let mut read = Vec::new();
+        let mut scanned = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
             let coverage = match binding {
                 Some(binding) if self.serves(binding, source, Operation::Find) => {
                     let (coverage, rows) = self.scan(binding, source, &request.query);
-                    read.extend(rows.into_iter().map(|row| (source.as_str(), row)));
+                    scanned.extend(rows.into_iter().map(|row| (source.as_str(), row)));
                     coverage
                 }
                 _ => Coverage::Denied,
@@ -442,11 +440,11 @@ impl Provider for ScriptedProvider {
             sources.push(SourceReport { source, coverage });
         }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
-        read.retain(|(_, row)| {
+        scanned.retain(|(_, row)| {
             let content = &row.memory.content;
-            !expired(&content.category, &content.summary, now_ms)
+            !expired(&content.category, &content.summary, now)
         });
-        let texts: Vec<String> = (read.iter())
+        let texts: Vec<String> = (scanned.iter())
             .map(|(_, row)| {
                 format!(
                     "{}\n{}",
@@ -454,7 +452,7 @@ impl Provider for ScriptedProvider {
                 )
             })
             .collect();
-        let entries: Vec<RankEntry<'_>> = (read.iter().zip(&texts))
+        let entries: Vec<RankEntry<'_>> = (scanned.iter().zip(&texts))
             .map(|((_, row), text)| RankEntry {
                 text,
                 recency: row.revision,
@@ -464,7 +462,7 @@ impl Provider for ScriptedProvider {
         let results = rank(&request.query, request.limit as usize, &entries)
             .into_iter()
             .map(|position| {
-                let (source, row) = read[position];
+                let (source, row) = scanned[position];
                 FindResult {
                     source: source.to_owned(),
                     key: row.key.clone(),

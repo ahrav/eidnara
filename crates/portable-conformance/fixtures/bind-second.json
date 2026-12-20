@@ -8,6 +8,7 @@
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "g", "workspace": "b", "principal": "q", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "already_bound"}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "extra": {"harness": "cli"}, "expect": {"refused": "malformed_request"}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["kept"],

@@ -20,6 +20,8 @@
     {"find": {"gateway": "h", "query": "notes build", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "b-own"}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"latest": "mine-later"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "b-unwritten"}}},
     {"find": {"gateway": "g", "query": "notes build", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["mine", "mine-later"], "excludes": ["theirs"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"correct": {"memory": "mine", "summary": "notes on the build", "rationale": "the first workspace's corrected memory"}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"first": "mine"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "b-unwritten"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "mine"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "mine"}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "theirs"}}}
   ]
