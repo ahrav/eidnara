@@ -457,6 +457,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     words.extend(statement.split(' '));
     let shell_split = run(root, &words, b"");
     assert_eq!(shell_split.status.code(), Some(2), "{shell_split:?}");
+    assert!(shell_split.stdout.is_empty(), "{shell_split:?}");
     assert_eq!(
         daemon.tip().await,
         tip,
