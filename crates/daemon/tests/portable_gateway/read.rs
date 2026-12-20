@@ -16,7 +16,10 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
+use super::{
+    ALPHA_ROOT, ALPHA_SESSION, BETA_ROOT, Daemon, ScriptedHost, bind_request, handle_of,
+    insert_decision,
+};
 
 /// A put as the memory tool writes one, by `agent:test`.
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
@@ -663,6 +666,81 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         let answer = read_at(&gateway, &handle, key, 1).await;
         assert_eq!(answer, unavailable, "{key} once the daemon is lost");
     }
+}
+
+/// I2, I5, K8: what a Read sends across the daemon's admission boundary, as a scripted host reads it: one
+/// `kernel.chain` of the key and one `kernel.read` of the head by id, ungated, on the explicit-search surface, each
+/// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
+/// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
+/// members from, and the Read answers the row's content.
+#[tokio::test]
+async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let bound = gateway
+        .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+        .await;
+    let handle = handle_of(&bound);
+    host.answer(json!({
+        "state": {"kind": "available"},
+        "chains": [{
+            "state": "resolved",
+            "first_id": "k",
+            "head_id": "h-1",
+            "head_first_id": "k",
+            "head_revision": 2,
+            "head_live": true,
+        }],
+        "gated": false,
+        "known_as_of": 9,
+        "tip": 9,
+        "truncated": false,
+        "rows": [{
+            "decision": {
+                "decision_kind": "PATTERN",
+                "payload": {"summary": "sent by a scripted host", "rationale": "and why"},
+            },
+            "labeled": false,
+            "object": {
+                "created_commit_seq": 9,
+                "domain_id": "memory",
+                "object_id": "h-1",
+                "object_kind": "decision",
+                "source_id": "eidnara_memory",
+                "source_kind": "assistant",
+                "source_revision": 2,
+            },
+        }],
+    }));
+    let answer = read_at(&gateway, &handle, "k", 2).await;
+    assert_eq!(
+        answer,
+        json!({
+            "request_id": "r-1",
+            "outcome": "content",
+            "revision": 2,
+            "content": {
+                "category": "PATTERN",
+                "summary": "sent by a scripted host",
+                "rationale": "and why",
+            },
+            "provenance": {
+                "source_kind": "assistant",
+                "lineage": "eidnara_memory",
+                "scope": "workspace",
+            },
+        })
+    );
+    let sent = host.script.requests.lock().unwrap().clone();
+    let on_route = |method: &str| json!({"method": method, "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT});
+    let mut lookup = on_route("kernel.chain");
+    lookup["ids"] = json!(["k"]);
+    let mut head = on_route("kernel.read");
+    head["surface"] = json!("explicit_search");
+    head["gated"] = json!(false);
+    head["object_ids"] = json!(["h-1"]);
+    assert_eq!(sent, [lookup, head]);
+    gateway.close().await;
 }
 
 /// K10: a key whose chain holds 1,026 links, past the lookup's earlier bound of 1,024 hops, answers `changed` with
