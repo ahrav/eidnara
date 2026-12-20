@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
+use serde::de::{Error as _, IgnoredAny, MapAccess, Unexpected, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -54,10 +54,10 @@ pub struct BindRequest {
     /// The statement that the workspace is the existing project at `directory`; its one value is `true`.
     #[serde(
         default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
+        skip_serializing_if = "std::ops::Not::not",
+        deserialize_with = "statement"
     )]
-    pub existing_project: Option<bool>,
+    pub existing_project: bool,
 }
 
 /// An operation a build serves for a source.
@@ -189,9 +189,7 @@ impl BindRequest {
                 && directory.len() <= MAX_DIRECTORY_BYTES
                 && !directory.contains('\0')
         });
-        let statement_ok = self
-            .existing_project
-            .is_none_or(|statement| statement && self.directory.is_some());
+        let statement_ok = !self.existing_project || self.directory.is_some();
         distinct_within(&self.versions, MAX_LIST_ENTRIES)
             && !self.versions.contains(&0)
             && bytes_within(&self.workspace, NAME_BYTES)
@@ -248,6 +246,14 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
+}
+
+fn statement<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    if bool::deserialize(deserializer)? {
+        Ok(true)
+    } else {
+        Err(D::Error::invalid_value(Unexpected::Bool(false), &"true"))
+    }
 }
 
 fn bytes_within(text: &str, (fewest, most): (usize, usize)) -> bool {

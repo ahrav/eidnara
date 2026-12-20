@@ -80,7 +80,7 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
             sources: vec!["memory".to_owned()],
             operations: vec!["find".to_owned(), "read".to_owned()],
             directory: None,
-            existing_project: None,
+            existing_project: false,
         })
     );
     let mapped = r#"{"bind":{"request_id":"b-2","versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["read"],"directory":"/work/app","existing_project":true}}"#;
@@ -88,7 +88,7 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
         panic!("a Bind line decodes as Bind")
     };
     assert_eq!(bind.directory.as_deref(), Some("/work/app"));
-    assert_eq!(bind.existing_project, Some(true));
+    assert!(bind.existing_project);
     assert!(bind.allows(Operation::Read) && !bind.allows(Operation::Find));
     let directory_only = r#"{"bind":{"request_id":"b-3","versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["find"],"directory":"/work/app"}}"#;
     decoded(directory_only);

@@ -287,12 +287,12 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// Every record of the source visible to the binding was read.
+    /// The results match a read of every source record visible to the binding.
     Complete {
         #[serde(default = "not_current", deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// Some visible records were not read, for the reason `gap` names.
+    /// `gap` names the reason some visible records remain unread, so more records may match.
     Partial {
         #[serde(default = "unrecognized_gap", deserialize_with = "word")]
         gap: Gap,

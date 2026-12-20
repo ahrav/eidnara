@@ -85,10 +85,9 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// How long behind its deadline a client still accepts an answer, in milliseconds.
+/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
-/// How many times in a row a client follows `changed` for one key.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
 /// The highest version both lists hold, or `None` when they share none.

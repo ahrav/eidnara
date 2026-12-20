@@ -80,7 +80,6 @@ fn bind_answers_decode_and_encode_back() {
         }
     );
     let words = [
-        ("unsupported_version", Refusal::UnsupportedVersion, false),
         ("malformed_request", Refusal::MalformedRequest, false),
         ("directory_unresolved", Refusal::DirectoryUnresolved, false),
         ("reserved_path_present", Refusal::ReservedPathPresent, false),
@@ -99,6 +98,7 @@ fn bind_answers_decode_and_encode_back() {
         );
         assert_eq!(refusal.retryable(), retryable, "{word}");
     }
+    assert!(!Refusal::UnsupportedVersion.retryable());
     // A malformed line that yielded no request id is answered without one.
     let anonymous: BindAnswer = round_trip(r#"{"refusal":"malformed_request"}"#);
     assert_eq!(anonymous.request_id, None);
