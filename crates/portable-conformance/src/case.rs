@@ -949,6 +949,14 @@ impl BindCall {
             BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
                 return Err("reserved_path_present refuses an unmapped workspace alone".into());
             }
+            BindExpect::Bound { .. } | BindExpect::Refused(Refusal::DaemonBusy)
+                if declared.unavailable =>
+            {
+                return Err(
+                    "a Bind that passes the checks ahead of an unavailable store is refused with daemon_unreachable"
+                        .into(),
+                );
+            }
             _ => {}
         }
         if let BindExpect::Bound { version } = self.expect {
