@@ -7,7 +7,12 @@ import {
 
 let scriptedCallCounter = 0;
 
-/** Drives one Pi turn in which the mock provider calls `tool` once with `input`, and returns the provider-visible `tool_result` text. */
+/**
+ * Drives one Pi turn in which the mock provider calls `tool` once with `input`, and returns the provider-visible
+ * `tool_result` text. The call resets the mock's script and its captured requests first, so a caller reads what an
+ * earlier turn left before it starts the next, and runs the turns of one harness one after the other. It throws
+ * where Pi exits during the turn, never publishes the tool, or returns no result for the call.
+ */
 export async function runScriptedPiToolCall(
     pi: PiTestHarness,
     tool: string,
