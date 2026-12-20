@@ -15,7 +15,20 @@
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}},
+    {"find": {"gateway": "g", "query": "first", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "corrected", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
     {"find": {"gateway": "g", "query": "sierra", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "corrected", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["kept"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]

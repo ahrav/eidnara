@@ -3,6 +3,7 @@
 //! the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the decoded
 //! answers, the rule of the rows the contract serves and the budgeted calls.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +18,8 @@ use serde::de::DeserializeOwned;
 use crate::route::{CallFailed, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
-/// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at most, and stops with `scan_bound` at the next one.
+/// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
+/// most, and stops with `scan_bound` at the next one.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 const DECISION: &str = "decision";
@@ -55,7 +57,7 @@ pub(crate) struct Page {
     state: State,
     known_as_of: u64,
     pub(crate) rows: Vec<Row>,
-    truncated: bool,
+    pub(crate) truncated: bool,
 }
 
 #[derive(Deserialize)]
@@ -136,14 +138,14 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the contract serves the row: a memory-domain decision with a revision in `0..=MAX_REVISION`, a source kind
-    /// of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision
+    /// Whether the contract serves the row: a memory-domain decision with a revision in `0..=MAX_REVISION`, a source
+    /// kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision
     /// text fields of at most `MAX_TEXT_FIELD_BYTES` each.
     pub(crate) fn in_contract(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
-            && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
+            && revision_in_contract(object.source_revision)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
             && self.decision.as_ref().is_some_and(|decision| {
@@ -152,6 +154,18 @@ impl Row {
                     && text(&decision.payload.rationale)
             })
     }
+
+    /// The label Find and Read answer the row with: `inferred` for a row the read marks, and none for any other.
+    /// The read's mark does not say which caution the store holds the record under, so a stale or a disputed
+    /// record is answered `inferred` as well.
+    pub(crate) fn label(&self) -> Option<Label> {
+        self.labeled.then_some(Label::Inferred)
+    }
+}
+
+/// Whether a stored `source_revision` is a revision of the contract: `0..=MAX_REVISION`.
+pub(crate) fn revision_in_contract(source_revision: i64) -> bool {
+    u64::try_from(source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -169,6 +183,8 @@ pub(crate) enum Chain {
         head_id: String,
         /// The first id of the head's own chain: the record's current key, which Read names.
         head_first_id: String,
+        /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head.
+        head_revision: i64,
         head_live: bool,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
@@ -248,14 +264,30 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 
 /// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
 pub(crate) struct Budget<'a> {
-    pub(crate) deadline: Instant,
-    pub(crate) clock: &'a Clock,
+    deadline: Instant,
+    clock: &'a Clock,
     /// [`Budget::lose`] sets this mark when a call finds its connection ended.
-    pub(crate) lost: &'a AtomicBool,
+    lost: &'a AtomicBool,
 }
 
-impl Budget<'_> {
-    fn left(&self) -> Duration {
+impl<'a> Budget<'a> {
+    /// The one budget of a request received at `received` on `clock`, which ends `deadline_ms` later and marks
+    /// `lost` where a call finds its connection ended; `None` where the clock holds no such instant.
+    pub(crate) fn starting(
+        received: Instant,
+        deadline_ms: u32,
+        clock: &'a Clock,
+        lost: &'a AtomicBool,
+    ) -> Option<Self> {
+        let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
+        Some(Self {
+            deadline,
+            clock,
+            lost,
+        })
+    }
+
+    pub(crate) fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
@@ -277,11 +309,13 @@ impl Budget<'_> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past `scan_bound` such rows.
+/// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past
+/// `scan_bound` such rows.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a first page that is not read, and a daemon lost at any call, answer `unavailable`. `search` checks the
-/// budget before matching each row and after `keys` returns. On expiry, `search` returns empty results. The rows [`keys`] leaves out are not replaced from below the limit.
+/// budget before matching each row and after `keys` returns. On expiry, `search` returns empty results. The rows
+/// [`keys`] leaves out are not replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -295,32 +329,34 @@ pub(crate) async fn search<D: Daemon>(
     if terms.is_empty() {
         return (Vec::new(), COMPLETE);
     }
-    let Some(deadline) = received
-        .at
-        .checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
-    };
-    let budget = Budget {
-        deadline,
-        clock,
-        lost,
     };
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
     let mut cursor: Option<NextPage> = None;
+    let mut read_ids: HashSet<String> = HashSet::new();
+    let mut snapshot = None;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
-        let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
+        let page = page.filter(|page| {
+            page.follows(cursor.as_ref())
+                && page
+                    .rows
+                    .iter()
+                    .all(|row| read_ids.insert(row.object.object_id.clone()))
+        });
+        let Some(page) = page else {
             if cursor.is_none() {
                 return (Vec::new(), Coverage::Unavailable);
             }
             break Some(budget.gap());
         };
+        snapshot.get_or_insert(page.known_as_of);
         let last = page.rows.last().map(|row| NextPage {
             as_of: page.known_as_of,
             created_commit_seq: row.object.created_commit_seq,
@@ -352,7 +388,8 @@ pub(crate) async fn search<D: Daemon>(
         }
         cursor = last;
     };
-    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept).await else {
+    let snapshot = snapshot.unwrap_or(0);
+    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };
     let gap = gap.or(unkeyed);
@@ -391,6 +428,7 @@ fn decoded<T: DeserializeOwned>(
     keep: impl Fn(&T) -> bool,
 ) -> Result<Option<T>, Lost> {
     match answer {
+        Ok(_) if budget.left().is_zero() => Ok(None),
         Ok(body) => match serde_json::from_slice::<T>(&body) {
             Ok(value) if keep(&value) => Ok(Some(value)),
             _ if refuses_root(&body) => Err(Lost(())),
@@ -408,15 +446,17 @@ fn decoded<T: DeserializeOwned>(
 /// asked again in one request of their own, since the lookup's row total counts the ids asked beside them; a read
 /// at the tip of the heads by id, on the surface the scan read, tells which heads are served. That read is one call
 /// unless the heads pass the byte budget of one answer: a truncated answer is followed by a read of the heads it
-/// left out, while it served one, at the first answer's `known_as_of`. A memory the lookups leave no key for, whose first id is no key of the contract's
-/// length, whose head is another object or is not live or whose head no read serves is left out with the gap `read_interrupted`; a first
-/// lookup or a read of the heads that the daemon fails or that outlasts the budget leaves out all of them, with
-/// that gap or `deadline`, after the first cause met, and a call whose connection ends is [`Lost`].
+/// left out, while it served one, at the first answer's `known_as_of`. A memory the lookups leave no key for, whose
+/// first id is no key of the contract's length, whose head is another object or is not live or whose head no read
+/// serves is left out with the gap `read_interrupted`; a first lookup or a read of the heads that the daemon fails or
+/// that outlasts the budget leaves out all of them, with that gap or `deadline`, after the first cause met, and a
+/// call whose connection ends is [`Lost`].
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     kept: Vec<Memory>,
+    snapshot: u64,
 ) -> Result<(Vec<FindResult>, Option<Gap>), Lost> {
     if kept.is_empty() {
         return Ok((Vec::new(), None));
@@ -431,12 +471,16 @@ async fn keys<D: Daemon>(
     let unresolved: Vec<usize> = (0..chains.len())
         .filter(|&position| matches!(chains[position], Chain::Unresolved))
         .collect();
+    let mut retry_gap = None;
     if !unresolved.is_empty() {
         let again: Vec<&str> = unresolved.iter().map(|&position| ids[position]).collect();
-        if let Some(answers) = lookup(daemon, route, budget, &again).await? {
-            for (position, chain) in unresolved.into_iter().zip(answers) {
-                chains[position] = chain;
+        match lookup(daemon, route, budget, &again).await? {
+            Some(answers) => {
+                for (position, chain) in unresolved.into_iter().zip(answers) {
+                    chains[position] = chain;
+                }
             }
+            None => retry_gap = Some(budget.gap()),
         }
     }
     let mut gap = None;
@@ -457,10 +501,12 @@ async fn keys<D: Daemon>(
                     served: None,
                 });
             }
+            Chain::Unresolved if retry_gap.is_some() => {}
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
-    if !served(daemon, route, budget, &mut keyed).await? {
+    gap = gap.or(retry_gap);
+    if !served(daemon, route, budget, &mut keyed, snapshot).await? {
         let left_out = keyed.iter().any(|keyed| keyed.served == Some(None));
         let first = gap.or(left_out.then_some(Gap::ReadInterrupted));
         return Ok((Vec::new(), first.or(Some(budget.gap()))));
@@ -468,11 +514,11 @@ async fn keys<D: Daemon>(
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(Some(labeled)) => results.push(FindResult {
+            Some(Some(label)) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label: labeled.then_some(Label::Inferred),
+                label,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
         }
@@ -503,8 +549,9 @@ pub(crate) async fn lookup<D: Daemon>(
 struct Keyed {
     memory: Memory,
     first_id: String,
-    /// A read by id determines whether the daemon serves the head.
-    served: Option<Option<bool>>,
+    /// What a read by id says of the head: nothing yet, that the daemon no longer serves it as it was scanned, or
+    /// the label it is served with.
+    served: Option<Option<Option<Label>>>,
 }
 
 async fn served<D: Daemon>(
@@ -512,6 +559,7 @@ async fn served<D: Daemon>(
     route: &D::Route,
     budget: &Budget<'_>,
     keyed: &mut [Keyed],
+    snapshot: u64,
 ) -> Result<bool, Lost> {
     let mut as_of = None;
     loop {
@@ -527,10 +575,16 @@ async fn served<D: Daemon>(
             ids: &unread,
             as_of,
         };
-        let Some(heads) = page(daemon, route, budget, rows)
-            .await?
-            .filter(|heads| as_of.is_none_or(|as_of| as_of == heads.known_as_of))
-        else {
+        let asked: HashSet<&str> = unread.iter().copied().collect();
+        let Some(heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
+            let mut ids = HashSet::new();
+            as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
+                as_of == heads.known_as_of
+            }) && heads.rows.iter().all(|row| {
+                let id = row.object.object_id.as_str();
+                asked.contains(id) && ids.insert(id)
+            })
+        }) else {
             return Ok(false);
         };
         as_of = Some(heads.known_as_of);
@@ -542,7 +596,7 @@ async fn served<D: Daemon>(
             };
             let revision = u64::try_from(head.object.source_revision);
             let same = head.in_contract() && revision == Ok(keyed.memory.revision);
-            keyed.served = Some(same.then_some(head.labeled));
+            keyed.served = Some(same.then(|| head.label()));
             progressed = true;
         }
         if !heads.truncated || !progressed {

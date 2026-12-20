@@ -136,6 +136,14 @@ fn heads_page(ids: &[&str], truncated: bool) -> Step {
     step
 }
 
+/// `step` answered whole, but only once its time limit has passed.
+fn late(step: Step) -> Step {
+    Step {
+        took: Duration::MAX,
+        ..step
+    }
+}
+
 /// A read of heads that fails.
 fn heads_failed() -> Step {
     Step {
@@ -191,6 +199,10 @@ impl Scripted {
         assert_eq!(step.kind, kind, "the script orders another call: {call:?}");
         if let (Some(asks), Call::Chain(ids, _) | Call::Heads(ids, _, _)) = (&step.asks, &call) {
             assert_eq!(asks, ids, "the script answers other ids: {call:?}");
+        }
+        if step.took == Duration::MAX {
+            self.clock.pass(limit);
+            return Ok(serde_json::to_vec(&step.body.unwrap()).unwrap());
         }
         if step.took >= limit {
             self.clock.pass(limit);
@@ -566,7 +578,8 @@ async fn no_term_reads_no_row_and_no_match_is_complete() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
-/// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends the scan with
+/// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends
+/// the scan with
 /// `scan_bound`, also where it holds `limit` rows that match every term and one such row lies past the bound, which
 /// is not ranked; a scan whose rows of the memory all fall within the bound is `complete`.
 #[tokio::test]
@@ -881,6 +894,22 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     );
     fixture.calls();
 
+    // For an unrecognized chain state, `find` sends one chain lookup, omits the affected id, and reports partial
+    // coverage with `read_interrupted`.
+    let mut pending = chains(&["unresolved", "m-3"]);
+    pending.as_mut().unwrap()["chains"][0] = json!({"state": "pending"});
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, pending),
+        heads(0, &["m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    assert_eq!(fixture.calls().len(), 3);
+
     // A first id outside a key's 1 to 512 bytes is no key of the contract.
     let unkeyable = ["no-key", "short-key", "long-key", "max-key", "m-2"];
     let rows_of = |ids: &[&str]| {
@@ -1157,15 +1186,10 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
         "a dead head, and a head that is another object, are not read"
     );
     let moved = vec![memory(4, "moved", "alpha"), memory(3, "m-3", "alpha")];
-    let mut successor = heads(0, &["m-3"]);
-    let served = successor.body.as_mut().unwrap()["rows"]
-        .as_array_mut()
-        .unwrap();
-    served.push(memory(50, "moved-head", "beta"));
     fixture.script(vec![
         read(0, page(moved, false)),
         lookup(0, &["moved", "m-3"]),
-        successor,
+        heads(0, &["m-3"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(
@@ -1536,15 +1560,27 @@ fn chain_to(head_id: &str, key: &str, live: bool) -> Option<Value> {
     }))
 }
 
+/// [`chain_to`] a live head whose stored revision is `revision`.
+fn chain_at(head_id: &str, key: &str, revision: i64) -> Option<Value> {
+    let mut body = chain_to(head_id, key, true);
+    body.as_mut().unwrap()["chains"][0]["head_revision"] = json!(revision);
+    body
+}
+
 /// One `kernel.chain` entry in the state `state`, such as `absent`, `unresolved` or a word the gateway does not know.
 fn chain_state(state: &str) -> Option<Value> {
     Some(json!({"chains": [{"state": state}], "state": {"kind": "available"}}))
 }
 
-/// The read of one head that serves `rows`.
+/// The read of one head that serves `rows` on a complete page.
 fn head_rows(rows: Vec<Value>) -> Step {
+    head_page(rows, false)
+}
+
+/// The read of one head that serves `rows` on a page that is `truncated` as given.
+fn head_page(rows: Vec<Value>, truncated: bool) -> Step {
     Step {
-        body: page(rows, false),
+        body: page(rows, truncated),
         asks: None,
         ..heads(0, &[])
     }
@@ -1646,9 +1682,10 @@ async fn denied_reads_send_nothing_to_the_daemon() {
 }
 
 /// K8, IS2: the head is read before keys or revisions are compared. The current key at the head's revision
-/// answers the head's text and provenance from that read; another revision, and another key at the head's own
-/// number, answer `changed` with the current pair. A key that leads nowhere answers `missing` from one lookup,
-/// and so does a head the lookup reports as not live, which is never read; a served head that is no memory the
+/// answers the head's text and provenance from that read, also from a truncated page that holds the head's row;
+/// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that
+/// leads nowhere answers `missing` from one lookup, and so does a head the lookup reports as not live or at a
+/// revision outside the contract's range, which is never read; a served head that is no memory the
 /// contract serves answers `missing` whatever revision the request holds, so it never names a revision.
 #[tokio::test]
 async fn a_read_compares_only_after_the_head_is_read() {
@@ -1664,7 +1701,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
     }));
     let cases = [
-        ("current", 3, content),
+        ("current", 3, content.clone()),
         ("current", 2, changed("current", 3)),
         ("alias", 3, changed("current", 3)),
         ("alias", 4, changed("current", 3)),
@@ -1680,6 +1717,18 @@ async fn a_read_compares_only_after_the_head_is_read() {
         assert_eq!(answer, expected, "{key} at {revision}");
         assert_eq!(fixture.calls(), [lookup(key), read_head.clone()]);
     }
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", true)),
+        head_page(vec![head("h-1", 3)], true),
+    ]);
+    let read = fixture
+        .read(&read_request(&handle, "current", 3, 1000))
+        .await;
+    assert_eq!(
+        read, content,
+        "a truncated page that holds the head's row answers from the row"
+    );
+    assert_eq!(fixture.calls(), [lookup("current"), read_head.clone()]);
 
     fixture.script(vec![chain(0, chain_state("absent"))]);
     let missing = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
@@ -1702,6 +1751,32 @@ async fn a_read_compares_only_after_the_head_is_read() {
         [lookup("k"), lookup("k")],
         "neither is read"
     );
+    // A head whose stored revision lies outside the contract's range is answered from the lookup alone: the script
+    // orders no read, so a Read that reads the head first, and could then answer `unavailable` for a page that
+    // omits it, fails here.
+    for revision in [MAX_REVISION as i64 + 1, i64::MAX, -1] {
+        for requested in [3, MAX_REVISION] {
+            fixture.script(vec![chain(0, chain_at("h-1", "current", revision))]);
+            let request = read_request(&handle, "current", requested, 1000);
+            let read = fixture.read(&request).await;
+            assert_eq!(read, missing, "a head at revision {revision}");
+            assert_eq!(fixture.calls(), [lookup("current")], "it is not read");
+        }
+    }
+    let highest = MAX_REVISION as i64;
+    fixture.script(vec![
+        chain(0, chain_at("h-1", "current", highest)),
+        head_rows(vec![head("h-1", highest)]),
+    ]);
+    let request = read_request(&handle, "current", MAX_REVISION, 1000);
+    let read = fixture.read(&request).await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        read["revision"],
+        json!(MAX_REVISION),
+        "the highest revision"
+    );
+    fixture.calls();
     let longest = "k".repeat(512);
     fixture.script(vec![
         chain(0, chain_to("h-1", &longest, true)),
@@ -1802,7 +1877,7 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
 
     fixture.script(vec![
         chain(0, chain_to("h-1", "k", true)),
-        head_rows(vec![head("other", 3)]),
+        head_rows(vec![]),
         chain(0, chain_to("h-2", "k", true)),
         head_rows(vec![head("h-2", 4)]),
     ]);
@@ -1810,7 +1885,7 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
     assert_eq!(
         read,
         changed("k", 4),
-        "a row of another id is no row of the head"
+        "a head corrected since the lookup is answered from the new state"
     );
     assert_eq!(
         fixture.calls(),
@@ -1949,7 +2024,9 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
 
 /// PC4, PC5: Read answers `unavailable` for a lookup that passes its bounds, a daemon lost at any of its calls
 /// (the lookups, the head's read and the moved head's read), a call the daemon fails, an answer that holds no
-/// page or chain, a chain state the gateway does not know, and a budget that ends; each call takes what is left of
+/// page or chain, a head's page that is truncated and holds no row or that a read of one id cannot give (a row of
+/// another id alone or beside the head's, two rows of the head, a truncated page of other ids), a chain state the
+/// gateway does not know, and a budget that ends; each call takes what is left of
 /// the budget as its limit, and no call is sent with no time left.
 #[tokio::test]
 async fn a_read_that_cannot_answer_is_unavailable() {
@@ -1965,14 +2042,35 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, None)],
         vec![chain(0, not_available.clone())],
         vec![chain(0, chains(&["a", "b"]))],
-        vec![resolved(), lost(Kind::Heads)],
+        vec![resolved(), heads_page(&[], true)],
+        vec![resolved(), head_rows(vec![head("other", 1)])],
         vec![
             resolved(),
-            Step {
-                asks: None,
-                ..heads_failed()
-            },
+            head_rows(vec![head("h-1", 1), head("other", 1)]),
         ],
+        vec![
+            resolved(),
+            head_rows(vec![head("other", 1), head("h-1", 1)]),
+        ],
+        vec![resolved(), head_rows(vec![head("h-1", 1), head("h-1", 1)])],
+        vec![
+            resolved(),
+            head_page(vec![head("other-1", 1), head("other-2", 1)], true),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            head_rows(vec![head("h-1", 1)]),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            heads_page(&[], true),
+        ],
+        vec![resolved(), lost(Kind::Heads)],
+        vec![resolved(), heads_failed()],
         vec![
             resolved(),
             Step {
@@ -2037,6 +2135,54 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(read, unavailable, "a read that outlasts the budget");
     fixture.calls();
+
+    // The clock moves 1 ms at each reading, and Read reads it at its receipt, before each call and behind each
+    // answer. A head's answer that arrives inside its limit and leaves the clock at the deadline answers
+    // `unavailable`; one millisecond sooner it answers content. The calls' limits show that each answer arrived
+    // in time, so the outcome is the final check's and not a failed call's.
+    fixture
+        .double
+        .clock
+        .tick_ns
+        .store(1_000_000, Ordering::SeqCst);
+    for (head_ms, outcome) in [(595, "unavailable"), (594, "content")] {
+        fixture.script(vec![
+            chain(400, chain_to("h-1", "k", true)),
+            Step {
+                took: limit_ms(head_ms),
+                ..head_rows(vec![head("h-1", 1)])
+            },
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+        assert_eq!(
+            read["outcome"], outcome,
+            "a head's answer after {head_ms} ms"
+        );
+        assert_eq!(
+            fixture.calls(),
+            [
+                Call::Chain(vec!["k".to_owned()], limit_ms(999)),
+                Call::Heads(vec!["h-1".to_owned()], None, limit_ms(597)),
+            ],
+            "the head's answer arrived inside its limit"
+        );
+    }
+    // The same holds for an answer the lookup alone decides: `missing` is no answer at the deadline.
+    for (lookup_ms, outcome) in [(997, "unavailable"), (996, "missing")] {
+        fixture.script(vec![chain(lookup_ms, chain_state("absent"))]);
+        let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+        assert_eq!(
+            read,
+            word(outcome),
+            "a lookup's answer after {lookup_ms} ms"
+        );
+        assert_eq!(
+            fixture.calls(),
+            [Call::Chain(vec!["k".to_owned()], limit_ms(999))],
+            "the lookup's answer arrived inside its limit"
+        );
+    }
+    fixture.double.clock.tick_ns.store(0, Ordering::SeqCst);
 
     let at = fixture.double.clock.now() - limit_ms(1000);
     let answer: ReadAnswer = fixture
@@ -2130,4 +2276,71 @@ async fn a_reserved_path_that_appears_during_the_open_refuses_the_bind() {
     std::fs::remove_dir(&probe).unwrap();
     fixture.bind(&request).await;
     assert_eq!(fixture.calls(), [Call::Open, Call::Open]);
+}
+
+/// A daemon answer that breaks the scan's rules is no answer: an object id read twice in one scan fails its page
+/// (C30); a read of the heads that serves an id twice or one it was not asked for, or that stands at a state older
+/// than the scan's, fails (C52, C51); a body that arrives after the budget ended counts as none, so a late first page
+/// is `unavailable` (C38); and a second chain lookup that outlasts the budget answers `deadline` (C44).
+#[tokio::test]
+async fn answers_that_break_the_scans_rules_are_no_answers() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    fixture.script(vec![
+        first(),
+        read(0, page(vec![memory(5, "m-9", "alpha")], false)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-9")], partial("read_interrupted")),
+        "an id read twice"
+    );
+    fixture.calls();
+
+    let one = || read(0, page(vec![memory(9, "m-9", "alpha")], false));
+    let twice = edited(vec![memory(50, "m-9", "h"), memory(50, "m-9", "h")], |_| ());
+    let stranger = edited(vec![memory(50, "m-9", "h"), memory(50, "m-8", "h")], |_| ());
+    let older = edited(vec![memory(50, "m-9", "h")], |body| {
+        body["known_as_of"] = json!(80)
+    });
+    for (why, heads_body) in [("twice", twice), ("not asked", stranger), ("older", older)] {
+        let mut heads_step = heads(0, &["m-9"]);
+        heads_step.body = heads_body;
+        fixture.script(vec![one(), lookup(0, &["m-9"]), heads_step]);
+        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+        assert_eq!(
+            found,
+            answer(vec![], partial("read_interrupted")),
+            "a head {why}"
+        );
+        fixture.calls();
+    }
+
+    fixture.script(vec![late(one())]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![], outcome("unavailable")),
+        "a late first page"
+    );
+    fixture.calls();
+
+    let busy = vec![memory(9, "busy", "alpha")];
+    let mut retry = lookup(0, &["busy"]);
+    retry.took = Duration::from_millis(5_000);
+    fixture.script(vec![
+        read(0, page(busy, false)),
+        chain(0, chains(&["unresolved"])),
+        retry,
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![], partial("deadline")),
+        "a retry past the budget"
+    );
 }

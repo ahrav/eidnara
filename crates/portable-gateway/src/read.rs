@@ -4,17 +4,15 @@
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use portable_contract::{
-    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
-};
+use portable_contract::{KEY_BYTES, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope};
 
-use crate::find::{Budget, Chain, Clock, Row, lookup, page};
+use crate::find::{Budget, Chain, Clock, Row, lookup, page, revision_in_contract};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
-/// at `received`.
+/// at `received`. If the budget has ended when `answer` returns, `read` returns `ReadOutcome::Unavailable`.
 pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -23,25 +21,21 @@ pub(crate) async fn read<D: Daemon>(
     request: &ReadRequest,
     received: Instant,
 ) -> ReadOutcome {
-    let Some(deadline) = received.checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let Some(budget) = Budget::starting(received, request.deadline_ms, clock, lost) else {
         return ReadOutcome::Unavailable;
-    };
-    let budget = Budget {
-        deadline,
-        clock,
-        lost,
     };
     answer(daemon, route, &budget, request)
         .await
+        .filter(|_| !budget.left().is_zero())
         .unwrap_or(ReadOutcome::Unavailable)
 }
 
-/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns no row is looked up
-/// once more: the same head answers `missing`, and a head that moved is read and answered from its row under the
-/// current key that lookup names. Where the moved head's read returns no row either, a third lookup decides by the
-/// same rule: the moved head again, or no live head, answers `missing`, from one state; another live head answers
-/// `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns a complete page with no
+/// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
+/// row under the current key that lookup names. Where the moved head's read returns no row either, a third lookup
+/// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
+/// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup.
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -79,8 +73,10 @@ async fn answer<D: Daemon>(
     (again == moved).then_some(ReadOutcome::Missing)
 }
 
-/// The row of `head_id` as a read by id at the tip serves it: `None` where Read answers `unavailable`, and
-/// `Some(None)` where the read returns no row of that id.
+/// `head_row` reads `head_id` at the tip. `Some(None)` means a complete page holds no row. Read answers
+/// `unavailable` on an outer `None`: the read failed, outlasted the budget or lost the daemon, its answer holds no
+/// page, a truncated page holds no row, or the page holds what a read of one id cannot give, a row of another id
+/// or more than one row, and so is no evidence of the head.
 async fn head_row<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -88,7 +84,7 @@ async fn head_row<D: Daemon>(
     head_id: &str,
 ) -> Option<Option<Row>> {
     let heads = [head_id];
-    let rows = page(
+    let page = page(
         daemon,
         route,
         budget,
@@ -98,14 +94,19 @@ async fn head_row<D: Daemon>(
         },
     )
     .await
-    .ok()??
-    .rows;
-    Some(rows.into_iter().find(|row| row.object.object_id == head_id))
+    .ok()??;
+    let mut rows = page.rows.into_iter();
+    match (rows.next(), rows.next()) {
+        (Some(row), None) if row.object.object_id == head_id => Some(Some(row)),
+        (None, _) if !page.truncated => Some(None),
+        _ => None,
+    }
 }
 
 /// What one lookup of a key gives.
 enum Resolved {
-    /// The key leads to no record, or to a head that is not live or whose key passes the contract's bound.
+    /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
+    /// revision lies outside the contract's range.
     Missing,
     /// The key leads to the live head `head_id`, whose own chain's first id is `current_key`.
     Head {
@@ -128,12 +129,17 @@ async fn resolve<D: Daemon>(
         Chain::Resolved {
             head_id,
             head_first_id,
+            head_revision,
             head_live: true,
             ..
-        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => Some(Resolved::Head {
-            head_id,
-            current_key: head_first_id,
-        }),
+        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
+            && revision_in_contract(head_revision) =>
+        {
+            Some(Resolved::Head {
+                head_id,
+                current_key: head_first_id,
+            })
+        }
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
     }
@@ -144,7 +150,7 @@ async fn resolve<D: Daemon>(
 /// another revision; else the content of that same row.
 fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
     let revision = u64::try_from(row.object.source_revision).ok();
-    let label = row.labeled.then_some(Label::Inferred);
+    let label = row.label();
     let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
