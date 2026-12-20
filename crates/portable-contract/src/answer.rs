@@ -350,8 +350,8 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The source's results are its entries of the provider's one ranking of the served visible records of
-    /// every requested source, as it ranked them, within the request's limit.
+    /// No served visible record of the source that the provider's ranking of all of them, beside the other
+    /// sources' records as it ranked those, places within the request's limit is left out.
     Complete {
         #[serde(deserialize_with = "word")]
         freshness: Freshness,
