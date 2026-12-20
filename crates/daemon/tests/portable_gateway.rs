@@ -714,7 +714,8 @@ fn assert_no_git_above(tree: &Path) {
 /// ID2: a workspace mapped to a directory reaches the project a plugin binds there: the nearest directory at or
 /// above the directory's real path that holds `.git` as a directory, a file or a link to a directory, past a `.git`
 /// link whose target is absent, or the real path itself where no `.git` stands at or above it. A real path that is
-/// not UTF-8 binds its root where that root is. Two workspaces at one root seed under sessions of their own.
+/// not UTF-8 is refused with nothing written, also where the root above it is UTF-8. Two workspaces at one root
+/// seed under sessions of their own.
 #[tokio::test]
 async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let daemon = Daemon::start().await;
@@ -741,7 +742,7 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     std::fs::create_dir_all(live_link_repo.join("sub")).unwrap();
     std::os::unix::fs::symlink(dir_repo.join(".git"), live_link_repo.join(".git")).unwrap();
 
-    let mut cases = vec![
+    let cases = vec![
         ("at-root", nested.clone(), nested.clone()),
         ("dir", dir_repo.join("a/b"), dir_repo.clone()),
         ("symlinked", file_repo.join("link-to-b"), dir_repo.clone()),
@@ -759,13 +760,6 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
             live_link_repo.clone(),
         ),
     ];
-    #[cfg(target_os = "linux")]
-    {
-        let not_utf8 = dir_repo.join(std::ffi::OsStr::from_bytes(b"not-utf8-\xff"));
-        std::fs::create_dir(&not_utf8).unwrap();
-        std::os::unix::fs::symlink(&not_utf8, tree.join("to-not-utf8")).unwrap();
-        cases.push(("not-utf8", tree.join("to-not-utf8"), dir_repo.clone()));
-    }
     let statement = put("m", "seeded in a mapped workspace");
     let mut seeded_ids = std::collections::BTreeMap::new();
     for (case, directory, root) in cases {
@@ -822,20 +816,29 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     .expect("the same names under another root write another memory");
     assert_ne!(mapped_seed.object_id, unmapped_seed.object_id);
 
-    // A checkout whose own root is not UTF-8 is no route root the daemon takes, so its directory is refused.
+    // A starting directory whose real path is not UTF-8 is refused, in Bind and in a seed, which writes nothing:
+    // a directory with such a name beneath a checkout whose root is UTF-8, and a checkout beneath it whose own
+    // root is not. The plugins read such a path with each invalid part replaced, so the two could name two roots.
     #[cfg(target_os = "linux")]
     {
-        let checkout = dir_repo.join(std::ffi::OsStr::from_bytes(b"not-utf8-\xff/checkout-\xfe"));
+        let not_utf8 = dir_repo.join(std::ffi::OsStr::from_bytes(b"not-utf8-\xff"));
+        let checkout = not_utf8.join(std::ffi::OsStr::from_bytes(b"checkout-\xfe"));
         std::fs::create_dir_all(checkout.join(".git")).unwrap();
         std::fs::create_dir_all(checkout.join("sub")).unwrap();
+        std::os::unix::fs::symlink(&not_utf8, tree.join("to-not-utf8")).unwrap();
         std::os::unix::fs::symlink(checkout.join("sub"), tree.join("to-checkout")).unwrap();
-        let request = mapped("b-1", "ws-not-utf8", &tree.join("to-checkout"));
-        let answer = daemon.gateway().bind(&request).await;
-        assert_eq!(refusal_of(&answer), Refusal::DirectoryUnresolved);
-        assert_eq!(
-            seed(&config, &request, &statement).await,
-            Err(SeedError::Refused(Refusal::DirectoryUnresolved))
-        );
+        let tip = daemon.tip().await;
+        for link in ["to-not-utf8", "to-checkout"] {
+            let request = mapped("b-1", "ws-not-utf8", &tree.join(link));
+            let answer = daemon.gateway().bind(&request).await;
+            assert_eq!(refusal_of(&answer), Refusal::DirectoryUnresolved, "{link}");
+            assert_eq!(
+                seed(&config, &request, &statement).await,
+                Err(SeedError::Refused(Refusal::DirectoryUnresolved)),
+                "{link}"
+            );
+        }
+        assert_eq!(daemon.tip().await, tip, "a refused seed writes nothing");
     }
 }
 

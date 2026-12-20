@@ -123,8 +123,10 @@ impl<'a> Identity<'a> {
 }
 
 /// The project root a plugin started in `directory` binds, or `None` where the gateway binds none: the directory
-/// does not resolve to a directory, its root is not UTF-8, as the daemon's routes take it, or its real path or its
-/// root is the home directory's real path.
+/// does not resolve to a directory, its real path is not UTF-8, or its real path or its root is the home
+/// directory's real path. The plugins read a path that is not UTF-8 with each invalid part replaced, so they and
+/// the gateway could name two roots for it; the root, which lies at or above the real path, is then UTF-8 too, as
+/// the daemon's routes take it.
 ///
 /// A `..` component is applied to the spelling before any link is followed, as the plugins' `path.resolve` does
 /// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
@@ -145,12 +147,12 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
     if !real.is_dir() {
         return None;
     }
+    real.to_str()?;
     let root = real
         .ancestors()
         .find(|candidate| candidate.join(".git").exists())
         .unwrap_or(&real)
         .to_path_buf();
-    root.to_str()?;
     let home = home.and_then(|home| std::fs::canonicalize(home).ok());
     if home.is_some_and(|home| home == real || home == root) {
         return None;
