@@ -70,7 +70,7 @@ pub(crate) enum Identity<'a> {
 
 impl<'a> Identity<'a> {
     /// Reads the statement. A workspace, principal or host session outside its bounds is malformed, and so is
-    /// `existing_project` other than `true`, without `directory`, or with a directory that is not absolute, holds
+    /// `existing_project` without `directory`, or with a directory that is not absolute, holds
     /// a NUL or passes its bound: the contract crate's decoding refuses each, and a request built in code is held
     /// to the same rules, so an identity no decoded Bind reaches is never derived, and a relative directory never
     /// resolves against the process's working directory.
@@ -88,8 +88,8 @@ impl<'a> Identity<'a> {
             return Err(Refusal::MalformedRequest);
         }
         match (request.existing_project, request.directory.as_deref()) {
-            (None, _) => Ok(Self::Unmapped(&request.workspace)),
-            (Some(true), Some(directory))
+            (false, _) => Ok(Self::Unmapped(&request.workspace)),
+            (true, Some(directory))
                 if directory.starts_with('/')
                     && !directory.contains('\0')
                     && directory.len() <= MAX_DIRECTORY_BYTES =>
