@@ -3,6 +3,7 @@
 //! the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the decoded
 //! answers, the rule of the rows the contract serves and the budgeted calls.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -245,10 +246,12 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .collect()
 }
 
-/// The time a Find has left at the clock's present instant.
+/// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
 pub(crate) struct Budget<'a> {
     pub(crate) deadline: Instant,
     pub(crate) clock: &'a Clock,
+    /// Set where a call finds the daemon [`Lost`].
+    pub(crate) lost: &'a AtomicBool,
 }
 
 impl Budget<'_> {
@@ -277,6 +280,7 @@ pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
+    lost: &AtomicBool,
     request: &FindRequest,
     received: Received,
     scan_bound: usize,
@@ -291,7 +295,11 @@ pub(crate) async fn search<D: Daemon>(
     else {
         return (Vec::new(), Coverage::Unavailable);
     };
-    let budget = Budget { deadline, clock };
+    let budget = Budget {
+        deadline,
+        clock,
+        lost,
+    };
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
@@ -348,8 +356,9 @@ pub(crate) async fn search<D: Daemon>(
     (results, gap.map_or(COMPLETE, partial))
 }
 
-/// The daemon was lost during a Find: a call's connection ended while the budget lasted, or the daemon no longer accepts the route's root. The whole Find then answers
-/// `unavailable`, on a later call as on the first.
+/// The daemon was lost during a Find or a Read: a call's connection ended while the budget lasted, or the daemon no
+/// longer accepts the route's root. The whole Find or Read then answers `unavailable`, on a later call as on the
+/// first, and the gateway is marked lost, so its process exits behind the answer.
 pub(crate) struct Lost;
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
@@ -369,21 +378,25 @@ pub(crate) async fn page<D: Daemon>(
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection ended
-/// with time left.
+/// with time left or whose root the daemon refuses, which marks the budget's gateway lost.
 fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
     keep: impl Fn(&T) -> bool,
 ) -> Result<Option<T>, Lost> {
-    match answer {
+    let lost = match answer {
         Ok(body) => match serde_json::from_slice::<T>(&body) {
-            Ok(value) if keep(&value) => Ok(Some(value)),
-            _ if refuses_root(&body) => Err(Lost),
-            _ => Ok(None),
+            Ok(value) if keep(&value) => return Ok(Some(value)),
+            _ => refuses_root(&body),
         },
-        Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(Lost),
-        Err(_) => Ok(None),
+        Err(CallFailed::Unanswered) => !budget.left().is_zero(),
+        Err(CallFailed::Answered) => false,
+    };
+    if lost {
+        budget.lost.store(true, Ordering::Relaxed);
+        return Err(Lost);
     }
+    Ok(None)
 }
 
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its

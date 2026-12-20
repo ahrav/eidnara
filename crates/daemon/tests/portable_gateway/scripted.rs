@@ -16,8 +16,11 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, REJECTED_APPROACH, ReadAnswer, ReadRequest,
+    Request,
 };
-use portable_gateway::{CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Unreachable};
+use portable_gateway::{
+    CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable, serve,
+};
 use serde_json::{Value, json};
 
 use super::{bind_request, handle_of};
@@ -1381,6 +1384,67 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         found,
         answer(vec![result("m-9")], partial("read_interrupted"))
     );
+}
+
+/// K9 through `serve`: a Find or a Read whose call finds the connection ended, or the route's root refused, answers
+/// `unavailable`, and `serve` returns `Lost` behind that answer without reading the line after it; a call the
+/// daemon answers with an error, or one that outlasts its limit, leaves the connection standing, and the line
+/// after it is served.
+#[tokio::test]
+async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
+    let found = Request::Find(find_request("h", "alpha", 2, 1000));
+    let read_line = Request::Read(read_request("h", "m-1", 1, 1000));
+    let unknown = Request::Read(read_request("not-the-handle", "m-1", 1, 1000));
+    let refused_root = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    let cases = [
+        (&found, lost(Kind::Read), Served::Lost),
+        (&read_line, lost(Kind::Chain), Served::Lost),
+        (&found, read(0, Some(refused_root)), Served::Lost),
+        (&found, read(0, None), Served::Ended),
+        (&found, read(5000, None), Served::Ended),
+        (&read_line, chain(0, None), Served::Ended),
+    ];
+    for (request, step, ended) in cases {
+        let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+        fixture.calls();
+        fixture.script(vec![step]);
+        let line = |request: &Request| {
+            let mut value = serde_json::to_value(request).unwrap();
+            for body in value.as_object_mut().unwrap().values_mut() {
+                if body["handle"] == "h" {
+                    body["handle"] = json!(handle);
+                }
+            }
+            format!("{value}\n")
+        };
+        let input = line(request) + &line(&unknown);
+        let mut output = Vec::new();
+        let served = serve(
+            &mut fixture.gateway,
+            input.as_bytes(),
+            &mut output,
+            std::io::sink(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(served, ended, "{input}");
+        let answers: Vec<Value> = output
+            .split(|&byte| byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect();
+        let (member, unavailable) = match request {
+            Request::Find(_) => (
+                "sources",
+                json!([{"source": "memory", "outcome": "unavailable"}]),
+            ),
+            _ => ("outcome", json!("unavailable")),
+        };
+        assert_eq!(answers[0][member], unavailable, "{input}");
+        let served_after = usize::from(ended == Served::Ended);
+        assert_eq!(answers.len(), 1 + served_after, "{input}");
+        assert_eq!(fixture.calls().len(), 1, "{input}");
+    }
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`.

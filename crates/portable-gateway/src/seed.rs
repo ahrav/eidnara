@@ -3,14 +3,16 @@
 //! write.
 
 use std::fmt;
+use std::path::Path;
 
-use portable_contract::{BindRequest, MAX_REVISION, Refusal};
+use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::identity::tagged_digest;
 use crate::route::{self, Failure, Route, Wire};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -114,6 +116,28 @@ pub enum SeedError {
     Rejected(String),
     /// The commit may have taken effect; sending the statement again replays it.
     Unknown(String),
+}
+
+impl fmt::Display for SeedError {
+    /// The refusal word as the contract spells it, the daemon's words, or the client's code, with what each
+    /// tells the caller.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(refusal) => {
+                let word = serde_json::to_value(refusal).unwrap_or(Value::Null);
+                write!(
+                    f,
+                    "refused with {}; nothing was sent",
+                    word.as_str().unwrap_or("an unknown word")
+                )
+            }
+            Self::Rejected(words) => write!(f, "rejected ({words}); nothing was written"),
+            Self::Unknown(code) => write!(
+                f,
+                "outcome unknown ({code}); sending the statement again replays it"
+            ),
+        }
+    }
 }
 
 /// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, and
@@ -267,4 +291,144 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
         word("kind"),
         word("reason")
     )))
+}
+
+/// The file whose presence in the data root's managed directory lets the seeding mode act.
+pub const SEEDING_MARKER: &str = "portable-seeding.marker";
+
+/// The principal and the writer of every statement of the seeding mode. Every principal of a workspace reads the
+/// workspace's whole memory, so a Bind of any principal reads what the mode writes.
+const SEED_PRINCIPAL: &str = "portable-seeder";
+
+/// The host session of every statement of the seeding mode, and its Bind's request id.
+const SEED_SESSION: &str = "portable-seed";
+
+/// The word of a statement refused for want of the marker file.
+const NO_MARKER: &str = "seeding_marker_absent";
+
+/// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`. A link of that name does not count; a
+/// link among the directories above it reaches no daemon either, since the internal client opens each directory
+/// on the way to the connection file without following a link.
+fn marked(managed_dir: &Path) -> bool {
+    std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
+        .is_ok_and(|metadata| metadata.is_file())
+}
+
+/// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
+/// such as
+///
+/// ```json
+/// {"workspace":"ws-1","write":{"put":{"name":"first","memory":{"category":"FACT","summary":"text",
+///  "rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+/// ```
+///
+/// with `directory` and `existing_project` beside `workspace` as Bind takes them, and `correct` with a
+/// `predecessor` and a `memory`, or `retire` with a `memory`, in place of `put`; a predecessor and a retired memory
+/// are an object id and a revision, as [`Written`] encodes. It holds memory text, so it has no `Debug`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedLine {
+    workspace: String,
+    directory: Option<String>,
+    #[serde(default)]
+    existing_project: bool,
+    write: SeedWrite,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum SeedWrite {
+    Put {
+        name: String,
+        memory: SeedText,
+    },
+    Correct {
+        predecessor: Written,
+        memory: SeedText,
+    },
+    Retire {
+        memory: Written,
+    },
+}
+
+/// A memory's text and the names its writer gives it, as [`SeedMemory`] holds them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SeedText {
+    category: String,
+    summary: String,
+    rationale: String,
+    source_kind: String,
+    lineage: String,
+}
+
+impl SeedText {
+    fn memory(&self) -> SeedMemory<'_> {
+        SeedMemory {
+            category: &self.category,
+            summary: &self.summary,
+            rationale: &self.rationale,
+            source_kind: &self.source_kind,
+            lineage: &self.lineage,
+        }
+    }
+}
+
+impl SeedLine {
+    /// The statement `text` encodes, or the reason it encodes none: the kind of the decoding error and its place,
+    /// and no part of `text`, which can hold memory text.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        serde_json::from_str(text).map_err(|error| {
+            format!(
+                "the statement does not decode: a {:?} error at line {} column {}",
+                error.classify(),
+                error.line(),
+                error.column()
+            )
+        })
+    }
+
+    /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
+    /// as, where the marker file [`SEEDING_MARKER`] stands in `managed_dir`, the managed directory under the data
+    /// root. Without it nothing is sent, and the statement is rejected with `seeding_marker_absent`.
+    pub async fn seed(
+        &self,
+        config: &GatewayConfig,
+        managed_dir: &Path,
+    ) -> Result<Written, SeedError> {
+        if !marked(managed_dir) {
+            return Err(SeedError::Rejected(NO_MARKER.to_owned()));
+        }
+        let bind = BindRequest {
+            request_id: SEED_SESSION.to_owned(),
+            versions: vec![CONTRACT_VERSION],
+            workspace: self.workspace.clone(),
+            principal: SEED_PRINCIPAL.to_owned(),
+            host_session: SEED_SESSION.to_owned(),
+            sources: vec![MEMORY_SOURCE.to_owned()],
+            operations: Vec::new(),
+            directory: self.directory.clone(),
+            existing_project: self.existing_project,
+        };
+        let statement = match &self.write {
+            SeedWrite::Put { name, memory: text } => SeedStatement::Put {
+                name,
+                memory: text.memory(),
+                writer: SEED_PRINCIPAL,
+            },
+            SeedWrite::Correct {
+                predecessor,
+                memory: text,
+            } => SeedStatement::Correct {
+                predecessor,
+                memory: text.memory(),
+                writer: SEED_PRINCIPAL,
+            },
+            SeedWrite::Retire { memory } => SeedStatement::Retire {
+                memory,
+                writer: SEED_PRINCIPAL,
+            },
+        };
+        seed(config, &bind, &statement).await
+    }
 }

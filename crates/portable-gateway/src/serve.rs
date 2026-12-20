@@ -1,23 +1,19 @@
 //! The gateway as a process: [`serve`] reads request lines from a reader, writes one answer line for each to a
-//! writer and one diagnostic line for each answer to another; and [`SeedLine`], the one statement of the seeding
-//! mode, which a process takes from its arguments and never from its input.
+//! writer and one diagnostic line for each answer to another.
 
 use std::io::{self, BufRead, Write};
-use std::path::Path;
 
 use portable_contract::{
-    BindBody, BindRequest, CONTRACT_VERSION, FindBody, MAX_LINE_BYTES, Malformed, ReadBody,
-    Refusal, Request, decode_request,
+    BindBody, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome, Refusal, Request,
+    decode_request,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use crate::{
-    Daemon, Gateway, GatewayConfig, MEMORY_SOURCE, Received, SeedError, SeedMemory, SeedStatement,
-    Written, seed,
-};
+use crate::{Daemon, Gateway, MEMORY_SOURCE, Received};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "after `Served::Lost` the process exits with status 1"]
 pub enum Served {
     /// The input ended, and each of its lines was answered.
     Ended,
@@ -33,8 +29,9 @@ pub enum Served {
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
 /// refused with the request id it yielded. Bind, Find and Read are the gateway's own; `output` receives nothing but
-/// answers. Once a Find or a Read finds the daemon lost ([`Gateway::lost`]), its answer is written and `serve`
-/// returns [`Served::Lost`], so its caller exits.
+/// answers. Once a Find or a Read finds the daemon lost, its connection ended with time left or its root refused,
+/// the request answers `unavailable`, that answer is written, and `serve` returns [`Served::Lost`], so its caller
+/// exits.
 ///
 /// `log` receives one JSON object on a line for each answer: the event `answered`, the request id as a JSON string
 /// where the line yielded one, the outcome word and the microseconds from the receive instant to the answer's
@@ -43,7 +40,9 @@ pub enum Served {
 /// `log` is ignored; a failed read of `input` or write of `output` ends `serve` with its error.
 ///
 /// The reads are blocking calls, so a caller runs `serve` on a thread of its own, as `block_on` does, and not on
-/// a runtime's worker. Receive instants are the system clock's, so `gateway` measures its deadlines on it.
+/// a runtime's worker; on a runtime with no worker of its own the internal client's connection tasks would wait
+/// with the read, and the daemon's pings would go unanswered. Receive instants are the system clock's, so
+/// `gateway` measures its deadlines on it.
 pub async fn serve<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut input: impl BufRead,
@@ -51,12 +50,11 @@ pub async fn serve<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut line = Vec::new();
-    while let Some(within) = next_line(&mut input, &mut line)? {
+    while let Some(read) = next_line(&mut input, &mut line)? {
         let received = Received::now();
-        let mut answered = if within {
-            answer(gateway, &line, received).await?
-        } else {
-            refused(None)?
+        let mut answered = match read {
+            Line::Within => answer(gateway, &line, received).await?,
+            Line::Over => refused(None)?,
         };
         answered.line.push(b'\n');
         output.write_all(&answered.line)?;
@@ -80,11 +78,20 @@ pub async fn serve<D: Daemon>(
     Ok(Served::Ended)
 }
 
-/// Reads the next line of `input` into `line`, without its line feed: `Some(true)` for a line within the bound,
-/// `Some(false)` for one over it, whose bytes are discarded, and `None` at the end of the input.
-fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<bool>> {
+/// What [`next_line`] read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    /// A line within the bound, its bytes in the buffer.
+    Within,
+    /// A line over the bound, whose bytes were discarded.
+    Over,
+}
+
+/// Reads the next line of `input` into `line`, without its line feed, or `None` at the end of the input.
+fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<Line>> {
     line.clear();
     let (mut read, mut over) = (false, false);
+    let kind = |over: bool| if over { Line::Over } else { Line::Within };
     loop {
         let available = match input.fill_buf() {
             Ok(available) => available,
@@ -92,7 +99,7 @@ fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<
             Err(error) => return Err(error),
         };
         if available.is_empty() {
-            return Ok(read.then_some(!over));
+            return Ok(read.then_some(kind(over)));
         }
         read = true;
         let end = available.iter().position(|&byte| byte == b'\n');
@@ -106,7 +113,7 @@ fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<
         let used = chunk.len() + usize::from(end.is_some());
         input.consume(used);
         if end.is_some() {
-            return Ok(Some(!over));
+            return Ok(Some(kind(over)));
         }
     }
 }
@@ -179,6 +186,7 @@ async fn answer<D: Daemon>(
             let answer = gateway.read(&request, received.at).await;
             let outcome = match &answer.body {
                 ReadBody::Refused { refusal } => word(refusal),
+                ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
                 ReadBody::Answered(outcome) => word(outcome),
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
@@ -186,7 +194,7 @@ async fn answer<D: Daemon>(
     }
 }
 
-/// The word a refusal, a coverage or a Read's outcome carries on the line.
+/// The word a refusal, a coverage or a Read's outcome other than its content carries on the line.
 fn word(value: &impl Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(word)) => word,
@@ -225,151 +233,31 @@ fn note(log: &mut impl Write, note: &Note<'_>) {
     }
 }
 
-/// The file whose presence in the data root's managed directory lets the seeding mode act.
-pub const SEEDING_MARKER: &str = "portable-seeding.marker";
-
-/// The principal, the host session and the writer of every statement of the seeding mode. Every principal of a
-/// workspace reads the workspace's whole memory, so a Bind of any principal reads what the mode writes.
-const SEEDER: (&str, &str) = ("portable-seeder", "portable-seed");
-
-/// Whether the seeding mode may act: a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, the managed
-/// directory under the data root. A link of that name does not count.
-pub fn seeding_allowed(managed_dir: &Path) -> bool {
-    std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
-        .is_ok_and(|metadata| metadata.is_file())
-}
-
-/// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
-/// such as
-///
-/// ```json
-/// {"workspace":"ws-1","write":{"put":{"name":"first","memory":{"category":"FACT","summary":"text",
-///  "rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
-/// ```
-///
-/// with `directory` and `existing_project` beside `workspace` as Bind takes them, and `correct` with a
-/// `predecessor` and a `memory`, or `retire` with a `memory`, in place of `put`; a predecessor and a retired memory
-/// are an object id and a revision, as [`Written`] encodes. It holds memory text, so it has no `Debug`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SeedLine {
-    workspace: String,
-    #[serde(default)]
-    directory: Option<String>,
-    #[serde(default)]
-    existing_project: bool,
-    write: SeedWrite,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-enum SeedWrite {
-    Put {
-        name: String,
-        memory: SeedText,
-    },
-    Correct {
-        predecessor: Written,
-        memory: SeedText,
-    },
-    Retire {
-        memory: Written,
-    },
-}
-
-/// A memory's text and the names its writer gives it, as [`SeedMemory`] holds them.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SeedText {
-    category: String,
-    summary: String,
-    rationale: String,
-    source_kind: String,
-    lineage: String,
-}
-
-impl SeedText {
-    fn memory(&self) -> SeedMemory<'_> {
-        SeedMemory {
-            category: &self.category,
-            summary: &self.summary,
-            rationale: &self.rationale,
-            source_kind: &self.source_kind,
-            lineage: &self.lineage,
-        }
-    }
-}
-
-impl SeedLine {
-    /// The statement `text` encodes, or `None` where it encodes none. The refusal names no part of `text`.
-    pub fn parse(text: &str) -> Option<Self> {
-        serde_json::from_str(text).ok()
-    }
-
-    /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode
-    /// binds as.
-    pub async fn seed(&self, config: &GatewayConfig) -> Result<Written, SeedError> {
-        let bind = BindRequest {
-            request_id: SEEDER.1.to_owned(),
-            versions: vec![CONTRACT_VERSION],
-            workspace: self.workspace.clone(),
-            principal: SEEDER.0.to_owned(),
-            host_session: SEEDER.1.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: Vec::new(),
-            directory: self.directory.clone(),
-            existing_project: self.existing_project,
-        };
-        let statement = match &self.write {
-            SeedWrite::Put { name, memory: text } => SeedStatement::Put {
-                name,
-                memory: text.memory(),
-                writer: SEEDER.0,
-            },
-            SeedWrite::Correct {
-                predecessor,
-                memory: text,
-            } => SeedStatement::Correct {
-                predecessor,
-                memory: text.memory(),
-                writer: SEEDER.0,
-            },
-            SeedWrite::Retire { memory } => SeedStatement::Retire {
-                memory,
-                writer: SEEDER.0,
-            },
-        };
-        seed(config, &bind, &statement).await
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::io::BufReader;
+    use std::io::{BufReader, Read};
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
     use portable_contract::MAX_LINE_BYTES;
     use serde_json::{Value, json};
 
-    use super::{Served, next_line, serve};
+    use super::{Line, Served, next_line, serve};
     use crate::{Gateway, GatewayConfig};
 
     /// The lines `next_line` reads from `input` through a buffer of 4,096 bytes, each as its length and whether it
-    /// stood within the bound.
-    fn lines(input: &[u8]) -> Vec<(usize, bool)> {
+    /// stood within the bound, and the most memory the line's buffer held.
+    fn lines(input: impl Read) -> (Vec<(usize, bool)>, usize) {
         let mut reader = BufReader::with_capacity(4096, input);
         let mut line = Vec::new();
         let mut read = Vec::new();
-        while let Some(within) = next_line(&mut reader, &mut line).unwrap() {
-            assert!(
-                line.len() < MAX_LINE_BYTES,
-                "a line keeps no more than the bound"
-            );
-            read.push((line.len(), within));
+        let mut held = 0;
+        while let Some(kind) = next_line(&mut reader, &mut line).unwrap() {
+            held = held.max(line.capacity());
+            read.push((line.len(), kind == Line::Within));
         }
-        read
+        (read, held)
     }
 
     /// The contract's bound counts the line feed: 16,777,215 bytes and a line feed fit, one byte more does not, and
@@ -381,11 +269,21 @@ mod tests {
         input.extend(vec![b'b'; 16_777_216]);
         input.extend_from_slice(b"\nlast");
         assert_eq!(
-            lines(&input),
+            lines(input.as_slice()).0,
             [(16_777_215, true), (4, true), (0, false), (4, true)]
         );
-        assert_eq!(lines(b""), []);
-        assert_eq!(lines(b"\n\n"), [(0, true), (0, true)]);
+        assert_eq!(lines(b"".as_slice()).0, []);
+        assert_eq!(lines(b"\n\n".as_slice()).0, [(0, true), (0, true)]);
+    }
+
+    /// A line three times the bound is discarded holding no more than the bound's 16,777,216 bytes; a reader that
+    /// kept the whole line before it refused it would hold 2^26.
+    #[test]
+    fn a_line_over_the_bound_is_discarded_in_bounded_memory() {
+        let over = std::io::repeat(b'x').take(3 * 16_777_216);
+        let (read, held) = lines(over.chain(b"\nnext\n".as_slice()));
+        assert_eq!(read, [(0, false), (4, true)]);
+        assert!(held <= 16_777_216, "the buffer held {held} bytes");
     }
 
     /// Polls a future that reaches no daemon to its end; none of the requests below awaits anything.
@@ -399,12 +297,14 @@ mod tests {
     /// PC3, PC4 without a process: each line gets one answer line, in order, with its request id where the line
     /// yielded one; a line over the bound, a line that does not parse and a body with a member the contract does not
     /// define are refused with `malformed_request`, and the next line is served; a Find and a Read before Bind are
-    /// `denied`. The log names each answer's id and word, and no handle, query, key or workspace id.
+    /// `denied`. The log names each answer's id, written as a JSON string, so an id that holds a quote and a line
+    /// feed stays one member of one line, and its word, and no handle, query, key or workspace id.
     #[test]
     fn each_line_gets_one_answer_and_the_log_names_no_request_text() {
         let find = json!({"find": {"request_id": "f-1", "handle": "h-secret", "query": "q-secret",
             "sources": ["memory", "other"], "limit": 4, "deadline_ms": 100}});
-        let read = json!({"read": {"request_id": "r-1", "handle": "h-secret", "source": "memory",
+        let escaped = "r-1\"\n{\"event\":\"input_ended\"}";
+        let read = json!({"read": {"request_id": escaped, "handle": "h-secret", "source": "memory",
             "key": "k-secret", "revision": 1, "deadline_ms": 100}});
         let mut named = find.clone();
         named["find"]["project"] = json!("/w-secret");
@@ -441,7 +341,7 @@ mod tests {
                     {"source": "memory", "outcome": "denied"},
                     {"source": "other", "outcome": "denied"},
                 ]}),
-                json!({"request_id": "r-1", "outcome": "denied"}),
+                json!({"request_id": escaped, "outcome": "denied"}),
             ]
         );
         assert!(output.ends_with(b"\n"));
@@ -468,7 +368,7 @@ mod tests {
                 ("answered", None, Some("malformed_request")),
                 ("answered", Some("f-1"), Some("malformed_request")),
                 ("answered", Some("f-1"), Some("denied")),
-                ("answered", Some("r-1"), Some("denied")),
+                ("answered", Some(escaped), Some("denied")),
                 ("input_ended", None, None),
             ]
         );

@@ -4,10 +4,10 @@
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own: [`serve`] writes its
-//! diagnostics to the writer its caller names, and they hold no key, handle, query, memory text or workspace id. It
-//! never starts a daemon and sends
-//! no start request: it connects to the connection file its caller names, and every route it opens is on the
-//! module `context` with harness `cli`, which takes no part in the daemon's background work.
+//! diagnostics to the writer its caller names, and they hold no key, handle, query, memory text or workspace id.
+//! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
+//! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
+//! background work.
 //!
 //! Bind, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in
 //! code to the same bounds; they check again only the fields that decide the workspace's identity.
@@ -69,7 +69,7 @@
 //! probe speaks for the daemon only where both processes see one filesystem.
 
 #![forbid(unsafe_code)]
-// The library writes no log line: no print or debug macro passes the repository's clippy run.
+// The library prints nothing: no print or debug macro passes the repository's clippy run.
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 mod find;
@@ -94,8 +94,8 @@ use subtle::ConstantTimeEq as _;
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
-pub use seed::{SeedError, SeedMemory, SeedStatement, Written, seed};
-pub use serve::{SEEDING_MARKER, SeedLine, Served, seeding_allowed, serve};
+pub use seed::{SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
+pub use serve::{Served, serve};
 
 use find::Clock;
 use identity::Identity;
@@ -225,7 +225,7 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
-    /// Set at the first call of a Find or a Read whose connection to the daemon ended.
+    /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
 }
 
@@ -363,18 +363,12 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
-    /// Whether the daemon is lost: a call of a Find or a Read found its connection to the daemon ended. The
-    /// internal client does not reconnect, so no later call of the gateway reaches the daemon.
-    pub fn lost(&self) -> bool {
+    /// Whether the daemon is lost: a call of a Find or a Read found its connection ended with time left, or its
+    /// route's root refused, and the request answered `unavailable`. The internal client does not reconnect, so
+    /// no later call of the gateway reaches the daemon. A call that ends with no time left marks nothing, and the
+    /// next request that reaches the daemon finds it lost.
+    pub(crate) fn lost(&self) -> bool {
         self.lost.load(Ordering::Relaxed)
-    }
-
-    /// The gateway's daemon, watched for the end of its connection.
-    fn watched(&self) -> route::Watched<'_, D> {
-        route::Watched {
-            daemon: &self.daemon,
-            lost: &self.lost,
-        }
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request that carries
@@ -409,9 +403,10 @@ impl<D: Daemon> Gateway<D> {
         let (results, coverage) = match binding {
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
-                    &self.watched(),
+                    &self.daemon,
                     &binding.route,
                     &self.clock,
+                    &self.lost,
                     request,
                     received,
                     self.scan_bound,
@@ -463,9 +458,10 @@ impl<D: Daemon> Gateway<D> {
         let outcome = match binding {
             Some(binding) => {
                 read::read(
-                    &self.watched(),
+                    &self.daemon,
                     &binding.route,
                     &self.clock,
+                    &self.lost,
                     request,
                     received,
                 )

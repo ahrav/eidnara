@@ -3,6 +3,7 @@
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
@@ -18,6 +19,7 @@ pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
+    lost: &AtomicBool,
     request: &ReadRequest,
     received: Instant,
 ) -> ReadOutcome {
@@ -25,7 +27,11 @@ pub(crate) async fn read<D: Daemon>(
     else {
         return ReadOutcome::Unavailable;
     };
-    let budget = Budget { deadline, clock };
+    let budget = Budget {
+        deadline,
+        clock,
+        lost,
+    };
     answer(daemon, route, &budget, request)
         .await
         .unwrap_or(ReadOutcome::Unavailable)
