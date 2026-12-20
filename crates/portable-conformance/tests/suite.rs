@@ -467,6 +467,21 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
     let mut stub = Stub::new(memory_only);
     assert_eq!(alone(&mut stub, &closed), CaseResult::Pass);
     assert_eq!(stub.received_handles, [portable_conformance::NO_BINDING; 2]);
+    // No provider answers a Read of a key of memory `missing` once the store is lost, so the case is refused
+    // before any call, and the stub that answers so no longer passes it.
+    let lost = steps(
+        "lost",
+        &format!(
+            r#"{m1}, {bind}, {{"store": "unavailable"}}, {{"read": {{{read}, "expect": {{"outcome": "missing"}}}}}}"#
+        ),
+    );
+    let mut missing = faulty(Fault::MissingWhenLost);
+    let result = alone(&mut missing, &lost);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("is not missing")),
+        "{result:?}"
+    );
+    assert_eq!(missing.calls, 0);
 }
 
 #[test]
