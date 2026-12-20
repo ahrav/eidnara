@@ -4,12 +4,13 @@
 //! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
 //! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
 //! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
-//! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
-//! fallback.
+//! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
+//! and reads each unknown word as its documented fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
 //! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
-//! of the version never sends it. A release of this crate that adds a public field raises the minor version. The
+//! of the version never sends it. A release of this crate that adds a public field raises the minor version;
+//! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
 //! caller; a release that adds a variant raises the minor version too.
 //!
@@ -106,13 +107,13 @@ pub const CLIENT_GRACE_MS: u32 = 250;
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
-/// The corrections the build that release 1 pins follows for one record. It is that build's figure, not a bound
-/// every provider keeps: each provider chooses its own.
+/// The corrections the build that release 1 pins follows from a record's first version to the head it leads to,
+/// merges on the way included. It is that build's figure, not a bound every provider keeps: each chooses its own.
 pub const RELEASE_1_CORRECTIONS_BOUND: u32 = 65_000;
 
 /// The highest version both lists hold, or `None` when they share none.
 ///
-/// Bind's answer carries this version, so every provider chooses it with this function.
+/// Every provider puts this version in Bind's answer; this function is the reference implementation of that rule.
 #[must_use]
 pub fn choose_version(host: &[u32], provider: &[u32]) -> Option<u32> {
     host.iter().copied().filter(|v| provider.contains(v)).max()

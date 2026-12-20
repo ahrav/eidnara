@@ -1007,7 +1007,8 @@ mod tests {
     impl Answer for CancelOnDecode {}
 
     impl crate::answer::Sealed for CancelOnDecode {
-        const SHAPE: &'static crate::answer::Shape = <ReadAnswer as crate::answer::Sealed>::SHAPE;
+        const SHAPE: &'static [(&'static str, crate::answer::Shape)] =
+            <ReadAnswer as crate::answer::Sealed>::SHAPE;
     }
 
     #[test]

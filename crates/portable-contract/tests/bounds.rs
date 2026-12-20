@@ -113,7 +113,10 @@ fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
     );
     let tree = String::from_utf8(output.stdout).unwrap();
     let mut packages = tree.lines();
-    assert!(packages.next().unwrap().starts_with("portable-contract "));
+    // The crate's own line is the control: it names a path, so the check below can see one.
+    let root = packages.next().unwrap();
+    assert!(root.starts_with("portable-contract "));
+    assert!(names_a_path(root), "{root}");
     let reached: Vec<&str> = packages.collect();
     assert!(
         reached
@@ -121,15 +124,30 @@ fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
             .any(|package| package.starts_with("serde_json "))
     );
     for package in reached {
-        for (_, source) in package
-            .match_indices(" (")
-            .map(|(at, _)| package.split_at(at + 2))
-        {
-            let drive = matches!(source.as_bytes().get(1..3), Some(b":\\" | b":/"));
-            assert!(
-                !source.starts_with(['/', '\\']) && !drive,
-                "{package} resolves to a path"
-            );
-        }
+        assert!(!names_a_path(package), "{package} resolves to a path");
     }
+    for line in [
+        "serde v1.0.229 (/w/crates/serde)",
+        "shim v0.1.0 (proc-macro) (/w/crates/shim)",
+        r"serde v1.0.229 (C:\w\serde)",
+        r"serde v1.0.229 (\\host\share\serde)",
+        "serde v1.0.229 (file:///w/crates/serde)",
+    ] {
+        assert!(names_a_path(line), "{line}");
+    }
+    for line in [
+        "syn v3.0.4 (*)",
+        "serde_derive v1.0.229 (proc-macro)",
+        "x v0.1.0 (https://example.com/x?rev=1#0123abcd)",
+    ] {
+        assert!(!names_a_path(line), "{line}");
+    }
+}
+
+/// Whether a line of `cargo tree` names a package's source as a path: absolute, with a drive, or as a file URL.
+fn names_a_path(package: &str) -> bool {
+    package.split(" (").skip(1).any(|source| {
+        let drive = matches!(source.as_bytes().get(1..3), Some(b":\\" | b":/"));
+        source.starts_with(['/', '\\']) || source.starts_with("file:") || drive
+    })
 }
