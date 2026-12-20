@@ -10,8 +10,8 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
@@ -20,7 +20,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, start};
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
 const LARGE_TEXT_BYTES: usize = 480 * 1024;
@@ -29,11 +29,6 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 const LARGE_ROWS: usize = 19;
 
 const BUDGET_MS: u32 = 5_000;
-
-fn start() -> Instant {
-    static START: OnceLock<Instant> = OnceLock::new();
-    *START.get_or_init(Instant::now)
-}
 
 /// The fixture's own work spends none of the budget of a Find received at [`start`].
 fn frozen(daemon: &Daemon) -> Gateway {

@@ -45,6 +45,13 @@ const BETA_ROOT: &str =
     "/proc/eidnara-workspace/./7e74d5c1a3cc041353e93dc2450eb6d378fcb7c7d7d0f8a1288a8bb1fbc81e33";
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 
+/// The instant the fixture-daemon tests receive their Finds and Reads at, and where their gateways' clock stands, so
+/// the fixture's own work spends none of a request's budget.
+fn start() -> std::time::Instant {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(std::time::Instant::now)
+}
+
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
 struct Daemon {
     fixture: FixtureProcess,

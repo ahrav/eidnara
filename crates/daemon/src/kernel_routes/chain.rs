@@ -305,18 +305,18 @@ pub(crate) fn chain_entries(
     ids: &[String],
     mut bounds: Bounds,
 ) -> Result<Vec<ChainEntry>, KernelError> {
-    let filter = &mut ScopeFilter::new(project);
+    let mut filter = ScopeFilter::new(project);
     let scope = project.scope_term();
     let mut spent = false;
     ids.iter()
         .map(|object_id| {
-            let Some(named) = in_project(envelope, filter, object_id)? else {
+            let Some(named) = in_project(envelope, &mut filter, object_id)? else {
                 return Ok(ChainEntry::Absent);
             };
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry = match resolve(envelope, filter, scope, &mut bounds, named) {
+            let entry = match resolve(envelope, &mut filter, scope, &mut bounds, named) {
                 Ok(entry) => entry,
                 Err(Stop::Outside) => return Ok(ChainEntry::Absent),
                 Err(Stop::HopBound) => return Ok(ChainEntry::Unresolved),

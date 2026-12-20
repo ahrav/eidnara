@@ -1,12 +1,13 @@
 //! The label of a found or read memory against the fixture daemon, each state built as the product builds it: a
 //! memory as the memory tool writes it is `inferred`; one marked stale and one disputed by a disposition operation
 //! of `kernel.commit` are `outdated` and `disputed`; one verified, by the fixture's control command, carries no
-//! label. A memory disputed between a Find's pinned read and its lookup is found `disputed`, and another
-//! workspace's disputed memory with the same text changes no byte of this workspace's answers.
+//! label. A memory disputed between a Find's pinned read and its lookup is found `disputed`, a corrected memory
+//! whose successor is disputed is found and read `disputed` under its first key, and another workspace's disputed
+//! memory with the same text changes no byte of this workspace's answers.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, ReadAnswer, ReadRequest};
 use portable_gateway::{
@@ -15,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of, start};
 
 /// The query every memory of these tests matches.
 const QUERY: &str = "release caution";
@@ -104,14 +105,8 @@ fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
     }
 }
 
-/// The instant every Find and Read of these tests is received at, and where the gateways' clock stands, so the
-/// fixture's own work, a dispute a seam makes among it, spends none of a request's budget.
-fn start() -> Instant {
-    static START: OnceLock<Instant> = OnceLock::new();
-    *START.get_or_init(Instant::now)
-}
-
-/// The bytes of a Find's answer, received at [`start`].
+/// The bytes of a Find's answer, received at [`start`], where the gateways' clock stands, so the fixture's own work,
+/// a dispute a seam makes among it, spends none of a request's budget.
 async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
     let received = Received {
         at: start(),
@@ -230,6 +225,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         (&inferred, true),
         (&stale, true),
         (&disputed, true),
+        (&successor, true),
         (&verified, false),
     ];
     for (written, labeled) in marks {

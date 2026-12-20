@@ -1403,21 +1403,21 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`; the
-/// head's caution is `inferred`.
+/// One `kernel.chain` entry for a key that leads to the head `head_id`, whose own chain's first id is `key`; a live
+/// head's caution is `inferred`, and a head that is not live has none, as the route answers it.
 fn chain_to(head_id: &str, key: &str, live: bool) -> Option<Value> {
-    Some(json!({
-        "chains": [{
-            "state": "resolved",
-            "first_id": "asked",
-            "head_id": head_id,
-            "head_first_id": key,
-            "head_revision": 7,
-            "head_live": live,
-            "caution": "inferred",
-        }],
-        "state": {"kind": "available"},
-    }))
+    let mut entry = json!({
+        "state": "resolved",
+        "first_id": "asked",
+        "head_id": head_id,
+        "head_first_id": key,
+        "head_revision": 7,
+        "head_live": live,
+    });
+    if live {
+        entry["caution"] = json!("inferred");
+    }
+    Some(json!({"chains": [entry], "state": {"kind": "available"}}))
 }
 
 /// One `kernel.chain` entry in the state `state`, such as `absent`, `unresolved` or a word the gateway does not know.
