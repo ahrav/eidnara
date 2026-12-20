@@ -8139,7 +8139,8 @@ async fn a_page_decodes_a_payload_stored_in_another_layout_and_refuses_one_that_
 /// page are ones the scope filter drops, so only a later chunk holds the row that decides `truncated`: with that
 /// row the read reports truncation, and without it the same page reports none. A retired project row makes the
 /// project's stored rows more than a first chunk asks for, so the page is read by the walk, and the kernel's first
-/// chunk is checked to end short of the deciding row.
+/// chunk is checked to end short of the deciding row. Both pages are the seeded project rows in serving order, and
+/// a row of no project that only a later chunk of the walk reaches, once damaged, fails the page.
 #[tokio::test]
 async fn a_full_page_reads_later_chunks_to_decide_truncation() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -8210,18 +8211,20 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
         .unwrap();
     assert!(!first.scope_commits);
     assert!(!first.exhausted);
-    assert!(
-        !first
-            .rows
-            .iter()
-            .any(|entry| entry.row.object.object_id == "decision-object-0")
-    );
+    assert!(!first.rows.iter().any(|entry| {
+        ["decision-object-0", "store-decision-object-0"]
+            .contains(&entry.row.object.object_id.as_str())
+    }));
+    // The page: the newest commit's project rows by object id, then the project row of the commit `next`.
+    let mut expected: Vec<String> = (10_000..10_000 + MAX_READ_ROWS as i64 - 1)
+        .map(|index| format!("store-decision-object-{index}"))
+        .collect();
+    expected.sort();
+    expected.push("decision-object-1".to_string());
 
     let over = daemon.read("explicit_search", None).await;
     assert_state(&over, "available", None);
-    let served = served_order(&over);
-    assert_eq!(served.len(), MAX_READ_ROWS);
-    assert_eq!(served.last().map(String::as_str), Some("decision-object-1"));
+    assert_eq!(served_order(&over), expected);
     assert_eq!(over["truncated"], true);
 
     let snapshot = over["known_as_of"].as_i64().unwrap();
@@ -8235,8 +8238,22 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
     assert_state(&retired, "available", None);
     let exact = daemon.read("explicit_search", None).await;
     assert_state(&exact, "available", None);
-    assert_eq!(served_order(&exact), served);
+    assert_eq!(served_order(&exact), expected);
     assert_eq!(exact["truncated"], false);
+
+    // A row of no project in the commit `unscoped-oldest`, which only a later chunk of the walk reaches, whose
+    // stored decision kind is not UTF-8: the page that walks on to decide `truncated` fails on it.
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE decisions SET decision_kind=CAST(x'ff' AS TEXT)
+             WHERE object_id='store-decision-object-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let damaged = daemon.read("explicit_search", None).await;
+    assert_state(&damaged, "unavailable", Some("store_unavailable"));
+    assert!(damaged.get("rows").is_none(), "{damaged}");
     daemon.handler.shutdown().await.unwrap();
 }
 
