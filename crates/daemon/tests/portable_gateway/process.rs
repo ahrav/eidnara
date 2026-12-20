@@ -454,17 +454,18 @@ fn a_standard_error_past_the_drivers_bound_fails_finish() {
     let message = failure
         .downcast_ref::<String>()
         .expect("a formatted panic message");
+    let prefix = "standard error passed 1048576 bytes (1100000); its tail: ";
     assert!(
-        message.starts_with("standard error passed 1048576 bytes (1100000); its tail: "),
+        message.starts_with(prefix),
         "{}",
         &message[..message.len().min(200)]
     );
-    let tail = message.len() - message.trim_end_matches('a').len();
     assert_eq!(
-        tail,
-        16 * 1024,
-        "the message quotes {tail} bytes of the log"
+        message.len(),
+        prefix.len() + 16 * 1024,
+        "the message holds more than the bound and the 16 KiB tail"
     );
+    assert!(message[prefix.len()..].bytes().all(|byte| byte == b'a'));
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
