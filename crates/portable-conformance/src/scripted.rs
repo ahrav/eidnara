@@ -170,8 +170,14 @@ impl ScriptedProvider {
         if self.store.unavailable {
             return (Coverage::Unavailable, Vec::new());
         }
+        // A copy behind its records still never returns a record hidden since it was taken.
+        let now_visible: HashSet<&str> = (self.store.rows.iter())
+            .filter(|row| row.visible_to(&binding.owner))
+            .map(|row| row.key.as_str())
+            .collect();
         let rows = behind.unwrap_or(&self.store.rows);
-        let mut visible = rows.iter().filter(|row| row.visible_to(&binding.owner));
+        let mut visible = (rows.iter())
+            .filter(|row| row.visible_to(&binding.owner) && now_visible.contains(row.key.as_str()));
         let read = visible.by_ref().take(self.store.scan_bound).collect();
         let coverage = if visible.next().is_some() {
             Coverage::Partial {

@@ -1,5 +1,5 @@
 {
-  "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired",
+  "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
@@ -13,7 +13,7 @@
     {"store": {"behind": {"source": "derived"}}},
     {"retire": {"memory": "one"}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
-      "count": 2,
+      "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {

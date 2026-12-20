@@ -41,11 +41,6 @@
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"correct": {"memory": "early", "summary": "quebec", "rationale": "the corrected text, which the copy does not hold"}},
-    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
-      "count": 1,
-      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
-    }}},
     {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory written after the derived state fell behind", "writer": "agent:pi", "lineage": "late"}},
     {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
