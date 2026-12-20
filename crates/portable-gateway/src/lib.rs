@@ -117,12 +117,12 @@ mod serve;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    FindRequest, FindResult, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
@@ -310,6 +310,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
+    /// The one scan [`Gateway::find_resumable`] holds between Finds.
+    suspended: Mutex<Option<find::Suspended>>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -317,6 +319,26 @@ impl<D: Daemon> fmt::Debug for Gateway<D> {
         f.debug_struct("Gateway")
             .field("binding", &self.binding)
             .finish_non_exhaustive()
+    }
+}
+
+/// A found answer to `request`: `results`, and `coverage` for the memory source beside `denied` for every other.
+fn found(request: &FindRequest, results: Vec<FindResult>, coverage: Coverage) -> FindAnswer {
+    let sources = request
+        .sources
+        .iter()
+        .map(|source| SourceReport {
+            source: source.clone(),
+            coverage: if source == MEMORY_SOURCE {
+                coverage
+            } else {
+                Coverage::Denied
+            },
+        })
+        .collect();
+    FindAnswer {
+        request_id: Some(request.request_id.clone()),
+        body: FindBody::Found { results, sources },
     }
 }
 
@@ -349,6 +371,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             lost: AtomicBool::new(false),
+            suspended: Mutex::new(None),
         }
     }
 
@@ -514,22 +537,73 @@ impl<D: Daemon> Gateway<D> {
             }
             _ => (Vec::new(), Coverage::Denied),
         };
-        let sources = request
-            .sources
-            .iter()
-            .map(|source| SourceReport {
-                source: source.clone(),
-                coverage: if source == MEMORY_SOURCE {
-                    coverage
-                } else {
-                    Coverage::Denied
+        found(request, results, coverage)
+    }
+
+    /// [`Gateway::find`], with a scan that a later Find can go on from. Where the scan bound, the deadline or a
+    /// failed later page ends a Find's scan before the store's last page, the gateway holds the scan and returns a
+    /// token beside the answer. A Find with the same query and limit that passes that token as `resume` goes on
+    /// behind the last row ranked, at the first Find's snapshot and expiry instant, and answers the top of every
+    /// row the scan has read so far; the Find that reads the last page answers what one Find with no bound in its
+    /// way answers for that state. The token is 256 random bits and names the scan for its whole life.
+    ///
+    /// A gateway holds one scan. A `resume` that does not name it, or that comes with another query or limit,
+    /// starts a new scan, as does `None`; either ends the held one. A request that is refused or denied leaves the
+    /// held scan as it is. No token is returned with a `complete` answer.
+    ///
+    /// A prototype of the outside seat h17: the token travels beside the answer, since the contract's messages
+    /// have no member for it yet.
+    #[must_use = "the answer and the token are the Find's only output"]
+    pub async fn find_resumable(
+        &self,
+        request: &FindRequest,
+        received: Received,
+        resume: Option<&str>,
+    ) -> (FindAnswer, Option<String>) {
+        if request.candidates.is_some() {
+            let answer = FindAnswer {
+                request_id: Some(request.request_id.clone()),
+                body: FindBody::Refused {
+                    refusal: Refusal::MalformedRequest,
                 },
-            })
-            .collect();
-        FindAnswer {
-            request_id,
-            body: FindBody::Found { results, sources },
+            };
+            return (answer, None);
         }
+        let binding = self
+            .binding(&request.handle)
+            .ok()
+            .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find))
+            .filter(|_| request.sources.iter().any(|source| source == MEMORY_SOURCE));
+        let Some(binding) = binding else {
+            return (found(request, Vec::new(), Coverage::Denied), None);
+        };
+        let held = self
+            .suspended
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .filter(|held| {
+                resume
+                    .is_some_and(|token| bool::from(token.as_bytes().ct_eq(held.token.as_bytes())))
+                    && held.serves(request)
+            });
+        let (results, coverage, suspended) = find::search_resumable(
+            &self.daemon,
+            &binding.route,
+            &self.clock,
+            &self.lost,
+            request,
+            received,
+            self.scan_bound,
+            held,
+        )
+        .await;
+        let token = suspended.as_ref().map(|held| held.token.clone());
+        *self
+            .suspended
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = suspended;
+        (found(request, results, coverage), token)
     }
 
     /// Answers a Read received at `received`, an instant of the gateway's clock. An unknown handle, a Read before

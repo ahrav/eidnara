@@ -226,6 +226,7 @@ fn partial(gap: Gap) -> Coverage {
 }
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
+#[derive(Clone)]
 struct Memory {
     /// How many of the query's terms its summary, a line feed and its rationale contain.
     matched: usize,
@@ -418,6 +419,173 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), partial(gap.unwrap_or(Gap::Deadline)));
     }
     (results, gap.map_or(COMPLETE, partial))
+}
+
+/// Where a held scan stands.
+enum Position {
+    /// The scan goes on behind this row, at the row's snapshot.
+    Behind(NextPage),
+    /// The scan read its last page at this snapshot, and only its answer is left to make.
+    End { as_of: u64 },
+}
+
+/// A scan that a Find left unfinished and the gateway holds for a Find that names its token, as a database holds a
+/// cursor between fetches and a kernel a file's offset behind a descriptor. It holds the best rows read so far and
+/// the place the scan goes on from, at the first page's snapshot, so the Finds of one scan read one state and
+/// judge expiry at one instant. The caller sees the token alone, which holds no store position.
+///
+/// A prototype of the outside seat h17 (lens explore, word fields); the finding states its limits.
+pub(crate) struct Suspended {
+    /// The scan's name to the caller: 256 random bits, made as a handle is, and the same for the scan's life.
+    pub(crate) token: String,
+    query: String,
+    limit: u32,
+    /// The wall time of the Find that began the scan.
+    unix_ms: u64,
+    kept: Vec<Memory>,
+    at: Position,
+}
+
+impl Suspended {
+    /// Whether `request` asks what the scan ranks: a held scan goes on only for its own query and limit.
+    pub(crate) fn serves(&self, request: &FindRequest) -> bool {
+        self.query == request.query && self.limit == request.limit
+    }
+}
+
+/// [`search`], with a scan that outlives its Find: where the scan bound, the deadline or a failed later page ends
+/// the work before the last page, the scan is returned for the gateway to hold, and a later call that is given it
+/// goes on behind the last row it ranked and reads no row twice. Each call reads at most `scan_bound` rows of the
+/// binding's memory and has its own budget. Each answer ranks every row the scan has read so far, so its results
+/// are the top of a longer prefix of one state than the answer before it, and the call that reads the last page
+/// answers what [`search`] answers with no scan bound and no deadline in its way.
+///
+/// `held` is a scan that [`Suspended::serves`] the request, or `None` for a new one. A scan is returned only with
+/// a `partial` coverage. A scan whose first page stops before its first row is not held, since it has no row to go
+/// on behind, and neither is a scan of a lost daemon.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn search_resumable<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    clock: &Clock,
+    lost: &AtomicBool,
+    request: &FindRequest,
+    received: Received,
+    scan_bound: usize,
+    held: Option<Suspended>,
+) -> (Vec<FindResult>, Coverage, Option<Suspended>) {
+    let terms = query_terms(&request.query);
+    if terms.is_empty() {
+        return (Vec::new(), COMPLETE, None);
+    }
+    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
+        return (Vec::new(), Coverage::Unavailable, held);
+    };
+    let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
+    let (token, unix_ms, mut kept, mut at) = match held {
+        Some(held) => (Some(held.token), held.unix_ms, held.kept, Some(held.at)),
+        None => (None, received.unix_ms, Vec::new(), None),
+    };
+    let mut memories_read = 0usize;
+    let mut read_ids: HashSet<String> = HashSet::new();
+    let gap = loop {
+        let cursor = match &at {
+            Some(Position::End { .. }) => break None,
+            Some(Position::Behind(next)) => Some(next),
+            None => None,
+        };
+        let rows = cursor.map_or(Rows::Tip, Rows::Next);
+        let Ok(page) = page(daemon, route, &budget, rows).await else {
+            return (Vec::new(), Coverage::Unavailable, None);
+        };
+        let page = page.filter(|page| {
+            page.follows(cursor)
+                && page.rows.iter().all(|row| {
+                    // An id is one row of a call's pages, as in `search`. Between the calls of a held scan the
+                    // pages' order does that work: a page follows the last row ranked.
+                    !row.in_contract() || read_ids.insert(row.object.object_id.clone())
+                })
+        });
+        let Some(page) = page else {
+            if at.is_none() {
+                return (Vec::new(), Coverage::Unavailable, None);
+            }
+            break Some(budget.gap());
+        };
+        let as_of = page.known_as_of;
+        let truncated = page.truncated;
+        let mut stopped = None;
+        // The last row this call ranked: the scan goes on behind it.
+        let mut ranked: Option<(u64, String)> = None;
+        for row in page.rows {
+            if budget.left().is_zero() {
+                stopped = Some(Gap::Deadline);
+                break;
+            }
+            if row.in_contract() {
+                if memories_read >= scan_bound {
+                    stopped = Some(Gap::ScanBound);
+                    break;
+                }
+                memories_read += 1;
+            }
+            match &mut ranked {
+                Some((seq, id)) => {
+                    *seq = row.object.created_commit_seq;
+                    id.clear();
+                    id.push_str(&row.object.object_id);
+                }
+                None => {
+                    ranked = Some((row.object.created_commit_seq, row.object.object_id.clone()));
+                }
+            }
+            kept.extend(Memory::of(row, &terms, unix_ms));
+        }
+        kept = best(limit, kept);
+        let read_a_row = ranked.is_some();
+        if let Some((created_commit_seq, object_id)) = ranked {
+            at = Some(Position::Behind(NextPage {
+                as_of,
+                created_commit_seq,
+                object_id,
+            }));
+        }
+        if let Some(gap) = stopped {
+            break Some(gap);
+        }
+        if !truncated {
+            at = Some(Position::End { as_of });
+            break None;
+        }
+        if !read_a_row {
+            break Some(Gap::ReadInterrupted);
+        }
+    };
+    let Some(at) = at else {
+        return (Vec::new(), gap.map_or(Coverage::Unavailable, partial), None);
+    };
+    let (snapshot, rows_left) = match &at {
+        Position::Behind(next) => (next.as_of, true),
+        Position::End { as_of } => (*as_of, false),
+    };
+    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept.clone(), snapshot).await else {
+        return (Vec::new(), Coverage::Unavailable, None);
+    };
+    let spent = budget.left().is_zero();
+    // The scan is held while rows are left to read, and where its last answer was not made in time.
+    let suspended = (rows_left || spent).then(|| Suspended {
+        token: token.unwrap_or_else(crate::identity::new_handle),
+        query: request.query.clone(),
+        limit: request.limit,
+        unix_ms,
+        kept,
+        at,
+    });
+    let gap = gap.or(unkeyed);
+    if spent {
+        return (Vec::new(), partial(gap.unwrap_or(Gap::Deadline)), suspended);
+    }
+    (results, gap.map_or(COMPLETE, partial), suspended)
 }
 
 /// [`Lost`] indicates that a Find or Read call detected a closed connection, or an answer read while the budget
