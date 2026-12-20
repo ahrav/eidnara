@@ -7,7 +7,9 @@
 //!
 //! A case holds at most four gateways bound at once, so that a real build runs it: the daemon serves five
 //! connections, each bound gateway holds one and each seeded statement opens one for its commit. A case that needs
-//! more gateways closes one before it binds the next. The loader does not check this bound yet.
+//! more gateways closes one before it binds the next. The loader does not check this bound yet. A real build takes
+//! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
+//! host's whole argument budget with the provider's environment.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;

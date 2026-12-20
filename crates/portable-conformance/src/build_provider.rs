@@ -50,7 +50,7 @@ const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
-const MAX_UNKNOWN_SENDS: usize = 8;
+const MAX_UNKNOWN_RESENDS: usize = 8;
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
 /// every child runs with beside the data root variable.
@@ -309,7 +309,7 @@ impl BuildProvider {
     fn command<S: AsRef<OsStr>>(&self, args: &[S]) -> Command {
         let mut command = Command::new(&self.launch.launcher);
         command.args(args).stdin(Stdio::null()).env_clear();
-        command.envs(self.launch.env.iter().cloned());
+        command.envs(self.launch.env.iter().map(|(name, value)| (name, value)));
         command.env(DATA_ROOT_VARIABLE, &self.data_root);
         command
     }
@@ -400,8 +400,9 @@ impl BuildProvider {
         Ok(())
     }
 
-    /// Writes `write` for `workspace` through the seeding mode, with the resends the module documentation states,
-    /// and returns the head it printed.
+    /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
+    /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
+    /// arguments, and fails at the same word twice in a row or past [`MAX_UNKNOWN_RESENDS`] resends.
     fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
@@ -435,7 +436,7 @@ impl BuildProvider {
             let word = (said.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
             match word {
                 Some((word, _))
-                    if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_SENDS =>
+                    if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
                 {
                     unknown = Some(word.to_owned());
                     unknown_sends += 1;
@@ -487,8 +488,12 @@ impl BuildProvider {
     }
 
     fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
-        (self.store.memories.remove(key))
-            .filter(|kept| kept.head.revision == revision)
+        let held = self
+            .store
+            .memories
+            .get(key)
+            .is_some_and(|kept| kept.head.revision == revision);
+        (held.then(|| self.store.memories.remove(key)).flatten())
             .ok_or_else(|| error("no memory is stored under that pair"))
     }
 }

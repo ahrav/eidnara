@@ -968,6 +968,47 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
             "each send repeats the statement"
         );
     }
+
+    // A correction under a stale revision sends nothing and leaves the memory, which the right revision corrects.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok ok")]);
+    provider.open(None).expect("the launcher starts");
+    let workspace = Statement::Workspace {
+        workspace: "ws-stale".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace is stated");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "kilo".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "seed".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "ws-stale".to_owned(),
+        memory,
+    };
+    provider.seed(&put).expect("the put");
+    let correct = |revision| Statement::Correct {
+        key: "o-1".to_owned(),
+        revision,
+        summary: "lima".to_owned(),
+        rationale: String::new(),
+    };
+    assert!(provider.seed(&correct(2)).is_err(), "a stale revision");
+    provider
+        .seed(&correct(1))
+        .expect("the memory stays under its pair");
+    drop(provider);
+    let seeds = (recorded.calls().iter())
+        .filter(|call| call.starts_with("gateway"))
+        .count();
+    assert_eq!(seeds, 2, "the stale correction sent nothing");
 }
 
 /// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call; and a
