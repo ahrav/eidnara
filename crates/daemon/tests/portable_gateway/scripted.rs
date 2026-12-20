@@ -2722,6 +2722,14 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
+    // The three codes the client refuses one call with are its source's words too.
+    for code in [
+        "writer_queue_full",
+        "pending_capacity",
+        "queued_byte_capacity",
+    ] {
+        assert!(production.contains(&format!("\"{code}\"")), "{code}");
+    }
     // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
     // and the client's code for a writer that takes no further frame.
     codes.extend([
