@@ -166,11 +166,14 @@ fn the_document_states_each_bound_with_the_constants_value() {
         3,
         "the document writes the number as a word"
     );
+    let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         format!("states version {} of", c::CONTRACT_VERSION),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
+        format!("so at most {} bytes before it", grouped(line - 1)),
+        format!("holds at most {} bytes as well", grouped(line - 1)),
         format!("a grace of {} ms", c::CLIENT_GRACE_MS),
         "at most three times".to_owned(),
         format!(
@@ -178,7 +181,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
             grouped(c::RELEASE_1_CORRECTIONS_BOUND.into())
         ),
     ] {
-        assert!(document.contains(&phrase), "the document holds {phrase:?}");
+        assert!(joined.contains(&phrase), "the document holds {phrase:?}");
     }
 }
 
