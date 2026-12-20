@@ -319,8 +319,9 @@ fn scope_of(path: &Path) -> String {
     format!("project:{}", sha256_hex(path.as_os_str().as_bytes()))
 }
 
-/// Seeds `statement` in the unmapped workspace `workspace` through the daemon's resend helper, and waits until the
-/// daemon has ended the seed's connection, so the call that follows finds that connection released.
+/// Seeds `statement` in the unmapped workspace `workspace` once, through the daemon's helper that holds the store's
+/// tip around a refusal, and waits until the daemon has ended the seed's connection, so the call that follows finds
+/// that connection released.
 async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
     let ended = daemon.ended_connections().await;
     let request = bind_request("s", &[1], workspace, "p-1");

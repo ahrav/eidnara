@@ -70,7 +70,7 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
 /// connection. The route tries such a connect again inside its window and answers `daemon_busy` once the window has
 /// passed, and `daemon_unreachable` where another failure of the connect or a route the daemon did not open answers,
 /// nothing sent in either case; both
-/// are sent again here. The tests' own resend helper checks the store's tip around a
+/// are sent again here. The tests' own seeding helper, which sends once, checks the store's tip around a
 /// refused attempt through a client of its own; this form holds no connection, since a case binds up to five
 /// gateways at once and the daemon admits five connections.
 async fn admitted(
