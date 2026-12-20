@@ -430,6 +430,12 @@ struct Declared {
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
+    /// The workspace each memory was put in.
+    homes: HashMap<String, String>,
+    /// Whether a store state has made the store unavailable; nothing in the case restores it.
+    unavailable: bool,
+    /// The capability the case names, which serves it once a Bind classes the case.
+    needed: Option<Needed>,
 }
 
 impl Declared {
@@ -474,11 +480,33 @@ impl Declared {
             _ => Ok(()),
         }
     }
+
+    /// Refuses a memory the binding cannot reach: one put in another workspace, unless both are mapped, since two
+    /// mapped workspaces can name one project.
+    fn reaches(&self, grant: Option<&Grant>, memory: &str) -> Result<(), String> {
+        let (Some(grant), Some(home)) = (grant, self.homes.get(memory)) else {
+            return Ok(());
+        };
+        let mapped = |name: &String| self.workspaces[name].existing_project;
+        if *home != grant.workspace && !(mapped(home) && mapped(&grant.workspace)) {
+            return Err(format!(
+                "{memory:?} lies in another workspace than the binding's"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the case's capability, once a Bind has classed the case, serves the source for the operation.
+    fn serves(&self, source: &str, operation: Operation) -> bool {
+        let needed = self.needed.as_ref();
+        self.classed && needed.is_some_and(|n| n.source == source && n.operation == operation)
+    }
 }
 
 /// The sources and operation words of the Bind that made a binding.
 #[derive(Clone)]
 struct Grant {
+    workspace: String,
     sources: Vec<String>,
     operations: Vec<String>,
 }
@@ -507,7 +535,10 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        let mut declared = Declared::default();
+        let mut declared = Declared {
+            needed: self.capability.clone(),
+            ..Declared::default()
+        };
         for (index, step) in self.steps.iter().enumerate() {
             self.check_step(step, &mut declared)
                 .map_err(|reason| format!("step {index}: {reason}"))?;
@@ -581,6 +612,7 @@ impl Case {
                     return Err(undeclared(&put.workspace));
                 }
                 new_name(&mut declared.memories, &put.memory)?;
+                (declared.homes).insert(put.memory.clone(), put.workspace.clone());
                 if put.category.len() > MAX_TEXT_FIELD_BYTES
                     || put.writer.len() > MAX_SOURCE_KIND_BYTES
                     || put.lineage.len() > MAX_LINEAGE_BYTES
@@ -599,7 +631,7 @@ impl Case {
                 declared.live(&retire.memory)?;
                 declared.retired.insert(retire.memory.clone());
             }
-            Step::Store(StoreState::Unavailable) => {}
+            Step::Store(StoreState::Unavailable) => declared.unavailable = true,
             Step::Store(StoreState::Behind { source }) => {
                 let needed = Needed {
                     source: source.clone(),
@@ -775,6 +807,9 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
+            BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
+                return Err("directory_unresolved comes before daemon_unreachable".into());
+            }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
             }
@@ -788,6 +823,7 @@ impl BindCall {
                 return Err("a binding's version is one of the request's".into());
             }
             let grant = Grant {
+                workspace: self.workspace.clone(),
                 sources: self.sources.clone(),
                 operations: self.operations.clone(),
             };
@@ -864,6 +900,21 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
+        for memory in &found {
+            declared.reaches(grant, memory)?;
+        }
+        if declared.unavailable && !found.is_empty() {
+            return Err("a Find of an unavailable store finds no memory".into());
+        }
+        let served = |report: &&SourceReport| declared.serves(&report.source, Operation::Find);
+        let mut stated = self.sources.iter().flatten();
+        if stated.any(|report| {
+            report.coverage == Coverage::Denied && allowed(&report.source) && served(&report)
+        }) {
+            return Err(
+                "the case's capability serves this source, so its report is not denied".into(),
+            );
+        }
         let mut reports = self.sources.iter().flatten();
         if reports
             .clone()
@@ -911,9 +962,9 @@ impl FindExpect {
         joined.refused = self.refused.or(prior.refused);
         joined.count = self.count.or(prior.count);
         joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
-        joined.includes.extend(prior.includes.iter().cloned());
-        joined.excludes.extend(prior.excludes.iter().cloned());
-        joined.before.extend(prior.before.iter().cloned());
+        union(&mut joined.includes, &prior.includes);
+        union(&mut joined.excludes, &prior.excludes);
+        union(&mut joined.before, &prior.before);
         Ok(joined)
     }
 
@@ -1002,6 +1053,20 @@ impl ReadExpect {
         if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
             return Err("a Read the binding does not allow answers denied".into());
         }
+        let denied = self.outcome == Some(ReadWord::Denied);
+        if denied && allowed && declared.serves(&read.source, Operation::Read) {
+            return Err("the case's capability serves this Read, so it is not denied".into());
+        }
+        if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
+            (self.outcome, &self.memory)
+        {
+            declared.reaches(grant, memory)?;
+            if declared.unavailable {
+                return Err(
+                    "a Read of an unavailable store answers neither content nor changed".into(),
+                );
+            }
+        }
         if self.memory.is_some() && read.source != MEMORY_SOURCE {
             return Err("a Read that names a memory of the case asks the memory source".into());
         }
@@ -1028,6 +1093,15 @@ impl ReadExpect {
 /// Whether both values are stated and differ.
 fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
     one.is_some() && other.is_some() && one != other
+}
+
+/// Appends each entry of `from` that `into` does not hold yet.
+fn union<T: PartialEq + Clone>(into: &mut Vec<T>, from: &[T]) {
+    for entry in from {
+        if !into.contains(entry) {
+            into.push(entry.clone());
+        }
+    }
 }
 
 /// One class of calls whose answers are equal: what each answer meets, and each call with the case as it stood at

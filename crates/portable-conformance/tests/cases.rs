@@ -739,6 +739,48 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
     }
 }
 
+#[test]
+fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
+    let find = |expect: &str| format!(r#", {{"find": {{{FIND}, "expect": {expect}}}}}"#);
+    let read = |expect: &str| {
+        format!(r#", {{"read": {{{READ}, "key": {{"latest": "kept"}}, "expect": {expect}}}}}"#)
+    };
+    let far = r#", {"workspace": {"name": "b"}}, {"put": {"memory": "far", "workspace": "b", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let lost = r#", {"store": "unavailable"}"#;
+    let unresolved = r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true, "unresolved": true}}"#;
+    let unreachable = bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#)
+        .replace(r#""workspace": "a""#, r#""workspace": "m""#);
+    #[rustfmt::skip]
+    let refused = [
+        (format!("{far}{}", find(r#"{"includes": ["far"]}"#)), "another workspace than the binding's"),
+        (format!("{far}{}", read(r#"{"outcome": "content", "memory": "far"}"#).replace(r#""latest": "kept""#, r#""latest": "far""#)), "another workspace than the binding's"),
+        (format!("{lost}{}", find(r#"{"includes": ["kept"]}"#)), "unavailable store finds no memory"),
+        (format!("{lost}{}", read(r#"{"outcome": "content", "memory": "kept"}"#)), "neither content nor changed"),
+        (format!("{unresolved}{unreachable}"), "comes before daemon_unreachable"),
+    ];
+    for (steps, reason) in refused {
+        let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
+        assert!(got.contains(reason), "{steps}: {got}");
+    }
+    assert_eq!(
+        refusal(&format!("{far}{}", find(r#"{"excludes": ["far"]}"#))),
+        None
+    );
+    let gated = |expect: &str| {
+        format!(
+            r#"{{"name": "t", "capability": {{"source": "memory", "operation": "read"}}, "steps": [
+              {{"workspace": {{"name": "a"}}}}{}{}{}]}}"#,
+            r#", {"put": {"memory": "kept", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#,
+            bind("g", "[1]", r#""expect": {"bound": {}}"#),
+            read(expect)
+        )
+    };
+    let denied =
+        case_refusal(&gated(r#"{"outcome": "denied"}"#)).expect("a served Read is not denied");
+    assert!(denied.contains("is not denied"), "{denied}");
+    assert_eq!(case_refusal(&gated(r#"{"outcome": "missing"}"#)), None);
+}
+
 fn case_refusal(text: &str) -> Option<String> {
     match serde_json::from_str::<Case>(text) {
         Ok(case) => case.check().err(),
