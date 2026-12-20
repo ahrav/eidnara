@@ -314,7 +314,9 @@ For a source the host owns, Find carries the records themselves in `candidates`.
 
 No two entries share a source and a key. The provider ranks those entries against the query by their `fields`
 and keeps nothing: no candidate, field or result enters a log, a file or a store. In a Find whose sources all take
-candidates, the results, their count and their positions come from the request alone; in a Find that also names
+candidates, the results, their count and their positions come from the request alone where the provider returns
+the candidates' results at all, which the binding check, the deadline rules and the store's state decide, as the
+next sentences give; in a Find that also names
 other sources, their records share the one ranked list and limit, so how many entries appear and where can depend
 on them. A source that takes candidates reports, when searched, `complete` and `current` unless the deadline rules
 apply or the provider sees its store lost, where the coverage rule's sentence on a lost store answers
