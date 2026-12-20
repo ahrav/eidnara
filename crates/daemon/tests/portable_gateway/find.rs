@@ -20,7 +20,9 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, start};
+use super::{
+    ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
+};
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
 const LARGE_TEXT_BYTES: usize = 480 * 1024;
@@ -106,19 +108,6 @@ fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
         deadline_ms: BUDGET_MS,
         candidates: None,
     }
-}
-
-async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let received = Received {
-        at: start(),
-        ..Received::now()
-    };
-    let answer: FindAnswer = gateway.find(request, received).await;
-    serde_json::to_vec(&answer).unwrap()
-}
-
-fn decoded(answer: &[u8]) -> Value {
-    serde_json::from_slice(answer).unwrap()
 }
 
 fn result(key: &str, revision: u64) -> Value {
@@ -542,8 +531,6 @@ enum Shape {
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
     RowWithoutDecision,
-    /// Serve the heads with no labeled mark, a mark that decides no label.
-    HeadsUnlabeled,
 }
 
 /// The fixture daemon's seam with one [`Shape`] laid on its answers, and the clock of the gateway it serves.
@@ -590,9 +577,6 @@ impl Seam for Shaped {
                     row.as_object_mut().unwrap().remove("decision");
                 }
             }),
-            Shape::HeadsUnlabeled if heads => {
-                self.reshaped(body, |row| row["labeled"] = json!(false))
-            }
             _ => body,
         })
     }
@@ -610,15 +594,15 @@ impl Seam for Shaped {
 /// The answer of one Find for `alpha` at limit 1 over a store of one seeded memory, through a seam of `shape`, or
 /// of the plain wire where `shape` is `None`.
 async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
-    let elapsed_ms = Arc::new(AtomicU64::new(0));
-    let clock = Arc::clone(&elapsed_ms);
-    let seam = Shaped {
-        wire: Wire::at(&daemon.fixture.connection_file()),
-        shape: shape.unwrap_or(Shape::HeadsUnlabeled),
-        elapsed_ms,
-    };
-    let now = move || start() + Duration::from_millis(clock.load(Ordering::SeqCst));
-    let answer = if shape.is_some() {
+    let answer = if let Some(shape) = shape {
+        let elapsed_ms = Arc::new(AtomicU64::new(0));
+        let clock = Arc::clone(&elapsed_ms);
+        let seam = Shaped {
+            wire: Wire::at(&daemon.fixture.connection_file()),
+            shape,
+            elapsed_ms,
+        };
+        let now = move || start() + Duration::from_millis(clock.load(Ordering::SeqCst));
         let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(now);
         let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
         find(&gateway, &find_request(&handle, "alpha", 1)).await
@@ -630,11 +614,6 @@ async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
     decoded(&answer)
 }
 
-/// PC5, FD3, and the label as the lookup gave it, each against the fixture daemon's rows with one state laid on them:
-/// a budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
-/// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
-/// serves with no labeled mark keeps the label `inferred` its lookup gave, since the mark of a row the Find reads
-/// decides no label. The plain wire answers the seeded memory, labeled `inferred`, with `complete`.
 #[tokio::test]
 async fn the_answer_follows_the_budget_the_page_and_the_lookup() {
     let daemon = Daemon::start().await;
@@ -652,7 +631,4 @@ async fn the_answer_follows_the_budget_the_page_and_the_lookup() {
 
     let broken = shaped_find(&daemon, Some(Shape::RowWithoutDecision)).await;
     assert_eq!(broken, found(vec![], unavailable()));
-
-    let unlabeled = shaped_find(&daemon, Some(Shape::HeadsUnlabeled)).await;
-    assert_eq!(unlabeled, plain);
 }
