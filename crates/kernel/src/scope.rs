@@ -352,10 +352,19 @@ impl super::KernelStore {
 
     /// Checks the scope `scope_id` as the snapshot at `requested` holds it, in one read transaction: where the
     /// scope was created at or before `requested`, its stored terms must load, and their error is returned. A
-    /// scope created after `requested`, or none, passes.
-    pub fn check_scope_as_of(&self, scope_id: &str, requested: i64) -> Result<(), KernelError> {
-        self.read_snapshot(requested, |tx, _| check_scope_at(tx, scope_id, requested))
-            .map(|_| ())
+    /// scope created after `requested`, or none, passes. With a `term`, the scope's terms on `term.dimension` are
+    /// read first, and a scope whose readable, unredacted exact or set term there excludes `term.value` for
+    /// certain passes with its other terms unread: it is another value's scope.
+    pub fn check_scope_as_of(
+        &self,
+        scope_id: &str,
+        requested: i64,
+        term: Option<crate::ScopeTermFilter<'_>>,
+    ) -> Result<(), KernelError> {
+        self.read_snapshot(requested, |tx, _| {
+            check_scope_at(tx, scope_id, requested, term)
+        })
+        .map(|_| ())
     }
 }
 
@@ -366,6 +375,7 @@ pub(crate) fn check_scope_at(
     tx: &rusqlite::Transaction<'_>,
     scope_id: &str,
     requested: i64,
+    term: Option<crate::ScopeTermFilter<'_>>,
 ) -> Result<(), KernelError> {
     let held = tx
         .prepare_cached("SELECT 1 FROM scopes WHERE scope_id=?1 AND created_commit_seq<=?2")
@@ -376,9 +386,24 @@ pub(crate) fn check_scope_at(
         })
         .map_err(super::map_sqlite)?
         .is_some();
-    if held {
-        load_scope_terms(tx, scope_id)?;
+    if !held {
+        return Ok(());
     }
+    if let Some(term) = term {
+        let on_dimension = stored_scope_terms(tx, scope_id, Some(term.dimension))?;
+        let excluded =
+            CanonicalScope::from_term_specs(&on_dimension).is_ok_and(|scope| {
+                match scope.term(term.dimension) {
+                    Some(TermValue::Exact(value)) => value != term.value,
+                    Some(TermValue::Set(values)) => !values.contains(term.value),
+                    _ => false,
+                }
+            });
+        if excluded {
+            return Ok(());
+        }
+    }
+    stored_scope_terms(tx, scope_id, None)?;
     Ok(())
 }
 
@@ -395,15 +420,24 @@ pub(crate) fn load_scope_terms(
     if !exists {
         return Ok(None);
     }
+    stored_scope_terms(tx, scope_id, None).map(Some)
+}
+
+/// The stored terms of `scope_id` in ordinal order, those on `dimension` alone where one is given.
+fn stored_scope_terms(
+    tx: &rusqlite::Transaction<'_>,
+    scope_id: &str,
+    dimension: Option<Dimension>,
+) -> Result<Vec<ScopeTermSpec>, KernelError> {
     let mut statement = tx
         .prepare_cached(
             "SELECT dimension,operator,exact_value,set_values,range_start,range_end,
                     version_range,git_oid,git_start_oid,git_end_oid,payload
-             FROM scope_term WHERE scope_id=?1 ORDER BY ordinal",
+             FROM scope_term WHERE scope_id=?1 AND (?2 IS NULL OR dimension=?2) ORDER BY ordinal",
         )
         .map_err(super::map_sqlite)?;
     let terms = statement
-        .query_map([scope_id], |row| {
+        .query_map(params![scope_id, dimension.map(Dimension::as_str)], |row| {
             let set_values: Option<Vec<u8>> = row.get(3)?;
             let payload: Option<Vec<u8>> = row.get(10)?;
             Ok((
@@ -440,8 +474,7 @@ pub(crate) fn load_scope_terms(
                 .map_err(|_| KernelError::CorruptCanonicalRow)?;
             Ok(term)
         })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
+        .collect()
 }
 
 fn insert_scope_terms(

@@ -366,13 +366,14 @@ fn newest_page(
     // reads by. The filter has loaded that scope's terms where a row of it was served; the read by the scope's
     // commits finds the scope's rows through those stored terms, so a page that served none of them checks the
     // scope here, as the page's snapshot holds it, and a damaged scope does not read as a project that holds no
-    // rows. A scope created after the page's snapshot is no part of the page.
+    // rows. A scope created after the page's snapshot is no part of the page, and neither is a scope at the
+    // project's id whose project term names another project for certain.
     let own_scope = project.scope_id();
     if !rows
         .iter()
         .any(|(row, _)| row.scope_id.as_deref() == Some(own_scope.as_str()))
     {
-        store.check_scope_as_of(&own_scope, requested)?;
+        store.check_scope_as_of(&own_scope, requested, Some(scope))?;
     }
     if !unread.is_empty() {
         // The page's payloads are within the byte budget, so the decisions read here are too.

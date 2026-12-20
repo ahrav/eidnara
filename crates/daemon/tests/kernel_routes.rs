@@ -7519,6 +7519,59 @@ async fn the_projects_own_scope_counts_from_the_commit_that_created_it() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The project's page beside a scope at the project's reserved id that names another project and holds a
+/// `branch` term, and an alternate scope that names the project with one admitted decision. `damage` runs on the
+/// reserved scope's stored terms, with that scope's id as its one parameter, before the read.
+async fn page_beside_a_foreign_scope_at_the_reserved_id(damage: &str) -> Value {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    let reserved = format!("project:{}", sha256_hex(root.to_string_lossy().as_bytes()));
+    store
+        .commit(intent("squat"), |envelope| {
+            let mut spec = project_scope_spec(&reserved, &sha256_hex(b"another-project"));
+            spec.terms.push(ScopeTermSpec {
+                dimension: "branch".to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec!["main".to_string()]),
+                ..ScopeTermSpec::default()
+            });
+            envelope.insert_scope(spec)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_alias_scoped_decision(&daemon, 1);
+    let changed = core_connection(&daemon)
+        .execute(damage, [&reserved])
+        .unwrap();
+    assert_eq!(changed, 1);
+    let read = daemon.read("explicit_search", None).await;
+    daemon.handler.shutdown().await.unwrap();
+    read
+}
+
+/// A scope at the project's reserved id whose readable project term names another project is that project's,
+/// so a damaged term of it off the project dimension leaves the project's page served. A stored project term that
+/// does not load (its payload is not UTF-8) names no project for certain, and fails the page.
+#[tokio::test]
+async fn a_scope_at_the_reserved_id_that_names_another_project_is_no_part_of_the_page() {
+    let off_project = page_beside_a_foreign_scope_at_the_reserved_id(
+        "UPDATE scope_term SET set_values=CAST('not json' AS BLOB)
+         WHERE scope_id=?1 AND dimension='branch'",
+    )
+    .await;
+    assert_state(&off_project, "available", None);
+    assert_eq!(served_order(&off_project), ["store-decision-object-1"]);
+
+    let on_project = page_beside_a_foreign_scope_at_the_reserved_id(
+        "UPDATE scope_term SET payload=x'ff' WHERE scope_id=?1 AND dimension='project'",
+    )
+    .await;
+    assert_state(&on_project, "unavailable", Some("store_unsupported"));
+    assert!(on_project.get("rows").is_none(), "{on_project}");
+}
+
 #[tokio::test]
 async fn another_writers_undecodable_scope_in_a_listed_commit_leaves_the_page_served() {
     let daemon = project_beside_a_branch_scoped_decision().await;
