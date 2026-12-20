@@ -694,6 +694,38 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("pairs no event with an entry whose time does not parse", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v2", source: "interactive" },
+                ctx,
+            );
+            branch.push(
+                { ...userEntry("damaged", "An entry with a damaged time."), timestamp: "garbage" },
+                userEntry("expanded", "Cut the release branch from main on Tuesday."),
+            );
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "damaged", role: "user", text: "An entry with a damaged time." },
+                { id: "expanded", role: "user", text: "/release v2" },
+            ]);
+            expect(
+                branch.flatMap((entry) =>
+                    (entry as { type: string }).type === "custom"
+                        ? [(entry as { data: unknown }).data]
+                        : [],
+                ),
+            ).toEqual([{ entry: "expanded", text: "/release v2" }]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("reads no entry again that was appended while no event waited", async () => {
         const { offered, call } = captureCalls();
         try {

@@ -949,7 +949,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Pairs each user entry appended since the last read once: with a waiting event whose text
      * the entry stores, else with the oldest waiting event, in both cases one not later than the
-     * entry; an entry whose time does not parse may follow any. An entry no event pairs with
+     * entry; an entry whose time does not parse pairs with no event. An entry no event pairs with
      * offers its stored text. Where an entry's offer is not its stored text, a custom entry
      * beside it records the typed text, or no text for an extension's message, so that a later
      * read in any process offers the same. Returns the entries paired, in branch order.
@@ -974,9 +974,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const appended = Date.parse(entry.timestamp);
             const stored = piMessageText(entry.message as { content?: unknown });
             const index = typing.waiting.findIndex(
-                (input) =>
-                    (Number.isNaN(appended) || input.at <= appended) &&
-                    (!sameText || input.text === stored),
+                (input) => input.at <= appended && (!sameText || input.text === stored),
             );
             const input = typing.waiting[index];
             if (!input) return false;
