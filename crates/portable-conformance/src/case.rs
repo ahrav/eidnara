@@ -27,7 +27,8 @@ pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
 
-/// One case.
+/// One case. Its derived `Deserialize` applies neither the once-only rule for members nor the one-form rule;
+/// [`load_cases`] applies both, and [`Case::check`] the rest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Case {
@@ -93,7 +94,8 @@ pub struct PutStatement {
     pub lineage: String,
 }
 
-/// A correction keeps the memory's category and gives it new text.
+/// A correction keeps the memory's key, workspace, category, writer and lineage, gives it new text and a revision
+/// it never held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CorrectStatement {

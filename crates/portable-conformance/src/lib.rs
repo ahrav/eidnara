@@ -11,6 +11,8 @@
 //! exactly when that answer's capabilities do not list the capability. A run in which another Bind answer lists
 //! the capability of a case that was not served fails.
 
+#![forbid(unsafe_code)]
+
 mod case;
 mod provider;
 mod suite;
