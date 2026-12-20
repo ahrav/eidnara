@@ -443,13 +443,28 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
 }
 
 /// The driver returns no standard error past its bound as whole: a child that writes more than 1 MiB there and exits
-/// 0 fails `finish`, which quotes the log's tail alone.
+/// 0 fails `finish`, whose message names the bound and quotes the log's 16 KiB tail alone, not the whole log.
 #[test]
-#[should_panic(expected = "standard error passed 1048576 bytes")]
 fn a_standard_error_past_the_drivers_bound_fails_finish() {
     let mut command = Command::new("sh");
     command.args(["-c", "head -c 1100000 /dev/zero | tr '\\0' a >&2"]);
-    let _ = Process::spawn(command).finish();
+    let process = Process::spawn(command);
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process.finish()))
+        .expect_err("finish returned a log past its bound");
+    let message = failure
+        .downcast_ref::<String>()
+        .expect("a formatted panic message");
+    assert!(
+        message.starts_with("standard error passed 1048576 bytes (1100000); its tail: "),
+        "{}",
+        &message[..message.len().min(200)]
+    );
+    let tail = message.len() - message.trim_end_matches('a').len();
+    assert_eq!(
+        tail,
+        16 * 1024,
+        "the message quotes {tail} bytes of the log"
+    );
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
