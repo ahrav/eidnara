@@ -43,37 +43,25 @@ async fn answer<D: Daemon>(
     budget: &Budget<'_>,
     request: &ReadRequest,
 ) -> Option<ReadOutcome> {
-    let Resolved::Head {
-        head_id,
-        current_key,
-        caution,
-    } = resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(head) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    if let Some(row) = head_row(daemon, route, budget, &head_id).await? {
-        return Some(compare(request, current_key, caution, row));
+    if let Some(row) = head_row(daemon, route, budget, &head.id).await? {
+        return Some(compare(request, head, row));
     }
-    let Resolved::Head {
-        head_id: moved,
-        current_key,
-        caution,
-    } = resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(moved) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    if moved == head_id {
+    if moved.id == head.id {
         return Some(ReadOutcome::Missing);
     }
-    if let Some(row) = head_row(daemon, route, budget, &moved).await? {
-        return Some(compare(request, current_key, caution, row));
+    if let Some(row) = head_row(daemon, route, budget, &moved.id).await? {
+        return Some(compare(request, moved, row));
     }
-    let Resolved::Head { head_id: again, .. } =
-        resolve(daemon, route, budget, &request.key).await?
-    else {
+    let Resolved::Head(again) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    (again == moved).then_some(ReadOutcome::Missing)
+    (again.id == moved.id).then_some(ReadOutcome::Missing)
 }
 
 /// `head_row` reads `head_id` at the tip. Read answers `unavailable` on an outer `None`, which a truncated page
@@ -110,13 +98,15 @@ async fn head_row<D: Daemon>(
 enum Resolved {
     /// The key leads to no record, or to a head that is not live or whose key passes the contract's bound.
     Missing,
-    /// The key leads to the live head `head_id`, whose own chain's first id is `current_key` and whose caution the
-    /// lookup read as `caution`.
-    Head {
-        head_id: String,
-        current_key: String,
-        caution: Option<Label>,
-    },
+    Head(Head),
+}
+
+/// A live head; a single lookup supplies its `id`, `current_key` and `caution`.
+struct Head {
+    id: String,
+    /// The first id of the head's own chain.
+    current_key: String,
+    caution: Option<Label>,
 }
 
 /// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
@@ -136,11 +126,13 @@ async fn resolve<D: Daemon>(
             head_live: true,
             caution,
             ..
-        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => Some(Resolved::Head {
-            head_id,
-            current_key: head_first_id,
-            caution,
-        }),
+        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => {
+            Some(Resolved::Head(Head {
+                id: head_id,
+                current_key: head_first_id,
+                caution,
+            }))
+        }
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
     }
@@ -150,12 +142,12 @@ async fn resolve<D: Daemon>(
 /// serve; `changed` naming the current key and the head's revision where the request names another key or
 /// another revision; else the content of that same row, labeled with `caution`, the word of the lookup that
 /// resolved the key to this head.
-fn compare(
-    request: &ReadRequest,
-    current_key: String,
-    caution: Option<Label>,
-    row: Row,
-) -> ReadOutcome {
+fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
+    let Head {
+        current_key,
+        caution,
+        ..
+    } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
     let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
         return ReadOutcome::Missing;
