@@ -42,6 +42,25 @@ fn grouped(number: u64) -> String {
     text
 }
 
+/// How many rows of the document's tables give `field` a bounds cell that states `bound`: the row's first cell names
+/// the field, and its third, the bounds, is `bound` or begins with it and goes on past a space or a `:`, `;` or `,`.
+fn stated(document: &str, field: &str, bound: &str) -> usize {
+    let name = format!("`{field}`");
+    document
+        .lines()
+        .filter(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let [_, first, _, third, ..] = cells[..] else {
+                return false;
+            };
+            let rest = third.strip_prefix(bound);
+            first == name
+                && rest
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':', ';', ',']))
+        })
+        .count()
+}
+
 #[test]
 fn the_document_states_each_bound_with_the_constants_value() {
     use portable_contract as c;
@@ -57,27 +76,38 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let most = |most: usize| format!("at most {} bytes", grouped(most as u64));
     let list = c::MAX_LIST_ENTRIES;
     assert_eq!(c::MAX_REVISION, 2_u64.pow(53) - 1);
+    // A version is a `u32`, so the ceiling of each entry is 2^32.
+    assert_eq!(u64::from(u32::MAX) + 1, 2_u64.pow(32));
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
         ("request_id", bytes(id), 3),
         ("handle", bytes(handle), 3),
-        ("versions", format!("1 to {list} "), 2),
+        ("versions", format!("1 to {list}"), 2),
+        (
+            "versions",
+            format!("1 to {list} distinct entries, each a positive integer below 2^32"),
+            1,
+        ),
         ("workspace", bytes(name), 1),
         ("principal", bytes(name), 1),
         ("host_session", bytes(name), 1),
         ("sources", format!("1 to {list} distinct source names"), 2),
         ("operations", format!("1 to {list} distinct words"), 1),
-        ("directory", most(c::MAX_DIRECTORY_BYTES), 1),
+        (
+            "directory",
+            format!("an absolute path of {}", most(c::MAX_DIRECTORY_BYTES)),
+            1,
+        ),
         (
             "query",
             format!("0 to {} bytes", grouped(c::MAX_QUERY_BYTES as u64)),
             1,
         ),
-        ("limit", format!("{} to {} |", c::LIMIT.0, c::LIMIT.1), 1),
+        ("limit", format!("{} to {}", c::LIMIT.0, c::LIMIT.1), 1),
         (
             "deadline_ms",
             format!(
-                "{} to {} |",
+                "{} to {}",
                 c::DEADLINE_MS.0,
                 grouped(c::DEADLINE_MS.1.into())
             ),
@@ -102,14 +132,25 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ("source_kind", most(c::MAX_SOURCE_KIND_BYTES), 1),
         ("lineage", most(c::MAX_LINEAGE_BYTES), 1),
     ];
-    for (field, bound, count) in rows {
-        let cell = format!("| `{field}` |");
-        let stated = document
-            .lines()
-            .filter(|line| line.starts_with(&cell) && line.contains(&bound))
-            .count();
-        assert_eq!(stated, count, "rows of `{field}` that state {bound:?}");
+    for (field, bound, count) in &rows {
+        let found = stated(document, field, bound);
+        assert_eq!(found, *count, "rows of `{field}` that state {bound:?}");
     }
+    // The control: a row whose bounds cell states another bound no longer counts, also where the bound the row
+    // should state stands elsewhere on its line.
+    let limit = "| `limit` | integer | 1 to 32 | yes |";
+    assert_eq!(stated(limit, "limit", "1 to 32"), 1);
+    for other in [
+        "| `limit` | integer | 1 to 33 | yes |",
+        "| `limit` | integer | 1 to 320 | yes |",
+        "| `limit` | 1 to 32 | 1 to 33 | yes |",
+        "| `limit` | integer | 0 to 32, as 1 to 32 | yes |",
+    ] {
+        assert_eq!(stated(other, "limit", "1 to 32"), 0, "{other}");
+    }
+    let (field, bound, count) = &rows[3];
+    let narrowed = document.replace("below 2^32", "below 2^31");
+    assert_ne!(stated(&narrowed, field, bound), *count, "{field}");
     let text = c::MAX_TEXT_FIELD_BYTES as u64;
     let line = c::MAX_LINE_BYTES as u64;
     assert_eq!(

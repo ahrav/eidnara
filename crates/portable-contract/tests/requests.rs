@@ -502,7 +502,7 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
     refused_with_id(&with(&entry("", "0", r#"["f"]"#)));
     refused_with_id(&with(&entry(&"k".repeat(513), "0", r#"["f"]"#)));
     refused_with_id(&with(&entry("n-1", "9007199254740992", r#"["f"]"#)));
-    for revision in ["-0", "1.0", "1e1"] {
+    for revision in ["-0", "1.0", "1e1", r#""0""#, "null"] {
         refused_with_id(&with(&entry("n-1", revision, r#"["f"]"#)));
     }
     decoded(&with(&entry(

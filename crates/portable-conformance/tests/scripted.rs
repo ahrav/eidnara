@@ -164,7 +164,12 @@ fn expected(cases: &[Case]) -> Expected {
 #[test]
 fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     // The words no statement of the case format builds, which the gateway tickets test instead.
-    const LEFT_OUT: [&str; 3] = ["ReservedPathPresent", "Deadline", "ReadInterrupted"];
+    const LEFT_OUT: [&str; 4] = [
+        "ReservedPathPresent",
+        "DaemonBusy",
+        "Deadline",
+        "ReadInterrupted",
+    ];
     let named = |words: Vec<String>| -> HashSet<String> {
         (words.into_iter())
             .filter(|word| !LEFT_OUT.contains(&word.as_str()))
@@ -219,6 +224,7 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
         Refusal::DirectoryUnresolved,
         Refusal::ReservedPathPresent,
         Refusal::DaemonUnreachable,
+        Refusal::DaemonBusy,
     ];
     let refusals = named(refusals.iter().map(|word| format!("{word:?}")).collect());
     assert_eq!(expected.bind_refusals, refusals);
