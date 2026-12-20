@@ -250,6 +250,44 @@ fn a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_serve
     assert_eq!(stub.calls, 4, "the not-served case's own calls alone");
 }
 
+#[test]
+fn a_prefix_and_a_read_ahead_catch_a_provider_that_stops_at_the_limit_or_serves_any_later_revision()
+{
+    let bind = r#"{"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}"#;
+    let put = |memory: &str| {
+        format!(
+            r#"{{"put": {{"memory": "{memory}", "workspace": "a", "category": "c", "summary": "q",
+              "rationale": "r", "writer": "w", "lineage": "l"}}}}"#
+        )
+    };
+    let find = r#""gateway": "g", "query": "q", "sources": ["memory"], "deadline_ms": 1000"#;
+    let prefix = format!(
+        r#"{{"name": "prefix", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {}, {}, {bind},
+          {{"find": {{{find}, "limit": 5, "name": "all", "expect": {{"count": 3}}}}}},
+          {{"find": {{{find}, "limit": 2, "expect": {{"prefix_of": "all"}}}}}}]}}"#,
+        put("m1"),
+        put("m2"),
+        put("m3")
+    );
+    let ahead = format!(
+        r#"{{"name": "ahead", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {bind},
+          {{"read": {{"gateway": "g", "source": "memory", "key": {{"ahead": "m1"}}, "deadline_ms": 1000,
+            "expect": {{"outcome": "changed", "memory": "m1"}}}}}}]}}"#,
+        put("m1")
+    );
+    for (case, fault, step) in [
+        (&prefix, Fault::StopsAtLimit, 6),
+        (&ahead, Fault::ContentAhead, 3),
+    ] {
+        assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
+        assert!(
+            matches!(alone(&mut faulty(fault), case), CaseResult::Fail { step: Some(at), .. } if at == step),
+            "{fault:?}"
+        );
+    }
+}
+
 fn alone(stub: &mut Stub, case: &str) -> CaseResult {
     let case: Case = serde_json::from_str(case).unwrap();
     let report = run(stub, &[case], HOST_REVISION);

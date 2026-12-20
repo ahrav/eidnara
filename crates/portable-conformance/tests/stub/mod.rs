@@ -85,6 +85,8 @@ pub enum Fault {
     RevisionOutOfBounds,
     LongKey,
     LongScope,
+    StopsAtLimit,
+    ContentAhead,
     DropsRefusalIds,
 }
 
@@ -414,7 +416,7 @@ impl Provider for Stub {
         for source in &request.sources {
             let coverage = match binding {
                 Some(binding) if binding.serves(source, Operation::Find) => {
-                    self.scan(binding, source, &terms, &mut ranked)
+                    self.scan(binding, source, &terms, request.limit as usize, &mut ranked)
                 }
                 _ => Coverage::Denied,
             };
@@ -482,7 +484,10 @@ impl Provider for Stub {
                 match row {
                     None => ReadOutcome::Missing,
                     Some(row)
-                        if row.revision != request.revision && !self.is(Fault::AnyRevision) =>
+                        if row.revision != request.revision
+                            && !self.is(Fault::AnyRevision)
+                            && !(self.is(Fault::ContentAhead)
+                                && request.revision > row.revision) =>
                     {
                         self.changed(row)
                     }
@@ -547,6 +552,7 @@ impl Stub {
         binding: &Binding,
         source: &str,
         terms: &[&str],
+        limit: usize,
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
         let freshness =
@@ -578,6 +584,9 @@ impl Stub {
             _ => visible.len(),
         };
         for &(number, row) in &visible[..bound] {
+            if self.is(Fault::StopsAtLimit) && ranked.len() >= limit {
+                break;
+            }
             let matched = terms
                 .iter()
                 .filter(|term| row.memory.content.summary.contains(*term))

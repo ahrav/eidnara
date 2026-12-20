@@ -550,6 +550,14 @@ impl Run<'_> {
             _ => {}
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
+        if let Some(longer) = &find.expect.prefix_of {
+            prefix(
+                &state.finds[longer],
+                &answer.body,
+                sent.request.limit,
+                longer,
+            )?;
+        }
         if let Some(earlier) = &find.expect.equal_to
             && state.finds[earlier] != answer.body
         {
@@ -560,6 +568,27 @@ impl Run<'_> {
         }
         Ok(())
     }
+}
+
+/// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer.
+fn prefix(longer: &FindBody, body: &FindBody, limit: u32, name: &str) -> Result<(), String> {
+    let (
+        FindBody::Found { results, sources },
+        FindBody::Found {
+            results: all,
+            sources: reports,
+        },
+    ) = (body, longer)
+    else {
+        return Err(format!("the answer or the answer of {name:?} is refused"));
+    };
+    let first = &all[..all.len().min(limit as usize)];
+    if results != first || sources != reports {
+        return Err(format!(
+            "the answer is not the first {limit} results and the reports of {name:?}"
+        ));
+    }
+    Ok(())
 }
 
 /// Checks a Find's answer against what the case expects of its refusal, results and sources.
@@ -672,6 +701,15 @@ impl Run<'_> {
             KeyRef::Latest(memory) => {
                 let memory = &state.memories[memory];
                 (memory.key.clone(), memory.latest)
+            }
+            KeyRef::Ahead(memory) => {
+                let memory = &state.memories[memory];
+                if memory.latest == MAX_REVISION {
+                    return Err(
+                        "the memory's latest revision is MAX_REVISION, and none lies ahead".into(),
+                    );
+                }
+                (memory.key.clone(), memory.latest + 1)
             }
             KeyRef::Unwritten => (state.unwritten_key(), 0),
         };

@@ -523,11 +523,11 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         ),
         (
             read(latest, r#"{"outcome": "changed", "memory": "kept"}"#),
-            "corrected memory read at its first pair".into(),
+            "a corrected one at its first pair".into(),
         ),
         (
             read(first, r#"{"outcome": "changed", "memory": "kept"}"#),
-            "corrected memory read at its first pair".into(),
+            "a corrected one at its first pair".into(),
         ),
         (
             format!(
@@ -684,6 +684,43 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
     let accepted = [
         format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 1, "equal_to": "y"}"#)),
         format!("{}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)),
+    ];
+    for steps in accepted {
+        assert_eq!(refusal(&steps), None, "{steps}");
+    }
+}
+
+#[test]
+fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
+    let find = |name: &str, limit: u32, expect: &str| {
+        let call = FIND.replace(r#""limit": 5"#, &format!(r#""limit": {limit}"#));
+        format!(r#", {{"find": {{{call}, "name": "{name}", "expect": {expect}}}}}"#)
+    };
+    let ahead = |expect: &str| {
+        format!(r#", {{"read": {{{READ}, "key": {{"ahead": "kept"}}, "expect": {expect}}}}}"#)
+    };
+    let all = find("all", 5, r#"{"count": 3}"#);
+    #[rustfmt::skip]
+    let refused = [
+        (find("x", 2, r#"{"prefix_of": "all"}"#), "\"all\" is not declared"),
+        (format!("{all}{}", find("x", 5, r#"{"prefix_of": "all"}"#)), "a larger limit"),
+        (format!("{all}{}", find("x", 2, r#"{"prefix_of": "all"}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#)), "the same sources"),
+        (format!("{}{}", find("refused", 5, r#"{"refused": "malformed_request"}"#).replace(r#""expect""#, r#""extra": {"u": 1}, "expect""#), find("x", 2, r#"{"prefix_of": "refused"}"#)), "a found answer"),
+        (format!("{all}{}", find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)), "another answer than the Find it is a prefix of"),
+        (format!("{all}{}", find("x", 2, r#"{"refused": "malformed_request", "prefix_of": "all"}"#)), "holds no results"),
+        (ahead(r#"{"outcome": "content", "memory": "kept"}"#), "latest pair"),
+        (ahead(r#"{"outcome": "missing"}"#).replace("kept", "lost"), "\"lost\" is not declared"),
+    ];
+    for (steps, reason) in refused {
+        let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
+        assert!(got.contains(reason), "{steps}: {got}");
+    }
+    let accepted = [
+        format!(
+            "{all}{}",
+            find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)
+        ),
+        ahead(r#"{"outcome": "changed", "memory": "kept"}"#),
     ];
     for steps in accepted {
         assert_eq!(refusal(&steps), None, "{steps}");

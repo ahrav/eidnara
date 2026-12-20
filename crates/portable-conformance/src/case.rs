@@ -192,6 +192,9 @@ pub struct FindExpect {
     /// An earlier Find whose answer this one equals in every field but the request id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_to: Option<String>,
+    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix_of: Option<String>,
 }
 
 /// A Read on a gateway of the pair a key reference names.
@@ -220,6 +223,8 @@ pub enum KeyRef {
     First(String),
     /// The pair its latest put or correction returned.
     Latest(String),
+    /// The memory's key with its latest revision plus one, a revision no put or correction gave it.
+    Ahead(String),
     Unwritten,
 }
 
@@ -419,7 +424,7 @@ struct Declared {
     reads: HashMap<String, bool>,
     /// The named calls whose answers equal one another, each class with its calls' expectations together: a
     /// Find's with the least limit among them, a Read's with the corrections of the memory it names.
-    equal_finds: Equal<(FindExpect, u32)>,
+    equal_finds: Equal<(FindExpect, u32, Vec<String>)>,
     equal_reads: Equal<(ReadExpect, Option<usize>)>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
@@ -619,16 +624,21 @@ impl Case {
                 let equal_to = find.expect.equal_to.as_ref();
                 let (held, limit) = match equal_to {
                     Some(earlier) => {
-                        let (prior, least) = declared.equal_finds.held(earlier)?;
+                        let (prior, least, _) = declared.equal_finds.held(earlier)?;
                         (find.expect.joined(prior)?, find.limit.min(*least))
                     }
                     None => (find.expect.clone(), find.limit),
                 };
                 held.check(find, limit, declared)?;
                 compared(&mut declared.finds, equal_to)?;
+                if let Some(longer) = &find.expect.prefix_of {
+                    held.prefix(find, limit, declared.equal_finds.held(longer)?)?;
+                    compared(&mut declared.finds, Some(longer))?;
+                }
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
-                (declared.equal_finds).record(find.name.as_ref(), equal_to, (held, limit));
+                let held = (held, limit, find.sources.clone());
+                (declared.equal_finds).record(find.name.as_ref(), equal_to, held);
                 declared.gateways.insert(find.gateway.clone());
             }
             Step::Read(read) => {
@@ -741,6 +751,7 @@ impl FindExpect {
             || !self.excludes.is_empty()
             || !self.before.is_empty()
             || self.sources.is_some()
+            || self.prefix_of.is_some()
     }
 
     fn check(&self, find: &FindCall, limit: u32, declared: &Declared) -> Result<(), String> {
@@ -840,6 +851,26 @@ impl FindExpect {
         joined.before.extend(prior.before.iter().cloned());
         Ok(joined)
     }
+
+    /// Refuses a prefix that no answer can meet against the class of the longer Find it names.
+    fn prefix(
+        &self,
+        find: &FindCall,
+        limit: u32,
+        (longer, its_limit, its_sources): &(FindExpect, u32, Vec<String>),
+    ) -> Result<(), String> {
+        if *its_limit <= limit {
+            return Err("prefix_of names a Find with a larger limit".into());
+        }
+        if *its_sources != find.sources || longer.refused.is_some() {
+            return Err("a prefix holds the reports of a found answer to the same sources".into());
+        }
+        let count = longer.count.map(|count| count.min(limit as usize));
+        if clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
+            return Err("a prefix expects another answer than the Find it is a prefix of".into());
+        }
+        Ok(())
+    }
 }
 
 impl ReadExpect {
@@ -847,7 +878,7 @@ impl ReadExpect {
         if self.refused.is_some() && self.outcome.is_some() {
             return Err("a refused Read holds no outcome".into());
         }
-        if let KeyRef::First(memory) | KeyRef::Latest(memory) = &read.key {
+        if let KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory) = &read.key {
             known(&declared.memories, memory)?;
         }
         match (self.outcome, &self.memory) {
@@ -860,13 +891,17 @@ impl ReadExpect {
                     return Err("content names the memory read at its latest pair".into());
                 }
             }
-            // A pair answers `changed` for its own memory only once a correction has moved it on.
+            // A pair answers `changed` for its own memory only once a correction has moved it on, and a revision
+            // ahead of the latest always does.
             (Some(ReadWord::Changed), Some(memory)) => {
                 declared.served(memory)?;
-                if read.key != KeyRef::First(memory.clone())
-                    || !declared.corrected.contains_key(memory)
-                {
-                    return Err("changed names a corrected memory read at its first pair".into());
+                let moved = read.key == KeyRef::First(memory.clone())
+                    && declared.corrected.contains_key(memory);
+                if !moved && read.key != KeyRef::Ahead(memory.clone()) {
+                    return Err(
+                        "changed names a memory read ahead or a corrected one at its first pair"
+                            .into(),
+                    );
                 }
             }
             (Some(ReadWord::Content | ReadWord::Changed), None) | (_, Some(_)) => {
