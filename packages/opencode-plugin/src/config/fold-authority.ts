@@ -208,7 +208,7 @@ export function withdrawUnresolvedFoldAuthority(
 
 export type FoldAuthority =
     | { kind: "eidnara"; reason: string }
-    | { kind: "native"; reason: string }
+    | { kind: "native"; reason: string; disabled?: true }
     | { kind: "unresolved"; reason: string };
 
 export function foldAuthorityOf(load: {
@@ -219,7 +219,7 @@ export function foldAuthorityOf(load: {
         return { kind: "unresolved", reason: load.admission.reason };
     }
     if (load.config.enabled === false) {
-        return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)" };
+        return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)", disabled: true };
     }
     const chain = normalizeSummarizerChain(load.config.history_summarizer);
     if (chain.length === 0) {
@@ -236,7 +236,9 @@ export function describeFoldAuthority(authority: FoldAuthority): string {
         case "eidnara":
             return `Eidnara folds (${authority.reason})`;
         case "native":
-            return `OpenCode's native compaction folds (${authority.reason})`;
+            return authority.disabled
+                ? `Eidnara does not fold (${authority.reason})`
+                : `OpenCode's native compaction folds (${authority.reason})`;
         case "unresolved":
             return `unresolved (${authority.reason})`;
     }

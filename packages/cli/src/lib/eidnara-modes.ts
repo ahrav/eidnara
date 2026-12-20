@@ -81,7 +81,7 @@ export function projectModeWarning(
     return `Project config ${displayedProjectPath(projectConfigPath)} overrides memory.enabled: false; ${optOutEffect}`;
 }
 
-/** With `enabled: false` the plugin skips every hook, so a native manager must stay on whatever the compaction setting says. */
+/** With `enabled: false` Eidnara compaction counts as off whatever the compaction setting says, and callers leave each native manager as found. */
 export function compactionEnabledFor(config: {
     enabled?: unknown;
     compaction?: unknown;

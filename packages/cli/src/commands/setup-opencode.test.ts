@@ -698,7 +698,7 @@ describe("setup-opencode DCP preflight", () => {
 });
 
 describe("setup-opencode compaction-off writer (issue #266)", () => {
-    it("leaves compaction untouched when compactionEnabled=false and turns it off once mode is on", () => {
+    it("leaves compaction untouched for an empty compaction patch and turns it off once mode is on", () => {
         const root = tempDir();
         const configPath = join(root, "opencode.jsonc");
         writeFileSync(configPath, JSON.stringify({ compaction: { auto: true, prune: true } }));
@@ -717,7 +717,7 @@ describe("setup-opencode compaction-off writer (issue #266)", () => {
         expect(afterOn.compaction).toEqual({ auto: false, prune: false });
     });
 
-    it("does not create a compaction block when compactionEnabled=false and none exists", () => {
+    it("does not create a compaction block for an empty compaction patch when none exists", () => {
         const root = tempDir();
         const configPath = join(root, "opencode.jsonc");
         addPluginToOpenCodeConfig(configPath, "jsonc", false, {});
