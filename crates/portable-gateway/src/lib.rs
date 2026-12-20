@@ -528,6 +528,11 @@ impl<D: Daemon> Gateway<D> {
     /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
     /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
     /// nothing and keeps nothing beyond its answer.
+    ///
+    /// # Panics
+    ///
+    /// A call that a Read sends through [`Wire`] builds a timer of the Tokio runtime for its time limit, so it
+    /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
         let binding = self

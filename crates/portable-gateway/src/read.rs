@@ -30,7 +30,9 @@ pub(crate) async fn read<D: Daemon>(
 
 /// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
-/// row under the current key that lookup names. Where the moved head's read returns no row either, a third lookup
+/// row under the current key that lookup names. That lookup holds the moved head to the first's checks in
+/// [`resolve`]: a head that is not live, whose current key passes a key's bounds or whose revision lies outside the
+/// contract's range answers `missing` with no read. Where the moved head's read returns no row either, a third lookup
 /// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
 /// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
