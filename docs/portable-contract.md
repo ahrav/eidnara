@@ -76,7 +76,7 @@ A provider checks every request in one order and answers the first failure:
    string, an integer, a boolean, a list or an object as the tables below give. A key that appears twice in one
    object fails here, at any depth.
 2. **Ranges.** Each value lies within its bounds. Nothing is clamped: a limit of 33 is refused, never read as 32.
-   A Find's `candidates` passes only for sources whose capability lists `candidates: true`; the build's
+   A Find's `candidates` passes only where the section on records the host owns allows it; the build's
    capabilities are the same for every binding, so this check needs no handle.
 3. **Handle.** Find and Read name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
@@ -315,12 +315,13 @@ other sources, their records share the one ranked list and limit, so how many en
 on them. A source that takes candidates reports `complete` and `current` unless the deadline rules apply or the
 provider sees its store lost, as the coverage rule gives. A
 source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member
-reads as an empty list.
+is no candidates.
 
-A source takes candidates only where Bind's capabilities list `candidates: true` for it. A request that carries
-`candidates` for any other source is refused with `malformed_request` at the ranges step, before its handle is
-weighed, since a client sends a later field only where Bind listed its capability. No build of release 1 lists that
-capability, so release 1 refuses every Find that carries the field.
+A source takes candidates only where Bind's capabilities list `candidates: true` for it. A Find that carries the
+`candidates` member, an empty list among them, is refused with `malformed_request` at the ranges step, before its
+handle is weighed, where an entry names a source without that capability or where none of the Find's `sources`
+has it, since a client sends a later field only where Bind listed its capability. No build of release 1 lists that
+capability, so release 1 refuses every Find that carries the member, an empty list among them.
 
 A later build that keeps an index of a host's records treats the index as a disposable copy: after a restart it
 reconciles the copy for records that changed or were deleted, and it reports `stale` for a source while the copy

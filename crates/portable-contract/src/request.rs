@@ -99,7 +99,10 @@ pub struct FindRequest {
     pub sources: Vec<String>,
     pub limit: u32,
     pub deadline_ms: u32,
-    /// Records of a source the host owns, ranked against the query and kept nowhere.
+    /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
+    /// no candidates. A provider refuses a present member, an empty list among them, with `malformed_request` where
+    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is
+    /// listed so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -146,7 +149,8 @@ pub struct Malformed {
 /// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
 /// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
-/// refuses `candidates` for a source it does not list with `candidates: true`, before it weighs the handle.
+/// refuses a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
+/// `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
