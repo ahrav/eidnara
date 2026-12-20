@@ -224,8 +224,8 @@ async fn setup_active_and_idle_sigkill_each_return_exact_capacity() {
 
 #[test]
 fn repeated_crashes_do_not_ratchet_single_connection_capacity() {
+    let _serial = support::process_resources::wait_on_calling_thread(serial_failure_test());
     support::process_resources::serial_blocking_runtime().block_on(async {
-        let _serial = serial_failure_test().await;
         let host = TestHost::start_with(|config| config.limits.max_connections = 1).await;
         // The test records the baseline after one crash cycle so first-cycle setup
         // does not affect a measured cycle.

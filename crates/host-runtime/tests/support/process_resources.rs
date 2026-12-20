@@ -105,6 +105,8 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
         started.send(()).unwrap();
         let _ = held.recv();
     });
+    // The pool starts its tasks in order and the two worker loops are queued ahead of this task,
+    // so it starts only once all three runtime threads run; the warm-up below never precedes them.
     running
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("blocking worker starts");
@@ -136,6 +138,17 @@ fn hold_threads_at_once(count: usize) {
         .join()
         .expect("held thread joins");
     }
+}
+
+/// Waits for `future` on the calling thread, with no runtime thread behind the wait. A test that
+/// shares its process with other resource tests takes their common permit this way before it
+/// builds `serial_blocking_runtime`, so that runtime's threads and warm-up never start inside
+/// another test's measured window.
+pub fn wait_on_calling_thread<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("current-thread runtime")
+        .block_on(future)
 }
 
 /// Returns a baseline for `pid` once three consecutive samples are identical.
