@@ -1,0 +1,10 @@
+{
+  "name": "an expectation the answer does not meet fails the case",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "alpha", "rationale": "the one memory that matches", "writer": "agent:pi", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2}}}
+  ]
+}
