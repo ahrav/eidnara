@@ -30,6 +30,8 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
+const DEADLINE_EXPIRED: &str = "deadline_expired";
+
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
@@ -37,18 +39,19 @@ pub struct Unreachable;
 /// A call that gave no page or chain answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
-    /// The daemon answered the call with an error, and the connection to it stands.
+    /// The call failed while the connection to the daemon stands: the daemon answered it with an error, or its time limit passed.
     Answered,
-    /// The call got no answer: its time limit passed, or the connection to the daemon ended.
+    /// The connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
 impl From<Failure> for CallFailed {
     /// A terminal error of the host is the daemon's answer, but for the channel it no longer knows, which is a
-    /// route the daemon has lost; every other failure is the client's own and got no answer.
+    /// route the daemon has lost; a passed time limit leaves the connection standing; every other failure is the client's own and got no answer.
     fn from(failure: Failure) -> Self {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
-        if code.starts_with("host.") && code != "host.unknown_channel" {
+        if code == DEADLINE_EXPIRED || (code.starts_with("host.") && code != "host.unknown_channel")
+        {
             Self::Answered
         } else {
             Self::Unanswered
@@ -58,11 +61,11 @@ impl From<Failure> for CallFailed {
 
 /// Where a later page of a scan continues: the first page's snapshot, and the last row read so far in serving
 /// order, by its `created_commit_seq` and `object_id`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NextPage<'a> {
-    pub as_of: i64,
-    pub created_commit_seq: i64,
-    pub object_id: &'a str,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NextPage {
+    pub as_of: u64,
+    pub created_commit_seq: u64,
+    pub object_id: String,
 }
 
 /// The rows a call of `kernel.read` on the explicit-search surface asks for.
@@ -71,9 +74,12 @@ pub enum Rows<'a> {
     /// The first page of the surface at the tip.
     Tip,
     /// A later page of a scan.
-    Next(NextPage<'a>),
-    /// The rows of these objects at the tip, at most 64 of them.
-    Objects(&'a [&'a str]),
+    Next(&'a NextPage),
+    /// `Objects` reads rows for `ids` at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    Objects {
+        ids: &'a [&'a str],
+        as_of: Option<u64>,
+    },
 }
 
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
@@ -97,7 +103,8 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// `kernel.chain` for `ids`, at most 64 of them.
+    /// `kernel.chain` for `ids`. The answer holds one entry per id, in the order of `ids`, and Find pairs entries
+    /// with ids by position.
     fn chain(
         &self,
         route: &Self::Route,
@@ -181,7 +188,12 @@ impl Daemon for Wire {
                     "object_id": next.object_id,
                 });
             }
-            Rows::Objects(ids) => body["object_ids"] = json!(ids),
+            Rows::Objects { ids, as_of } => {
+                body["object_ids"] = json!(ids);
+                if let Some(as_of) = as_of {
+                    body["as_of"] = json!(as_of);
+                }
+            }
         }
         route.send(&body, limit).await.map_err(CallFailed::from)
     }
@@ -294,5 +306,21 @@ impl Route {
     /// Ends the route and its client.
     pub(crate) async fn close(self) {
         let _ = self.client.close().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CallFailed, Failure};
+
+    #[test]
+    fn a_call_fails_with_its_connection_standing_unless_the_connection_ended() {
+        let kind = |code: &str| CallFailed::from(Failure::Unknown(code.to_owned()));
+        assert_eq!(kind("deadline_expired"), CallFailed::Answered);
+        assert_eq!(kind("host.server_busy"), CallFailed::Answered);
+        assert_eq!(kind("host.unknown_channel"), CallFailed::Unanswered);
+        assert_eq!(kind("write_failed"), CallFailed::Unanswered);
+        let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
+        assert_eq!(closed, CallFailed::Unanswered);
     }
 }
