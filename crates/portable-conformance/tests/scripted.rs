@@ -115,18 +115,29 @@ fn expected(cases: &[Case]) -> Expected {
 
 #[test]
 fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
+    // The words the contract defines that no statement of the case format builds: the reserved path (ID3) and
+    // the deadline and interrupted-read gaps (FD3). Every other word has a case.
+    const LEFT_OUT: [&str; 3] = ["ReservedPathPresent", "Deadline", "ReadInterrupted"];
+    let named = |words: Vec<String>| -> HashSet<String> {
+        (words.into_iter())
+            .filter(|word| !LEFT_OUT.contains(&word.as_str()))
+            .collect()
+    };
     let expected = expected(&fixtures());
     let reached = |coverage: Coverage| expected.coverages.contains(&coverage);
-    let current = Freshness::Current;
-    assert!(reached(Coverage::Complete { freshness: current }));
-    assert!(reached(Coverage::Complete {
-        freshness: Freshness::Stale
-    }));
-    assert!(reached(Coverage::Partial {
-        gap: Gap::ScanBound,
-        freshness: current
-    }));
+    for freshness in [Freshness::Current, Freshness::Stale] {
+        assert!(reached(Coverage::Complete { freshness }), "{freshness:?}");
+    }
     assert!(reached(Coverage::Denied) && reached(Coverage::Unavailable));
+    let gaps = (expected.coverages.iter()).filter_map(|coverage| match coverage {
+        Coverage::Partial { gap, .. } => Some(format!("{gap:?}")),
+        _ => None,
+    });
+    let all_gaps = [Gap::ScanBound, Gap::Deadline, Gap::ReadInterrupted];
+    assert_eq!(
+        gaps.collect::<HashSet<_>>(),
+        named(all_gaps.iter().map(|gap| format!("{gap:?}")).collect())
+    );
     assert!(expected.no_match, "a case expects no match");
     assert!(expected.find_refused && expected.read_refused);
     let words = [
@@ -138,15 +149,14 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     ];
     let words: HashSet<String> = words.iter().map(|word| format!("{word:?}")).collect();
     assert_eq!(expected.read_words, words);
-    // No statement of the case format builds `reserved_path_present` (ID3) or the `deadline` and
-    // `read_interrupted` gaps (FD3), so no case file expects them.
     let refusals = [
         Refusal::MalformedRequest,
         Refusal::AlreadyBound,
         Refusal::UnsupportedVersion,
         Refusal::DirectoryUnresolved,
+        Refusal::ReservedPathPresent,
         Refusal::DaemonUnreachable,
     ];
-    let refusals: HashSet<String> = refusals.iter().map(|word| format!("{word:?}")).collect();
+    let refusals = named(refusals.iter().map(|word| format!("{word:?}")).collect());
     assert_eq!(expected.bind_refusals, refusals);
 }

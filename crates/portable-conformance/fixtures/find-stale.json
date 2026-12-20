@@ -1,5 +1,5 @@
 {
-  "name": "a source served from derived state answers stale while it is behind, and the memory source stays current",
+  "name": "a source served from derived state answers stale while it is behind, and a find over it and the memory source cuts once",
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
@@ -8,6 +8,18 @@
     {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["early"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["memory", "derived"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [
+        {"source": "memory", "outcome": "complete", "freshness": "current"},
+        {"source": "derived", "outcome": "complete", "freshness": "current"}
+      ]
     }}},
     {"store": {"behind": {"source": "derived"}}},
     {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory written after the derived state fell behind", "writer": "agent:pi", "lineage": "late"}},
