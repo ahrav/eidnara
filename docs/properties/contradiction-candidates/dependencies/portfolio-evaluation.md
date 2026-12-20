@@ -54,7 +54,7 @@ named function; no wrong file, no wrong claim).
 | `config.rs:154`; `memory-store/src/lib.rs:335-340`; `storage/src/lib.rs:2631` | confirmed |
 | `activation.rs:174`; `lifecycle.rs:16-18`, `:327` | confirmed |
 | `tool-registry.ts:58`; `subagent-entry.ts:63` | `tool-registry.ts:58` now passes `EIDNARA_MEMORY_DEFAULT_ACTIONS` (#1161); confirmed at `packages/opencode-plugin/src/plugin/tool-registry.ts:58` and `packages/pi-plugin/src/subagent-entry.ts:63`; the catalog gives bare file names |
-| 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2231`; `source_capture.rs:1797`; `kernel_routes.rs:1958,2080,2112,1803`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:227,448`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
+| 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2231`; `source_capture.rs:1797`; `kernel_routes.rs:1958,2080,2112,1803`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,432`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
 | `query_route.rs:1055`; `lexical/index.rs:50`; `daemon/Cargo.toml:45`; `admission.rs:4261` | confirmed |
 | `harness_sources.rs:614-618`, `:1233`; `open.rs:614` `hold_readers_for_test` | confirmed |
 
@@ -92,7 +92,7 @@ named function; no wrong file, no wrong claim).
 | analyzer-refuses-oversize-input | none; pure fn | unit or property test over generated segments; count retained atoms at refusal through `Analysis` or a probe |
 | analyzer-keeps-original-bytes-and-is-pure | none | property test: byte-substring and repeat-call equality oracles; a thread-pair run for the "across threads" clause |
 | analysis-epoch-and-identity-pin | out-of-tree toolchain change | existing pinned test; `/testing:invariant-test-review` only |
-| domain-decision-read-matches-domain-and-kind | two domains, raw SQL corruption | Kernel integration fixture (existing pattern `kernel_canonical_read.rs:448`) |
+| domain-decision-read-matches-domain-and-kind | two domains, raw SQL corruption | Kernel integration fixture (existing pattern `kernel_canonical_read.rs:432`) |
 | scope-prefilter-is-a-superset | five scope shapes | Kernel integration fixture with `names_project` as oracle; add `set` operator and `Dimension::Project` cases |
 | daemon-bounds-rows-after-the-scope-filter | >8192 rows, large payloads | existing daemon integration tests; `/testing:invariant-test-review` |
 | kernel-domain-read-has-no-row-bound | >8192 rows | coverage assertion inside the existing over-cap fixture, calling the Kernel API directly (R6); no production marker needed |
