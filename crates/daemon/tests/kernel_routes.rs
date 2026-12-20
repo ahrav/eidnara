@@ -7980,6 +7980,66 @@ async fn a_chain_of_1025_links_resolves_from_its_head_its_first_id_and_below_it(
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The route's hop bound is 65,536. `chain-h-0` to `chain-h-65537` are
+/// written by one commit, and a second folds each but the last into the
+/// next, so `chain-h-<i>` walks `65,537 - i` hops forward to the last. A fold
+/// is a later commit than its survivor's creating one, so no row has a
+/// predecessor that counts: each id is its own first id, and the forward walk
+/// alone meets the bound. `chain-h-1` walks 65,536 hops and resolves.
+/// `chain-h-0` walks one hop more and answers `unresolved`, which is the hop
+/// bound's and not the row total's, since the one-object id behind it
+/// resolves. Another project's route answers `absent` for both.
+#[tokio::test]
+async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let last = 65_537;
+    store
+        .commit(intent("chain-h-rows"), |envelope| {
+            for index in 0..=last {
+                envelope.insert_decision(chain_spec("h", index, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("chain-h-folds"), |envelope| {
+            for index in 0..last {
+                let survivor = chain_spec("h", index + 1, &scope_a);
+                envelope.correct_decision(&format!("chain-h-{index}"), survivor)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let head = "chain-h-65537";
+    assert_eq!(
+        daemon.chain(&["chain-h-1"]).await["chains"],
+        json!([resolved("chain-h-1", head, head, 65_538, true)])
+    );
+    let single = resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
+    );
+    assert_eq!(
+        daemon.chain(&["chain-h-0", "decision-object-1"]).await["chains"],
+        json!([{"state": "unresolved"}, single])
+    );
+    let foreign = daemon
+        .chain_on(route_b, &project_b, &["chain-h-0", "chain-h-1"])
+        .await;
+    assert_eq!(foreign["chains"], json!([absent(), absent()]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A chain of 1,025 links whose first id, `chain-l-0`, was made by merging
 /// 130,047 rows into it. The head's backward walk reads a link row and a load
 /// for each link, 2,050 rows, and at `chain-l-0` the merged rows' links and

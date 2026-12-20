@@ -261,6 +261,48 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
         fixture.lookup(&["z0", "y2", "ya"], 4, PLENTY),
         [ChainEntry::Absent, ChainEntry::Absent, ChainEntry::Absent]
     );
+    // A walk takes no step it has no hop or no row left for, so `z0` never
+    // reaches `z2` under a bound of one hop or a total of one row, which
+    // the load of `z1` spends.
+    assert_eq!(fixture.lookup(&["z0"], 1, PLENTY), [ChainEntry::Unresolved]);
+    assert_eq!(fixture.lookup(&["z0"], 4, 1), [ChainEntry::Unresolved]);
+    assert_eq!(fixture.lookup(&["z0"], 4, 2), [ChainEntry::Absent]);
+}
+
+/// Where two walks of one id would each stop, the first of them decides the
+/// entry, in the order forward, the named id's own backward walk, the head's
+/// backward walk. `n3` stands three links above `n0` and is corrected into
+/// `w` of another project: under a bound of two hops its own backward walk
+/// would pass the bound, and the forward walk steps outside first, so it
+/// answers `absent`. `v3` stands three links above `v0` and is folded into
+/// `t`, made from `tp` of another project: the head's backward walk would
+/// step outside, and its own backward walk passes the bound first, so it
+/// answers `unresolved`. With four hops each walk of `v3` runs to the head's,
+/// which steps outside.
+#[test]
+fn the_first_walk_that_stops_decides_the_entry() {
+    let fixture = Fixture::new();
+    let (a, b) = (&fixture.scope_a, &fixture.scope_b);
+    fixture.insert("n0", 1, a);
+    fixture.correct("n0", "n1", 2, a);
+    fixture.correct("n1", "n2", 3, a);
+    fixture.correct("n2", "n3", 4, a);
+    fixture.correct("n3", "w", 5, b);
+    fixture.insert("tp", 1, b);
+    fixture.correct("tp", "t", 9, a);
+    fixture.insert("v0", 1, a);
+    fixture.correct("v0", "v1", 2, a);
+    fixture.correct("v1", "v2", 3, a);
+    fixture.correct("v2", "v3", 4, a);
+    fixture.correct("v3", "t", 9, a);
+    assert_eq!(
+        fixture.lookup(&["n3", "v3"], 2, PLENTY),
+        [ChainEntry::Absent, ChainEntry::Unresolved]
+    );
+    assert_eq!(
+        fixture.lookup(&["n3", "v3"], 4, PLENTY),
+        [ChainEntry::Absent, ChainEntry::Absent]
+    );
 }
 
 /// A fold into a survivor written on its own leaves the survivor its own
