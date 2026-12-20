@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import crateFixture from "../../../../../crates/portable-contract/tests/fixtures/plugin-parity.json";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
 import type { ReadRow } from "../../shared/kernel-client/wire";
 import fixture from "./__fixtures__/plugin-parity.json";
@@ -61,8 +62,15 @@ function row(
 }
 
 describe("the contract crate's vectors", () => {
-    test("the plugin's copy of the vectors is the crate's", () => {
-        expect(fixture).toEqual(crateFixture);
+    test("the plugin's copy of the vectors is the crate's, byte for byte", () => {
+        const plugin = readFileSync(join(import.meta.dir, "__fixtures__", "plugin-parity.json"));
+        const crate = readFileSync(
+            join(
+                import.meta.dir,
+                "../../../../../crates/portable-contract/tests/fixtures/plugin-parity.json",
+            ),
+        );
+        expect(plugin.equals(crate)).toBe(true);
     });
 
     // The search's own expiry test is private; these are the two exported functions it is made of.

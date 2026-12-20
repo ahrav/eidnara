@@ -17,6 +17,7 @@ members = [
     "crates/eval-core",
     "crates/portable-gateway",
     "crates/portable-contract",
+    "crates/portable-conformance",
     "packages/shm-native",
 ]
 exclude = ["crates/shm-transport/fuzz"]

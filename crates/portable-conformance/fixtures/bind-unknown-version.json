@@ -1,0 +1,13 @@
+{
+  "name": "a host that offers only versions the provider does not serve gets no binding",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "charlie", "rationale": "a memory no binding reaches", "writer": "agent:pi", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9, 4], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "unsupported_version"}}},
+    {"find": {"gateway": "g", "query": "charlie", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "denied"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
+  ]
+}
