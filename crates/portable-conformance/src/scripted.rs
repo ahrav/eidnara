@@ -39,7 +39,8 @@ const FIRST_REVISION: u64 = 100_003;
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
-/// Bind draws handles from `getrandom`.
+/// Bind draws handles from `getrandom`, and where the operating system's random source fails, Bind returns a
+/// `ProviderError`, leaves the gateway unbound, and the case fails.
 #[derive(Debug)]
 pub struct ScriptedProvider {
     capabilities: Vec<Capability>,

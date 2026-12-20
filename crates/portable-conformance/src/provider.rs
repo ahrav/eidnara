@@ -130,7 +130,9 @@ pub struct Stored {
 pub enum StoreState {
     /// The store cannot be reached: every Find and Read that would read it answers `unavailable`.
     Unavailable,
-    /// The derived state that serves this source is behind its records.
+    /// The derived state that serves this source is behind its records: from here on the source answers from a
+    /// copy of the records as they stood, and answers `stale` to a binding once that binding's own visible
+    /// records differ from the copy.
     Behind { source: String },
 }
 
