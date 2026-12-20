@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
     type DaemonReason,
     type DaemonResultV1,
@@ -8,6 +9,7 @@ import {
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
+    daemonStorageCheck,
     PARENT_PACKAGE_NAME,
     renderDaemonHuman,
     runDaemonCommand,
@@ -286,6 +288,89 @@ describe("daemon command contract", () => {
 
         // No readiness block at all (start/stop results) renders no readiness lines.
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
+    });
+
+    test("a daemon doctor that throws adds no harness storage line", async () => {
+        const thrown = await daemonStorageCheck(async () => {
+            throw new Error("no lifecycle result");
+        });
+        expect(thrown).toBeUndefined();
+    });
+
+    test("the harness storage line is the readiness.storage check of a full doctor report", async () => {
+        const failed = result("doctor", {
+            ok: false,
+            reason: "storage_unavailable",
+            remediation: "inspect_storage",
+            checks: [
+                {
+                    id: "compatibility.daemon",
+                    status: "pass",
+                    reason: "healthy",
+                    remediation: null,
+                },
+                {
+                    id: "readiness.local_embeddings",
+                    status: "fail",
+                    reason: "local_embeddings_degraded",
+                    remediation: "inspect_local_embeddings",
+                },
+                {
+                    id: "readiness.storage",
+                    status: "fail",
+                    reason: "storage_unavailable",
+                    remediation: "inspect_storage",
+                },
+            ],
+        } as never);
+        expect(await daemonStorageCheck(async () => failed)).toEqual({
+            status: "fail",
+            message:
+                "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
+        });
+        const noStorage = result("doctor", {
+            checks: [
+                {
+                    id: "compatibility.daemon",
+                    status: "pass",
+                    reason: "healthy",
+                    remediation: null,
+                },
+            ],
+        } as never);
+        expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
+    });
+
+    test("the production storage reader runs one observational doctor for the CLI", async () => {
+        const doctor = mock(async () =>
+            result("doctor", {
+                checks: [
+                    {
+                        id: "readiness.storage",
+                        status: "pass",
+                        reason: "healthy",
+                        remediation: null,
+                    },
+                ],
+            } as never),
+        );
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            doctor,
+        } as never);
+        try {
+            expect(await daemonStorageCheck()).toEqual({
+                status: "pass",
+                message: "Daemon check readiness.storage: pass (healthy)",
+            });
+            expect(factory).toHaveBeenCalledTimes(1);
+            expect(factory.mock.calls[0]?.[0]).toMatchObject({
+                mode: "observational",
+                parentPackageName: PARENT_PACKAGE_NAME,
+            });
+            expect(doctor).toHaveBeenCalledTimes(1);
+        } finally {
+            factory.mockRestore();
+        }
     });
 
     test("human restart output reports both committed effects", () => {

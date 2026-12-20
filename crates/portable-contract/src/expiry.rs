@@ -1,4 +1,6 @@
-//! The expiry rule of Find: one pure function that both providers call before they cut their results.
+//! The expiry rule of Find as one pure function: the reference a provider is held to by the shared fixture, applied
+//! before the results are cut. In this tree the crate's own tests call it; the gateway does not, and the
+//! TypeScript plugins apply the rule with their own code.
 
 /// The category under which a rejected approach is stored.
 pub const REJECTED_APPROACH: &str = "REJECTED_APPROACH";
