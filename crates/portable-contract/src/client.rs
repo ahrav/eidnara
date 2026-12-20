@@ -104,7 +104,10 @@ impl Canceller {
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
 /// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
-/// and every later request answers `unavailable`; no later line is written. The caller keeps the other client
+/// and every later request answers `unavailable`. Once the client knows of the end, by the latch its threads set
+/// or by its own end of the gateway, it hands no line to its writer, and the writer writes no line it takes from
+/// then on; a write that had passed the writer's check before the end is in flight and may still reach the
+/// gateway, and an answer to a line already handed over is still delivered. The caller keeps the other client
 /// rules: at most three follows of `changed` for one Read of its own, whatever keys the answers name, and no
 /// field of a later build that Bind did not list.
 ///
@@ -131,7 +134,8 @@ pub struct Client {
     /// The count of the latest request a [`Canceller`] cancelled.
     cancelled: Arc<AtomicU64>,
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
-    /// end it sends, and by the client when it ends the gateway, which stops the reader's discard of a long line.
+    /// end it sends, and by the client when it ends the gateway. The client reads it before it hands a line to the
+    /// writer, the writer before each write, and the reader's discard of a long line before its reads.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -320,7 +324,7 @@ impl Client {
         self.cancelled.load(Ordering::SeqCst) >= taken
     }
 
-    /// Hands `line` to the writer once it holds no earlier line, then reads events until an answer to the request,
+    /// Hands `line` to the writer once it holds no earlier line and the latch shows no end, then reads events until an answer to the request,
     /// a cancel, the end of the output, or `wait` from the hand-off. Every other line is discarded. A line still
     /// held when `wait` from the call ends is never written, and no answer is taken for it. A wait longer than the
     /// clock can count has no bound.
@@ -348,10 +352,12 @@ impl Client {
                 if behind && until.is_some_and(|until| handed_at >= until) {
                     return Outcome::Late;
                 }
-                let handed = self
-                    .lines
-                    .as_ref()
-                    .is_some_and(|lines| lines.try_send(line).is_ok());
+                // The latch shows an end the client has yet to read, and no line goes to the writer behind it.
+                let handed = !self.closed.load(Ordering::SeqCst)
+                    && self
+                        .lines
+                        .as_ref()
+                        .is_some_and(|lines| lines.try_send(line).is_ok());
                 if !handed {
                     self.end();
                     return Outcome::Ended;
@@ -423,11 +429,12 @@ impl Client {
         }
     }
 
-    /// Treats the gateway as ended: no later line is written, the writer thread closes the gateway's input, a
-    /// thread blocked on the full event slot is released, and a child gateway is killed.
+    /// Treats the gateway as ended: the latch is set ahead of the close of the writer's queue, so the writer writes
+    /// no line it takes behind it, the writer thread closes the gateway's input, a thread blocked on the full event
+    /// slot is released, and a child gateway is killed.
     fn end(&mut self) {
-        self.lines = None;
         self.closed.store(true, Ordering::SeqCst);
+        self.lines = None;
         // The stand-in receiver has no sender, so a later read reports `Disconnected` and `drain` stops at once.
         self.events = mpsc::sync_channel(0).1;
         stop(self.child.take());
@@ -559,10 +566,14 @@ fn discard_line<R: BufRead>(reader: &mut R, closed: &AtomicBool) -> bool {
     }
 }
 
-/// Writes each queued line and reports it written, until the client drops the queue or a write fails; `writer`
-/// is closed when this returns, ahead of the end the guard reports.
+/// Writes each queued line and reports it written, until the client drops the queue, the latch shows the end or a
+/// write fails; a line taken once the latch is set is not written. `writer` is closed when this returns, ahead of
+/// the end the guard reports.
 fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndOnExit) {
     for line in queue {
+        if events.1.load(Ordering::SeqCst) {
+            return;
+        }
         if writer
             .write_all(&line)
             .and_then(|()| writer.flush())
@@ -983,6 +994,43 @@ mod tests {
         assert!(matches!(outcome, Outcome::Closed));
         assert!(queue.try_recv().is_err());
         assert!(client.take_end());
+    }
+
+    /// A line held behind an earlier write is not handed over once the latch shows the end, though the writer's
+    /// report of that write waits in the slot: the request answers as for an ended gateway, and the writer's queue
+    /// stays empty.
+    #[test]
+    fn a_held_line_is_not_handed_over_behind_the_latch() {
+        let (mut client, wake, queue) = bare_client(true);
+        wake.send(Event::Written).unwrap();
+        client.closed.store(true, Ordering::SeqCst);
+        let outcome = client.answer::<ReadAnswer>(
+            1,
+            "c7",
+            Duration::from_millis(200),
+            b"x\n".to_vec(),
+            Instant::now(),
+        );
+        assert!(matches!(outcome, Outcome::Ended));
+        assert!(queue.try_recv().is_err(), "no line was handed over");
+        assert!(client.take_end());
+    }
+
+    /// A line that waits in the writer's queue when the latch is set is not written.
+    #[test]
+    fn the_writer_writes_no_line_it_takes_behind_the_latch() {
+        let (lines, queue) = mpsc::sync_channel(1);
+        lines.send(b"x\n".to_vec()).unwrap();
+        drop(lines);
+        let (sender, events) = mpsc::sync_channel(4);
+        let mut written = Vec::new();
+        write_lines(
+            &mut written,
+            &queue,
+            &EndOnExit(sender, Arc::new(AtomicBool::new(true))),
+        );
+        assert!(written.is_empty(), "the line was not written");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
     }
 
     /// The encoding takes a line of one byte under the bound, which its newline brings to the bound, and no more.
