@@ -30,16 +30,10 @@ pub const MAX_CHAIN_IDS: usize = 64;
 /// `unresolved`. A product writer grows a chain by ordinary work (the
 /// failed-command recorder supersedes a command's live record at each later
 /// failure it records), and what the method promises inside its bounds is
-/// narrower than the bounds: every id resolves when it is asked first in a
-/// request where the corrections from its own first id to the head it leads
-/// to number at most 65,000, merges on the way included, each of up to 20
-/// records, and its own entry fits the reply's byte cap
-/// ([`MAX_CHAIN_REPLY_BYTES`]). A merge on the way is one correction of each
-/// record it merges, and so is a fold; behind a fold the head belongs to a
-/// chain with a first id of its own, and the corrections from that first id to
-/// the head number at most 65,000 as well. Later folds into the members a
-/// backward walk crosses spend the rows left over, each up to twice (see
-/// [`MAX_CHAIN_ROWS`]).
+/// narrower than the bounds: [`MAX_CHAIN_ROWS`] states the promise, under
+/// which no walk passes 65,000 hops. A merge on the way is one correction of
+/// each record it merges, and so is a fold; behind a fold the head belongs to
+/// a chain with a first id of its own.
 pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
@@ -60,13 +54,20 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// when it is asked first in a request where the corrections from its own
 /// first id to the head it leads to number at most 65,000, merges on the way
 /// included, each of up to 20 records, and, behind a fold on the way, those
-/// from the head's first id to the head number no more, and its own entry
-/// fits the reply's byte cap ([`MAX_CHAIN_REPLY_BYTES`]): no walk passes 65,000
-/// hops, and the id reads at most 260,079 rows, one forward, 129,998 back and
+/// from the head's first id to the head number no more, the merge that made
+/// its own first id and the one that made the head's first id each merged at
+/// most 20 records, the latter also where it lies off the id's way behind a
+/// fold, and its own entry fits the reply's byte cap
+/// ([`MAX_CHAIN_REPLY_BYTES`]): no walk passes 65,000 hops, and the id reads
+/// at most 260,079 rows before fold rows, one forward, 129,998 back and
 /// 130,000 back from the head, with 40 at each first id. A row folded later
 /// into a member costs one more row on each backward walk that crosses the
-/// member, a fold on the way among them, and the 2,065 rows left hold such
-/// rows.
+/// member, a fold on the way among them, and both backward walks share the
+/// 2,065 rows left: every such id resolves with up to 1,032 fold rows on its
+/// two backward walks, and the condition is sufficient, so an id outside it
+/// that fits the bounds resolves too. The head of 64,999 corrections begun at
+/// a merge of 20, folded into the head of 65,000 begun at another, reads
+/// 260,080 rows.
 pub const MAX_CHAIN_ROWS: usize = 262_144;
 
 // The costliest member of a plain chain at the hop bound, the one below its

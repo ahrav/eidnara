@@ -8830,7 +8830,10 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
 /// their loads, 260,094: 262,144 in all, the request's whole row total. Asked
 /// first in its request the head resolves; the same id behind it runs out of
 /// rows and answers `unresolved`, as does a one-object id behind both, which
-/// resolves when it is asked alone.
+/// resolves when it is asked alone. The first id came from a merge of more
+/// than 20 records, outside the promise, and `chain-l-1024`, one below the
+/// head, asked alone answers `unresolved`: one row forward, 2,048 back to
+/// `chain-l-0` and 260,094 there leave one row for the head's backward walk.
 #[tokio::test]
 async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     let daemon = Daemon::start().await;
@@ -8887,6 +8890,10 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     assert_eq!(
         daemon.chain(&["decision-object-1"]).await["chains"],
         json!([single])
+    );
+    assert_eq!(
+        daemon.chain(&["chain-l-1024"]).await["chains"],
+        json!([unresolved])
     );
     daemon.handler.shutdown().await.unwrap();
 }
