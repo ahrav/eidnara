@@ -119,7 +119,11 @@ pub async fn seed(
     let route = Route::open(config, &identity)
         .await
         .map_err(SeedError::Refused)?;
-    let commit = commit_of(&route, statement);
+    let commit = commit_of(
+        &route.project_root().to_string_lossy(),
+        route.session(),
+        statement,
+    );
     let answer = send(&route, &commit, writer_of(statement))
         .await
         .map(|()| commit.written);
@@ -142,13 +146,12 @@ struct Commit {
     written: Written,
 }
 
-/// The commit of `statement` on `route`. Ids and keys derive from the route's root and session, so they differ
-/// between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
+/// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
+/// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
 /// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
-fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
-    let root = route.project_root().to_string_lossy();
+fn commit_of(root: &str, session: &str, statement: &SeedStatement<'_>) -> Commit {
     let digest = |parts: &[&str]| {
-        let mut all = vec![root.as_ref(), route.session()];
+        let mut all = vec![root, session];
         all.extend_from_slice(parts);
         tagged_digest(SEED_TAG, &all)
     };
@@ -217,11 +220,34 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
     )
 }
 
+/// `value` with the members of every object in the order of their names, nested ones too.
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Object(members) => {
+            let mut names: Vec<&String> = members.keys().collect();
+            names.sort();
+            let ordered = names
+                .into_iter()
+                .map(|name| (name.clone(), sorted(&members[name])));
+            Value::Object(ordered.collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The digest the daemon matches a repeated commit by: the SHA-256 of the writer and the operations as JSON text
+/// with the members of every object in the order of their names, so the text does not depend on how the JSON
+/// library orders a map in a build.
+fn request_digest(writer: &str, operations: &Value) -> String {
+    let fingerprint = sorted(&json!({"actor": writer, "operations": operations}));
+    format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()))
+}
+
 /// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
 async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
-    let fingerprint = json!({"actor": writer, "operations": &operations});
-    let request_digest = format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()));
+    let request_digest = request_digest(writer, &operations);
     let body = json!({
         "method": "kernel.commit",
         "session_id": route.session(),
@@ -297,6 +323,76 @@ fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
+    /// fingerprint's members were sorted. The vectors are worked outside this crate: a key is `sha256sum` over
+    /// the tag `eidnara.portable.seed.v1` and each part behind its length as eight big-endian bytes, and a digest is
+    /// `sha256sum` over the fingerprint written out by hand with its members in the order of their names.
+    #[test]
+    fn the_key_and_the_request_digest_of_each_statement_are_fixed() {
+        let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+        let session = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+        let digest_of = |commit: &Commit| request_digest("agent:test", &json!([commit.operation]));
+        let put = commit_of(
+            root,
+            session,
+            &SeedStatement::Put {
+                name: "m",
+                category: "DECISION",
+                text: "kept",
+                writer: "agent:test",
+            },
+        );
+        assert_eq!(
+            put.key,
+            "0cd4c03f0573ea9d873c072c8ef3240595da737c675e0979594fe7a24935a43a"
+        );
+        assert_eq!(
+            digest_of(&put),
+            "b49c8fd7f2434f2b146806dd777e2081de51659359f392c88f5c608c74611b51"
+        );
+        let correct = commit_of(
+            root,
+            session,
+            &SeedStatement::Correct {
+                predecessor: &put.written,
+                category: "DECISION",
+                text: "kept, corrected",
+                writer: "agent:test",
+            },
+        );
+        assert_eq!(
+            correct.key,
+            "8d914a436e4832da72f4617d5c3f6f8126d6620b394aae7dc56090abb9eb1edf"
+        );
+        assert_eq!(
+            digest_of(&correct),
+            "0ae289f37e557198f6753ce8de94e0f55187ca3544abc1880bb008aa73c200f0"
+        );
+        let retire = commit_of(
+            root,
+            session,
+            &SeedStatement::Retire {
+                memory: &correct.written,
+                writer: "agent:test",
+            },
+        );
+        assert_eq!(
+            retire.key,
+            "108776ffc92674ab725acd63b65fd9080a036225f18fd85cbac47566cf6aea77"
+        );
+        assert_eq!(
+            digest_of(&retire),
+            "0fcd7ee135c06e804ed8e7c39470e3ccb091cb25699d8c0cdc79ea33871b4e8c"
+        );
+        // The order a map is built in changes nothing of the text that is hashed.
+        let unordered: Value =
+            serde_json::from_str(r#"{"b": {"z": 1, "a": [{"y": 2, "x": 3}]}, "a": 0}"#).unwrap();
+        assert_eq!(
+            sorted(&unordered).to_string(),
+            r#"{"a":0,"b":{"a":[{"x":3,"y":2}],"z":1}}"#
+        );
+    }
 
     /// A commit's answer as the daemon shapes it, at sequence 7.
     fn committed(replayed: Value, tokens: Value) -> Value {
