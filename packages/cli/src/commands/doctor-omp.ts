@@ -161,9 +161,6 @@ async function runHealthChecks(options: {
         writeUserConfig: false,
         hostSupported: true,
     };
-    // OMP's native settings are global, so the shared user config decides which
-    // native managers count as conflicts; a manager Eidnara has switched off
-    // stays on, and a project-tier disagreement is only reported.
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
     // The project parse check below reports an `unreadable` project config as a failure.
     if (
