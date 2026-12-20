@@ -297,7 +297,9 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.tip()?,
     };
-    // The kernel keeps rows whose scope names another project out of each chunk, so the page decodes and judges the project's rows alone.
+    // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
+    // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
+    // rows with no scope and the rows whose scope has no project term, which the scope filter below drops.
     let scope = project.scope_term();
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
@@ -307,7 +309,11 @@ fn newest_page(
     let mut unread: Vec<usize> = Vec::new();
     let mut payload_bytes: u64 = 0;
     let mut position = before;
-    let read_chunk = |position: Option<&ReadCursor>, rows: usize, payload_bytes: u64| {
+    let read_chunk = |position: Option<&ReadCursor>,
+                      rows: usize,
+                      payload_bytes: u64,
+                      scope_commits: Option<bool>,
+                      own_scope: Option<&str>| {
         store.visible_chunk_as_of_in_scope(
             surface,
             requested,
@@ -315,10 +321,23 @@ fn newest_page(
             (MAX_READ_ROWS + 1 - rows).max(MIN_CHUNK_ROWS),
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
             Some(scope),
+            scope_commits,
+            own_scope,
         )
     };
-    let mut chunk = read_chunk(position.as_ref(), 0, 0)?;
+    // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
+    // reads by and whichever rows the page serves: the read by the scope's commits finds the scope's rows through
+    // those stored terms, so a damaged scope would otherwise read as a project that holds no rows. The first
+    // chunk checks the scope as the page's snapshot holds it, in its own transaction. A scope created after the
+    // snapshot is no part of the page, and neither is a scope at the project's id whose project term names
+    // another project for certain.
+    let own_scope = project.scope_id();
+    let mut chunk = read_chunk(position.as_ref(), 0, 0, None, Some(&own_scope))?;
     let tip = chunk.tip;
+    // The first chunk selects the form (walk or the scope's commits) for the entire page: a continuation that
+    // walked where its first chunk read by the commits would visit every other project's rows after the position,
+    // and would meet rows of other writers that the first chunk's form leaves out.
+    let scope_commits = Some(chunk.scope_commits);
     rows.reserve(chunk.rows.len().min(MAX_READ_ROWS));
     let truncated = 'page: loop {
         let last = chunk.rows.last().map(|entry| ReadCursor {
@@ -352,7 +371,13 @@ fn newest_page(
             Some(last) if !chunk.exhausted => position = Some(last),
             _ => break false,
         }
-        chunk = read_chunk(position.as_ref(), rows.len(), payload_bytes)?;
+        chunk = read_chunk(
+            position.as_ref(),
+            rows.len(),
+            payload_bytes,
+            scope_commits,
+            None,
+        )?;
     };
     if !unread.is_empty() {
         // The page's payloads are within the byte budget, so the decisions read here are too.

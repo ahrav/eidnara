@@ -12,50 +12,57 @@ required fault and ran green in #900's and #904's `bun run check:repo` gates.
 
 ## Evidence trail
 
-Package references are verified at `d7b330113`, the package tree of #859
-PR C's head; no file under `packages/` changes after it. Between #904 (`57a820bb6`) and `d7b330113` the package tree takes the
+Package references were verified at `d7b330113`, the package tree of #859
+PR C's head, and are cited in the tree of #1329, resolved by symbol; #1329
+changes the decline rule below. Between #904 (`57a820bb6`) and `d7b330113` the package tree takes the
 review changes merged through `main` (fold-authority warning delivery and
 reconciliation); `d7b330113` itself changes only comments and generated TUI
 source, and package contents are equal across the three #859 slices.
 
-- Order in `runSetup` (`packages/cli/src/commands/setup-opencode.ts:486`):
-  the picker runs first; `proposeEidnaraConfig` (`:290`) builds the text;
+- Order in `runSetup` (`packages/cli/src/commands/setup-opencode.ts:521`):
+  the picker runs first; `proposeEidnaraConfig` (`:325`) builds the text;
   `loadUserTierConfigText` validates it through the plugin's user-tier
-  pipeline; `foldAuthorityOf` derives the authority (`:603-613`). An
+  pipeline; `foldAuthorityOf` derives the authority (`:652-662`). An
   unresolved proposal or project tier stops setup before any prompt or host
-  edit (`:618-628`). DCP consent (`:643-650`), conflict detection, and repair
-  consent (`:662-692`) follow. The host target is the authority's patch
-  (`EIDNARA_FOLDS_COMPACTION` and `NATIVE_FOLDS_COMPACTION`, `:266-267`;
-  selection `:652-657`).
-- Consent does not change the authority: a declined repair sets
-  `keepNativeCompaction` and writes no compaction key (`:684-690`, `:693`);
-  `authority` is never reassigned after `:613`.
+  edit (`:667-677`). DCP consent (`:692-699`), conflict detection, and repair
+  consent (`:711-743`) follow. The host target is the authority's patch
+  (`EIDNARA_FOLDS_COMPACTION` and `NATIVE_FOLDS_COMPACTION`, `:301-302`;
+  selection `:701-706`).
+- Consent does not change the authority. A declined repair that includes a
+  compaction conflict (`compactionAuto`, `compactionPrune`, or
+  `noFoldAuthority`) sets `keepNativeCompaction`, writes no compaction key,
+  and warns that OpenCode's compaction settings stay as they are. A declined
+  repair with only DCP or oh-my-opencode conflicts leaves the flag false, so
+  setup writes the authority's patch and warns that it still writes its
+  compaction settings (`:733-741`, `:744`). `authority` is never reassigned
+  after `:662`.
 - Freshness: setup stops when the Eidnara file changed while a prompt was open
-  (`:726-732`) and re-admits the project tier (`:733-742`).
-- Writes: a snapshot precedes them (`:743-757`). Under Eidnara folds the
+  (`:777-783`) and re-admits the project tier (`:784-793`).
+- Writes: a snapshot precedes them (`:794-808`). Under Eidnara folds the
   Eidnara document is written first, under native folds the OpenCode file
-  first, with `betweenWrites` between them (`:784-795`). A caught failure
-  restores the snapshot and prints the read-back (`:816-834`).
+  first, with `betweenWrites` between them (`:835-846`). A caught failure
+  restores the snapshot and prints the read-back (`:867-885`).
 - Re-detection and read-back: after the writes setup re-detects
-  (`:835-845`, `reportRemainingConflicts` `:422-440`) and reports "Written,
-  restart required" only when `reportReadBack` (`:899-920`, called at `:846-850`) finds the Eidnara
+  (`:886-896`, `reportRemainingConflicts` `:457-474`) and reports "Written,
+  restart required" only when `reportReadBack` (`:950-971`, called at `:897-901`) finds the Eidnara
   file equal to the proposal and the OpenCode file holding the target values.
 - Doctor: `resolveFoldAuthorityForDoctor`
-  (`packages/cli/src/commands/doctor-opencode.ts:79-98`) maps a thrown load or
+  (`packages/cli/src/commands/doctor-opencode.ts:84-103`) maps a thrown load or
   an unresolved admission to `unresolved`; doctor then skips detection and
-  fails the check (`:522`, `:539-542`). Under native folds a blocked
+  fails the check (`:540`, `:557-560`). Under native folds a blocked
   disabling repair still runs the `auto = true` repair (`nativeEnablementOnly`,
-  `:62-76`; `:560-574`) and re-detects (`:589-597`).
+  `:67-81`; `:578-593`) and re-detects (`:608-616`).
 
 Witnesses (`packages/cli/src/commands/setup-opencode-authority.test.ts`,
-#900): fresh native setup (`:136`), native dry run (`:151`), model setup
-(`:165`), keep versus remove (`:230`), native repair keeping `prune` (`:221`),
-edits during prompts (`:262`, `:276`), blocked host edits (`:323`, `:369`),
-declined repairs (`:337`, `:347`), environment-forced `auto = false`
-(`:357`), SIGKILLed child between the writes (`:407`, `:424`), thrown failure
-between the writes (`:438`, `:465`). Doctor
-(`packages/cli/src/commands/doctor-opencode.test.ts`): `:359`, `:398`,
-`:441`.
+#900): fresh native setup (`:142`), native dry run (`:279`), model setup
+(`:293`), keep versus remove (`:358`), native repair keeping `prune` (`:349`),
+edits during prompts (`:390`, `:404`), blocked host edits (`:524`, `:573`),
+declined repairs (`:538`, `:548`), environment-forced `auto = false`
+(`:561`), SIGKILLed child between the writes (`:611`, `:628`), thrown failure
+between the writes (`:642`, `:669`). #1329 adds a declined fix that holds
+only an oh-my-opencode conflict (`:454`). Doctor
+(`packages/cli/src/commands/doctor-opencode.test.ts`): `:425`, `:464`,
+`:507`.
 
 Gate results of the runs cited, as recorded:
 
@@ -80,6 +87,7 @@ a native setup with `auto = true` plus the old chain.
 ## What a test must construct
 
 Keep-chain and remove-all picker runs; a declined repair in both directions;
+a declined fix with only an oh-my-opencode conflict;
 an environment-forced `auto = false`; a thrown failure and a SIGKILL between
 the writes; an unloadable proposal and project tier; a doctor run over an
 unloadable configuration.
@@ -89,8 +97,8 @@ unloadable configuration.
 ### Q: Does the landed failure report match D2?
 
 - Sources examined: D2 in #834; #900's "Deviation from the spec text";
-  `setup-opencode.ts:816-834`; tests `setup-opencode-authority.test.ts:438`,
-  `:465`.
+  `setup-opencode.ts:867-885`; tests `setup-opencode-authority.test.ts:642`,
+  `:669` (in the tree of #1329).
 - Findings: D2 says a failure between the writes is reported as "written,
   restart required" with a read-back. Setup rolls back first, prints the
   read-back, and reports "rolled back" or a partial rollback; it prints
@@ -101,13 +109,13 @@ unloadable configuration.
 
 ### Q: Does #900's description of `betweenWrites` match the code?
 
-- Sources examined: #900's description; `setup-opencode.ts:482-483`,
-  `:784-795`; `git log` of the branch.
+- Sources examined: #900's description; `setup-opencode.ts:517-518`,
+  `:835-846` (in the tree of #1329); `git log` of the branch.
 - Findings: No. The description places the hook after the OpenCode write and
   before the Eidnara write. `e414db3e0` ("Keep a fold authority through
   setup's write window and its read-back"), merged with #900, orders the
   writes by authority, and the hook's doc comment says "regardless of write
-  order". Tests `setup-opencode-authority.test.ts:407` and `:424` cover
+  order". Tests `setup-opencode-authority.test.ts:611` and `:628` cover
   both orders.
 - Missing evidence: None.
 - Conclusion: resolved with answer; the code and tests are authoritative.
