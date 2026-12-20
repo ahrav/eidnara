@@ -163,7 +163,7 @@ fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
         decoded(&find_with(limit, "10", "q"));
     }
 
-    for deadline in ["0", "5001"] {
+    for deadline in ["0", "5001", "1.0", "1e1", "-0", r#""10""#, "null"] {
         refused_with_id(&find_with("1", deadline, "q"));
         refused_with_id(&read_with("k", "0", deadline));
     }
@@ -172,8 +172,9 @@ fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
         decoded(&read_with("k", "0", deadline));
     }
 
-    refused_with_id(&read_with("k", "9007199254740992", "10"));
-    refused_with_id(&read_with("k", "-0", "10"));
+    for revision in ["9007199254740992", "-0", "1.0", "1e1", r#""0""#, "null"] {
+        refused_with_id(&read_with("k", revision, "10"));
+    }
     for revision in ["0", "9007199254740991"] {
         decoded(&read_with("k", revision, "10"));
     }
@@ -230,17 +231,23 @@ fn handles_and_source_names_are_bounded_in_find_and_in_read() {
     ] {
         decoded(&sources(&list));
     }
-    for source in [
+    // Each place that takes a word of the name form refuses every word outside it.
+    let long = "s".repeat(65);
+    for word in [
         "",
         "Memory",
         "mem-ory",
-        &"s".repeat(65),
-        "m\u{e9}moire",
-        "memory\u{663}",
         "mem ory",
         "mem.ory",
+        "m\u{e9}moire",
+        "memory\u{663}",
+        long.as_str(),
     ] {
-        refused_with_id(&READ.replace(r#""source":"memory""#, &format!(r#""source":"{source}""#)));
+        let list = format!(r#"["{word}"]"#);
+        refused_with_id(&sources(&list));
+        refused_echoing(&BIND.replace(r#"["memory"]"#, &list), "b-1");
+        refused_echoing(&BIND.replace(r#"["find","read"]"#, &list), "b-1");
+        refused_with_id(&READ.replace(r#""source":"memory""#, &format!(r#""source":"{word}""#)));
     }
     decoded(&READ.replace(
         r#""source":"memory""#,
@@ -286,6 +293,18 @@ fn byte_bounds_count_the_decoded_text_and_escapes_decode() {
         panic!("a Read line decodes as Read")
     };
     assert_eq!(read.key, "a\"b\nc");
+    // A directory and a candidate's fields are bounded by checks of their own, and those count bytes as well.
+    let directory =
+        |directory: &str| BIND.replace(r#""s-3""#, &format!(r#""s-3","directory":"{directory}""#));
+    decoded(&directory(&format!("/{}d", "\u{e9}".repeat(2047))));
+    refused_echoing(&directory(&format!("/{}", "\u{e9}".repeat(2048))), "b-1");
+    let fields = |fields: &str| {
+        self::find(&format!(
+            r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"n","revision":0,"fields":{fields}}}]"#
+        ))
+    };
+    decoded(&fields(&format!(r#"["{}"]"#, "\u{e9}".repeat(2048))));
+    refused_with_id(&fields(&format!(r#"["{}","f"]"#, "\u{e9}".repeat(2048))));
 }
 
 #[test]
@@ -308,6 +327,8 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
     ));
     refused_with_id(r#"{"write":{"request_id":"r-1"}}"#);
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
+    refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);
+    refused_without_id(r#"{"read":{"request_id":"r-1"},"read":{"request_id":"r-1"}}"#);
     for line in ["[]", "", "not json", "{}"] {
         refused_without_id(line);
     }
@@ -369,10 +390,6 @@ fn bind_refuses_what_its_fields_do_not_allow() {
         bind_with(r#"["memory"]"#, r#"["m\u00e9moire"]"#),
         bind_with(r#"["find","read"]"#, r#"["find",""]"#),
         bind_with(r#""s-3""#, r#""s-3","existing_project":true"#),
-        bind_with(
-            r#""s-3""#,
-            r#""s-3","directory":"/w","existing_project":false"#,
-        ),
         bind_with(r#""s-3""#, r#""s-3","directory":"work/app""#),
         bind_with(r#""s-3""#, r#""s-3","directory":"/a\u0000b""#),
         bind_with(
@@ -412,6 +429,15 @@ fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_
     };
     assert!(bind.allows(Operation::Find));
     assert!(!bind.allows(Operation::Read));
+    // A word that only begins or ends like an operation's word allows neither operation.
+    let near = BIND.replace(
+        r#"["find","read"]"#,
+        r#"["finder","find2","rea","read_all","unread"]"#,
+    );
+    let Request::Bind(bind) = decoded(&near) else {
+        panic!("a Bind line decodes as Bind")
+    };
+    assert!(!bind.allows(Operation::Find) && !bind.allows(Operation::Read));
     let words = |count: usize| {
         (0..count)
             .map(|n| format!(r#""w{n}""#))
@@ -435,7 +461,7 @@ fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_
 }
 
 #[test]
-fn the_request_id_is_read_from_a_refused_line_whatever_else_it_holds() {
+fn the_request_id_is_read_past_an_unknown_deep_value_and_only_as_a_string() {
     let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
     refused_with_id(&READ.replace(r#""key":"k""#, &format!(r#""key":"k","x":{deep}"#)));
     refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":7"#));
@@ -476,6 +502,9 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
     refused_with_id(&with(&entry("", "0", r#"["f"]"#)));
     refused_with_id(&with(&entry(&"k".repeat(513), "0", r#"["f"]"#)));
     refused_with_id(&with(&entry("n-1", "9007199254740992", r#"["f"]"#)));
+    for revision in ["-0", "1.0", "1e1"] {
+        refused_with_id(&with(&entry("n-1", revision, r#"["f"]"#)));
+    }
     decoded(&with(&entry(
         &"k".repeat(512),
         "9007199254740991",
@@ -493,13 +522,21 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
 
 #[test]
 fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unread() {
-    let padded = |total: usize| format!("{READ}{}", " ".repeat(total - READ.len()));
+    // The padding stands before the request, so the line's last byte at the bound is the request's own.
+    let padded = |total: usize| format!("{}{READ}", " ".repeat(total - READ.len()));
     let bound = portable_contract::MAX_LINE_BYTES;
     assert_eq!(bound, 16_777_216);
-    decode_request(padded(bound - 1).as_bytes())
-        .expect("with its newline, the line holds the bound");
-    decode_request(format!("{}\n", padded(bound - 1)).as_bytes())
-        .expect("the line may be given with its newline");
+    let read = decoded(READ);
+    assert_eq!(
+        decode_request(padded(bound - 1).as_bytes()),
+        Ok(read.clone()),
+        "with its newline, the line holds the bound"
+    );
+    assert_eq!(
+        decode_request(format!("{}\n", padded(bound - 1)).as_bytes()),
+        Ok(read),
+        "the line may be given with its newline"
+    );
     assert_eq!(
         decode_request(padded(bound).as_bytes()),
         Err(Malformed { request_id: None })
@@ -528,11 +565,8 @@ fn the_request_id_of_each_operation_is_bounded_and_read_back() {
 
 #[test]
 fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands() {
-    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\n \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
-    assert_eq!(
-        decode_request(reordered.as_bytes()),
-        decode_request(READ.as_bytes())
-    );
+    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\t \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
+    assert_eq!(decode_request(reordered.as_bytes()), Ok(decoded(READ)));
     let unknown_first = r#"{"read":{"x":1,"handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10,"request_id":"r\u002d1"}}"#;
     refused_echoing(unknown_first, "r-1");
     let escaped_bound = format!(
@@ -542,6 +576,15 @@ fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever
     refused_echoing(&escaped_bound, &"r".repeat(128));
     refused_without_id(&format!("{READ} {READ}"));
     refused_without_id(&format!("{READ}x"));
+    let split = READ.replace(r#""key":"k","#, "\"key\":\"k\",\n");
+    refused_without_id(&split);
+    refused_without_id(&format!("{split}\n"));
+    refused_without_id(&format!("{READ}\n{READ}"));
+    let escaped_line_feed = READ.replace(r#""key":"k""#, r#""key":"k\nl""#);
+    let Ok(Request::Read(read)) = decode_request(escaped_line_feed.as_bytes()) else {
+        panic!("{escaped_line_feed} is refused")
+    };
+    assert_eq!(read.key, "k\nl");
 }
 
 #[test]
@@ -554,4 +597,63 @@ fn candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes(
         panic!("a Find line decodes as Find")
     };
     assert_eq!(find.candidates.map(|candidates| candidates.len()), Some(2));
+}
+
+#[test]
+fn a_false_statement_reads_as_absent_and_maps_nothing() {
+    let unmapped = decode_request(BIND.as_bytes()).unwrap();
+    let with_false = BIND.replace(r#""s-3""#, r#""s-3","existing_project":false"#);
+    assert_eq!(decode_request(with_false.as_bytes()), Ok(unmapped));
+    let directory = BIND.replace(r#""s-3""#, r#""s-3","directory":"/w""#);
+    let directory_and_false = BIND.replace(
+        r#""s-3""#,
+        r#""s-3","directory":"/w","existing_project":false"#,
+    );
+    let Ok(Request::Bind(bind)) = decode_request(directory_and_false.as_bytes()) else {
+        panic!("{directory_and_false} is refused")
+    };
+    assert!(!bind.existing_project);
+    assert_eq!(Request::Bind(bind), decoded(&directory));
+    refused_echoing(
+        &BIND.replace(
+            r#""s-3""#,
+            r#""s-3","existing_project":false,"existing_project":false"#,
+        ),
+        "b-1",
+    );
+}
+
+#[test]
+fn an_escape_of_a_surrogate_outside_a_pair_is_no_text() {
+    let Request::Find(find) = decoded(&find_with("1", "10", r"\ud83d\ude00")) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.query, "\u{1f600}");
+    assert_eq!(find.query.len(), 4);
+    let pairs = r"\ud83d\ude00".repeat(1024);
+    decoded(&find_with("1", "10", &pairs));
+    refused_with_id(&find_with("1", "10", &format!("{pairs}q")));
+    // In a value the id is still read; in the id or in a member name of either object it is not.
+    refused_with_id(&find_with("1", "10", r"q\ud800"));
+    refused_with_id(&find_with("1", "10", r"\ude00q"));
+    refused_without_id(&READ.replace("r-1", r"r-1\ud800"));
+    refused_without_id(&READ.replace(r#""key":"k""#, r#""key":"k","x\ud800":1"#));
+    refused_without_id(&READ.replace(r#"{"read":"#, r#"{"re\ud800ad":"#));
+}
+
+#[test]
+fn white_space_and_a_carriage_return_before_the_line_feed_are_allowed() {
+    // Each variant decodes to the plain line's request: a decoder that refuses them all fails here.
+    let read = decoded(READ);
+    for line in [
+        format!("{READ}\r\n"),
+        format!("{READ} \t\n"),
+        format!("{READ}\r"),
+    ] {
+        assert_eq!(
+            decode_request(line.as_bytes()),
+            Ok(read.clone()),
+            "{line:?}"
+        );
+    }
 }
