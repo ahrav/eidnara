@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use portable_contract::{FindRequest, ReadAnswer, ReadRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written,
+    CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
+    Written,
 };
 use serde_json::{Value, json};
 
@@ -25,13 +25,13 @@ const QUERY: &str = "release caution";
 const EVIDENCE_OID: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// Seeds a memory as the memory tool writes one, in the unmapped workspace `workspace`.
-async fn put(config: &GatewayConfig, workspace: &str, name: &str, text: &str) -> Written {
+async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Written {
     let statement = SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     };
-    seeded(config, workspace, &statement).await
+    seeded(daemon, workspace, &statement).await
 }
 
 /// A disposition operation of `kernel.commit`; a dispute cites a repository file, the evidence it must carry.
@@ -125,12 +125,7 @@ fn read_label(answer: &[u8]) -> Option<String> {
 }
 
 /// `gateway` bound to the unmapped workspace `workspace`, and its handle.
-async fn bound_on<D: Seam>(
-    daemon: &Daemon,
-    mut gateway: Gateway<D>,
-    workspace: &str,
-) -> (Gateway<D>, String) {
-    daemon.await_live_connections(1).await;
+async fn bound_on<D: Seam>(mut gateway: Gateway<D>, workspace: &str) -> (Gateway<D>, String) {
     gateway = gateway.with_clock(start);
     let handle = handle_of(
         &gateway
@@ -148,17 +143,16 @@ async fn bound_on<D: Seam>(
 #[tokio::test]
 async fn each_caution_is_found_and_read_with_its_word() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let inferred = put(
-        &config,
+        &daemon,
         "ws-alpha",
         "inferred",
         "release caution, as written",
     )
     .await;
-    let stale = put(&config, "ws-alpha", "stale", "release caution, now stale").await;
-    let disputed = put(&config, "ws-alpha", "disputed", "release caution, disputed").await;
+    let stale = put(&daemon, "ws-alpha", "stale", "release caution, now stale").await;
+    let disputed = put(&daemon, "ws-alpha", "disputed", "release caution, disputed").await;
     daemon
         .dispose(alpha, &stale.object_id, "mark_stale", "stale")
         .await;
@@ -166,7 +160,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         .dispose(alpha, &disputed.object_id, "mark_disputed", "disputed")
         .await;
     let corrected = put(
-        &config,
+        &daemon,
         "ws-alpha",
         "corrected",
         "release caution, to correct",
@@ -177,7 +171,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         memory: SeedMemory::tool("DECISION", "release caution, corrected and disputed"),
         writer: "agent:test",
     };
-    let successor = seeded(&config, "ws-alpha", &correction).await;
+    let successor = seeded(&daemon, "ws-alpha", &correction).await;
     daemon
         .dispose(alpha, &successor.object_id, "mark_disputed", "disputed")
         .await;
@@ -207,7 +201,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         assert_eq!(row["labeled"], labeled, "{row}");
     }
 
-    let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let answer = find(&gateway, &find_request(&handle, 8)).await;
     assert_eq!(
         decoded(&answer),
@@ -286,15 +280,14 @@ impl Seam for DisputeAtTheLookup<'_> {
 #[tokio::test]
 async fn a_memory_disputed_before_the_lookup_is_found_disputed() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let memory = put(
-        &config,
+        &daemon,
         "ws-alpha",
         "racing",
         "release caution, about to be disputed",
     )
     .await;
-    let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let before = find(&gateway, &find_request(&handle, 4)).await;
     assert_eq!(
         decoded(&before),
@@ -309,7 +302,7 @@ async fn a_memory_disputed_before_the_lookup_is_found_disputed() {
         target: Arc::clone(&target),
     };
     let gateway = Gateway::with_daemon(daemon.config(), seam);
-    let (gateway, handle) = bound_on(&daemon, gateway, "ws-alpha").await;
+    let (gateway, handle) = bound_on(gateway, "ws-alpha").await;
     let answer = find(&gateway, &find_request(&handle, 4)).await;
     assert!(target.lock().unwrap().is_none(), "the dispute ran");
     assert_eq!(
@@ -335,15 +328,14 @@ async fn answers(gateway: &Gateway, handle: &str, written: &[&Written]) -> Vec<V
 #[tokio::test]
 async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let text = "release caution, the same text in both workspaces";
-    let own = put(&config, "ws-alpha", "twin", text).await;
+    let own = put(&daemon, "ws-alpha", "twin", text).await;
     let verified = Written {
         object_id: format!("mem_{}", "0c".repeat(16)),
         revision: 1,
     };
     daemon.verified(&own.object_id, &verified.object_id, text);
-    let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let before = answers(&gateway, &handle, &[&own, &verified]).await;
     assert_eq!(
         decoded(&before[0]),
@@ -357,9 +349,9 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     gateway.close().await;
 
     let beta = Path::new(BETA_ROOT);
-    let twin = put(&config, "ws-beta", "twin", text).await;
+    let twin = put(&daemon, "ws-beta", "twin", text).await;
     let other = put(
-        &config,
+        &daemon,
         "ws-beta",
         "other",
         "release caution, stale elsewhere",
@@ -371,7 +363,7 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     daemon
         .dispose(beta, &other.object_id, "mark_stale", "stale")
         .await;
-    let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-beta").await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-beta").await;
     let elsewhere = decoded(&find(&gateway, &find_request(&handle, 8)).await);
     assert_eq!(
         elsewhere,
@@ -382,7 +374,7 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     );
     gateway.close().await;
 
-    let (gateway, handle) = bound_on(&daemon, daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let after = answers(&gateway, &handle, &[&own, &verified]).await;
     assert_eq!(after, before);
     gateway.close().await;

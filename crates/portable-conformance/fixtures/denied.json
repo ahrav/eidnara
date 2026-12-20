@@ -9,9 +9,9 @@
       "sources": [{"source": "memory", "outcome": "denied"}]
     }}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["read"], "expect": {"bound": {}}}},
-    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "uniform", "sources": ["derived", "memory", "elsewhere"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["kept"],

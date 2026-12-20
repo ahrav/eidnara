@@ -1,15 +1,16 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
-//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
 //! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
 //! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
-//! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
-//! fallback.
+//! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
+//! and reads each unknown word as its documented fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
 //! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
-//! of the version never sends it. A release of this crate that adds a public field raises the minor version. The
+//! of the version never sends it. A release of this crate that adds a public field raises the minor version;
+//! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
 //! caller; a release that adds a variant raises the minor version too.
 //!
@@ -43,7 +44,7 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// The versions a provider built on this crate serves.
 pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
 
-/// The most bytes a request line or an answer line holds, counting its newline.
+/// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 
 /// The fewest and most bytes of a request id.
@@ -71,7 +72,7 @@ pub const MAX_QUERY_BYTES: usize = 4096;
 /// The fewest and most results a Find asks for.
 pub const LIMIT: (u32, u32) = (1, 32);
 
-/// The shortest and longest deadline, in milliseconds.
+/// The shortest and longest deadline, in milliseconds of an elapsed clock that setting the date does not move.
 pub const DEADLINE_MS: (u32, u32) = (1, 5000);
 
 /// The fewest and most bytes of a key.
@@ -98,14 +99,21 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
+/// The client answers a pending Find or Read `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
+/// milliseconds of an elapsed clock that setting the date does not move, from when it hands the line to its
+/// writer, and drops a later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
+/// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
+
+/// The corrections the build that release 1 pins follows from a record's first version to the head it leads to,
+/// merges on the way included. It is that build's figure, not a bound every provider keeps: each chooses its own.
+pub const RELEASE_1_CORRECTIONS_BOUND: u32 = 65_000;
 
 /// The highest version both lists hold, or `None` when they share none.
 ///
-/// Bind's answer carries this version, so every provider chooses it with this function.
+/// Every provider puts this version in Bind's answer; this function is the reference implementation of that rule.
 #[must_use]
 pub fn choose_version(host: &[u32], provider: &[u32]) -> Option<u32> {
     host.iter().copied().filter(|v| provider.contains(v)).max()

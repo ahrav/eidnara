@@ -59,7 +59,7 @@ kernel without `openat2`.
 ### Q: What does U8 change?
 
 - Sources examined: `crates/daemon/src/project_docs.rs:56`, `:177-260`;
-  `crates/daemon/src/config.rs:1760` in the current tree, the `apply_key` arm for
+  `crates/daemon/src/config.rs:1762` in the current tree, the `apply_key` arm for
   `project_docs.files`, corrected by symbol from line 1393; the U8 tests.
 - Findings: the document list is the user-tier `project_docs.files` key,
   admitted entry by entry with the default kept on any refusal. Each read opens

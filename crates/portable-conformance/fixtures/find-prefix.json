@@ -1,0 +1,24 @@
+{
+  "name": "a find cut at a limit holds the first results of the same find at a longer limit, where a memory that holds every term stands among memories that hold one",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "lacks", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "a memory with no term of the query", "writer": "assistant", "lineage": "lacks"}},
+    {"put": {"memory": "some-one", "workspace": "a", "category": "DECISION", "summary": "papa", "rationale": "the oldest memory that holds one term", "writer": "assistant", "lineage": "some-one"}},
+    {"put": {"memory": "some-two", "workspace": "a", "category": "DECISION", "summary": "papa", "rationale": "a memory that holds one term", "writer": "user", "lineage": "some-two"}},
+    {"put": {"memory": "every", "workspace": "a", "category": "DECISION", "summary": "papa quebec", "rationale": "the one memory that holds every term, older than two that hold one and newer than two", "writer": "assistant", "lineage": "every"}},
+    {"put": {"memory": "some-three", "workspace": "a", "category": "DECISION", "summary": "papa", "rationale": "a memory that holds one term", "writer": "user", "lineage": "some-three"}},
+    {"put": {"memory": "some-four", "workspace": "a", "category": "DECISION", "summary": "papa", "rationale": "the newest memory that holds one term", "writer": "assistant", "lineage": "some-four"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "whole", "query": "papa quebec", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 5,
+      "includes": ["some-one", "some-two", "every", "some-three", "some-four"],
+      "excludes": ["lacks"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "papa quebec", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "prefix_of": "whole"}}},
+    {"find": {"gateway": "g", "query": "papa quebec", "sources": ["memory"], "limit": 2, "deadline_ms": 1000, "expect": {"count": 2, "prefix_of": "whole"}}},
+    {"find": {"gateway": "g", "query": "papa quebec", "sources": ["memory"], "limit": 3, "deadline_ms": 1000, "expect": {"count": 3, "prefix_of": "whole"}}},
+    {"find": {"gateway": "g", "query": "papa quebec", "sources": ["memory"], "limit": 4, "deadline_ms": 1000, "expect": {"count": 4, "prefix_of": "whole"}}}
+  ]
+}

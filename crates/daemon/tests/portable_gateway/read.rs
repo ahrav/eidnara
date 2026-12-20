@@ -16,7 +16,10 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, seeded};
+use super::{
+    ALPHA_ROOT, ALPHA_SESSION, BETA_ROOT, Daemon, ScriptedHost, bind_request, handle_of,
+    insert_decision, seeded,
+};
 
 /// A put as the memory tool writes one, by `agent:test`.
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
@@ -64,7 +67,6 @@ fn missing() -> Value {
 
 /// A gateway bound to the unmapped workspace `workspace`, and its handle.
 async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
-    daemon.await_live_connections(1).await;
     let mut gateway = daemon.gateway();
     let handle = handle_of(
         &gateway
@@ -126,7 +128,6 @@ fn reject(object_id: &str) -> Value {
 #[tokio::test]
 async fn content_is_the_stored_text_and_a_correction_answers_changed() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let text = "tabs \u{2014} not spaces\n\t\"quoted\" \\ \u{1F600} \u{0}end";
     let memory = SeedMemory {
         category: "PATTERN",
@@ -136,7 +137,7 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
         lineage: "style \u{e9}",
     };
     let first = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &SeedStatement::Put {
             name: "style",
@@ -172,7 +173,7 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
         ..memory
     };
     let second = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &SeedStatement::Correct {
             predecessor: &first,
@@ -230,7 +231,7 @@ impl Racing<'_> {
             memory: SeedMemory::tool("DECISION", "corrected during the read"),
             writer: "agent:test",
         };
-        seeded(&self.daemon.config(), "ws-alpha", &correct).await;
+        seeded(self.daemon, "ws-alpha", &correct).await;
     }
 }
 
@@ -279,7 +280,6 @@ impl Seam for Racing<'_> {
 #[tokio::test]
 async fn a_read_racing_a_correction_answers_from_one_state() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let before = (1, Some("read during a correction"));
     let after = (2, Some("corrected during the read"));
     let changed_to_two = (2, None);
@@ -290,7 +290,7 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
     ];
     for (index, (lands, revision, (current, content))) in races.into_iter().enumerate() {
         let name = format!("raced-{index}");
-        let first = seeded(&config, "ws-alpha", &put(&name, "read during a correction")).await;
+        let first = seeded(&daemon, "ws-alpha", &put(&name, "read during a correction")).await;
         let (gateway, handle, frozen) = racing(&daemon, &first, lands, Arc::default()).await;
         let request = read_request("r-1", &handle, &first.object_id, revision);
         let answer = read_received(&gateway, &request, frozen).await;
@@ -309,13 +309,16 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
             changed(&first.object_id, 2),
             "{lands:?}: the correction landed"
         );
+        let ended = daemon.ended_connections().await;
+        drop(gateway);
+        daemon.await_ended_connections(ended + 1).await;
     }
 
     // IS2 across the race: a correction into a `secret` successor between the lookup and the head's read leaves
     // both heads with no row, so the third lookup names the hidden successor again and the key answers as an
     // unwritten one, after five calls.
     let first = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("raced-hidden", "corrected into a secret"),
     )
@@ -356,7 +359,6 @@ async fn racing<'a>(
         calls,
     };
     let frozen = Instant::now();
-    daemon.await_live_connections(1).await;
     let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(move || frozen);
     let handle = handle_of(
         &gateway
@@ -409,15 +411,14 @@ async fn merged_and_folded_keys_name_the_survivor_and_a_retired_key_is_missing()
     let after = read_at(&gateway, &handle, "kr2-s", 3).await;
     assert_eq!(after, before, "a fold leaves the survivor's key as it was");
 
-    let config = daemon.config();
-    let doomed = seeded(&config, "ws-alpha", &put("doomed", "a memory to retire")).await;
+    let doomed = seeded(&daemon, "ws-alpha", &put("doomed", "a memory to retire")).await;
     let content = read_at(&gateway, &handle, &doomed.object_id, 1).await;
     assert_eq!(content["outcome"], "content", "{content}");
     let retire = SeedStatement::Retire {
         memory: &doomed,
         writer: "agent:test",
     };
-    seeded(&config, "ws-alpha", &retire).await;
+    seeded(&daemon, "ws-alpha", &retire).await;
     let unwritten = read(&gateway, &read_request("r-2", &handle, "never-written", 1)).await;
     for revision in [1, 2] {
         let answer = read_at(&gateway, &handle, &doomed.object_id, revision).await;
@@ -450,10 +451,9 @@ fn without_id(answer: &Value) -> Value {
 #[tokio::test]
 async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let theirs = seeded(
-        &config,
+        &daemon,
         "ws-beta",
         &put("theirs", "the other workspace's memory"),
     )
@@ -509,7 +509,6 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         calls: Arc::clone(&calls),
     };
     let mut gateway = Gateway::with_daemon(daemon.config(), seam);
-    daemon.await_live_connections(1).await;
     let handle = handle_of(
         &gateway
             .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
@@ -557,7 +556,9 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
     );
     let answer = read_at(&gateway, &handle, "is2-sensitive", 1).await;
     assert_eq!(answer, content_of(&sensitive, 1));
+    let ended = daemon.ended_connections().await;
     drop(gateway);
+    daemon.await_ended_connections(ended + 1).await;
 
     let (beta, handle) = bound(&daemon, "ws-beta").await;
     let row = daemon
@@ -610,7 +611,7 @@ impl Seam for Counting {
 async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable() {
     let mut daemon = Daemon::start().await;
     let config = daemon.config();
-    let kept = seeded(&config, "ws-alpha", &put("kept", "read before the loss")).await;
+    let kept = seeded(&daemon, "ws-alpha", &put("kept", "read before the loss")).await;
     let calls = Arc::new(AtomicUsize::new(0));
     let counting = || Counting {
         wire: Wire::at(&daemon.fixture.connection_file()),
@@ -621,7 +622,6 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         operations: vec!["find".to_owned()],
         ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
-    daemon.await_live_connections(1).await;
     let narrow_handle = handle_of(&narrow.bind(&find_only).await);
     let mut gateway = Gateway::with_daemon(config, counting());
     let handle = handle_of(
@@ -656,10 +656,86 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
     }
 }
 
+/// I2, I5, K8: what a Read sends across the daemon's admission boundary, as a scripted host reads it: one
+/// `kernel.chain` of the key and one `kernel.read` of the head by id, ungated, on the explicit-search surface, each
+/// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
+/// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
+/// members from, and the Read answers the row's content.
+#[tokio::test]
+async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let bound = gateway
+        .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+        .await;
+    let handle = handle_of(&bound);
+    host.answer(json!({
+        "state": {"kind": "available"},
+        "chains": [{
+            "state": "resolved",
+            "first_id": "k",
+            "head_id": "h-1",
+            "head_first_id": "k",
+            "head_revision": 2,
+            "head_live": true,
+        }],
+        "gated": false,
+        "known_as_of": 9,
+        "tip": 9,
+        "truncated": false,
+        "rows": [{
+            "decision": {
+                "decision_kind": "PATTERN",
+                "payload": {"summary": "sent by a scripted host", "rationale": "and why"},
+            },
+            "labeled": false,
+            "object": {
+                "created_commit_seq": 9,
+                "domain_id": "memory",
+                "object_id": "h-1",
+                "object_kind": "decision",
+                "sensitivity": "normal",
+                "source_id": "eidnara_memory",
+                "source_kind": "assistant",
+                "source_revision": 2,
+            },
+            "visibility": "visible",
+        }],
+    }));
+    let answer = read_at(&gateway, &handle, "k", 2).await;
+    assert_eq!(
+        answer,
+        json!({
+            "request_id": "r-1",
+            "outcome": "content",
+            "revision": 2,
+            "content": {
+                "category": "PATTERN",
+                "summary": "sent by a scripted host",
+                "rationale": "and why",
+            },
+            "provenance": {
+                "source_kind": "assistant",
+                "lineage": "eidnara_memory",
+                "scope": "workspace",
+            },
+        })
+    );
+    let sent = host.script.requests.lock().unwrap().clone();
+    let on_route = |method: &str| json!({"method": method, "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT});
+    let mut lookup = on_route("kernel.chain");
+    lookup["ids"] = json!(["k"]);
+    let mut head = on_route("kernel.read");
+    head["surface"] = json!("explicit_search");
+    head["gated"] = json!(false);
+    head["object_ids"] = json!(["h-1"]);
+    assert_eq!(sent, [lookup, head]);
+    gateway.close().await;
+}
+
 /// K10: a key whose chain holds 1,026 links, past the lookup's earlier bound of 1,024 hops, answers `changed` with
 /// the head's revision, and the pair it names answers content.
 #[tokio::test]
-#[ignore = "waits for kernel.chain's hop bound of 65,536; at 1,024 hops the lookup answers unresolved"]
 async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     let daemon = Daemon::start().await;
     let links = 1026;
@@ -683,4 +759,70 @@ async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["revision"], head_revision);
     gateway.close().await;
+}
+
+/// K10, IS2: with the binding, the store and the deadline fixed, a key of the binding's memory whose chain passes
+/// the lookup's bound of 65,536 hops answers `unavailable` for a visible head and for a hidden head alike, and that
+/// key read from another workspace answers `missing`, equal in every field to a key never written. `bound-0` to
+/// `bound-65537` are written first and each but the last is then folded into the next, so `bound-0` walks 65,537
+/// hops to the head and `bound-1` one hop fewer: `bound-1` resolves, and answers `changed` naming the head while
+/// the head is served and `missing` once it is rejected, which shows the bound alone makes the other answer.
+#[tokio::test]
+async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let last: u64 = 65_537;
+    let id = |index: u64| format!("bound-{index}");
+    let text = "a link of a chain past the bound";
+    let indexes: Vec<u64> = (0..=last).collect();
+    for (batch, links) in indexes.chunks(256).enumerate() {
+        let rows = (links.iter())
+            .map(|&index| insert(&id(index), text, index + 1, json!({})))
+            .collect();
+        let key = format!("bound-rows-{batch}");
+        daemon.commit(alpha, &key, rows).await;
+    }
+    for (batch, links) in indexes[1..].chunks(256).enumerate() {
+        let folds = (links.iter())
+            .map(|&index| supersede(&id(index - 1), &id(index), text, index + 1))
+            .collect();
+        let key = format!("bound-folds-{batch}");
+        daemon.commit(alpha, &key, folds).await;
+    }
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    let (beta, beta_handle) = bound(&daemon, "ws-beta").await;
+    let head = id(last);
+    let unavailable = json!({"request_id": "r-1", "outcome": "unavailable"});
+    let inside = read_at(&gateway, &handle, &id(1), 1).await;
+    assert_eq!(inside, changed(&head, last + 1), "65,536 hops resolve");
+    let content = read_at(&gateway, &handle, &head, last + 1).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    let visible = read_at(&gateway, &handle, &id(0), 1).await;
+    assert_eq!(visible, unavailable, "past the bound, a visible head");
+    let unwritten = read_at(&beta, &beta_handle, "never-written", 1).await;
+    assert_eq!(unwritten, missing());
+    let foreign = read_at(&beta, &beta_handle, &id(0), 1).await;
+    assert_eq!(
+        foreign, unwritten,
+        "another workspace's key, past the bound"
+    );
+
+    let rejected = daemon
+        .commit(alpha, "bound-reject", vec![reject(&head)])
+        .await;
+    assert_eq!(
+        rejected["dispositions"][0]["disposition"], "rejected",
+        "{rejected}"
+    );
+    let inside = read_at(&gateway, &handle, &id(1), 1).await;
+    assert_eq!(inside, missing(), "inside the bound, the hidden head");
+    let hidden = read_at(&gateway, &handle, &id(0), 1).await;
+    assert_eq!(hidden, unavailable, "past the bound, a hidden head");
+    let foreign = read_at(&beta, &beta_handle, &id(0), 1).await;
+    assert_eq!(
+        foreign, unwritten,
+        "another workspace's key, its head hidden"
+    );
+    gateway.close().await;
+    beta.close().await;
 }
