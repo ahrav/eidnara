@@ -140,14 +140,15 @@ impl Client {
         // wait: one in the slot and one in the reader thread.
         let (wake, events) = mpsc::sync_channel(1);
         let (lines, queue) = mpsc::sync_channel(1);
-        let read_events = EndOnExit(wake.clone());
+        // Each guard is made inside its thread, so a closure that a failed spawn drops sends nothing.
+        let read_events = wake.clone();
         thread::Builder::new()
             .name("portable-contract-reader".to_owned())
-            .spawn(move || read_lines(reader, &read_events))?;
-        let write_events = EndOnExit(wake.clone());
+            .spawn(move || read_lines(reader, &EndOnExit(read_events)))?;
+        let write_events = wake.clone();
         thread::Builder::new()
             .name("portable-contract-writer".to_owned())
-            .spawn(move || write_lines(writer, &queue, &write_events))?;
+            .spawn(move || write_lines(writer, &queue, &EndOnExit(write_events)))?;
         Ok(Self {
             lines: Some(lines),
             events,
@@ -501,6 +502,61 @@ mod tests {
         };
         let outcome = client.answer::<ReadAnswer>(7, "c7", Duration::from_secs(5), b"x\n".to_vec());
         assert!(matches!(outcome, Outcome::Cancelled));
+    }
+
+    thread_local! {
+        static CANCEL_ON_DECODE: std::cell::RefCell<Option<Canceller>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// A Read answer whose decoding cancels the pending request, as a cancel does that lands while the client
+    /// decodes the answer it then returns.
+    struct CancelOnDecode(ReadAnswer);
+
+    impl<'de> serde::Deserialize<'de> for CancelOnDecode {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let answer = ReadAnswer::deserialize(deserializer)?;
+            CANCEL_ON_DECODE.with(|canceller| {
+                if let Some(canceller) = canceller.borrow().as_ref() {
+                    canceller.cancel();
+                }
+            });
+            Ok(Self(answer))
+        }
+    }
+
+    impl Paired for CancelOnDecode {
+        fn request_id(&self) -> Option<&str> {
+            self.0.request_id.as_deref()
+        }
+    }
+
+    #[test]
+    fn an_answer_decoded_behind_a_cancel_is_dropped() {
+        let (requests, to_peer) = std::io::pipe().unwrap();
+        let (from_peer, mut answers) = std::io::pipe().unwrap();
+        let peer = thread::spawn(move || {
+            let mut line = Vec::new();
+            BufReader::new(requests)
+                .read_until(b'\n', &mut line)
+                .unwrap();
+            answers
+                .write_all(b"{\"request_id\":\"c7\",\"outcome\":\"missing\"}\n")
+                .unwrap();
+            answers
+        });
+        let mut client = Client::new(BufReader::new(from_peer), to_peer).unwrap();
+        CANCEL_ON_DECODE.with(|canceller| *canceller.borrow_mut() = Some(client.canceller()));
+        let request = Request::Read(ReadRequest {
+            request_id: "c7".to_owned(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "k-1".to_owned(),
+            revision: 4,
+            deadline_ms: 5000,
+        });
+        let outcome = client.exchange::<CancelOnDecode>(7, &request, Duration::from_secs(5));
+        assert!(matches!(outcome, Outcome::Cancelled));
+        drop(peer.join().unwrap());
     }
 
     /// A host moves its client to the thread that serves the gateway, and a canceller to any thread.

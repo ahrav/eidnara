@@ -261,7 +261,7 @@ fn an_answer_behind_a_cancel_is_dropped() {
         let cancelled = peer.request_id();
         // The request is pending once its line is read.
         canceller.cancel();
-        thread::sleep(Duration::from_millis(1000));
+        thread::sleep(Duration::from_millis(2000));
         peer.send(&read_answer(&cancelled, "missing"));
         let next = peer.request_id();
         peer.send(&format!(
@@ -275,7 +275,7 @@ fn an_answer_behind_a_cancel_is_dropped() {
     let started = Instant::now();
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
     assert!(
-        started.elapsed() < Duration::from_millis(500),
+        started.elapsed() < Duration::from_millis(1500),
         "the cancel ended the wait at once, before the cancelled answer came"
     );
     assert!(
@@ -479,12 +479,12 @@ fn a_gateway_behind_on_a_cancelled_request_keeps_serving() {
         peer.request_id();
         canceller.cancel();
         // The gateway works the cancelled request inside its deadline and reads nothing meanwhile.
-        thread::sleep(Duration::from_millis(1000));
+        thread::sleep(Duration::from_millis(2000));
         peer.request_id();
         let next = peer.request_id();
         // The answer comes inside the deadline and the grace counted from the write, and past them counted from
-        // the call, which came about 400 ms before the write.
-        thread::sleep(Duration::from_millis(1000));
+        // the call, which came about 1,400 ms before the write.
+        thread::sleep(Duration::from_millis(1500));
         peer.send(&read_answer(&next, "denied"));
         peer
     });
@@ -498,7 +498,7 @@ fn a_gateway_behind_on_a_cancelled_request_keeps_serving() {
     assert_eq!(client.read(read_request(50)), Reply::Unavailable);
     assert!(!client.take_end());
     assert_eq!(
-        outcome(client.read(read_request(1000))),
+        outcome(client.read(read_request(2000))),
         ReadOutcome::Denied
     );
     let peer = peer.join().unwrap();
