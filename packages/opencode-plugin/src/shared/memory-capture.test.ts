@@ -401,6 +401,15 @@ describe("capture native source adapters", () => {
                 ],
             },
             {
+                // A flag that is present and not `false` marks the part, whatever its type.
+                info: { id: "string-flag", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed again." },
+                    { type: "text", text: "A reminder.", synthetic: "true" },
+                    { type: "text", text: "Hidden.", ignored: 1 },
+                ],
+            },
+            {
                 info: { id: "ignored-mark", role: "user" },
                 parts: [
                     { type: "text", text: "More typed words." },
@@ -420,6 +429,7 @@ describe("capture native source adapters", () => {
             { id: "posted-sentence", role: "user", text: "The visible text." },
             { id: "unknown-command", role: "user", text: "Another body." },
             { id: "synthetic-mark", role: "user", text: "Typed words." },
+            { id: "string-flag", role: "user", text: "Typed again." },
             { id: "ignored-mark", role: "user", text: "More typed words." },
             { id: "answer", role: "assistant", text: "Done." },
         ]);

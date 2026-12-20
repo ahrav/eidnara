@@ -229,9 +229,10 @@ export function* openCodeCaptureMessages(
 /** A text part that is the message's own text: neither synthetic nor ignored. */
 function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
     const part = record(value);
+    // A flag that is present and not `false` marks the part, whatever its type.
     return part?.type === "text" &&
-        part.ignored !== true &&
-        part.synthetic !== true &&
+        (part.ignored === undefined || part.ignored === false) &&
+        (part.synthetic === undefined || part.synthetic === false) &&
         typeof part.text === "string"
         ? (part as Record<string, unknown> & { text: string })
         : undefined;
