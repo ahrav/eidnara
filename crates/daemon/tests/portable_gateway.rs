@@ -26,13 +26,13 @@ use support::direct_host::{FixtureProcess, request_json, wait_for_store, workspa
 
 /// `unmapped_root("ws-alpha")`: `printf 'eidnara.portable.workspace.v1\0ws-alpha' | sha256sum`.
 const ALPHA_ROOT: &str =
-    "/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+    "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
 /// `printf '%s' "$ALPHA_ROOT" | sha256sum`, the daemon's project digest of that root.
 const ALPHA_SCOPE: &str =
-    "project:c07c106d2eece379b6ec0a2d8b4801f00ec2a2c012270b07d097fb45b885bde8";
+    "project:d55540f8e1256d64246d7583dda11799ada71cf7fab2f2f221532646d1468a0e";
 const BETA_ROOT: &str =
-    "/eidnara-workspace/./7e74d5c1a3cc041353e93dc2450eb6d378fcb7c7d7d0f8a1288a8bb1fbc81e33";
-const BETA_SCOPE: &str = "project:c1b7efd7a848b99c822034309c6d6fec7bb729f7dcfe4c13f71ec3877e14cd8f";
+    "/proc/eidnara-workspace/./7e74d5c1a3cc041353e93dc2450eb6d378fcb7c7d7d0f8a1288a8bb1fbc81e33";
+const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
 struct Daemon {
@@ -410,6 +410,31 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
         None
     );
     gateway.close().await;
+    // The daemon reads the unmapped root as a directory that is absent, so its bind logs no config warning.
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    assert!(!log.contains("config warning"), "{log}");
+}
+
+/// The unmapped root lies under the process file system, which holds only the names the kernel gives it: the
+/// root does not resolve, and neither it nor the probed directory can be made, so no directory takes its
+/// identity.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_unmapped_root_can_be_neither_resolved_nor_made() {
+    let root = unmapped_root("ws-alpha");
+    let resolved = std::fs::canonicalize(&root).expect_err("the root does not resolve");
+    assert_eq!(resolved.kind(), std::io::ErrorKind::NotFound);
+    let created = std::fs::create_dir_all(&root).expect_err("the root cannot be made");
+    assert_eq!(created.kind(), std::io::ErrorKind::NotFound);
+    let probe = GatewayConfig::new("/run/connection.json");
+    let made = std::fs::create_dir(probe.reserved_probe())
+        .expect_err("the probed directory cannot be made");
+    assert_eq!(made.kind(), std::io::ErrorKind::NotFound);
+    assert!(std::fs::symlink_metadata(probe.reserved_probe()).is_err());
 }
 
 /// ID3: while anything stands at the probed path, a directory or a link whose target is absent, an unmapped Bind
@@ -913,12 +938,15 @@ async fn bind_is_refused_where_no_daemon_runs() {
     );
 }
 
-/// The production constructor probes `/eidnara-workspace` itself and takes the home directory from `HOME`.
+/// The production constructor probes `/proc/eidnara-workspace` itself and takes the home directory from `HOME`.
 #[test]
 fn the_production_configuration_probes_the_reserved_path() {
     let config = GatewayConfig::new("/run/connection.json");
     assert_eq!(config.connection_file(), Path::new("/run/connection.json"));
-    assert_eq!(config.reserved_probe().as_os_str(), "/eidnara-workspace");
+    assert_eq!(
+        config.reserved_probe().as_os_str(),
+        "/proc/eidnara-workspace"
+    );
     if let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) {
         assert_eq!(config.home(), Some(Path::new(&home)));
     }

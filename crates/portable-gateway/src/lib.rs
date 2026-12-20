@@ -21,20 +21,20 @@
 //!   the rule of `resolveProjectRootDirectory` in `packages/opencode-plugin/src/features/context/project-identity.ts`,
 //!   so the mapped workspace reaches the project a plugin started in that directory binds. A real path that is
 //!   the home directory, or whose root is, is refused, since the plugins bind no project there by default.
-//! - Every other workspace gets [`unmapped_root`]: `/eidnara-workspace/./` and a digest of the workspace id. A
-//!   resolved path never holds a `.` component, so no directory and no plugin produces this root.
+//! - Every other workspace gets [`unmapped_root`]: `/proc/eidnara-workspace/./` and a digest of the workspace id.
+//!   The process file system holds no name the kernel does not give it, and a resolved path never holds a `.`
+//!   component, so no directory and no plugin produces this root.
 //!
 //! # The resolution window
 //!
 //! The gateway resolves a root, and the daemon resolves it again when the route opens; between the two, which
 //! spans the connection's handshake and the route's open, a change of the filesystem moves the identity the
-//! daemon binds. For an unmapped root, a directory `/eidnara-workspace/<hex64>` that appears in the window, or a
-//! link planted there, gives the new binding that path's identity instead of the workspace's. For a mapped root,
-//! a component swapped for a link does the same. Each needs write access to `/` or to a parent of the project.
-//! The gateway probes `/eidnara-workspace` before the open and again behind it, so only a directory that comes and
-//! goes inside the window escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only
-//! where both processes see one filesystem. Closing the window needs the daemon to read the identity from the
-//! route's admission facts at bind, a change of the daemon and its wire.
+//! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
+//! parent of the project. For an unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which
+//! neither a lookup nor a `mkdir` can reach where `/proc` is the process file system. On a host where `/proc` is
+//! an ordinary directory, the gateway probes `/proc/eidnara-workspace` before the open and again behind it, so
+//! only a directory that comes and goes inside the window escapes; the same holds for every [`seed`] call. The
+//! probe speaks for the daemon only where both processes see one filesystem.
 
 #![forbid(unsafe_code)]
 // The library writes no log line: no print or debug macro passes the repository's clippy run.

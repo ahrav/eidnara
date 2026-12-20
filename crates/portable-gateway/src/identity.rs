@@ -7,8 +7,9 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
-/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind.
-pub const RESERVED_PATH: &str = "/eidnara-workspace";
+/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind. It lies
+/// under the process file system, which holds only the names the kernel gives it, so on Linux no one can make it.
+pub const RESERVED_PATH: &str = "/proc/eidnara-workspace";
 
 /// The domain tag of the unmapped root's digest.
 const WORKSPACE_TAG: &[u8] = b"eidnara.portable.workspace.v1";
@@ -16,12 +17,12 @@ const WORKSPACE_TAG: &[u8] = b"eidnara.portable.workspace.v1";
 /// The domain tag of the internal session's digest.
 const SESSION_TAG: &[u8] = b"eidnara.portable.session.v1";
 
-/// The root of a workspace no statement maps: `/eidnara-workspace/./` and the lower-case SHA-256 of the bytes
+/// The root of a workspace no statement maps: [`RESERVED_PATH`], `/./` and the lower-case SHA-256 of the bytes
 /// `eidnara.portable.workspace.v1`, one zero byte and the workspace id.
 ///
-/// The `.` component is kept in the bytes the daemon hashes, and a resolved path never holds one, so no directory
-/// and no plugin produces this root while `/eidnara-workspace/<hex64>` does not exist. `Path` equality skips `.`
-/// components, so compare this root by its bytes.
+/// No directory can stand at this root where `/proc` is the process file system, and the `.` component is kept
+/// in the bytes the daemon hashes while a resolved path never holds one, so no directory and no plugin produces
+/// this root. `Path` equality skips `.` components, so compare this root by its bytes.
 pub fn unmapped_root(workspace: &str) -> PathBuf {
     let mut digest = Sha256::new();
     digest.update(WORKSPACE_TAG);
