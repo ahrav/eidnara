@@ -233,6 +233,10 @@ export function writeEidnaraConfig(
     const history_summarizer = isRecord(config.history_summarizer) ? config.history_summarizer : {};
     history_summarizer.model = toCanonical(options.history_summarizerModel);
     history_summarizer.thinking_level = options.history_summarizerThinkingLevel;
+    // `module_model` takes precedence over `model` in the summarizer chain, so the picked model
+    // replaces it.
+    delete history_summarizer.module_model;
+    delete history_summarizer.module_fallback_models;
     delete history_summarizer.disable;
     delete history_summarizer.enabled;
     reportInvalid("history_summarizer", compactObject(history_summarizer));

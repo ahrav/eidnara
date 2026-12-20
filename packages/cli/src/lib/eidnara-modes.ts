@@ -14,7 +14,7 @@ export interface EidnaraModes {
 
 /**
  * Reads the shared user config only: setup edits global host settings, so a project-tier opt-out must not switch a native manager back on for every other project.
- * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, so the compaction mode reflects the post-setup config.
+ * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes in place of `module_model` and `module_fallback_models`, so the compaction mode reflects the post-setup config.
  */
 export function readEidnaraModes(
     configPath: string | undefined,
@@ -25,7 +25,12 @@ export function readEidnaraModes(
     const history_summarizer =
         planned.summarizerModel === undefined
             ? config.history_summarizer
-            : { ...config.history_summarizer, model: planned.summarizerModel };
+            : {
+                  ...config.history_summarizer,
+                  model: planned.summarizerModel,
+                  module_model: undefined,
+                  module_fallback_models: undefined,
+              };
     return {
         enabled,
         compactionEnabled: compactionEnabledFor({ ...config, history_summarizer }),

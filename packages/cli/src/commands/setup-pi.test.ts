@@ -319,6 +319,50 @@ describe("runSetup", () => {
         expect(config.compaction?.enabled).toBe(false);
     });
 
+    it("replaces a module_model override with the picked summarizer", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        // `module_model` outranks `model` in the summarizer chain, so a kept override would stay
+        // the chain setup reports it replaced.
+        writeFileSync(
+            configPath,
+            JSON.stringify({
+                history_summarizer: {
+                    model: "anthropic/claude-sonnet-4-6",
+                    module_model: "bare-model",
+                    module_fallback_models: ["bare-fallback"],
+                    fallback_models: ["anthropic/claude-opus-4-1"],
+                },
+            }),
+        );
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        const code = await runSetup({ prompts, env });
+
+        expect(code).toBe(0);
+        const config = JSON.parse(readFileSync(configPath, "utf-8")) as {
+            history_summarizer?: Record<string, unknown>;
+        };
+        expect(config.history_summarizer).toEqual({
+            model: "anthropic/claude-haiku-4-5",
+            fallback_models: ["anthropic/claude-opus-4-1"],
+        });
+    });
+
     it("keeps native settings disabled when a failed registration may have left the plugin active", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
