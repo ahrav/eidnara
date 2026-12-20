@@ -116,3 +116,123 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
     };
     assert_eq!(status.code(), Some(0));
 }
+
+/// A reader of standard error that keeps up sees what it saw before the log had a queue: one `answered` line behind
+/// each answer, in the order of the answers, with the line's request id and outcome and no request text, and the
+/// `input_ended` line last; no line is dropped, so none counts dropped lines. The lines go one at a time, each
+/// behind the answer before it, while a thread of the test reads the log as it comes.
+#[test]
+fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
+    const SENT: usize = 2_048;
+    let root = tempfile::tempdir().expect("a data root");
+    let mut child = Command::new(BIN)
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut input = child.stdin.take().expect("standard input");
+    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
+    let log = child.stderr.take().expect("standard error");
+    let mut gateway = Gateway(child);
+    let reader = std::thread::spawn(move || {
+        BufReader::new(log)
+            .lines()
+            .map(|line| line.expect("a log line"))
+            .collect::<Vec<String>>()
+    });
+
+    for number in 0..SENT {
+        let line = json!({"read": {"request_id": request_id(number), "handle": "h-secret",
+            "source": "memory", "key": "k-secret", "revision": 1, "deadline_ms": 1000}});
+        writeln!(input, "{line}").expect("a request line");
+        let mut answer = String::new();
+        output.read_line(&mut answer).expect("an answer line");
+        let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
+        assert_eq!(answer["request_id"], request_id(number));
+    }
+    drop(input);
+    let status = gateway.0.wait().expect("the process exits");
+    assert_eq!(status.code(), Some(0));
+
+    let lines = reader.join().expect("the log's reader");
+    assert_eq!(lines.len(), SENT + 1, "{:?}", lines.last());
+    for (number, line) in lines[..SENT].iter().enumerate() {
+        assert!(!line.contains("secret"), "{line}");
+        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
+        assert_eq!(note["event"], "answered", "{line}");
+        assert_eq!(note["request_id"], request_id(number), "{line}");
+        assert_eq!(note["outcome"], "denied", "{line}");
+    }
+    assert_eq!(lines[SENT], r#"{"event":"input_ended"}"#);
+}
+
+/// A reader that stops and comes back loses lines, never their count: while nobody reads standard error the
+/// gateway answers on and drops the log lines that find its queue full, and once the reader reads again the next
+/// line that fits is preceded by one `log_lines_dropped` line with their count. Read in order, each `answered`
+/// line names the next request id once the counts before it are added, and `input_ended` ends the log.
+#[test]
+fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
+    let (unread, read) = (LINES, 2_048);
+    let root = tempfile::tempdir().expect("a data root");
+    let mut child = Command::new(BIN)
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut input = child.stdin.take().expect("standard input");
+    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
+    let log = child.stderr.take().expect("standard error");
+    let mut gateway = Gateway(child);
+    let mut exchange = |number: usize| {
+        let line = json!({"read": {"request_id": request_id(number), "handle": "h",
+            "source": "memory", "key": "k", "revision": 1, "deadline_ms": 1000}});
+        writeln!(input, "{line}").expect("a request line");
+        let mut answer = String::new();
+        output.read_line(&mut answer).expect("an answer line");
+        let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
+        assert_eq!(answer["request_id"], request_id(number));
+    };
+    (0..unread).for_each(&mut exchange);
+    let reader = std::thread::spawn(move || {
+        BufReader::new(log)
+            .lines()
+            .map(|line| line.expect("a log line"))
+            .collect::<Vec<String>>()
+    });
+    (unread..unread + read).for_each(&mut exchange);
+    drop(input);
+    let status = gateway.0.wait().expect("the process exits");
+    assert_eq!(status.code(), Some(0));
+
+    let lines = reader.join().expect("the log's reader");
+    let (last, notes) = lines.split_last().expect("a log");
+    assert_eq!(last, r#"{"event":"input_ended"}"#);
+    let (mut next, mut counts) = (0, 0);
+    for line in notes {
+        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
+        if note["event"] == "log_lines_dropped" {
+            let count = note["count"].as_u64().expect("a count");
+            assert!(count > 0, "{line}");
+            next += usize::try_from(count).unwrap();
+            counts += 1;
+        } else {
+            assert_eq!(note["event"], "answered", "{line}");
+            assert_eq!(note["request_id"], request_id(next), "{line}");
+            next += 1;
+        }
+    }
+    assert_eq!(
+        next,
+        unread + read,
+        "the lines and the counts cover every answer"
+    );
+    assert!(counts >= 1, "no line was dropped while nobody read the log");
+}
