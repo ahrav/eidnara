@@ -683,13 +683,18 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
-/// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
-/// naming no part of the argument.
+/// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
+/// `directory` among them, exits with the usage status 2, naming no part of the argument.
 #[test]
 fn an_unknown_gateway_argument_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
+    // C16: a `directory` that is present and null is refused as Bind refuses it, with no project flag beside it.
+    let mut null_directory: Value = serde_json::from_str(&put("ws-null", "n", "s")).unwrap();
+    null_directory["directory"] = Value::Null;
+    let null_directory = null_directory.to_string();
     for args in [
-        &["--verbose"][..],
+        &["--seed", &null_directory][..],
+        &["--verbose"],
         &["extra"],
         &["--scan-bound", "0"],
         &["--scan-bound"],

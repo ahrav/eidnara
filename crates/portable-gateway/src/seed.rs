@@ -652,10 +652,20 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct SeedLine {
     workspace: String,
+    /// Bind's rule for a present member: a `null` is refused.
+    #[serde(default, deserialize_with = "present")]
     directory: Option<String>,
     #[serde(default)]
     existing_project: bool,
     write: SeedWrite,
+}
+
+/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused, as the contract's
+/// decoder of Bind does.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
