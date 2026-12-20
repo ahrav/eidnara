@@ -120,6 +120,16 @@
             ]
         },
         {
+            "path": "tests/payload-gateway-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names, first started with no harness, serves an OpenCode session at a Git repository's root and a Pi RPC session in a directory under it through an explicit connection file; each writes one memory with its eidnara_memory tool and finds it with eidnara_search; then a gateway process of the payload's launcher binds a workspace mapped from Pi's directory, Find returns exactly the two memories and Read serves each one's text, the active selection file and the connection file are byte-equal to before, and each plugin's search still finds its memory; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
+            "contract_refs": [
+                "ID5",
+                "C4",
+                "C8"
+            ]
+        },
+        {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session reaches the next pass, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -238,6 +238,11 @@ export class PayloadHost implements HarnessHost {
         await waitForSearchAdmitted(this, projectRoot, sessionId, timeoutMs);
     }
 
+    /** `eidnara-host gateway` of the payload's launcher under this host's data root, its standard streams piped. */
+    gateway(): ChildProcessWithoutNullStreams {
+        return spawn(this.launcher, ["gateway"], { env: this.env() });
+    }
+
     hostLog(): string {
         try {
             return readFileSync(
@@ -258,14 +263,15 @@ export class PayloadHost implements HarnessHost {
     }
 
     private lifecycle(args: string[]): CommandResult {
-        return spawnSync(this.launcher, args, {
-            encoding: "utf8",
-            env: {
-                PATH: process.env.PATH ?? "/usr/bin:/bin",
-                XDG_DATA_HOME: this.dataDir,
-                EIDNARA_HOST_TEST_PHASE_CAP_MS: "30000",
-            },
-        });
+        return spawnSync(this.launcher, args, { encoding: "utf8", env: this.env() });
+    }
+
+    private env(): Record<string, string> {
+        return {
+            PATH: process.env.PATH ?? "/usr/bin:/bin",
+            XDG_DATA_HOME: this.dataDir,
+            EIDNARA_HOST_TEST_PHASE_CAP_MS: "30000",
+        };
     }
 }
 
