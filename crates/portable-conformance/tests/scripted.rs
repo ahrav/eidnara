@@ -1,8 +1,10 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases alone go
 //! unserved on a provider that does not list the derived source, and the files reach every outcome word, gap and
-//! refusal that a case can build. Direct tests through the provider interface show what the case format cannot
-//! state: the capability list, the served versions, a handle's width, a refusal with no request id, a cut answer
-//! as the head of a wider one, a revision the provider never gave, the text bounds, and isolation of pairs.
+//! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
+//! or state. A case file cannot send a request with an empty request id or the handle of a binding that was
+//! closed, and it runs on one store. It cannot state the capability list, the served versions, a handle's width,
+//! the values of a key or a revision, or an answer held against the answer of a second store. The text fields at
+//! and past their bound of 512 KiB are built here rather than written out in a file.
 
 use std::collections::HashSet;
 
@@ -12,9 +14,9 @@ use portable_conformance::{
     run_dir,
 };
 use portable_contract::{
-    BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult,
-    Freshness, Gap, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, query_terms,
+    BindAnswer, BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest,
+    FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, query_terms,
 };
 use serde_json::Map;
 
@@ -244,6 +246,10 @@ fn put_content(
         writer: "assistant".into(),
         lineage: "test".into(),
     };
+    put_memory(provider, workspace, memory)
+}
+
+fn put_memory(provider: &mut ScriptedProvider, workspace: &str, memory: Memory) -> Stored {
     seed(
         provider,
         Statement::Put {
@@ -258,8 +264,18 @@ fn seed(provider: &mut ScriptedProvider, statement: Statement) -> Stored {
 }
 
 fn bind(provider: &mut ScriptedProvider, operations: &[&str], versions: Vec<u32>) -> BindBody {
+    bind_on(provider, "g", "bind", operations, versions).body
+}
+
+fn bind_on(
+    provider: &mut ScriptedProvider,
+    gateway: &str,
+    request_id: &str,
+    operations: &[&str],
+    versions: Vec<u32>,
+) -> BindAnswer {
     let request = BindRequest {
-        request_id: "bind".into(),
+        request_id: request_id.into(),
         versions,
         workspace: "a".into(),
         principal: "p".into(),
@@ -272,10 +288,7 @@ fn bind(provider: &mut ScriptedProvider, operations: &[&str], versions: Vec<u32>
         directory: None,
         existing_project: false,
     };
-    (provider
-        .bind("g", &sent(request))
-        .expect("the call completes"))
-    .body
+    (provider.bind(gateway, &sent(request))).expect("the call completes")
 }
 
 fn handle(provider: &mut ScriptedProvider) -> String {
@@ -311,7 +324,7 @@ fn read(provider: &mut ScriptedProvider, handle: &str, key: &str, revision: u64)
 }
 
 #[test]
-fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
+fn writes_to_a_memory_the_binding_does_not_reach_change_no_pair_and_no_answer_of_the_binding() {
     let answers = |others_write: bool| {
         let mut provider = opened();
         if others_write {
@@ -322,14 +335,14 @@ fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
                 revision: hidden.revision,
             };
             provider.seed(&retire).expect("the retirement applies");
-            seed(&mut provider, correct(&theirs));
+            seed(&mut provider, correct(&theirs, THEIR_CORRECTION));
         }
         let first = put(&mut provider, "a", "kilo");
         if others_write {
             let theirs = put(&mut provider, "b", "kilo");
-            seed(&mut provider, correct(&theirs));
+            seed(&mut provider, correct(&theirs, THEIR_CORRECTION));
         }
-        let corrected = seed(&mut provider, correct(&first));
+        let corrected = seed(&mut provider, correct(&first, OWN_CORRECTION));
         if others_write {
             put(&mut provider, "b", "kilo");
         }
@@ -339,17 +352,29 @@ fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
             FindBody::Found { results, .. } => {
                 assert_eq!(results.len(), 1, "the binding finds its own memory alone");
                 for result in results {
-                    assert_eq!(result.key, corrected.key);
+                    assert_eq!(
+                        (&result.key, result.revision),
+                        (&corrected.key, corrected.revision)
+                    );
                     result.key.clear();
                 }
             }
             refused => panic!("{refused:?}"),
         }
         let read = read(&mut provider, &handle, &corrected.key, corrected.revision);
-        assert!(matches!(
-            read.body,
-            ReadBody::Answered(ReadOutcome::Content { .. })
-        ));
+        match &read.body {
+            ReadBody::Answered(ReadOutcome::Content {
+                revision, content, ..
+            }) => {
+                assert_eq!(*revision, corrected.revision);
+                assert_eq!(
+                    (content.summary.as_str(), content.rationale.as_str()),
+                    ("kilo", OWN_CORRECTION),
+                    "the binding reads its own corrected text"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
         let answers = (first.revision, corrected.revision, found, read);
         (corrected.key, answers)
     };
@@ -362,12 +387,15 @@ fn another_workspaces_writes_change_no_pair_and_no_answer_of_a_workspace() {
     );
 }
 
-fn correct(stored: &Stored) -> Statement {
+const OWN_CORRECTION: &str = "the binding's corrected memory";
+const THEIR_CORRECTION: &str = "the other workspace's corrected memory";
+
+fn correct(stored: &Stored, rationale: &str) -> Statement {
     Statement::Correct {
         key: stored.key.clone(),
         revision: stored.revision,
         summary: "kilo".into(),
-        rationale: "the corrected memory".into(),
+        rationale: rationale.into(),
     }
 }
 
@@ -385,11 +413,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
     };
     assert_eq!(bind(&mut provider, &["find"], vec![9, 4]), refused);
     match bind(&mut provider, &["find"], vec![1]) {
-        BindBody::Bound {
-            capabilities,
-            handle,
-            ..
-        } => {
+        BindBody::Bound { capabilities, .. } => {
             assert_eq!(
                 capabilities,
                 [
@@ -397,9 +421,26 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
                     capability("derived", vec![Operation::Find]),
                 ]
             );
-            assert!(handle.len() == 64 && handle.bytes().all(|byte| byte.is_ascii_hexdigit()));
         }
         refused => panic!("{refused:?}"),
+    }
+    // A byte below 0x10 keeps its leading zero. One handle in eight holds no such byte, so 64 handles are read.
+    for gateway in 0..64 {
+        match bind_on(
+            &mut provider,
+            &format!("h{gateway}"),
+            "bind",
+            &["find"],
+            vec![1],
+        )
+        .body
+        {
+            BindBody::Bound { handle, .. } => assert!(
+                handle.len() == 64 && handle.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "{handle}"
+            ),
+            refused => panic!("{refused:?}"),
+        }
     }
     let mut narrow = ScriptedProvider::without_derived_source();
     narrow.open(None).expect("a store opens");
@@ -457,50 +498,99 @@ fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
 }
 
 #[test]
-fn a_text_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
+fn a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
     let mut provider = opened();
-    let long = |prefix: &str, bytes: usize| format!("{prefix}{}", "x".repeat(bytes - prefix.len()));
-    let past = MAX_TEXT_FIELD_BYTES + 1;
-    let kept = [
-        put_content(
-            &mut provider,
-            "a",
-            "DECISION",
-            &long("kilo ", MAX_TEXT_FIELD_BYTES),
-            "r",
-        ),
-        put_content(
-            &mut provider,
-            "a",
-            "DECISION",
-            "kilo",
-            &long("", MAX_TEXT_FIELD_BYTES),
-        ),
-        put_content(
-            &mut provider,
-            "a",
-            &long("", MAX_TEXT_FIELD_BYTES),
-            "kilo",
-            "r",
-        ),
-    ];
-    let hidden = [
-        put_content(&mut provider, "a", "DECISION", &long("kilo ", past), "r"),
-        put_content(&mut provider, "a", "DECISION", "kilo", &long("", past)),
-        put_content(&mut provider, "a", &long("", past), "kilo", "r"),
-    ];
+    // A two-byte character fills each field, so a bound counted in characters keeps the fields past it.
+    let long = |prefix: &str, bytes: usize| {
+        let fill = bytes - prefix.len();
+        format!(
+            "{prefix}{}{}",
+            "x".repeat(fill % 2),
+            "\u{e9}".repeat(fill / 2)
+        )
+    };
+    // One memory for each bounded field, the field `over` bytes past its bound and every other field short.
+    let memories = |over: usize| {
+        let text = MAX_TEXT_FIELD_BYTES + over;
+        let fields = [
+            (
+                long("", text),
+                "kilo".into(),
+                "r".into(),
+                "w".into(),
+                "l".into(),
+            ),
+            (
+                "DECISION".into(),
+                long("kilo ", text),
+                "r".into(),
+                "w".into(),
+                "l".into(),
+            ),
+            (
+                "DECISION".into(),
+                "kilo".into(),
+                long("", text),
+                "w".into(),
+                "l".into(),
+            ),
+            (
+                "DECISION".into(),
+                "kilo".into(),
+                "r".into(),
+                long("", MAX_SOURCE_KIND_BYTES + over),
+                "l".into(),
+            ),
+            (
+                "DECISION".into(),
+                "kilo".into(),
+                "r".into(),
+                "w".into(),
+                long("", MAX_LINEAGE_BYTES + over),
+            ),
+        ];
+        fields.map(
+            |(category, summary, rationale, writer, lineage): (String, _, _, _, _)| Memory {
+                content: MemoryContent {
+                    category,
+                    summary,
+                    rationale,
+                },
+                writer,
+                lineage,
+            },
+        )
+    };
+    let kept = memories(0).map(|memory| (put_memory(&mut provider, "a", memory.clone()), memory));
+    let hidden = memories(1).map(|memory| put_memory(&mut provider, "a", memory));
     let handle = handle(&mut provider);
-    let found: HashSet<String> = (results(&mut provider, &handle, 5).into_iter())
-        .map(|result| result.key)
+    let found = results(&mut provider, &handle, 5);
+    assert_eq!(found.len(), kept.len(), "{found:?}");
+    let found: HashSet<(String, u64)> = (found.into_iter())
+        .map(|result| (result.key, result.revision))
         .collect();
-    let expected: HashSet<String> = kept.iter().map(|stored| stored.key.clone()).collect();
+    let expected: HashSet<(String, u64)> = (kept.iter())
+        .map(|(stored, _)| (stored.key.clone(), stored.revision))
+        .collect();
     assert_eq!(found, expected);
-    for stored in kept {
-        let answer = read(&mut provider, &handle, &stored.key, stored.revision);
-        assert!(matches!(
-            answer.body,
-            ReadBody::Answered(ReadOutcome::Content { .. })
-        ));
+    for (stored, memory) in kept {
+        match read(&mut provider, &handle, &stored.key, stored.revision).body {
+            ReadBody::Answered(ReadOutcome::Content {
+                revision,
+                content,
+                provenance,
+            }) => {
+                assert_eq!(revision, stored.revision);
+                assert!(
+                    content == memory.content,
+                    "the content read is the content put"
+                );
+                assert!(
+                    provenance.source_kind == memory.writer && provenance.lineage == memory.lineage
+                );
+            }
+            other => panic!("{other:?}"),
+        }
     }
     for stored in hidden {
         let answer = read(&mut provider, &handle, &stored.key, stored.revision);
@@ -539,6 +629,12 @@ fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
     let answer = (provider.read("g", &sent(request))).expect("the call completes");
     let refused = ReadBody::Refused {
         refusal: Refusal::MalformedRequest,
+    };
+    assert_eq!((answer.request_id, answer.body), (None, refused));
+    let answer = bind_on(&mut provider, "h", "", &["find"], vec![1]);
+    let refused = BindBody::Refused {
+        refusal: Refusal::MalformedRequest,
+        versions: None,
     };
     assert_eq!((answer.request_id, answer.body), (None, refused));
 }
