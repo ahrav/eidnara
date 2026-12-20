@@ -7114,9 +7114,11 @@ fn sized_decision(index: i64, scope_id: Option<&str>, summary_bytes: usize) -> D
     spec
 }
 
-/// The kernel's scope prefilter keeps a decision with no scope for every project, and the route's scope filter
-/// serves it to none. A page whose first chunk holds more of those than the row cap reads on, so the project
-/// rows older than them are served and the read reports no truncation.
+/// A project's page serves its rows on both sides of more decisions with no scope than the row cap, and reports
+/// no truncation. Three rows cannot fill a page, so the kernel reads the project's commits and leaves those
+/// decisions out. Once the project's rows can fill a page the kernel walks: its scope prefilter keeps a decision
+/// with no scope for every project, the route's scope filter serves it to none, and a page whose chunk holds
+/// more of those than the rows it asked for reads on.
 #[tokio::test]
 async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -7178,6 +7180,148 @@ async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     let named = daemon.call(daemon.route, named).await;
     assert_state(&named, "available", None);
     assert_eq!(named["rows"], json!([read["rows"][0], read["rows"][2]]));
+
+    // Eight more project rows than a page holds, newer than every row above: the project can now fill a page,
+    // so its second page is read by the walk, past the decisions with no scope.
+    let grown: Vec<i64> = (10..10 + (MAX_READ_ROWS + 8) as i64).collect();
+    for (batch, indexes) in grown.chunks(256).enumerate() {
+        let operations = indexes.iter().copied().map(insert_decision).collect();
+        let response = daemon
+            .commit(&format!("grown-{batch}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let first = daemon.read("explicit_search", None).await;
+    assert_state(&first, "available", None);
+    assert_eq!(first["truncated"], true);
+    let first_rows = first["rows"].as_array().unwrap();
+    assert_eq!(first_rows.len(), MAX_READ_ROWS);
+    let last = &first_rows[MAX_READ_ROWS - 1]["object"];
+    let mut second = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        first["known_as_of"].as_i64(),
+    );
+    second["before"] = json!({
+        "created_commit_seq": last["created_commit_seq"],
+        "object_id": last["object_id"],
+    });
+    let second = daemon.call(daemon.route, second).await;
+    assert_state(&second, "available", None);
+    let served = served_order(&second);
+    assert_eq!(served.len(), 8 + 3);
+    assert_eq!(
+        served[8..],
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    assert_eq!(second["truncated"], false);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Writes, in a commit of its own, a scope with one `branch` term and no project term, and one decision under it.
+fn commit_branch_scoped_decision(store: &kernel::KernelStore, index: i64) {
+    store
+        .commit(intent("branch-scope"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "scope-branch".to_string(),
+                object_id: "scope-branch".to_string(),
+                domain_id: DOMAIN.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope-branch".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "branch".to_string(),
+                    operator: "set".to_string(),
+                    set_values: Some(vec!["main".to_string()]),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            envelope.insert_decision(store_decision(index, "scope-branch", "branch-lineage"))?;
+            envelope.record_admission(admission(
+                &format!("store-decision-object-{index}"),
+                EventKind::Other,
+                None,
+                (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// A decision under another writer's scope that has no project term, in a commit that holds no row of the
+/// project, whose stored `branch` set is no JSON: the project's page is served. Its rows cannot fill a page, so
+/// the kernel reads the project's commits and never returns that decision. A walk of every commit returns it,
+/// and the route's lookup of its scope fails the page; the base tree, which walks, answers `unavailable`.
+#[tokio::test]
+async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let older = daemon
+        .commit(
+            "older",
+            vec![insert_decision(1), insert_decision(2)],
+            vec![],
+        )
+        .await;
+    assert_state(&older, "available", None);
+    commit_branch_scoped_decision(&store, 9);
+    let newest = daemon
+        .commit("newest", vec![insert_decision(3)], vec![])
+        .await;
+    assert_state(&newest, "available", None);
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(store.scope_terms("scope-branch").is_err());
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "available", None);
+    assert_eq!(
+        served_order(&read),
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    assert_eq!(read["truncated"], false);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The defect of [`another_writers_undecodable_scope_leaves_the_projects_page_served`] in the project's own
+/// scope, a second term whose stored `branch` set is no JSON, fails the project's page closed.
+#[tokio::test]
+async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let written = daemon
+        .commit("rows", vec![insert_decision(1), insert_decision(2)], vec![])
+        .await;
+    assert_state(&written, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    core_connection(&daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('not json' AS BLOB))",
+            [&scope_id],
+        )
+        .unwrap();
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
+    assert!(read.get("rows").is_none(), "{read}");
     daemon.handler.shutdown().await.unwrap();
 }
 
