@@ -1664,7 +1664,9 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
 }
 
 /// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
-/// call before returning `Served::Lost`.
+/// call before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
+/// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
+/// one second, or that ends as it does, makes it 1,000,000.
 #[tokio::test]
 async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
     let mut find = find_request("h", "alpha", 2, 1000);
@@ -1680,18 +1682,35 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
         ..lost(Kind::Read)
     };
     let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    let (at_once_us, limit_us) = (0, 1_000_000);
     let cases = [
-        (&found, vec![lost(Kind::Read)], Served::Lost),
-        (&read_line, vec![lost(Kind::Chain)], Served::Lost),
-        (&found, vec![late()], Served::Lost),
-        (&found, vec![first(), late()], Served::Lost),
-        (&found, vec![read(0, refused_root())], Served::Ended),
-        (&read_line, vec![chain(0, refused_root())], Served::Ended),
-        (&found, vec![read(0, None)], Served::Ended),
-        (&found, vec![read(5000, None)], Served::Ended),
-        (&read_line, vec![chain(0, None)], Served::Ended),
+        (&found, vec![lost(Kind::Read)], Served::Lost, at_once_us),
+        (
+            &read_line,
+            vec![lost(Kind::Chain)],
+            Served::Lost,
+            at_once_us,
+        ),
+        (&found, vec![late()], Served::Lost, limit_us),
+        (&found, vec![first(), late()], Served::Lost, limit_us),
+        (
+            &found,
+            vec![read(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (
+            &read_line,
+            vec![chain(0, refused_root())],
+            Served::Ended,
+            at_once_us,
+        ),
+        (&found, vec![read(0, None)], Served::Ended, at_once_us),
+        (&found, vec![read(5000, None)], Served::Ended, limit_us),
+        (&read_line, vec![chain(0, None)], Served::Ended, at_once_us),
+        (&read_line, vec![chain(250, None)], Served::Ended, 250_000),
     ];
-    for (request, script, ended) in cases {
+    for (request, script, ended, took_us) in cases {
         // A connection that ends as the budget ends behind a page answers by the deadline's rule.
         let after_page = script.len() == 2;
         let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1766,6 +1785,11 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             })
             .collect();
         assert_eq!(logged, words, "{input}");
+        assert_eq!(notes[0]["duration_us"], json!(took_us), "{input}");
+        if !lost {
+            // The line behind makes no call, so its duration starts at its own receipt.
+            assert_eq!(notes[1]["duration_us"], json!(0), "{input}");
+        }
 
         let sent = fixture.calls();
         assert_eq!(sent.len(), calls, "{input}");
