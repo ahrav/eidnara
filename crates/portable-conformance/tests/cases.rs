@@ -453,6 +453,12 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
     let big = put("big", &"x".repeat(512 * 1024 + 1), "l");
     let long_lineage = put("big", "s", &"l".repeat(4097));
+    // One byte over the bound: the field's value gains this many bytes in front of its one.
+    let over = |field: &str, most: usize| {
+        let (name, long) = (format!(r#""{field}": ""#), "x".repeat(most));
+        put("big", "s", "l").replace(&name, &format!("{name}{long}"))
+    };
+    let includes_big = find(r#"{"includes": ["big"]}"#);
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
     let correct_big = r#", {"correct": {"memory": "big", "summary": "s2", "rationale": "r2"}}"#;
     let refused = [
@@ -569,9 +575,17 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "1 to 200 bytes".into(),
         ),
         (
-            format!(r#", {{"workspace": {{"name": "b", "directory": "{}"}}}}"#, "d".repeat(300)),
+            format!(r#", {{"workspace": {{"name": "{}"}}}}"#, "w".repeat(201)),
+            "1 to 200 bytes".into(),
+        ),
+        (
+            format!(r#", {{"workspace": {{"name": "b", "directory": "{}"}}}}"#, "d".repeat(256)),
             "at most 255 bytes".into(),
         ),
+        (format!("{}{includes_big}", over("rationale", 512 * 1024)), "passes a bound".into()),
+        (format!("{}{includes_big}", over("category", 512 * 1024)), "passes a bound".into()),
+        (format!("{}{includes_big}", over("writer", 4096)), "passes a bound".into()),
+        (find(r#"{"excludes": ["lost"]}"#), "\"lost\" is not declared".into()),
         (
             r#", {"workspace": {"name": "b", "directory": "d"}}, {"workspace": {"name": "c", "directory": "d", "unresolved": true}}"#.to_owned(),
             "both resolves and does not".into(),
@@ -642,6 +656,11 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         r#""candidates": [{"source": "memory", "key": "k", "revision": 0, "fields": ["f"]}], "#;
     let accepted = [
         format!("{big}{correct_big}{}", find(r#"{"includes": ["big"]}"#)),
+        format!(
+            r#", {{"workspace": {{"name": "{}", "directory": "{}"}}}}"#,
+            "w".repeat(200),
+            "d".repeat(255)
+        ),
         find(r#"{"count": 5}"#),
         find(r#"{"refused": "malformed_request"}"#)
             .replace(r#""expect""#, &format!("{candidates}\"expect\"")),
@@ -684,6 +703,7 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
         (format!("{}{}", find("x", "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), find("y", r#"{"equal_to": "x"}"#)), "form or sources rule out"),
         (format!("{open}{}", find("y", r#"{"equal_to": "x"}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#)), "form or sources rule out"),
         (format!("{}{}", read("x", latest, "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), read("y", latest, r#"{"equal_to": "x"}"#)), "form rules out"),
+        (format!("{}{}", find("x", r#"{"includes": ["kept"]}"#), find("y", r#"{"equal_to": "x"}"#).replace(r#""gateway": "g""#, r#""gateway": "z""#)), "searches no source"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
@@ -710,14 +730,19 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
         format!(r#", {{"read": {{{READ}, "key": {{"ahead": "kept"}}, "expect": {expect}}}}}"#)
     };
     let all = find("all", 5, r#"{"count": 3}"#);
+    const CLASH: &str = "another answer than the Find it is a prefix of";
+    let complete = r#"{"count": 3, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
     #[rustfmt::skip]
     let refused = [
         (find("x", 2, r#"{"prefix_of": "all"}"#), "\"all\" is not declared"),
         (format!("{all}{}", find("x", 5, r#"{"prefix_of": "all"}"#)), "a larger limit"),
         (format!("{all}{}", find("x", 2, r#"{"prefix_of": "all"}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#)), "the same sources"),
-        (format!("{}{}", find("refused", 5, r#"{"refused": "malformed_request"}"#).replace(r#""expect""#, r#""extra": {"u": 1}, "expect""#), find("x", 2, r#"{"prefix_of": "refused"}"#)), "a found answer"),
+        (format!("{}{}", find("refused", 5, r#"{"refused": "malformed_request"}"#).replace(r#""expect""#, r#""candidates": [], "expect""#), find("x", 2, r#"{"prefix_of": "refused"}"#)), "a found answer"),
         (format!("{all}{}", find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)), "another answer than the Find it is a prefix of"),
         (format!("{all}{}", find("x", 2, r#"{"refused": "malformed_request", "prefix_of": "all"}"#)), "holds no results"),
+        (format!("{}{}", find("all", 5, complete), find("x", 2, r#"{"prefix_of": "all", "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]}"#)), CLASH),
+        // The prefix equals a Find of limit 1 and so holds one result, where the longer answer's count gives it two.
+        (format!("{all}{}{}", find("s", 1, "{}"), find("x", 2, r#"{"equal_to": "s", "prefix_of": "all"}"#)), CLASH),
         (ahead(r#"{"outcome": "content", "memory": "kept"}"#), "latest pair"),
         (ahead(r#"{"outcome": "missing"}"#).replace("kept", "lost"), "\"lost\" is not declared"),
     ];
