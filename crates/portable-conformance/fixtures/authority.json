@@ -1,5 +1,5 @@
 {
-  "name": "a find or a read that names a project, a user or a harness is refused, and so is a find that carries candidates",
+  "name": "a find or a read that names a project, a user, a harness or any other member the request does not define is refused before its handle is weighed, and so is a find that carries candidates",
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},

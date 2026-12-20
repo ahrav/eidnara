@@ -10,6 +10,7 @@
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},
     {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "gone"]}}},
     {"correct": {"memory": "gone", "summary": "yankee", "rationale": "a memory corrected before it is retired"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},
     {"retire": {"memory": "gone"}},
     {"read": {"gateway": "g", "source": "memory", "key": {"first": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},

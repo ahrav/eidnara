@@ -1,9 +1,10 @@
 {
-  "name": "a source served from derived state answers stale while it is behind, and a find over it and the memory source cuts once",
+  "name": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},
+    {"put": {"memory": "theirs-two", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "a second memory of the other workspace that the derived state copies", "writer": "agent:pi", "lineage": "theirs-two"}},
     {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory that the derived state also copies", "writer": "agent:pi", "lineage": "theirs"}},
     {"put": {"memory": "early", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory the derived state copies", "writer": "agent:pi", "lineage": "early"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
@@ -24,6 +25,11 @@
       ]
     }}},
     {"store": {"behind": {"source": "derived"}}},
+    {"put": {"memory": "theirs-late", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory written after the derived state fell behind", "writer": "agent:pi", "lineage": "theirs-late"}},
+    {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
     {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "quebec", "rationale": "a memory written after the derived state fell behind", "writer": "agent:pi", "lineage": "late"}},
     {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,

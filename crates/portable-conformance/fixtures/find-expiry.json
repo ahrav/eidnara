@@ -4,6 +4,7 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "lasting", "workspace": "a", "category": "REJECTED_APPROACH", "summary": "Trigger: romeo\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 9007199254740991", "rationale": "a rejected approach that has not expired", "writer": "agent:pi", "lineage": "lasting"}},
+    {"put": {"memory": "distant", "workspace": "a", "category": "REJECTED_APPROACH", "summary": "Trigger: uniform\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 100000000000000", "rationale": "a rejected approach that expires in the year 5138, counted in milliseconds", "writer": "agent:opencode", "lineage": "distant"}},
     {"put": {"memory": "unparsed", "workspace": "a", "category": "REJECTED_APPROACH", "summary": "Trigger: tango\nRejected strategy: retry the step\nExpires at: 1", "rationale": "a rejected approach whose summary lacks a required label, so it never counts as expired", "writer": "agent:pi", "lineage": "unparsed"}},
     {"put": {"memory": "decision", "workspace": "a", "category": "DECISION", "summary": "Trigger: tango\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1", "rationale": "a decision, which never expires whatever its summary says", "writer": "agent:opencode", "lineage": "decision"}},
     {"put": {"memory": "lapsed", "workspace": "a", "category": "REJECTED_APPROACH", "summary": "Trigger: romeo sierra\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000", "rationale": "the newest memory, which holds every term and expired long ago", "writer": "agent:pi", "lineage": "lapsed"}},
@@ -17,6 +18,11 @@
     {"find": {"gateway": "g", "query": "tango", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,
       "includes": ["unparsed", "decision"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "uniform", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["distant"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "lapsed"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "lapsed"}}}

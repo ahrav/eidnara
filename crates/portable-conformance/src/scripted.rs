@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::Read;
+use std::io::Read as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -24,8 +24,8 @@ use crate::provider::{
     MEMORY_SOURCE, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
-/// A source served from derived state: a copy of the workspace's memory that Find searches, and that answers
-/// `stale` while a case holds it behind its records.
+/// A source served from derived state: a copy of the workspace's memory that Find searches. While a case holds the
+/// copy behind the records, it answers `stale` to a binding whose own records the copy no longer matches.
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// The rows of a binding's memory one Find reads, unless the case sets its own bound.
@@ -37,7 +37,7 @@ const ROOT: &str = "/scripted";
 
 /// The base of the revisions the provider gives.
 const REVISION_BASE: u64 = 100_003;
-/// The step between two revisions of consecutive values of the store's count.
+/// The difference between the revisions that two consecutive values of the store's count give.
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
@@ -151,7 +151,14 @@ impl ScriptedProvider {
             .behind
             .as_ref()
             .filter(|_| source == DERIVED_SOURCE);
-        let freshness = if behind.is_some() {
+        // Freshness rests on the binding's own rows alone: the copy is stale where they differ from it.
+        let own = |rows: &'_ [Row]| -> Vec<(String, u64)> {
+            (rows.iter())
+                .filter(|row| row.visible_to(&binding.owner))
+                .map(|row| (row.key.clone(), row.revision))
+                .collect()
+        };
+        let freshness = if behind.is_some_and(|copy| own(copy) != own(&self.store.rows)) {
             Freshness::Stale
         } else {
             Freshness::Current
@@ -237,8 +244,8 @@ impl Store {
     }
 }
 
-/// 256 bits drawn from the operating system's random source, independent of Bind's inputs, written as 64
-/// hexadecimal digits.
+/// 256 bits drawn from the operating system's random source, the Unix random device, independent of Bind's
+/// inputs, written as 64 hexadecimal digits.
 fn random_handle() -> Result<String, ProviderError> {
     let mut bits = [0_u8; 32];
     (File::open("/dev/urandom").and_then(|mut source| source.read_exact(&mut bits)))
