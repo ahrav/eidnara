@@ -380,6 +380,7 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         put("m1"),
         only("find")
     );
+    let granted_find = ungranted_find.replace(&only("read"), bind);
     // Three memories match and two fit the limit; a memory of each of three, two and one of the query's terms
     // rank in that order; a retired memory is no result; a memory of another workspace is missing; and a Read of
     // a closed gateway is denied.
@@ -426,6 +427,15 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
               {{"read": {{{read}, "expect": {{"equal_to": "x"}}}}}}"#
         ),
     );
+    // A named Read of a corrected memory's first pair that states no outcome, and a Read that equals it.
+    let first = read.replace("latest", "first");
+    let unstated = steps(
+        "unstated",
+        &format!(
+            r#"{m1}, {correct}, {bind}, {{"read": {{{first}, "name": "x", "expect": {{}}}}}},
+              {{"read": {{{first}, "expect": {{"equal_to": "x"}}}}}}"#
+        ),
+    );
     let mut at_most = faulty(Fault::RevisionAtMax);
     assert_eq!(
         alone(&mut at_most, &ahead),
@@ -439,6 +449,8 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         (&equal_reads, Fault::ContentAtOtherRevision, 3),
         (&ungranted_find, Fault::IgnoresGrant, 3),
         (&ungranted_read, Fault::IgnoresGrant, 3),
+        (&granted_find, Fault::DeniesGranted, 3),
+        (&equal_reads, Fault::DeniesGranted, 3),
         (&prefix, Fault::PartialWhenCut, 6),
         (&equal_reads, Fault::ChangedSentPair, 3),
         (&equal_reads, Fault::UnofferedVersion, 2),
@@ -448,6 +460,8 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         (&count, Fault::FindsRetired, 5),
         (&leak, Fault::LeakyReads, 4),
         (&closed, Fault::ServesClosed, 4),
+        (&unstated, Fault::AnyRevision, 4),
+        (&unstated, Fault::ChangedAhead, 4),
     ] {
         assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
         assert!(
@@ -459,6 +473,21 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
     let mut stub = Stub::new(memory_only);
     assert_eq!(alone(&mut stub, &closed), CaseResult::Pass);
     assert_eq!(stub.received_handles, [portable_conformance::NO_BINDING; 2]);
+    // No provider answers a Read of a key of memory `missing` once the store is lost, so the case is refused
+    // before any call, and the stub that answers so no longer passes it.
+    let lost = steps(
+        "lost",
+        &format!(
+            r#"{m1}, {bind}, {{"store": "unavailable"}}, {{"read": {{{read}, "expect": {{"outcome": "missing"}}}}}}"#
+        ),
+    );
+    let mut missing = faulty(Fault::MissingWhenLost);
+    let result = alone(&mut missing, &lost);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("is not missing")),
+        "{result:?}"
+    );
+    assert_eq!(missing.calls, 0);
 }
 
 #[test]

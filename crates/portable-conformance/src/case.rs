@@ -1023,7 +1023,9 @@ impl FindExpect {
         for memory in &found {
             declared.reaches(grant, memory)?;
         }
-        if declared.unavailable && !found.is_empty() {
+        // A lost store gives the memory source no result; another source or a candidate may give one.
+        let memory_alone = find.sources == [MEMORY_SOURCE] && find.candidates.is_none();
+        if declared.unavailable && (!found.is_empty() || (memory_alone && fewest > 0)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let served = |report: &&SourceReport| declared.serves(&report.source, Operation::Find);
@@ -1183,6 +1185,11 @@ impl ReadExpect {
                     "a Read of an unavailable store answers neither content nor changed".into(),
                 );
             }
+        }
+        // The binding allows a Read that expects `missing`, so a Read of the memory source reads the store.
+        let missing = self.outcome == Some(ReadWord::Missing) && read.source == MEMORY_SOURCE;
+        if declared.unavailable && missing {
+            return Err("a key of memory in an unavailable store is not missing".into());
         }
         if self.memory.is_some() && read.source != MEMORY_SOURCE {
             return Err("a Read that names a memory of the case asks the memory source".into());

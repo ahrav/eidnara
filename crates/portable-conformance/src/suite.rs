@@ -19,7 +19,7 @@ use serde::Serialize;
 
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadExpect, ReadWord, Step, load_cases, source_name,
+    ReadCall, ReadWord, Step, load_cases, source_name,
 };
 use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
 
@@ -651,10 +651,11 @@ impl Run<'_> {
             };
             if sources
                 .iter()
-                .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
+                .any(|report| allowed(&report.source) == (report.coverage == Coverage::Denied))
             {
                 return Err(
-                    "a source the binding does not allow Find on is not reported denied".into(),
+                    "a source is reported denied exactly where the binding does not allow Find on it"
+                        .into(),
                 );
             }
         }
@@ -858,14 +859,12 @@ impl Run<'_> {
         }
         let (gateway, handle_of) = (&read.gateway, read.handle_of.as_ref());
         let allowed = state.allows(gateway, handle_of, &sent.request.source, Operation::Read);
-        if !allowed
-            && matches!(&answer.body, ReadBody::Answered(outcome) if *outcome != ReadOutcome::Denied)
+        if matches!(&answer.body, ReadBody::Answered(outcome) if allowed == (*outcome == ReadOutcome::Denied))
         {
-            return Err("a Read the binding does not allow is not answered denied".into());
+            return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
-        let expect = &read.expect;
-        read_met(state, &sent.request, expect, &answer.body)?;
-        if let Some(earlier) = &expect.equal_to
+        read_met(state, &sent.request, read, &answer.body)?;
+        if let Some(earlier) = &read.expect.equal_to
             && state.reads[earlier] != answer.body
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
@@ -880,9 +879,10 @@ impl Run<'_> {
 fn read_met(
     state: &CaseState,
     request: &ReadRequest,
-    expect: &ReadExpect,
+    read: &ReadCall,
     body: &ReadBody,
 ) -> Result<(), String> {
+    let expect = &read.expect;
     let outcome = match (body, expect.refused) {
         (ReadBody::Refused { refusal }, Some(expected)) if *refusal == expected => return Ok(()),
         (ReadBody::Refused { .. }, None) if expect.outcome.is_none() => return Ok(()),
@@ -911,6 +911,29 @@ fn read_met(
         _ => {}
     }
     let source = request.source.as_str();
+    // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
+    let own = match &read.key {
+        KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory)
+            if source == MEMORY_SOURCE =>
+        {
+            Some(&state.memories[memory])
+        }
+        _ => None,
+    };
+    match (outcome, own) {
+        (ReadOutcome::Content { .. }, Some(memory)) if request.revision != memory.latest => {
+            return Err("the content's revision is not the memory's latest".into());
+        }
+        (ReadOutcome::Changed { key, .. }, Some(memory)) if *key != memory.key => {
+            return Err("a correction keeps its key, and the changed answer names another".into());
+        }
+        (ReadOutcome::Changed { revision, .. }, Some(memory)) if *revision != memory.latest => {
+            return Err(
+                "the changed answer names another revision than the memory's latest".into(),
+            );
+        }
+        _ => {}
+    }
     let Some(word) = expect.outcome else {
         return Ok(());
     };
@@ -921,17 +944,15 @@ fn read_met(
     match (outcome, word, memory) {
         (
             ReadOutcome::Content {
-                revision,
                 content,
                 provenance,
+                ..
             },
             ReadWord::Content,
             Some(remembered),
         ) => {
             let memory = &remembered.memory;
-            if *revision != remembered.latest {
-                Err("the content's revision is not the memory's latest".into())
-            } else if *content != memory.content {
+            if *content != memory.content {
                 Err("the content is not the memory's text".into())
             } else if provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
@@ -943,16 +964,8 @@ fn read_met(
                 Ok(())
             }
         }
-        (ReadOutcome::Changed { key, revision }, ReadWord::Changed, Some(memory)) => {
-            if *key != memory.key {
-                Err("a correction keeps its key, and the changed answer names another".into())
-            } else if *revision != memory.latest {
-                Err("the changed answer names another revision than the memory's latest".into())
-            } else {
-                Ok(())
-            }
-        }
-        (ReadOutcome::Missing, ReadWord::Missing, None)
+        (ReadOutcome::Changed { .. }, ReadWord::Changed, Some(_))
+        | (ReadOutcome::Missing, ReadWord::Missing, None)
         | (ReadOutcome::Denied, ReadWord::Denied, None)
         | (ReadOutcome::Unavailable, ReadWord::Unavailable, None) => Ok(()),
         (outcome, word, _) => Err(format!(
