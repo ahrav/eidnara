@@ -912,9 +912,22 @@ mod tests {
                 b"x\n".to_vec(),
                 called_at,
             );
-            assert_eq!(matches!(outcome, Outcome::Late), late);
-            assert_eq!(matches!(outcome, Outcome::Answer(_)), !late);
+            assert_eq!(
+                matches!(outcome, Outcome::Late),
+                late,
+                "{readings} readings"
+            );
+            assert_eq!(
+                matches!(outcome, Outcome::Answer(_)),
+                !late,
+                "{readings} readings"
+            );
             assert_eq!(queue.try_recv().unwrap(), b"x\n");
+            // A wait that ran out before the read would leave the line in the slot.
+            assert!(
+                wake.try_send(Event::Wake).is_ok(),
+                "the waiting line was read"
+            );
         }
     }
 
@@ -935,7 +948,12 @@ mod tests {
                 called_at,
             );
             assert!(matches!(outcome, Outcome::Late));
-            assert_eq!(queue.try_recv().is_ok(), handed);
+            assert_eq!(queue.try_recv().is_ok(), handed, "{readings} readings");
+            // A wait that ran out before the read would leave the writer's report in the slot.
+            assert!(
+                wake.try_send(Event::Wake).is_ok(),
+                "the writer's report was read"
+            );
         }
     }
 

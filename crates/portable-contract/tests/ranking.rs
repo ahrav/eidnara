@@ -55,6 +55,8 @@ fn the_recency_ordinal_orders_in_all_its_64_bits() {
 fn entries_equal_in_all_three_keys_keep_their_input_order() {
     // Sixty entries of one text and one id, whose recency runs 0, 1, 2, 0, 1, 2 and so on. The result is every
     // third position from 2, then from 1, then from 0, each run ascending: written out from the rule, not ranked.
+    // The count and the cycle carry the case: the standard library's unstable sort keeps the input order of 20
+    // entries or fewer and of an input already in order, and disturbs this one.
     let entries: Vec<RankEntry<'_>> = (0..60).map(|n| entry("alpha", n % 3, "k")).collect();
     let expected: Vec<usize> = [2, 1, 0]
         .into_iter()

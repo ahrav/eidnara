@@ -27,7 +27,7 @@
     {"name": "zeros alone", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 000", "now_ms": 5000, "expired": false},
     {"name": "the largest instant, 2^53-1", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 9007199254740991", "now_ms": 9007199254740991, "expired": true},
     {"name": "one past the largest instant, at that instant", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 9007199254740992", "now_ms": 9007199254740992, "expired": false},
-    {"name": "a number a double rounds to 2^53", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 9007199254740993", "now_ms": 9007199254740991, "expired": false},
+    {"name": "a number a double rounds to 2^53", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 9007199254740993", "now_ms": 9007199254740994, "expired": false},
     {"name": "a number past 64 bits", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 18446744073709551616", "now_ms": 9007199254740991, "expired": false},
     {"name": "an empty expiry", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at:", "now_ms": 5000, "expired": false},
     {"name": "white space inside the digits", "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 10 00", "now_ms": 5000, "expired": false},
@@ -53,6 +53,7 @@
     {"name": "the underscore is part of a term", "query": "a_b __ _", "terms": ["a_b", "__"]},
     {"name": "punctuation splits", "query": "x9-y.z2,q/r:s't", "terms": ["x9", "z2"]},
     {"name": "digits are terms", "query": "404 v2", "terms": ["404", "v2"]},
+    {"name": "digits and fractions outside ASCII are numbers", "query": "\u0664\u0660\u0664 \u00bd\u00be", "terms": ["\u0664\u0660\u0664", "\u00bd\u00be"]},
     {"name": "one letter beyond the BMP is two units, and lowers", "query": "\ud801\udc00", "terms": ["\ud801\udc28"]},
     {"name": "one ideograph is one unit", "query": "\u6f22", "terms": []},
     {"name": "two ideographs are a term", "query": "\u6f22\u5b57", "terms": ["\u6f22\u5b57"]},
@@ -148,6 +149,20 @@
     {"name": "a rejected approach whose text does not parse is served", "query": "deploy", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "REJECTED_APPROACH", "summary": "deploy by hand\nExpires at: 1000", "rationale": ""}],
       "ids": ["mem_00000000000000000000000000000001"]},
+    {"name": "a term of two units matches", "query": "ca", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "cache", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000001"]},
+    {"name": "a repeated term counts once, so the newer row of one term comes first", "query": "cache cache retry", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 9, "category": "DECISION", "summary": "retry", "rationale": ""},
+      {"id": "mem_00000000000000000000000000000002", "seq": 1, "category": "DECISION", "summary": "cache", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000001", "mem_00000000000000000000000000000002"]},
+    {"name": "the query is lowered before it is split, so the dot of a dotted capital I splits the term off", "query": "\u0130stanbul", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "stanbul", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000001"]},
+    {"name": "a rejected approach is left out at its instant and served one millisecond before it", "query": "deploy", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 9, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 2000", "rationale": ""},
+      {"id": "mem_00000000000000000000000000000002", "seq": 1, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: rebase\nRejection reason: rewrites history\nExpires at: 2001", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000002"]},
     {"name": "a query that is an object id", "query": "mem_00000000000000000000000000000001", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "queue", "rationale": ""}],
       "plugin": ["mem_00000000000000000000000000000001"], "crate": [],

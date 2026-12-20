@@ -477,12 +477,12 @@ fn a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is
 
 #[test]
 fn a_bind_answered_behind_its_wait_has_no_grace() {
-    // The answer comes 100 ms behind the wait of 150 ms, where the grace of a Find or a Read would still take it.
-    // The peer counts its 250 ms from when it read the line, which is behind the client's hand-off, so the answer
+    // The answer comes 50 ms behind the wait of 150 ms, where the grace of a Find or a Read would still take it.
+    // The peer counts its 200 ms from when it read the line, which is behind the client's hand-off, so the answer
     // is behind the wait however the threads are scheduled.
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(200));
         peer.send(&BOUND_ANSWER.replace("ID", &id));
         peer
     });

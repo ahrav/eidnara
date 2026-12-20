@@ -60,7 +60,15 @@ function row(
 
 describe("the contract crate's vectors", () => {
     // The search's own expiry test is private; these are the two exported functions it is made of.
-    for (const vector of fixture.expiry) {
+    for (const vector of fixture.expiry as Array<
+        {
+            name: string;
+            category: string;
+            summary: string;
+            now_ms: number;
+            expired?: boolean;
+        } & Difference
+    >) {
         test(`expiry: ${vector.name}`, () => {
             const payload = antiMemoryPayloadOfRow(
                 row(vector.category, vector.summary, "", "mem_00000000000000000000000000000000", 1),
