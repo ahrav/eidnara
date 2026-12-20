@@ -711,12 +711,13 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
     let tip = daemon.tip().await;
     let further = bind_request("b-2", &[1], "ws-further", "p-1");
     let mut refused = daemon.gateway();
-    // The second Bind on the same gateway shows that a refused one leaves it open to another.
+    // The second Bind on the same gateway shows that a refused one leaves it open to another. I2: the refusal's line
+    // holds the request's id and the word and no other member, `versions` among them.
     for _ in 0..2 {
         let started = Instant::now();
         assert_eq!(
-            refusal_of(&refused.bind(&further).await),
-            Refusal::DaemonBusy
+            serde_json::to_value(refused.bind(&further).await).unwrap(),
+            json!({"request_id": "b-2", "refusal": "daemon_busy"})
         );
         assert!(
             started.elapsed() >= BUSY_WINDOW,
