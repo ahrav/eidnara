@@ -15039,6 +15039,7 @@ impl HandlerCore {
                 }
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(channel, request).await,
+                "kernel.chain" => self.handle_kernel_chain(channel, request).await,
                 "kernel.commit" => self.handle_kernel_commit(channel, request).await,
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await
@@ -40260,7 +40261,7 @@ mod tests {
     /// handler's background work can still hold the store for a moment; the daemon's own open
     /// waits out a live lease under the same predicate (`store_open_error_is_live_lease`) with
     /// its own backoff policy.
-    pub(crate) fn reopen_store_after_restart(data_home: &str) -> MemoryStore {
+    pub(crate) async fn reopen_store_after_restart(data_home: &str) -> MemoryStore {
         let descriptor = dev_descriptor_at(data_home);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
@@ -40270,20 +40271,20 @@ mod tests {
                     if store_open_error_is_live_lease(&error)
                         && std::time::Instant::now() < deadline =>
                 {
-                    std::thread::sleep(Duration::from_millis(20));
+                    tokio::time::sleep(Duration::from_millis(20)).await;
                 }
                 Err(error) => panic!("reopen the store after a restart: {error}"),
             }
         }
     }
 
-    fn restarted_handler(
+    async fn restarted_handler(
         dir: &tempfile::TempDir,
         project: &Path,
         session: &str,
     ) -> (Handler, Arc<MemoryStore>) {
         let data_home = dir.path().join("data");
-        let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()));
+        let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
         let handler = Handler::with_producer_factory_config_resolver(
             Arc::new(TestProducerFactory {
                 state: Arc::new(ProducerState::default()),
@@ -40391,7 +40392,7 @@ mod tests {
 
         drop(handler);
         drop(store);
-        let (restarted, _store) = restarted_handler(&dir, &project, session);
+        let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(retained_derived(&restarted, session), None);
         let tail_hygiene = session_tail_hygiene(&restarted, session);
         assert_eq!(tail_hygiene["evaluable"], json!(false));
@@ -40801,7 +40802,7 @@ mod tests {
 
         drop(handler);
         drop(store);
-        let (restarted, reopened) = restarted_handler(&dir, &project, session);
+        let (restarted, reopened) = restarted_handler(&dir, &project, session).await;
         assert_eq!(reopened.load(session).unwrap().row_version, committed);
         assert_eq!(retained_derived(&restarted, session), None);
         call_transform_request_on_channel(&restarted, DERIVED_CHANNEL, request).await;
@@ -40947,7 +40948,7 @@ mod tests {
 
         drop(handler);
         drop(store);
-        let (restarted, _store) = restarted_handler(&dir, &project, session);
+        let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(validity(&restarted), (false, true), "after a restart");
     }
 
