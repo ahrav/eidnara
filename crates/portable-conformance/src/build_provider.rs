@@ -24,8 +24,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SourceReport, decode_answer,
+    FindBody, FindRequest, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request, SourceReport, decode_answer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -422,7 +422,8 @@ impl BuildProvider {
     }
 
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
-    /// and waits at most `wait`: `None` where the output ended behind a reported loss and a lost daemon's status.
+    /// and waits at most `wait`: `None` where the output ended behind an answer the gateway may end behind
+    /// ([`Gateway::may_end`]) and the gateway exited with a lost daemon's status 1 within that wait.
     fn call(
         &mut self,
         name: &str,
@@ -430,12 +431,17 @@ impl BuildProvider {
         line: &[u8],
         wait: Duration,
     ) -> Result<Option<Vec<u8>>, ProviderError> {
+        let deadline = Instant::now() + wait;
         let restart = match self.store.gateways.get_mut(name) {
             None => true,
             Some(gateway) => restart_ended && matches!(gateway.child.try_wait(), Ok(Some(_))),
         };
         if restart {
             if let Some(ended) = self.store.gateways.remove(name) {
+                // A gateway ends with its input open only behind an answer that found its daemon lost.
+                if !ended.may_end {
+                    return Err(error("the gateway ended before its input closed"));
+                }
                 ended.close()?;
             }
             let mut args = vec!["gateway".to_owned()];
@@ -447,11 +453,11 @@ impl BuildProvider {
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
         let answer = gateway.exchange(line, wait)?;
-        if answer.is_none() && !gateway.reported_loss {
+        if answer.is_none() && !gateway.may_end {
             return Err(error("the gateway's output ended before it answered"));
         }
         if answer.is_none() {
-            gateway.lost()?;
+            gateway.lost(deadline)?;
         }
         Ok(answer)
     }
@@ -587,34 +593,37 @@ impl Provider for BuildProvider {
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
         let line = request.line();
+        // Only a Bind the contract decodes is resent: a refusal of any other line is the suite's to judge.
+        let valid = matches!(
+            portable_contract::decode_request(&line),
+            Ok(Request::Bind(_))
+        );
         let deadline = Instant::now() + RESEND_WINDOW;
-        // A refusal on a gateway whose Bind was accepted is that gateway's answer: it is never resent or closed.
-        let held = self
-            .store
-            .gateways
-            .get(gateway)
-            .is_some_and(|held| held.bound);
-        let mut replaced = false;
         loop {
+            // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
+            // one, and `call` fails a new gateway whose output ends before it answers.
             let Some(answered) = self.call(gateway, true, &line, READY_WAIT)? else {
-                // The gateway ended for a lost daemon before it read the line; a new one takes the Bind once.
-                if replaced {
-                    return Err(error("a new gateway ended before it answered Bind"));
-                }
-                replaced = true;
                 continue;
             };
             let answer: BindAnswer = decoded(&answered)?;
-            let gateway_state = self.store.gateways.get_mut(gateway).expect("called");
-            gateway_state.bound |= matches!(answer.body, BindBody::Bound { .. });
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
+            // The child that answered, which `call` may have started in place of one that ended.
+            let answering = self.store.gateways.get_mut(gateway).expect("called");
+            let held = answering.bound;
+            answering.bound |= echoed && matches!(answer.body, BindBody::Bound { .. });
+            answering.may_end = false;
             let refused = echoed
+                && valid
                 && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
+            // A refusal on a gateway whose Bind was accepted is that gateway's answer: never resent or closed.
             if held || !(refused && self.ready && Instant::now() < deadline) {
                 return Ok(answer);
             }
             self.close(gateway)?;
             thread::sleep(RESEND_PAUSE);
+            if Instant::now() >= deadline {
+                return Ok(answer);
+            }
         }
     }
 
@@ -627,12 +636,13 @@ impl Provider for BuildProvider {
         if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
             let answer: FindAnswer = decoded(&answered)?;
             let lost = matches!(&answer.body, FindBody::Found { sources, .. }
-                if sources.iter().any(|report| report.coverage == Coverage::Unavailable));
+                if sources.iter().any(|report| matches!(report.coverage, Coverage::Unavailable
+                    | Coverage::Partial { gap: Gap::Deadline | Gap::ReadInterrupted, .. })));
             self.store
                 .gateways
                 .get_mut(gateway)
                 .expect("called")
-                .reported_loss = lost;
+                .may_end = lost;
             return Ok(answer);
         }
         let unavailable = |source: &String| SourceReport {
@@ -662,7 +672,7 @@ impl Provider for BuildProvider {
                 .gateways
                 .get_mut(gateway)
                 .expect("called")
-                .reported_loss = lost;
+                .may_end = lost;
             return Ok(answer);
         }
         Ok(ReadAnswer {
@@ -694,8 +704,9 @@ struct Gateway {
     lines: Option<SyncSender<Vec<u8>>>,
     /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
     answers: Receiver<Option<Vec<u8>>>,
-    /// `reported_loss` permits gateway exit status 1 as well as 0; `bound` that its Bind was accepted.
-    reported_loss: bool,
+    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read or a Find cut short,
+    /// behind which the gateway may end with status 1; `bound` that its Bind was accepted.
+    may_end: bool,
     bound: bool,
 }
 
@@ -715,7 +726,7 @@ impl Gateway {
             child,
             lines: Some(lines),
             answers,
-            reported_loss: false,
+            may_end: false,
             bound: false,
         };
         spawn(move || {
@@ -772,26 +783,37 @@ impl Gateway {
         Err(error(failure))
     }
 
-    /// Reaps a gateway whose output ended, which must have exited with status 1, a lost daemon's.
-    fn lost(&mut self) -> Result<(), ProviderError> {
-        let status = wait_for(&mut self.child, CLOSE_WAIT)?;
+    /// Reaps a gateway whose output ended by `deadline`, which must have exited with status 1, a lost daemon's.
+    fn lost(&mut self, deadline: Instant) -> Result<(), ProviderError> {
+        let status = wait_for(
+            &mut self.child,
+            deadline.saturating_duration_since(Instant::now()),
+        )?;
         match status.code() {
             Some(1) => Ok(()),
             _ => Err(error(format!("the gateway ended with {status}"))),
         }
     }
 
-    /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `reported_loss` is set,
-    /// and no trailing answer line.
+    /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `may_end` is set, and
+    /// then the end of its output within [`CLOSE_WAIT`] with no line behind the last answer.
     fn close(mut self) -> Result<(), ProviderError> {
         self.lines = None;
+        let surplus = || error("the gateway wrote a line no request asked for");
+        // A line queued already was written with no request pending; the gateway's drop ends it.
+        if self.answers.try_recv().is_ok() {
+            return Err(surplus());
+        }
         let status = wait_for(&mut self.child, CLOSE_WAIT)?;
-        let trailing = self.answers.recv_timeout(CLOSE_WAIT).is_ok();
-        match status.code() {
-            _ if trailing => Err(error("the gateway wrote a line no request asked for")),
-            Some(0) => Ok(()),
-            Some(1) if self.reported_loss => Ok(()),
-            _ => Err(error(format!("the gateway ended with {status}"))),
+        if !(status.code() == Some(0) || status.code() == Some(1) && self.may_end) {
+            return Err(error(format!("the gateway ended with {status}")));
+        }
+        match self.answers.recv_timeout(CLOSE_WAIT) {
+            Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Ok(_) => Err(surplus()),
+            Err(RecvTimeoutError::Timeout) => {
+                Err(error("the gateway's output stayed open behind its exit"))
+            }
         }
     }
 }

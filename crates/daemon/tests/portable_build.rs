@@ -653,7 +653,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for a head and any other
 /// word for the standard error line `SAY_<word>` holds. A served gateway, by `GATEWAY`, reads one line and answers
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
-/// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` (`rebind`), or never reads (`deaf`).
+/// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
+/// (`rebind`), binds and ends with status 0 (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
+/// reads (`deaf`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
 # The next word of the list in the variable $1, counted in the file $2 under the data root.
@@ -687,10 +689,15 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
+      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+      [ "$GATEWAY" = quit ] && echo "$bound" && exit 0
+      [ "$GATEWAY" = refuse ] && echo '{"request_id":"b","refusal":"daemon_unreachable"}' && read -r line
       if [ "$GATEWAY" = rebind ]; then
-        echo '{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+        echo "$bound"
         read -r line
         echo '{"request_id":"b","refusal":"daemon_unreachable"}'
+        read -r line
+        echo '{"request_id":"r","outcome":"missing"}'
         read -r line
       fi
       exit 0
@@ -977,7 +984,9 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
 }
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
-/// nothing and keeps the child that holds the binding.
+/// nothing and keeps the child that holds the binding, which answers the next line. A retryable refusal of a Bind line
+/// the contract does not decode is not resent either, and a gateway that ends on its own with status 0 after its
+/// Bind is no gateway a later Bind replaces.
 #[test]
 fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let recorded = Recorded::new();
@@ -998,7 +1007,6 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     };
     let first = provider.bind("g", &request()).expect("the first Bind");
     assert!(matches!(first.body, BindBody::Bound { .. }), "{first:?}");
-    let began = Instant::now();
     let second = provider.bind("g", &request()).expect("the second Bind");
     assert!(
         matches!(
@@ -1010,19 +1018,56 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
         ),
         "{second:?}"
     );
-    assert!(
-        began.elapsed() < std::time::Duration::from_secs(2),
-        "no resend"
+    // Only the child that answered the two Binds answers this line `missing`; a new one would bind.
+    let read = sent(ReadRequest {
+        request_id: "r".to_owned(),
+        handle: "h-1".to_owned(),
+        source: "memory".to_owned(),
+        key: "a-key".to_owned(),
+        revision: 1,
+        deadline_ms: 1000,
+    });
+    let answer = provider.read("g", &read).expect("the bound child answers");
+    assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Missing));
+    let gateways = |recorded: &Recorded| {
+        (recorded.calls().iter())
+            .filter(|call| *call == "gateway")
+            .count()
+    };
+    assert_eq!(
+        gateways(&recorded),
+        1,
+        "no resend: the child that holds the binding stays"
     );
-    let gateways = recorded
-        .calls()
-        .iter()
-        .filter(|call| *call == "gateway")
-        .count();
-    assert_eq!(gateways, 1, "the child that holds the binding stays");
     provider
         .close("g")
         .expect("the gateway ends at the end of its input");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "refuse")]);
+    provider.open(None).expect("the launcher starts");
+    let mut malformed = request();
+    malformed
+        .extra
+        .insert("harness".to_owned(), Value::from("x"));
+    let answer = provider.bind("g", &malformed).expect("the refusal");
+    assert!(
+        matches!(answer.body, BindBody::Refused { .. }),
+        "{answer:?}"
+    );
+    assert_eq!(gateways(&recorded), 1, "a malformed Bind is not resent");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "quit")]);
+    provider.open(None).expect("the launcher starts");
+    provider.bind("g", &request()).expect("the first Bind");
+    let ended = provider.bind("g", &request()).err();
+    assert!(
+        ended
+            .as_ref()
+            .is_some_and(|error| error.0.contains("ended before")),
+        "{ended:?}"
+    );
 }
 
 /// A close fails for a gateway that ends with another status than 0 or 1, and a workspace id stated twice over a
