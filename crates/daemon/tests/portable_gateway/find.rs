@@ -8,11 +8,11 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, GatewayConfig, NextPage, Received, Route, SeedStatement,
+    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedStatement,
     Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
@@ -276,19 +276,49 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
 
 /// The writes a test makes between the first page of a scan and the second.
 struct Writes {
-    config: GatewayConfig,
     /// The memory read on the first page and the one the second reads, both corrected.
     corrected: [Written; 2],
+    /// A memory read on the first page and retired.
+    retired: Written,
 }
 
-/// The fixture daemon's seam, which makes the test's writes once, after the first page and before the second.
-struct Between {
+/// The fixture daemon's seam, which makes the test's writes once, after the first page and before the second,
+/// and counts the pages read.
+struct Between<'a> {
     wire: Wire,
+    daemon: &'a Daemon,
     writes: Mutex<Option<Writes>>,
-    reads: Arc<AtomicUsize>,
+    pages: Arc<AtomicUsize>,
 }
 
-impl Seam for Between {
+impl Between<'_> {
+    async fn write(&self, writes: Writes) {
+        let config = self.daemon.config();
+        let newer = put("newer", "alpha beta, written during the scan");
+        seeded(&config, "ws-alpha", &newer).await;
+        for predecessor in &writes.corrected {
+            let correct = SeedStatement::Correct {
+                predecessor,
+                category: "DECISION",
+                text: "alpha beta, corrected during the scan",
+                writer: "agent:test",
+            };
+            seeded(&config, "ws-alpha", &correct).await;
+        }
+        let retire = SeedStatement::Retire {
+            memory: &writes.retired,
+            writer: "agent:test",
+        };
+        seeded(&config, "ws-alpha", &retire).await;
+        let reject =
+            json!({"op": "disposition", "object_id": "alpha-doomed", "event": "explicit_reject"});
+        self.daemon
+            .commit(Path::new(ALPHA_ROOT), "reject-doomed", vec![reject])
+            .await;
+    }
+}
+
+impl Seam for Between<'_> {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
@@ -298,25 +328,19 @@ impl Seam for Between {
     async fn read(
         &self,
         route: &Route,
-        next: Option<NextPage<'_>>,
+        rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
-        let writes = next.and_then(|_| self.writes.lock().unwrap().take());
-        if let Some(writes) = writes {
-            let newer = put("newer", "alpha beta, written during the scan");
-            seeded(&writes.config, "ws-alpha", &newer).await;
-            for predecessor in &writes.corrected {
-                let correct = SeedStatement::Correct {
-                    predecessor,
-                    category: "DECISION",
-                    text: "alpha beta, corrected during the scan",
-                    writer: "agent:test",
-                };
-                seeded(&writes.config, "ws-alpha", &correct).await;
+        if !matches!(rows, Rows::Objects(_)) {
+            self.pages.fetch_add(1, Ordering::SeqCst);
+        }
+        if matches!(rows, Rows::Next(_)) {
+            let writes = self.writes.lock().unwrap().take();
+            if let Some(writes) = writes {
+                self.write(writes).await;
             }
         }
-        self.wire.read(route, next, limit).await
+        self.wire.read(route, rows, limit).await
     }
 
     async fn chain(
@@ -331,7 +355,10 @@ impl Seam for Between {
 
 /// FD1: the pages of a scan read the first page's snapshot. A memory written between two pages is not returned,
 /// though it would rank first; a memory read on the first page and corrected before the second is returned with
-/// its own first id and the revision it was read at, and so is one the second page reads after its correction.
+/// its own first id and the revision it was read at, and so is one the second page reads after its correction. A
+/// memory read on the first page and rejected or retired before the answer is left out, and the report is
+/// `partial` with `read_interrupted`, with no memory from below the cut in its place. PC5: each call takes what
+/// is left of the budget as its time limit.
 #[tokio::test]
 async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let daemon = Daemon::start().await;
@@ -349,31 +376,71 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         &put("newest", "alpha beta, the newest"),
     )
     .await;
+    let retired = seeded(
+        &config,
+        "ws-alpha",
+        &put("retired", "alpha beta, to retire"),
+    )
+    .await;
+    let doomed = spec(
+        "alpha-doomed",
+        "DECISION",
+        "alpha beta, to reject",
+        json!({}),
+    );
+    daemon
+        .commit(
+            Path::new(ALPHA_ROOT),
+            "doomed",
+            vec![json!({"op": "insert_decision", "spec": doomed})],
+        )
+        .await;
     assert!(daemon.more_than_a_page(Path::new(ALPHA_ROOT)).await);
     let seam = Between {
-        wire: Wire::new(&daemon.fixture.connection_file()),
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        daemon: &daemon,
         writes: Mutex::new(Some(Writes {
-            config: config.clone(),
             corrected: [newest.clone(), oldest.clone()],
+            retired,
         })),
-        reads: Arc::default(),
+        pages: Arc::default(),
     };
-    let reads = Arc::clone(&seam.reads);
+    let pages = Arc::clone(&seam.pages);
     let mut gateway = Gateway::with_daemon(config, seam);
     let handle = handle_of(
         &gateway
             .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
             .await,
     );
-    let answer = find(&gateway, &find_request(&handle, "alpha beta", 5)).await;
+    let answer = find(&gateway, &find_request(&handle, "alpha beta", 4)).await;
+    let interrupted = json!({
+        "source": "memory", "outcome": "partial", "gap": "read_interrupted", "freshness": "current",
+    });
     assert_eq!(
         decoded(&answer),
         found(
             vec![result(&newest.object_id, 1), result(&oldest.object_id, 1)],
-            complete()
+            interrupted
         )
     );
-    assert_eq!(reads.load(Ordering::SeqCst), 2, "the scan read two pages");
+    assert_eq!(pages.load(Ordering::SeqCst), 2, "the scan read two pages");
+
+    // PC5 over the wire: with one millisecond left, the first page's call gets that millisecond as its limit and
+    // ends unanswered, where a page that ignored the limit would arrive and answer `partial`.
+    let late = Received {
+        at: Instant::now() - Duration::from_millis(4_999),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway
+        .find(&find_request(&handle, "alpha beta", 4), late)
+        .await;
+    assert_eq!(
+        serde_json::to_value(&answer).unwrap(),
+        found(
+            vec![],
+            json!({"source": "memory", "outcome": "unavailable"})
+        )
+    );
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
@@ -412,7 +479,7 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     );
     let request = find_request(&handle, "deploy force push", 1);
     let at = |unix_ms| Received {
-        at: std::time::Instant::now(),
+        at: Instant::now(),
         unix_ms,
     };
     for (unix_ms, kept) in [(999, &expiring), (1_000, &lasting), (1_999, &lasting)] {

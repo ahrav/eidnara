@@ -1003,6 +1003,7 @@ fn the_gateway_depends_on_no_logging_crate() {
         "host-runtime",
         "portable-contract",
         "portable-gateway",
+        "serde",
         "serde_json",
         "sha2",
         "subtle",

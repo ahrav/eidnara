@@ -11,7 +11,7 @@
 //! the same bounds; they check again only the fields that decide the workspace's identity.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, and for Find
-//! the pages of `kernel.read` and one `kernel.chain`. [`Wire`] is the seam over the internal client.
+//! the pages of `kernel.read`, one `kernel.chain` and one `kernel.read` of the results' heads. [`Wire`] is the seam over the internal client.
 //!
 //! # Identity
 //!
@@ -61,7 +61,7 @@ use subtle::ConstantTimeEq as _;
 
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
-pub use route::{CallFailed, Daemon, NextPage, Route, Unreachable, Wire};
+pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
 use find::Clock;
@@ -199,8 +199,8 @@ impl<D: Daemon> fmt::Debug for Gateway<D> {
 }
 
 impl Gateway {
-    /// An unbound gateway on the daemon at the configured connection file, reading at most
-    /// [`DEFAULT_SCAN_BOUND`] rows a Find. Nothing reaches the daemon before a Bind.
+    /// An unbound gateway on the daemon at the configured connection file, with the scan bound
+    /// [`DEFAULT_SCAN_BOUND`]. Nothing reaches the daemon before a Bind.
     pub fn new(config: GatewayConfig) -> Self {
         let daemon = Wire::new(config.connection_file());
         Self::on(config, daemon)
@@ -244,8 +244,9 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway reading at most `rows` rows a Find, counted page by page: a scan that has read `rows`
-    /// rows or more and has more to read stops with the gap `scan_bound`. The bound is no promise about time.
+    /// The same gateway with a scan bound of `rows` rows, counted page by page: a scan that has read `rows` rows or
+    /// more and has more to read stops with the gap `scan_bound`, so it reads at most one page past the bound. The
+    /// bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -331,10 +332,12 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions whose stored revision is at most 2^53-1 and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, and takes each
-    /// result's key from one chain lookup. The whole Find has one budget, `deadline_ms` from `received`, and each
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each
+    /// result's key from one chain lookup, and leaves out a result whose head one read at the tip does not serve,
+    /// so no record hidden since the scan read it is returned. The whole Find has one budget, `deadline_ms` from `received`, and each
     /// call to the daemon gets what is left of it as its time limit. Find writes nothing and keeps no row beyond
     /// its answer, which holds no store position, score or count of rows read.
+    #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
         if request.candidates.is_some() {

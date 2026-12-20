@@ -1,11 +1,11 @@
 //! Find against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the gaps a
 //! fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
 //!
-//! The double implements the seam's three methods, a route's open, a page of the read and a chain lookup, and
-//! nothing else; Find is generic over the seam, so it cannot reach the daemon by another method. Each call must be
-//! the next one the test scripted, so a serving path that sends a call the script does not order, a second
-//! chain lookup or a read after the scan should stop among them, fails its test. Pages and chains are written in
-//! the daemon's wire shape, with members Find does not use, so the double exercises the gateway's decoding too.
+//! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
+//! Find is generic over the seam, so it cannot reach the daemon by another method. Each call must be the next one
+//! the test scripted, so a serving path that sends a call the script does not order, a second chain lookup or a
+//! read after the scan should stop among them, fails its test. Pages and chains are written in the daemon's wire
+//! shape, with members Find does not use, so the double exercises the gateway's decoding too.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -16,9 +16,7 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH,
 };
-use portable_gateway::{
-    CallFailed, Daemon, Gateway, GatewayConfig, NextPage, Received, Unreachable,
-};
+use portable_gateway::{CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Unreachable};
 use serde_json::{Value, json};
 
 use super::{bind_request, handle_of};
@@ -26,16 +24,19 @@ use super::{bind_request, handle_of};
 /// The wall time every Find of these tests is received at.
 const NOW_MS: u64 = 1_000_000;
 
-/// A clock that stands still until a call of the double moves it.
+/// A clock that stands still until a call of the double moves it, or that moves by `tick_ns` at each reading,
+/// as work that reads the clock between its steps takes time.
 #[derive(Clone)]
 struct Clock {
     start: Instant,
     elapsed_ns: Arc<AtomicU64>,
+    tick_ns: Arc<AtomicU64>,
 }
 
 impl Clock {
     fn now(&self) -> Instant {
-        self.start + Duration::from_nanos(self.elapsed_ns.load(Ordering::SeqCst))
+        let tick = self.tick_ns.load(Ordering::SeqCst);
+        self.start + Duration::from_nanos(self.elapsed_ns.fetch_add(tick, Ordering::SeqCst))
     }
 
     fn pass(&self, time: Duration) {
@@ -51,12 +52,15 @@ enum Call {
     /// A page's snapshot and cursor, `None` for the first page, and the call's time limit.
     Read(Option<(i64, i64, String)>, Duration),
     Chain(Vec<String>, Duration),
+    /// The read at the tip of the heads of the results.
+    Heads(Vec<String>, Duration),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Read,
     Chain,
+    Heads,
 }
 
 /// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call that fails.
@@ -72,6 +76,29 @@ fn read(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Read,
         took: Duration::from_millis(took_ms),
         body,
+    }
+}
+
+/// The read of the heads of `ids` as [`chains`] names them, which serves each head but those that lead to no key
+/// and those of the ids named `dead` or `hidden`.
+fn heads(took_ms: u64, ids: &[&str]) -> Step {
+    let unserved = [
+        "absent",
+        "unresolved",
+        "no-key",
+        "long-key",
+        "dead",
+        "hidden",
+    ];
+    let rows = ids
+        .iter()
+        .filter(|id| !unserved.contains(id))
+        .map(|id| memory(50, id, "the head"))
+        .collect();
+    Step {
+        kind: Kind::Heads,
+        took: Duration::from_millis(took_ms),
+        body: page(rows, false),
     }
 }
 
@@ -127,17 +154,24 @@ impl Daemon for Scripted {
     async fn read(
         &self,
         _route: &(),
-        next: Option<NextPage<'_>>,
+        rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        let next = next.map(|next| {
-            (
-                next.as_of,
-                next.created_commit_seq,
-                next.object_id.to_owned(),
-            )
-        });
-        self.answer(Call::Read(next, limit), Kind::Read, limit)
+        match rows {
+            Rows::Tip => self.answer(Call::Read(None, limit), Kind::Read, limit),
+            Rows::Next(next) => {
+                let next = (
+                    next.as_of,
+                    next.created_commit_seq,
+                    next.object_id.to_owned(),
+                );
+                self.answer(Call::Read(Some(next), limit), Kind::Read, limit)
+            }
+            Rows::Objects(ids) => {
+                let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+                self.answer(Call::Heads(ids, limit), Kind::Heads, limit)
+            }
+        }
     }
 
     async fn chain(
@@ -168,6 +202,7 @@ impl Fixture {
         let clock = Clock {
             start: Instant::now(),
             elapsed_ns: Arc::default(),
+            tick_ns: Arc::default(),
         };
         let double = Scripted {
             script: Arc::default(),
@@ -266,6 +301,12 @@ fn row(seq: i64, id: &str, domain: &str, decision: Option<(&str, &str)>, revisio
     })
 }
 
+/// `row` with `rationale` as its decision's rationale.
+fn with_rationale(mut row: Value, rationale: &str) -> Value {
+    row["decision"]["payload"]["rationale"] = json!(rationale);
+    row
+}
+
 fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     Some(json!({
         "gated": false,
@@ -277,7 +318,9 @@ fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     }))
 }
 
-/// A chain answer that names each id as the first id `first-<id>`.
+/// A chain answer that names each id's own first id `first-<id>` and its head's first id `head-first-<id>`; the
+/// ids `absent` and `unresolved` answer those states, `no-key` and `long-key` a first id of 0 and 513 bytes, and
+/// `dead` a head that is not live.
 fn chains(ids: &[&str]) -> Option<Value> {
     let chains: Vec<Value> = ids
         .iter()
@@ -286,11 +329,15 @@ fn chains(ids: &[&str]) -> Option<Value> {
             "unresolved" => json!({"state": "unresolved"}),
             id => json!({
                 "state": "resolved",
-                "first_id": format!("first-{id}"),
+                "first_id": match id {
+                    "no-key" => String::new(),
+                    "long-key" => "k".repeat(513),
+                    id => format!("first-{id}"),
+                },
                 "head_id": id,
-                "head_first_id": format!("first-{id}"),
+                "head_first_id": format!("head-first-{id}"),
                 "head_revision": 1,
-                "head_live": true,
+                "head_live": id != "dead",
             }),
         })
         .collect();
@@ -331,13 +378,21 @@ fn rejected(seq: i64, id: &str, trigger: &str, expires_ms: u64) -> Value {
 
 /// K7, FD1, FD4: the first page reads the tip and each later page names the first page's snapshot and the last
 /// row read; Find keeps the memory decisions, leaves out an expired rejected approach, a row of another domain,
-/// a row that is no decision and a row whose revision passes 2^53-1, ranks the rest, cuts at the limit and maps
-/// each result to its first id through one chain lookup in rank order. Every call gets what is left of the one
-/// budget, and the answer holds the results and one report alone, with no snapshot, score or count.
+/// a row that is no decision and a row whose revision passes 2^53-1, ranks the rest over each summary, a line
+/// feed and its rationale, cuts at the limit and maps each result to its own first id through one chain lookup in
+/// rank order, with the revision it was read at. Every call gets what is left of the one budget, and the answer
+/// holds the results and one report alone, with no snapshot, score or count.
 #[tokio::test]
 async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
-    let mut unlabeled = memory(60, "m-60", "alpha beta");
+    let highest = i64::try_from(MAX_REVISION).unwrap();
+    let mut unlabeled = row(
+        60,
+        "m-60",
+        "memory",
+        Some(("DECISION", "alpha beta")),
+        highest,
+    );
     unlabeled["labeled"] = json!(false);
     let over_range = i64::try_from(MAX_REVISION + 1).unwrap();
     fixture.script(vec![
@@ -364,6 +419,8 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
             100,
             page(
                 vec![
+                    with_rationale(memory(72, "m-72", "alpha"), "beta"),
+                    with_rationale(memory(71, "m-71", "the alp"), "ha"),
                     memory(70, "m-70", "alpha"),
                     rejected(65, "x-65", "alpha beta", NOW_MS),
                     rejected(64, "x-64", "alpha beta", NOW_MS + 1),
@@ -372,17 +429,15 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
                 false,
             ),
         ),
-        chain(100, chains(&["m-80", "x-64", "m-60"])),
+        chain(100, chains(&["m-80", "m-72", "x-64", "m-60"])),
+        heads(0, &["m-80", "m-72", "x-64", "m-60"]),
     ]);
     let found = fixture
-        .find(&find_request(&handle, "alpha beta", 3, 1000))
+        .find(&find_request(&handle, "alpha beta", 4, 1000))
         .await;
-    let mut last = result("m-60");
-    last.as_object_mut().unwrap().remove("label");
-    assert_eq!(
-        found,
-        answer(vec![result("m-80"), result("x-64"), last], complete())
-    );
+    let last = json!({"source": "memory", "key": "first-m-60", "revision": MAX_REVISION});
+    let results = vec![result("m-80"), result("m-72"), result("x-64"), last];
+    assert_eq!(found, answer(results, complete()));
     assert_eq!(
         fixture.calls(),
         [
@@ -390,8 +445,12 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
             Call::Read(None, limit_ms(1000)),
             Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(900)),
             Call::Chain(
-                vec!["m-80".to_owned(), "x-64".to_owned(), "m-60".to_owned()],
+                ["m-80", "m-72", "x-64", "m-60"].map(str::to_owned).to_vec(),
                 limit_ms(800)
+            ),
+            Call::Heads(
+                ["m-80", "m-72", "x-64", "m-60"].map(str::to_owned).to_vec(),
+                limit_ms(700)
             ),
         ]
     );
@@ -438,19 +497,20 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
         } else {
             &["m-9"]
         };
-        fixture.script(vec![first(), chain(0, chains(keyed))]);
+        fixture.script(vec![first(), chain(0, chains(keyed)), heads(0, keyed)]);
         let found = fixture
             .find(&find_request(&handle, "alpha beta", limit, 1000))
             .await;
         let results = keyed.iter().map(|id| result(id)).collect();
         assert_eq!(found, answer(results, partial("scan_bound")), "{limit}");
-        assert_eq!(fixture.calls().len(), 3, "one page read at limit {limit}");
+        assert_eq!(fixture.calls().len(), 4, "one page read at limit {limit}");
     }
     let (fixture, handle) = Fixture::bound(3).await;
     fixture.script(vec![
         first(),
         read(0, page(vec![memory(7, "m-7", "alpha beta")], false)),
         chain(0, chains(&["m-9", "m-7"])),
+        heads(0, &["m-9", "m-7"]),
     ]);
     let found = fixture
         .find(&find_request(&handle, "alpha beta", 2, 1000))
@@ -463,9 +523,20 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
     fixture.script(vec![
         read(0, page(vec![memory(9, "m-9", "alpha")], false)),
         chain(0, chains(&["m-9"])),
+        heads(0, &["m-9"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![result("m-9")], complete()));
+    // The bound counts every row read, kept or not.
+    let (fixture, handle) = Fixture::bound(2).await;
+    let not_kept = row(8, "e-8", "memory", None, 1);
+    fixture.script(vec![
+        read(0, page(vec![memory(9, "m-9", "alpha"), not_kept], true)),
+        chain(0, chains(&["m-9"])),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-9")], partial("scan_bound")));
 }
 
 /// PC5, FD3: one budget runs from the receive instant. A later page that outlasts what is left, and a chain
@@ -525,6 +596,7 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
             read(0, page(vec![memory(9, "m-9", "alpha")], true)),
             read(0, second.clone()),
             chain(0, chains(&["m-9"])),
+            heads(0, &["m-9"]),
         ]);
         let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
         assert_eq!(
@@ -532,8 +604,13 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
             answer(vec![result("m-9")], partial("read_interrupted")),
             "{second:?}"
         );
-        assert_eq!(fixture.calls().len(), 3, "{second:?}");
+        assert_eq!(fixture.calls().len(), 4, "{second:?}");
     }
+    // A first page truncated with no row was read: it is partial, and nothing is asked again.
+    fixture.script(vec![read(0, page(vec![], true))]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+    assert_eq!(fixture.calls().len(), 1);
 }
 
 /// K10, FD3: a row whose chain lookup is `unresolved` or `absent` is left out, and its place is not filled from
@@ -554,11 +631,30 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&["unresolved", "m-3", "absent"])),
+        heads(0, &["unresolved", "m-3", "absent"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
     assert_eq!(
         found,
         answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    fixture.calls();
+
+    // A first id outside a key's 1 to 512 bytes is no key of the contract.
+    let unkeyable = vec![
+        memory(4, "no-key", "alpha"),
+        memory(3, "long-key", "alpha"),
+        memory(2, "m-2", "alpha"),
+    ];
+    fixture.script(vec![
+        read(0, page(unkeyable, false)),
+        chain(0, chains(&["no-key", "long-key", "m-2"])),
+        heads(0, &["no-key", "long-key", "m-2"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-2")], partial("read_interrupted"))
     );
     fixture.calls();
 
@@ -580,7 +676,8 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(vec![], partial("scan_bound")));
 }
 
-/// PC4, PC5, FD3: a first page that fails, as when the daemon is lost, or that the daemon does not serve, and a
+/// PC4, PC5, FD3: a first page that fails, as when the daemon is lost, that the daemon does not serve, or whose
+/// answer holds no page, and a
 /// budget that ends before the first page, answer `unavailable` and never an empty `complete`; nothing more is
 /// sent.
 #[tokio::test]
@@ -589,6 +686,7 @@ async fn a_failed_first_page_is_unavailable() {
     fixture.calls();
     for first in [
         None,
+        Some(json!({"state": {"kind": "available"}})),
         Some(json!({"state": {"kind": "unavailable"}})),
         Some(json!({})),
     ] {
@@ -658,6 +756,7 @@ async fn denied_finds_send_nothing_to_the_daemon() {
     fixture.script(vec![
         read(0, page(vec![memory(9, "m-9", "alpha")], false)),
         chain(0, chains(&["m-9"])),
+        heads(0, &["m-9"]),
     ]);
     let request = FindRequest {
         handle,
@@ -696,4 +795,104 @@ async fn a_find_with_candidates_is_malformed() {
         );
         assert_eq!(fixture.calls(), []);
     }
+}
+
+/// FD2's order: among rows of one commit with as many terms, the lower object id in byte order ranks first.
+#[tokio::test]
+async fn equal_rows_of_one_commit_rank_by_their_object_ids() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.script(vec![
+        read(
+            0,
+            page(
+                vec![memory(5, "m-b", "alpha"), memory(5, "m-a", "alpha")],
+                false,
+            ),
+        ),
+        chain(0, chains(&["m-a"])),
+        heads(0, &["m-a"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-a")], complete()));
+}
+
+/// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
+/// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
+/// scan that read the clock only between calls would answer this page `complete`.
+#[tokio::test]
+async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let rows = (0..100)
+        .map(|seq| memory(seq, &format!("m-{seq}"), "alpha"))
+        .collect();
+    fixture.script(vec![read(0, page(rows, false))]);
+    fixture
+        .double
+        .clock
+        .tick_ns
+        .store(1_000_000, Ordering::SeqCst);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 50)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(
+        fixture.calls().len(),
+        1,
+        "no chain lookup past the deadline"
+    );
+}
+
+/// FD1, I2: a result whose head is not live, or whose head the read at the tip does not serve, is left out with
+/// `read_interrupted`, and no memory below the cut takes its place; a read of the heads that fails leaves out
+/// every result, and no time left for it answers `deadline`.
+#[tokio::test]
+async fn a_result_whose_head_is_no_longer_served_is_left_out() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let rows = || {
+        vec![
+            memory(4, "dead", "alpha"),
+            memory(3, "m-3", "alpha"),
+            memory(2, "hidden", "alpha"),
+            memory(1, "m-1", "alpha"),
+        ]
+    };
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&["dead", "m-3", "hidden"])),
+        heads(0, &["m-3", "hidden"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    let calls = fixture.calls();
+    let asked = ["m-3", "hidden"].map(str::to_owned).to_vec();
+    assert_eq!(
+        calls[2],
+        Call::Heads(asked, limit_ms(1000)),
+        "a dead head is not read"
+    );
+
+    let failed = Step {
+        kind: Kind::Heads,
+        took: Duration::ZERO,
+        body: None,
+    };
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(0, chains(&["m-3"])),
+        failed,
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+    fixture.calls();
+
+    fixture.script(vec![
+        read(0, page(rows(), false)),
+        chain(100, chains(&["m-3"])),
+        heads(500, &["m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 500)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")));
 }

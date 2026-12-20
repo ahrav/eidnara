@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 use crate::identity::tagged_digest;
-use crate::route::{Failure, Route};
+use crate::route::{self, Failure, Route, Wire};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -102,7 +102,8 @@ pub async fn seed(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    let route = Route::open(config, bind)
+    let wire = Wire::new(config.connection_file());
+    let (route, _) = route::open(&wire, config, bind)
         .await
         .map_err(SeedError::Refused)?;
     let commit = commit_of(&route, statement);
@@ -207,21 +208,17 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
 async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
     let request_digest = format!("{:x}", Sha256::digest(operations.to_string().as_bytes()));
-    let body = json!({
-        "method": "kernel.commit",
-        "session_id": route.session(),
-        "project_root": route.project_root().to_string_lossy(),
-        "intent": {
-            "producer": PRODUCER,
-            "operation_key": commit.key,
-            "request_digest": request_digest,
-            "actor": writer,
-            "cause": CAUSE,
-        },
-        "tokens": [],
-        "operations": operations,
-        "source_kind": SOURCE_KIND,
+    let mut body = route.body("kernel.commit");
+    body["intent"] = json!({
+        "producer": PRODUCER,
+        "operation_key": commit.key,
+        "request_digest": request_digest,
+        "actor": writer,
+        "cause": CAUSE,
     });
+    body["tokens"] = json!([]);
+    body["operations"] = operations;
+    body["source_kind"] = json!(SOURCE_KIND);
     let answer = route
         .request(&body)
         .await

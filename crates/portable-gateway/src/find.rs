@@ -4,15 +4,16 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_REVISION, RankEntry,
-    expired, query_terms, rank,
+    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_REVISION,
+    expired, matched_terms, query_terms, rank_counted,
 };
 use serde::Deserialize;
 
 use crate::MEMORY_SOURCE;
-use crate::route::{Daemon, NextPage};
+use crate::route::{Daemon, NextPage, Rows};
 
-/// The rows one Find reads at most, unless the gateway is given another bound: sixteen full pages.
+/// The scan bound a gateway has unless it is given another: a scan that has read this many rows or more and has
+/// more to read stops. Sixteen full pages hold this many rows.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The kernel domain of the plugins' memory.
@@ -45,15 +46,13 @@ impl Received {
 /// The clock the gateway measures its deadlines on.
 pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 
-/// A page of `kernel.read`, with the members the scan uses; the others are ignored.
+/// A page of `kernel.read`, with the members the scan uses; the others are ignored. An answer that holds no page,
+/// as one whose state is not available, does not decode.
 #[derive(Deserialize)]
 struct Page {
     state: State,
-    #[serde(default)]
     known_as_of: i64,
-    #[serde(default)]
     rows: Vec<Row>,
-    #[serde(default)]
     truncated: bool,
 }
 
@@ -93,7 +92,6 @@ struct Object {
 #[derive(Deserialize)]
 struct Chains {
     state: State,
-    #[serde(default)]
     chains: Vec<Chain>,
 }
 
@@ -102,6 +100,8 @@ struct Chains {
 enum Chain {
     Resolved {
         first_id: String,
+        head_id: String,
+        head_live: bool,
     },
     /// `absent` and `unresolved`: the id leads to no key.
     #[serde(other)]
@@ -113,8 +113,8 @@ const AVAILABLE: &str = "available";
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
-    /// The summary, a line feed and the rationale.
-    text: String,
+    /// How many of the query's terms its summary, a line feed and its rationale contain.
+    terms: usize,
     recency: u64,
     object_id: String,
     revision: u64,
@@ -123,8 +123,8 @@ struct Memory {
 
 impl Memory {
     /// The row's memory where the scan keeps it: a memory decision whose stored revision is within the contract's
-    /// range and that has not expired at `unix_ms`.
-    fn of(row: Row, unix_ms: u64) -> Option<Self> {
+    /// range, that has not expired at `unix_ms` and that contains at least one of `terms`.
+    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
         let decision = row.decision?;
         let revision = u64::try_from(row.object.source_revision)
             .ok()
@@ -135,8 +135,10 @@ impl Memory {
         {
             return None;
         }
-        Some(Self {
-            text: format!("{}\n{}", payload.summary, payload.rationale),
+        let text = format!("{}\n{}", payload.summary, payload.rationale);
+        let terms = matched_terms(terms, &text);
+        (terms > 0).then(|| Self {
+            terms,
             recency: u64::try_from(row.object.created_commit_seq).unwrap_or(0),
             object_id: row.object.object_id,
             revision,
@@ -145,17 +147,17 @@ impl Memory {
     }
 }
 
-/// The best `limit` of `memories` for `query`, in rank order.
-fn best(query: &str, limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
-    let entries: Vec<RankEntry<'_>> = memories
+/// The best `limit` of `memories`, in rank order.
+fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
+    let counted: Vec<Counted<'_>> = memories
         .iter()
-        .map(|memory| RankEntry {
-            text: &memory.text,
+        .map(|memory| Counted {
+            terms: memory.terms,
             recency: memory.recency,
             id: memory.object_id.as_bytes(),
         })
         .collect();
-    let order = rank(query, limit, &entries);
+    let order = rank_counted(limit, &counted);
     let mut slots: Vec<Option<Memory>> = memories.into_iter().map(Some).collect();
     order
         .into_iter()
@@ -185,12 +187,31 @@ impl Budget<'_> {
     }
 }
 
-/// Searches the workspace's memory on `route` for `request`, with at most `scan_bound` rows read, and answers
-/// the results and the memory source's coverage.
+/// Where the scan's next page starts: the first page's snapshot and the last row read.
+struct Cursor {
+    as_of: i64,
+    created_commit_seq: i64,
+    object_id: String,
+}
+
+impl Cursor {
+    fn next_page(&self) -> Rows<'_> {
+        Rows::Next(NextPage {
+            as_of: self.as_of,
+            created_commit_seq: self.created_commit_seq,
+            object_id: &self.object_id,
+        })
+    }
+}
+
+/// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
+/// coverage. The scan stops at the first page that is not truncated, or once it has read `scan_bound` rows or
+/// more with more to read.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read answers `unavailable`. The rows a chain lookup leaves no key for are
-/// left out, and their places are not filled from below the limit.
+/// otherwise; a first page that is not read answers `unavailable`. The budget is checked before each call and
+/// before each row is matched, so work stops at the deadline within the matching of one row. The rows a chain
+/// lookup leaves no key for are left out, and their places are not filled from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -202,7 +223,8 @@ pub(crate) async fn search<D: Daemon>(
     let complete = Coverage::Complete {
         freshness: Freshness::Current,
     };
-    if query_terms(&request.query).is_empty() {
+    let terms = query_terms(&request.query);
+    if terms.is_empty() {
         return (Vec::new(), complete);
     }
     let budget = Budget {
@@ -212,45 +234,43 @@ pub(crate) async fn search<D: Daemon>(
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut rows_read = 0usize;
-    let mut next: Option<(i64, i64, String)> = None;
-    let gap = loop {
+    let mut cursor: Option<Cursor> = None;
+    let gap = 'scan: loop {
         let page = match budget.left() {
             left if left.is_zero() => None,
-            left => {
-                let next = next.as_ref().map(|(as_of, seq, id)| NextPage {
-                    as_of: *as_of,
-                    created_commit_seq: *seq,
-                    object_id: id,
-                });
-                daemon
-                    .read(route, next, left)
-                    .await
-                    .ok()
-                    .and_then(|body| serde_json::from_slice::<Page>(&body).ok())
-                    .filter(|page| page.state.kind == AVAILABLE)
-            }
+            left => daemon
+                .read(
+                    route,
+                    cursor.as_ref().map_or(Rows::Tip, Cursor::next_page),
+                    left,
+                )
+                .await
+                .ok()
+                .and_then(|body| serde_json::from_slice::<Page>(&body).ok())
+                .filter(|page| page.state.kind == AVAILABLE),
         };
         let Some(page) = page else {
-            if next.is_none() {
+            if cursor.is_none() {
                 return (Vec::new(), Coverage::Unavailable);
             }
             break Some(budget.gap());
         };
         rows_read = rows_read.saturating_add(page.rows.len());
-        let as_of = next.as_ref().map_or(page.known_as_of, |(as_of, ..)| *as_of);
-        let last = page.rows.last().map(|row| {
-            (
-                as_of,
-                row.object.created_commit_seq,
-                row.object.object_id.clone(),
-            )
+        let as_of = cursor
+            .as_ref()
+            .map_or(page.known_as_of, |cursor| cursor.as_of);
+        let last = page.rows.last().map(|row| Cursor {
+            as_of,
+            created_commit_seq: row.object.created_commit_seq,
+            object_id: row.object.object_id.clone(),
         });
-        kept.extend(
-            page.rows
-                .into_iter()
-                .filter_map(|row| Memory::of(row, received.unix_ms)),
-        );
-        kept = best(&request.query, limit, kept);
+        for row in page.rows {
+            if budget.left().is_zero() {
+                break 'scan Some(Gap::Deadline);
+            }
+            kept.extend(Memory::of(row, &terms, received.unix_ms));
+        }
+        kept = best(limit, kept);
         if !page.truncated {
             break None;
         }
@@ -260,7 +280,7 @@ pub(crate) async fn search<D: Daemon>(
         if rows_read >= scan_bound {
             break Some(Gap::ScanBound);
         }
-        next = last;
+        cursor = last;
     };
     let (results, unkeyed) = keys(daemon, route, &budget, kept).await;
     let coverage = match gap.or(unkeyed) {
@@ -273,9 +293,14 @@ pub(crate) async fn search<D: Daemon>(
     (results, coverage)
 }
 
-/// The results of `kept` through one chain lookup: each with its own chain's first id as its key, the revision
-/// it was read at and its label. A memory the lookup leaves no key for, or whose first id is no key of the
-/// contract's length, is left out with the gap `read_interrupted`; a lookup that fails leaves out all of them.
+/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
+/// label, as long as its record is still served.
+///
+/// One chain lookup gives each memory's first id and its chain's head; one read at the tip of the heads by id, on
+/// the surface the scan read, tells which heads are served. A memory the lookup leaves no key for, whose first id
+/// is no key of the contract's length, whose head is not live or whose head the read does not serve is left out
+/// with the gap `read_interrupted`, and no memory below the cut takes its place; a call that fails leaves out all
+/// of them. A memory corrected since it was read keeps its own first id and the revision it was read at.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -302,20 +327,50 @@ async fn keys<D: Daemon>(
         return (Vec::new(), Some(budget.gap()));
     };
     let mut gap = None;
-    let mut results = Vec::with_capacity(kept.len());
+    let mut keyed = Vec::with_capacity(kept.len());
     for (memory, chain) in kept.into_iter().zip(answer.chains) {
         match chain {
-            Chain::Resolved { first_id }
-                if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
-            {
-                results.push(FindResult {
-                    source: MEMORY_SOURCE.to_owned(),
-                    key: first_id,
-                    revision: memory.revision,
-                    label: memory.labeled.then_some(Label::Inferred),
-                });
+            Chain::Resolved {
+                first_id,
+                head_id,
+                head_live: true,
+            } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) => {
+                keyed.push((memory, first_id, head_id));
             }
             _ => gap = Some(Gap::ReadInterrupted),
+        }
+    }
+    if keyed.is_empty() {
+        return (Vec::new(), gap);
+    }
+    let heads: Vec<&str> = keyed.iter().map(|(_, _, head)| head.as_str()).collect();
+    let served = match budget.left() {
+        left if left.is_zero() => None,
+        left => daemon
+            .read(route, Rows::Objects(&heads), left)
+            .await
+            .ok()
+            .and_then(|body| serde_json::from_slice::<Page>(&body).ok())
+            .filter(|page| page.state.kind == AVAILABLE),
+    };
+    let Some(served) = served else {
+        return (Vec::new(), Some(budget.gap()));
+    };
+    let mut results = Vec::with_capacity(keyed.len());
+    for (memory, first_id, head_id) in keyed {
+        if served
+            .rows
+            .iter()
+            .any(|row| row.object.object_id == head_id)
+        {
+            results.push(FindResult {
+                source: MEMORY_SOURCE.to_owned(),
+                key: first_id,
+                revision: memory.revision,
+                label: memory.labeled.then_some(Label::Inferred),
+            });
+        } else {
+            gap = Some(Gap::ReadInterrupted);
         }
     }
     (results, gap)

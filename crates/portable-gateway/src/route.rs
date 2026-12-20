@@ -1,5 +1,6 @@
-//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, a page of `kernel.read`
-//! and a chain lookup through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
+//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, the ungated
+//! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
+//! [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
 //! contract reaches, sends its commit through a [`Route`] of [`Wire`] of its own.
@@ -46,6 +47,17 @@ pub struct NextPage<'a> {
     pub object_id: &'a str,
 }
 
+/// The rows a call of `kernel.read` on the explicit-search surface asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rows<'a> {
+    /// The first page of the surface at the tip.
+    Tip,
+    /// A later page of a scan.
+    Next(NextPage<'a>),
+    /// The rows of these objects at the tip, at most 64 of them.
+    Objects(&'a [&'a str]),
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {
@@ -59,12 +71,11 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
-    /// One page of the ungated `kernel.read` of the explicit-search surface: the tip for the first page, else the
-    /// page that `next` names.
+    /// The ungated `kernel.read` of the explicit-search surface for `rows`.
     fn read(
         &self,
         route: &Self::Route,
-        next: Option<NextPage<'_>>,
+        rows: Rows<'_>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
@@ -84,11 +95,18 @@ pub struct Wire {
 }
 
 impl Wire {
-    /// The daemon whose connection file is `connection_file`.
-    pub fn new(connection_file: &Path) -> Self {
+    pub(crate) fn new(connection_file: &Path) -> Self {
         Self {
             connection_file: connection_file.to_path_buf(),
         }
+    }
+
+    /// The daemon whose connection file is `connection_file`, so a test can wrap the seam; a production gateway
+    /// reaches its daemon through [`Gateway::new`](crate::Gateway::new) alone, which opens routes for Bind's
+    /// identities only.
+    #[cfg(feature = "test-support")]
+    pub fn at(connection_file: &Path) -> Self {
+        Self::new(connection_file)
     }
 }
 
@@ -130,18 +148,22 @@ impl Daemon for Wire {
     async fn read(
         &self,
         route: &Route,
-        next: Option<NextPage<'_>>,
+        rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
-        if let Some(next) = next {
-            body["as_of"] = json!(next.as_of);
-            body["before"] = json!({
-                "created_commit_seq": next.created_commit_seq,
-                "object_id": next.object_id,
-            });
+        match rows {
+            Rows::Tip => {}
+            Rows::Next(next) => {
+                body["as_of"] = json!(next.as_of);
+                body["before"] = json!({
+                    "created_commit_seq": next.created_commit_seq,
+                    "object_id": next.object_id,
+                });
+            }
+            Rows::Objects(ids) => body["object_ids"] = json!(ids),
         }
         route.send(&body, limit).await.map_err(|_| CallFailed)
     }
@@ -202,15 +224,6 @@ pub(crate) async fn open<D: Daemon>(
 }
 
 impl Route {
-    /// A route of [`Wire`] at the connection file `config` names, opened as [`open`] opens one.
-    pub(crate) async fn open(
-        config: &GatewayConfig,
-        request: &BindRequest,
-    ) -> Result<Self, Refusal> {
-        let wire = Wire::new(config.connection_file());
-        open(&wire, config, request).await.map(|(route, _)| route)
-    }
-
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
@@ -222,7 +235,7 @@ impl Route {
     }
 
     /// A request body of `method` for the route's session and root.
-    fn body(&self, method: &str) -> Value {
+    pub(crate) fn body(&self, method: &str) -> Value {
         json!({
             "method": method,
             "session_id": self.session,
