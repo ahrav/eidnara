@@ -2217,8 +2217,10 @@ pub(super) enum SnapshotReader<'b> {
     /// The wait and every statement end there: the reader's progress handler asks the budget as the
     /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
     /// `LimitedConnection::new`): the snapshot's first statement, which takes its read lock, is tried again at
-    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries, and a
-    /// later statement that meets a busy lock answers [`KernelError::Busy`] at once.
+    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries. A later
+    /// statement that meets a busy lock is not tried again and answers at once what its read maps a busy lock
+    /// to: [`KernelError::Busy`] from the reads that map SQLite's errors by kind, and [`KernelError::Io`] from
+    /// the outbox lag's statements, which map every SQL error to it.
     Limited(&'b crate::applicability::EvalBudget),
 }
 

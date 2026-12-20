@@ -90,7 +90,7 @@ judge is refused before any request instead of on every request.
 
 | Slug | Type | Reachability | Semantics | Status | Confidence |
 | --- | --- | --- | --- | --- | --- |
-| [route-budget-is-derived-once-before-queue-wait](#route-budget-is-derived-once-before-queue-wait) | safety | test-only | always | active | high |
+| [route-budget-is-derived-once-before-queue-wait](#route-budget-is-derived-once-before-queue-wait) | safety | default-production | always | active | high |
 | [route-sql-cancellation-is-request-local](#route-sql-cancellation-is-request-local) | safety | test-only | always | active | high |
 | [route-permits-and-pins-outlive-client-cancellation](#route-permits-and-pins-outlive-client-cancellation) | safety | test-only | always | active | medium |
 | [route-authorization-precedes-materialization](#route-authorization-precedes-materialization) | safety | test-only | always | active | high |
@@ -110,15 +110,16 @@ judge is refused before any request instead of on every request.
 ### route-budget-is-derived-once-before-queue-wait
 
 Type: safety
-Reachability: test-only - the production caller of this route's
+Reachability: default-production - the production caller of this route's
 `RequestBudget::derive` is `HandlerCore::handle_retrieval_query` in
 `crates/daemon/src/query_route.rs`, which derives a budget only after
-`Handler::set_query_route_limits` installs a limit set, and no production
-caller installs one at this head. The label describes this route and not the
-budget type: `RequestBudget` itself runs in a default production build, since
+`Handler::set_query_route_limits` installs a limit set, and the host binary
+installs the production set in its serve path with no `#[cfg]` attribute
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1296-1298`). The budget type
+also runs in a default production build outside this route:
 `kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:527`)
 derives the request budget of `kernel.read` and `kernel.chain` with no limit
-set, outside this route. The other callers are
+set. The other callers are
 `crates/daemon/src/request_budget/host_tests.rs` and
 `crates/daemon/tests/request_budget_reads.rs`.
 Status: active
