@@ -8,12 +8,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::{
-    BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES, ReadAnswer,
-    ReadRequest, Request, decode_answer, decode_request,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
+    ReadAnswer, ReadRequest, Request, decode_answer, decode_request,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -95,7 +94,8 @@ impl Canceller {
 /// no cancel message, so cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the
 /// deadline. Once the client has seen the gateway's output end, every pending and later request answers
 /// `unavailable` and no later line is written. The caller keeps the other client rules: at most three follows of
-/// `changed` for one key, and no field of a later build that Bind did not list.
+/// `changed` for one Read of its own, whatever keys the answers name, and no field of a later build that Bind did
+/// not list.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
@@ -435,7 +435,7 @@ fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndO
 }
 
 /// An answer type, which carries the request id it answers.
-trait Paired: DeserializeOwned {
+trait Paired: Answer {
     fn request_id(&self) -> Option<&str>;
 }
 
@@ -528,6 +528,12 @@ mod tests {
         fn request_id(&self) -> Option<&str> {
             self.0.request_id.as_deref()
         }
+    }
+
+    impl Answer for CancelOnDecode {}
+
+    impl crate::answer::Sealed for CancelOnDecode {
+        const SHAPE: &'static crate::answer::Shape = <ReadAnswer as crate::answer::Sealed>::SHAPE;
     }
 
     #[test]

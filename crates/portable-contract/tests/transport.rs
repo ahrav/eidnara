@@ -109,7 +109,7 @@ fn bind_request() -> BindRequest {
         sources: vec!["memory".to_owned()],
         operations: vec!["find".to_owned(), "read".to_owned()],
         directory: None,
-        existing_project: None,
+        existing_project: false,
     }
 }
 
