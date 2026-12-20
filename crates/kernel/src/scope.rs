@@ -349,6 +349,37 @@ impl super::KernelStore {
         let (_, terms) = self.read_snapshot(0, |tx, _| load_scope_terms(tx, scope_id))?;
         terms.ok_or(KernelError::NotFound)
     }
+
+    /// Checks the scope `scope_id` as the snapshot at `requested` holds it, in one read transaction: where the
+    /// scope was created at or before `requested`, its stored terms must load, and their error is returned. A
+    /// scope created after `requested`, or none, passes.
+    pub fn check_scope_as_of(&self, scope_id: &str, requested: i64) -> Result<(), KernelError> {
+        self.read_snapshot(requested, |tx, _| check_scope_at(tx, scope_id, requested))
+            .map(|_| ())
+    }
+}
+
+/// [`KernelStore::check_scope_as_of`] inside `tx`.
+///
+/// [`KernelStore::check_scope_as_of`]: super::KernelStore::check_scope_as_of
+pub(crate) fn check_scope_at(
+    tx: &rusqlite::Transaction<'_>,
+    scope_id: &str,
+    requested: i64,
+) -> Result<(), KernelError> {
+    let held = tx
+        .prepare_cached("SELECT 1 FROM scopes WHERE scope_id=?1 AND created_commit_seq<=?2")
+        .and_then(|mut statement| {
+            statement
+                .query_row(rusqlite::params![scope_id, requested], |_| Ok(()))
+                .optional()
+        })
+        .map_err(super::map_sqlite)?
+        .is_some();
+    if held {
+        load_scope_terms(tx, scope_id)?;
+    }
+    Ok(())
 }
 
 /// `set_values` is stored as a JSON array of strings, mirroring `insert_scope_terms`.

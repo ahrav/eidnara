@@ -7407,18 +7407,7 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
 async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
     let daemon = project_beside_a_branch_scoped_decision().await;
     let scope_id = daemon.project_scope_id().await;
-    core_connection(&daemon)
-        .execute(
-            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
-             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
-                    CAST('not json' AS BLOB))",
-            [&scope_id],
-        )
-        .unwrap();
-    assert!(matches!(
-        daemon.store().scope_terms(&scope_id),
-        Err(kernel::KernelError::CorruptCanonicalRow)
-    ));
+    add_undecodable_branch_term(&daemon, &scope_id);
 
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unsupported"));
@@ -7445,6 +7434,88 @@ async fn an_undecodable_dimension_of_the_projects_own_scope_fails_its_page() {
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unavailable"));
     assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Adds to the scope `scope_id` a `branch` term whose stored set is no JSON, so its terms no longer load.
+fn add_undecodable_branch_term(daemon: &Daemon, scope_id: &str) {
+    core_connection(daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('not json' AS BLOB))",
+            [scope_id],
+        )
+        .unwrap();
+    assert!(matches!(
+        daemon.store().scope_terms(scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Writes, in a commit of its own, the scope `scope-alias`, which names the project by its digest under an id
+/// that is not the project's own, and the admitted decision `store-decision-object-{index}` under it.
+fn commit_alias_scoped_decision(daemon: &Daemon, index: i64) {
+    let root = daemon.project.canonicalize().unwrap();
+    daemon
+        .store()
+        .commit(intent("alias-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec(
+                "scope-alias",
+                &sha256_hex(root.to_string_lossy().as_bytes()),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_admitted(
+        &daemon.store(),
+        "alias-row",
+        vec![store_decision(index, "scope-alias", "alias-lineage")],
+    );
+}
+
+/// The project's own scope belongs to a page from the commit that created it. A page pinned before that commit
+/// serves the row of an alternate scope that names the project, though the own scope is damaged at the tip; a
+/// page at or after that commit fails, also a page past the own scope's one row that holds none of its rows.
+#[tokio::test]
+async fn the_projects_own_scope_counts_from_the_commit_that_created_it() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    commit_alias_scoped_decision(&daemon, 1);
+    let before = daemon.tip();
+    let created = daemon.commit("own", vec![insert_decision(1)], vec![]).await;
+    assert_state(&created, "available", None);
+    let own = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        served_order(&own),
+        ["decision-object-1", "store-decision-object-1"]
+    );
+    let own_row = &own["rows"][0];
+    let scope_id = own_row["scope_id"].as_str().unwrap().to_string();
+    let created_at = own_row["object"]["created_commit_seq"].as_i64().unwrap();
+    assert!(created_at > before);
+    add_undecodable_branch_term(&daemon, &scope_id);
+
+    let pinned = daemon.read("explicit_search", Some(before)).await;
+    assert_state(&pinned, "available", None);
+    assert_eq!(served_order(&pinned), ["store-decision-object-1"]);
+    for as_of in [Some(created_at), None] {
+        let read = daemon.read("explicit_search", as_of).await;
+        assert_state(&read, "unavailable", Some("store_unsupported"));
+        assert!(read.get("rows").is_none(), "{read}");
+    }
+    let mut past_own = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        Some(created_at),
+    );
+    past_own["before"] = json!({
+        "created_commit_seq": created_at,
+        "object_id": "decision-object-1",
+    });
+    let page = daemon.call(daemon.route, past_own).await;
+    assert_state(&page, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -7650,14 +7721,7 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
     expected.push("decision-object-1".to_string());
     assert_eq!(served, expected);
 
-    core_connection(&daemon)
-        .execute(
-            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
-             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
-                    CAST('not json' AS BLOB))",
-            [&project_scope],
-        )
-        .unwrap();
+    add_undecodable_branch_term(&daemon, &project_scope);
     let read = daemon.read("explicit_search", None).await;
     assert_state(&read, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
