@@ -474,8 +474,11 @@ impl Provider for BuildProvider {
                     std::fs::create_dir_all(Path::new(directory).join(".git"))
                         .map_err(|cause| failed("a project directory", cause))?;
                 }
-                let stated = json!({"workspace": workspace, "directory": directory,
-                    "existing_project": existing_project});
+                let mut stated =
+                    json!({"workspace": workspace, "existing_project": existing_project});
+                if let Some(directory) = directory {
+                    stated["directory"] = json!(directory);
+                }
                 self.store.workspaces.insert(workspace.clone(), stated);
                 return Ok(None);
             }
