@@ -1,14 +1,7 @@
 #![cfg(unix)]
-//! A commit the store refused because the sync of its log failed is absent once the store is
-//! opened again, and the same intent committed again is a first write.
-//!
-//! The fault is the storage crate's test-only file layer, and the store ends by a drop in this
-//! process: the writer closes first and the last reader to close is read-only, so the log stays
-//! and the reopen recovers from it; each test checks that the log is still whole before it opens
-//! the store again. Nothing here shows what a device holds of an unsynced log after power loss, or
-//! once a cache drops a page whose write-back failed.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use kernel::{CommitIntent, CommitReceipt, DomainSpec, KernelError, KernelStore, Sensitivity};
 use rusqlite::{Connection, OpenFlags};
@@ -44,50 +37,86 @@ fn insert_domain(store: &KernelStore, key: &str, index: i64) -> Result<CommitRec
     })
 }
 
-/// The store's log, which a close that checkpointed it would cut, remove or restart.
-fn log_bytes(root: &Path) -> Vec<u8> {
-    std::fs::read(root.join("kernel.sqlite-wal")).unwrap()
+struct Files {
+    database: PathBuf,
+    log: PathBuf,
 }
 
-fn commit_records(root: &Path) -> i64 {
-    Connection::open_with_flags(root.join("kernel.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .unwrap()
-        .query_row("SELECT count(*) FROM commit_log", [], |row| row.get(0))
-        .unwrap()
+impl Files {
+    fn of(store: &KernelStore) -> Self {
+        let database = store.db_path_for_test().to_path_buf();
+        let mut log = OsString::from(&database);
+        log.push("-wal");
+        Files {
+            database,
+            log: log.into(),
+        }
+    }
+
+    fn log_bytes(&self) -> Vec<u8> {
+        std::fs::read(&self.log).unwrap()
+    }
+
+    /// After the store closes, the read-only connection reads the state recovered from the
+    /// retained WAL.
+    fn records_and_fence(&self) -> (i64, i64) {
+        let connection =
+            Connection::open_with_flags(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let records = connection
+            .query_row("SELECT count(*) FROM commit_log", [], |row| row.get(0))
+            .unwrap();
+        let fence = connection
+            .query_row(
+                "SELECT writer_epoch FROM writer_fence WHERE id=0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        (records, fence)
+    }
 }
 
-/// The fault stays armed through the whole refused call, so the settling write's own sync fails
-/// too; its frame alone, written at the refused commit's first position, keeps a reopen from the
-/// refused frames. A settling write that needed its sync, or that changed a stored row, fails here.
+fn refuse_b(store: &KernelStore, root: &Path, files: &Files, count: usize) -> usize {
+    let log_before = files.log_bytes();
+    let fault = fail_log_syncs(root, count);
+    let refused = insert_domain(store, "b", 2);
+    assert!(matches!(refused, Err(KernelError::Io)), "{refused:?}");
+    let log = files.log_bytes();
+    assert!(
+        log.len() > log_before.len() && log.starts_with(&log_before),
+        "the refused frames follow the log's last commit"
+    );
+    fault.failed()
+}
+
+/// When both syncs fail, the store reopened from the retained log before the next commit matches
+/// the pre-refusal tip, commit record count, and canonical digest.
 #[test]
 fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
     install_log_sync_faults();
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let store = KernelStore::open(root).unwrap();
+    let files = Files::of(&store);
     insert_domain(&store, "a", 1).unwrap();
     let tip = store.tip().unwrap();
     let before = digest(root, Profile::SameRoot);
-    let records = commit_records(root);
+    let (records, fence) = files.records_and_fence();
 
-    let fault = fail_log_syncs(root, usize::MAX);
-    assert!(matches!(
-        insert_domain(&store, "b", 2),
-        Err(KernelError::Io)
-    ));
-    let failed = fault.failed();
-    let log = log_bytes(root);
-    drop(fault);
+    let failed = refuse_b(&store, root, &files, usize::MAX);
+    let log = files.log_bytes();
     drop(store);
     assert!(
-        log_bytes(root) == log,
+        files.log_bytes() == log,
         "the log the reopen recovers from is whole"
     );
+    assert_eq!(files.records_and_fence(), (records, fence));
+    assert!(files.log_bytes() == log, "the read leaves the log whole");
 
     let store = KernelStore::open(root).unwrap();
     assert_eq!(store.tip().unwrap(), tip, "the refused commit is absent");
-    assert_eq!(digest(root, Profile::SameRoot), before);
-    assert_eq!(commit_records(root), records);
+    digest(root, Profile::SameRoot).assert_same(&before, "the store reopened after the refusal");
+    assert_eq!(files.records_and_fence().0, records);
     assert_eq!(
         failed, 2,
         "the refused commit's sync and the settling write's sync both failed"
@@ -95,5 +124,45 @@ fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
     let resent = insert_domain(&store, "b", 2).unwrap();
     assert!(!resent.replayed, "the resend is no replay");
     assert_eq!(resent.commit_seq, tip + 1);
-    assert_eq!(commit_records(root), records + 1);
+    assert_eq!(files.records_and_fence().0, records + 1);
+}
+
+/// A resend to the store that refused the commit is a new commit at the next sequence, with the
+/// settling write synced (one failed sync) or unsynced (every sync of the refused call failed).
+/// After reopening, the store has one additional commit record and treats the next resend as a
+/// replay.
+#[test]
+fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_store() {
+    install_log_sync_faults();
+    for count in [1, usize::MAX] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let store = KernelStore::open(root).unwrap();
+        let files = Files::of(&store);
+        insert_domain(&store, "a", 1).unwrap();
+        let tip = store.tip().unwrap();
+        let (records, fence) = files.records_and_fence();
+
+        assert_eq!(
+            refuse_b(&store, root, &files, count),
+            count.min(2),
+            "{count}"
+        );
+        assert_eq!(
+            store.tip().unwrap(),
+            tip,
+            "{count}: the refused commit is unseen"
+        );
+        assert_eq!(files.records_and_fence(), (records, fence), "{count}");
+        let resent = insert_domain(&store, "b", 2).unwrap();
+        assert!(!resent.replayed, "{count}: the resend is no replay");
+        assert_eq!(resent.commit_seq, tip + 1, "{count}");
+
+        drop(store);
+        let store = KernelStore::open(root).unwrap();
+        assert_eq!(store.tip().unwrap(), tip + 1, "{count}");
+        assert_eq!(files.records_and_fence().0, records + 1, "{count}");
+        let again = insert_domain(&store, "b", 2).unwrap();
+        assert!(again.replayed, "{count}: the resent commit replays");
+    }
 }

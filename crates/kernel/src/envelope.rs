@@ -2,8 +2,8 @@
 //!
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
-//! error rolls back the transaction. Snapshot reads use deferred transactions so
-//! the reported tip and rows come from one database snapshot.
+//! error rolls back the transaction. If the settling frame write fails or the log header sync fails just after a log reset, a process exit before the next successful sync can expose a COMMIT refused in the `Io` class on reopen (`settle_refusal`).
+//! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -1743,7 +1743,7 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    tx.commit().map_err(|e| settle_refused_commit(writer, e))?;
+    tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
     Ok(CommitReceipt {
         commit_seq,
@@ -2533,27 +2533,47 @@ fn operation_identity(intent: &RedactedIntent) -> String {
     format!("{:x}", hash.finalize())
 }
 
-/// A COMMIT whose log sync failed leaves its frames in the log behind the log's index, with a
-/// valid checksum chain, and the next open of the store recovers them as a commit, the
-/// operation's receipt among them. Before the writer is released, one transaction of the store's
-/// own is written at the same log position: `user_version` set to the value it holds, which the
-/// engine writes as a frame of page 1 whatever the value, and recovery stops behind it. No row a
-/// reader reads changes. A COMMIT that failed in another class wrote no commit frame and is left
-/// as it is. The refused commit's error is returned whatever the settling write did; where that
-/// write fails, the next write that syncs settles the refused commit.
-fn settle_refused_commit(writer: &mut Connection, error: rusqlite::Error) -> KernelError {
-    let error = map_sqlite(error);
-    if matches!(error, KernelError::Io) {
-        let _ = rewrite_user_version(writer);
+/// The caller holds the writer while settling an `Io` COMMIT failure, such as a failed log sync
+/// or a full device.
+///
+/// A COMMIT whose log sync failed leaves its frames in the log file past the log's index. On
+/// reopen, the store can recover the refused commit and the operation receipt that
+/// `commit_prepared_with_writer` inserted in the refused transaction from those frames. The
+/// settling transaction sets `user_version` to the value it already holds. SQLite writes page 1
+/// for that statement whatever the value, so the log gains one commit frame at the refused
+/// commit's first position, and recovery on reopen ends at that frame, as
+/// `tests/kernel_refused_commit.rs` shows when the settling sync also fails. The settling
+/// transaction preserves all reader-visible row values. It checks the writer's fence first, and
+/// a fence that cannot be read or names another writer leaves the log as it is.
+///
+/// The next commit writes over an unsynced settling frame, and if the process exits while that
+/// commit's first frame equals the refused commit's first frame byte for byte, the reopened store
+/// can recover the refused commit. If the settling frame write fails or the log header sync fails
+/// just after a log reset, a process exit before the next successful sync may expose the refused
+/// commit on reopen; the store then replays the recovered receipt when the caller resends the
+/// operation. When a later sync passes, whether the device holds a page whose write-back failed
+/// at the refused commit's sync stays unknown.
+fn settle_refusal(
+    writer: &mut Connection,
+    lease_epoch: u64,
+) -> impl FnOnce(rusqlite::Error) -> KernelError {
+    move |error| {
+        let error = map_sqlite(error);
+        if matches!(error, KernelError::Io) {
+            let _ = rewrite_user_version(writer, lease_epoch);
+        }
+        error
     }
-    error
 }
 
-fn rewrite_user_version(writer: &mut Connection) -> rusqlite::Result<()> {
-    let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let user_version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    tx.pragma_update(None, "user_version", user_version)?;
-    tx.commit()
+fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
+    let tx = super::retention::begin_fenced_write(writer, lease_epoch)?;
+    let user_version: i64 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(map_sqlite)?;
+    tx.pragma_update(None, "user_version", user_version)
+        .map_err(map_sqlite)?;
+    tx.commit().map_err(map_sqlite)
 }
 
 #[cfg(test)]
@@ -2766,5 +2786,39 @@ mod tests {
                 "{outside}"
             );
         }
+    }
+
+    /// A superseded writer preserves the log after an `Io` refusal, and the fence's own writer
+    /// appends its settling frame; both return the refusal's `Io`.
+    #[test]
+    fn a_refusal_settles_the_log_only_under_the_writers_own_fence() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let log = || std::fs::read(directory.path().join("kernel.sqlite-wal")).unwrap();
+        let refusal = || {
+            rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_IOERR_FSYNC),
+                None,
+            )
+        };
+        let mut writer = store.lock_writer().unwrap();
+        let successor = store.lease_epoch() + 1;
+        writer
+            .execute(
+                "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+                [i64::try_from(successor).unwrap()],
+            )
+            .unwrap();
+        let before = log();
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal());
+        assert!(matches!(stale, crate::KernelError::Io), "{stale:?}");
+        assert!(log() == before, "a superseded writer preserves the log");
+        let current = super::settle_refusal(&mut writer, successor)(refusal());
+        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
+        assert!(
+            log() != before,
+            "the fence's own writer appends its settling frame"
+        );
     }
 }

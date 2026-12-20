@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_routes::{KERNEL_DIRECTORY, KernelState};
+use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
     BindOutcome, CompositeComponent, HostInit, PrimaryComponent, RouteHandle, RouteIdentity,
 };
 use serde_json::{Value, json};
-use storage::{StorageBackend, StorageDescriptor};
+use storage::StorageDescriptor;
 
 pub const SESSION: &str = "stage1-session";
 pub const DOMAIN: &str = "stage1-domain";
@@ -253,12 +253,12 @@ impl KernelDaemon {
         }
     }
 
-    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+    pub async fn bytes_on(&self, route: RouteHandle, request: Value) -> Vec<u8> {
         match self.outcome_on(route, request).await {
             PreparedOutcome::Response(output) => {
                 let mut bytes = Vec::new();
                 output.measure().unwrap().write_to(&mut bytes).unwrap();
-                serde_json::from_slice(&bytes).unwrap()
+                bytes
             }
             PreparedOutcome::Error { code, message } => {
                 panic!("kernel route answered {code}: {message}")
@@ -348,31 +348,21 @@ impl KernelDaemon {
         self._data
     }
 
+    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+        serde_json::from_slice(&self.bytes_on(route, request).await).unwrap()
+    }
+
     /// The bytes of a `kernel.read` of `surface` at the tip, as text, so two reads compare byte for
     /// byte and an unequal pair prints legibly.
     pub async fn read_text(&self, surface: &str) -> String {
         let request = read_request(&self.project, surface, None);
-        match self.outcome(request).await {
-            PreparedOutcome::Response(output) => {
-                let mut bytes = Vec::new();
-                output.measure().unwrap().write_to(&mut bytes).unwrap();
-                String::from_utf8(bytes).unwrap()
-            }
-            PreparedOutcome::Error { code, message } => {
-                panic!("kernel.read answered {code}: {message}")
-            }
-            PreparedOutcome::Streamed => panic!("kernel.read streamed"),
-        }
+        String::from_utf8(self.bytes_on(self.route, request).await).unwrap()
     }
 
-    /// The kernel store's directory: the kernel root beside the cache store file the descriptor
-    /// names.
-    pub fn kernel_directory(&self) -> PathBuf {
-        let descriptor = dev_descriptor_at(self._data.path().to_str().unwrap());
-        let StorageBackend::Sqlite { path } = descriptor.backend else {
-            panic!("the test descriptor names a sqlite file");
-        };
-        Path::new(&path).parent().unwrap().join(KERNEL_DIRECTORY)
+    pub fn kernel_log(&self) -> PathBuf {
+        let mut log = self.store().db_path_for_test().as_os_str().to_owned();
+        log.push("-wal");
+        log.into()
     }
 }
 

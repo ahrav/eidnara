@@ -136,8 +136,10 @@ pub fn install_log_sync_faults() {
 
 /// Fails the next `count` syncs of the logs under `directory`, until the guard drops.
 ///
-/// The logs under one armed directory share the count, and `usize::MAX` holds the fault for the
-/// guard's whole life. A fault reaches only logs opened after [`install_log_sync_faults`].
+/// Logs under `directory` share the guard's `count` failures, and each failure consumes one, even
+/// when `count` is `usize::MAX`. Where armed directories overlap, `take_failure` takes each
+/// failure from the first armed guard, in arming order, that holds the log and has one left, and
+/// that guard's `failed` counts it.
 ///
 /// # Panics
 ///
@@ -162,7 +164,7 @@ pub struct LogSyncFault {
 }
 
 impl LogSyncFault {
-    /// How many log syncs this fault has failed so far.
+    /// Returns the number of log sync failures charged to this guard.
     #[must_use]
     pub fn failed(&self) -> usize {
         armed()

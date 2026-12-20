@@ -122,31 +122,45 @@ async fn a_read_answers_a_batch_of_object_ids_in_one_call() {
     daemon.shutdown().await;
 }
 
-/// A `kernel.commit` refused because the kernel store's log failed its sync is absent after the
-/// daemon starts again over the same data, and the same request sent again is a first write.
-/// The daemon ends by its shutdown in this process, which keeps the store's log for the next start
-/// to recover from, as the test checks; a daemon killed after the refusal is not run here.
-#[tokio::test]
-async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
-    install_log_sync_faults();
-    let daemon = KernelDaemon::start().await;
+/// B's failed sync leaves appended frames in the kernel log while `explicit_search` still returns
+/// A alone.
+async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
     let first = daemon.commit("create-a", vec![insert_decision(1)]).await;
     assert_eq!(state_kind(&first), "available");
     let before = daemon.read_text("explicit_search").await;
+    let baseline: serde_json::Value = serde_json::from_str(&before).unwrap();
+    assert_eq!(state_kind(&baseline), "available", "{baseline}");
+    assert_eq!(object_ids(&baseline), ["decision-object-1"]);
 
-    let kernel = daemon.kernel_directory();
-    let fault = fail_log_syncs(&kernel, 1);
+    let log_path = daemon.kernel_log();
+    let log_before = std::fs::read(&log_path).unwrap();
+    let fault = fail_log_syncs(log_path.parent().unwrap(), 1);
     let refused = daemon.commit("create-b", vec![insert_decision(2)]).await;
     assert_eq!(state_kind(&refused), "unavailable", "{refused}");
     assert_eq!(state_reason(&refused), Some("store_unavailable"));
     assert_eq!(fault.failed(), 1, "the refused commit's sync failed");
-    drop(fault);
-    let log_bytes = || std::fs::read(kernel.join("kernel.sqlite-wal")).unwrap();
-    let log = log_bytes();
+    let log = std::fs::read(&log_path).unwrap();
+    assert!(
+        log.len() > log_before.len() && log.starts_with(&log_before),
+        "the refused frames follow the log's last commit"
+    );
     assert_eq!(daemon.read_text("explicit_search").await, before);
+    (first, before)
+}
+
+/// The restart recovers from the exact log bytes the orderly shutdown preserved, B's refused frames
+/// among them. The restarted daemon reads A alone, byte for byte as before B, and writes B, sent
+/// again, as a fresh commit.
+#[tokio::test]
+async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
+    install_log_sync_faults();
+    let daemon = KernelDaemon::start().await;
+    let (_, before) = refuse_b(&daemon).await;
+    let log_path = daemon.kernel_log();
+    let log = std::fs::read(&log_path).unwrap();
     let data = daemon.shutdown_keeping_data().await;
     assert!(
-        log_bytes() == log,
+        std::fs::read(&log_path).unwrap() == log,
         "the log the restart recovers from is whole"
     );
 
@@ -165,4 +179,26 @@ async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
         ["decision-object-1", "decision-object-2"]
     );
     restarted.shutdown().await;
+}
+
+/// A failed log sync leaves A's successor sequence available for B's retry on the same daemon.
+#[tokio::test]
+async fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_daemon()
+{
+    install_log_sync_faults();
+    let daemon = KernelDaemon::start().await;
+    let (first, _) = refuse_b(&daemon).await;
+    let resent = daemon.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&resent), "available", "{resent}");
+    assert_eq!(resent["receipt"]["replayed"], false);
+    assert_eq!(
+        resent["receipt"]["commit_seq"].as_i64(),
+        first["receipt"]["commit_seq"].as_i64().map(|seq| seq + 1)
+    );
+    let read = daemon.read("explicit_search", None, None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    daemon.shutdown().await;
 }
