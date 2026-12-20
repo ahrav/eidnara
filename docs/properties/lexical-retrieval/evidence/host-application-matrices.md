@@ -25,9 +25,9 @@ Daemon side:
   offers at most one hit per occurrence to fusion. `lexical_incomplete`
   (`:1604`) and `lexical_bound_reason` (`:1617`) map `ScanBound`,
   `CommonTerms`, `RankBudget`, and `AcceptedBound` to the wire lane status.
-- `crates/daemon/tests/query_route_handler.rs:247`
+- `crates/daemon/tests/query_route_handler.rs:246`
   `the_running_daemon_serves_the_route_from_its_converged_family` asserts
-  `lanes.lexical.status == "complete"` (`:259`) on a fused answer whose
+  `lanes.lexical.status == "complete"` (`:258`) on a fused answer whose
   `entries` array is empty, so no lexical entry crosses the wire in that test.
 
 Host wire and application:
@@ -132,7 +132,7 @@ is unset.
 
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
-  `query_route_handler.rs:259`.
+  `query_route_handler.rs:258`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
   and `lanes=exact` for a bare identifier and for an identifier beside prose

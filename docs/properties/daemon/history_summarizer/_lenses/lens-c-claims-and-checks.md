@@ -130,8 +130,8 @@ disagree about which mechanism is load-bearing. A reader who takes
 exists, nor that it rejects outright on an empty identity vector.
 
 **L5. The user-visible failure signal has no Rust-leg producer.** Line 98 of the
-source catalog's `README.md` (the root README at HEAD holds no such text) and
-`troubleshooting.md:93` both promise a notice after repeated failures. The
+source catalog's `README.md` at `76cd6f41` (the root README at HEAD holds no such
+text) and `troubleshooting.md:93` both promise a notice after repeated failures. The
 Rust module does compute a health flag —
 `"publish_health_degraded": consecutive_publish_failures >= 3` at `lib.rs:6360` —
 but a repository-wide search finds no TypeScript reader of either
