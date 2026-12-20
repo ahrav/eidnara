@@ -1829,6 +1829,31 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
     )
 }
 
+/// Every entry under `root` with its size and modification time, in path order. A directory's time moves when an
+/// entry is added to it or removed from it, so a file that was written and removed again shows too.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut entries = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let metadata = std::fs::symlink_metadata(&path).expect("an entry's metadata");
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("a directory's entries") {
+                pending.push(entry.expect("a directory's entry").path());
+            }
+        }
+        entries.push((
+            path,
+            metadata.len(),
+            metadata.mtime(),
+            metadata.mtime_nsec(),
+        ));
+    }
+    entries.sort();
+    entries
+}
+
 /// The connections the daemon has activated since it started, as `host.status` counts them. Every client that
 /// authenticates adds one: a gateway's Bind, and the probe of a `start` or a `status` command.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -1846,7 +1871,8 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 /// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
 /// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
-/// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable` and starts nothing.
+/// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable`, starts nothing and
+/// leaves every entry under the data root as it was (I3).
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops() {
@@ -1952,6 +1978,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
 
     // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
+    let tree_before = tree_snapshot(&data);
     let mut command = gateway_command(&data, &[]);
     command
         .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
@@ -1963,6 +1990,11 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     );
     let (status, left, stderr) = idle.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    assert_eq!(
+        tree_snapshot(&data),
+        tree_before,
+        "a gateway with no daemon to reach changed an entry under the data root"
+    );
     let out = run(&data, &["status"]);
     assert_eq!(out.code, 1);
     assert_result(&out.json(), "status", false, "stopped", "not_running");
