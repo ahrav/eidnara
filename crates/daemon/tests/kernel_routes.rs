@@ -7534,9 +7534,9 @@ async fn the_projects_own_scope_counts_from_the_commit_that_created_it() {
 }
 
 /// A project term of the project's own scope that loads as stored but is no canonical term, an `exact` term with
-/// no value, fails the project's page closed. The route's scope filter reads that scope as one that names no
-/// project and drops its row, so without the check's canonical decode the page would answer `available` with no
-/// rows.
+/// no value, fails the project's page closed. The kernel's match of the stored project term in its chunk query finds
+/// no value in that term, so the scope matches no project and no chunk of the page holds its row: without the check's
+/// canonical decode the page would answer `available` with no rows.
 #[tokio::test]
 async fn a_project_term_of_the_projects_own_scope_that_is_not_canonical_fails_its_page() {
     let daemon = Daemon::start().await;
