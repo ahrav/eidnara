@@ -35,11 +35,13 @@ pub const MAX_CHAIN_IDS: usize = 64;
 /// narrower than the bounds: every id resolves when it is asked first in a
 /// request where the corrections from its own first id to the head it leads
 /// to number at most 65,000, merges on the way included, each of up to 20
-/// records. A merge on the way is one correction of each record it merges, and
-/// so is a fold; behind a fold the head belongs to a chain with a first id of
-/// its own, and the corrections from that first id to the head number at most
-/// 65,000 as well. Later folds into the members a backward walk crosses spend
-/// the rows left over, each up to twice (see [`MAX_CHAIN_ROWS`]).
+/// records, and its own entry fits the reply's byte cap
+/// ([`MAX_CHAIN_REPLY_BYTES`]). A merge on the way is one correction of each
+/// record it merges, and so is a fold; behind a fold the head belongs to a
+/// chain with a first id of its own, and the corrections from that first id to
+/// the head number at most 65,000 as well. Later folds into the members a
+/// backward walk crosses spend the rows left over, each up to twice (see
+/// [`MAX_CHAIN_ROWS`]).
 pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
@@ -60,7 +62,8 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// when it is asked first in a request where the corrections from its own
 /// first id to the head it leads to number at most 65,000, merges on the way
 /// included, each of up to 20 records, and, behind a fold on the way, those
-/// from the head's first id to the head number no more: no walk passes 65,000
+/// from the head's first id to the head number no more, and its own entry
+/// fits the reply's byte cap ([`MAX_CHAIN_REPLY_BYTES`]): no walk passes 65,000
 /// hops, and the id reads at most 260,079 rows, one forward, 129,998 back and
 /// 130,000 back from the head, with 40 at each first id. A row folded later
 /// into a member costs one more row on each backward walk that crosses the
@@ -69,16 +72,17 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 pub const MAX_CHAIN_ROWS: usize = 262_144;
 
 // The costliest member of a plain chain at the hop bound, the one below its
-// head, reads `4L - 1` rows; the promise's costliest id reads 260,079 rows, and
-// a record merged into a first id that 65,000 corrections follow, one
-// correction past the promise, walks 65,001 hops.
+// head, reads `4L - 1` rows; the promise's costliest id reads 260,079 rows and
+// leaves 2,065 for later folds, and a record merged into a first id that
+// 65,000 corrections follow, one correction past the promise, walks 65,001
+// hops.
 const _: () = assert!(
     4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
     "a plain chain at the hop bound must resolve from each member asked first"
 );
 const _: () = assert!(
-    4 * 65_000 - 1 + 4 * 20 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
-    "the documented promise must fit the row total and the hop bound"
+    4 * 65_000 - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
+    "the documented promise and the rows it leaves for later folds must fit the row total, and its walks the hop bound"
 );
 
 /// The bytes the resolved entries of one reply take, encoded as JSON: one
@@ -108,16 +112,17 @@ pub(crate) enum ChainEntry {
     /// total, or the reply's entries passed its byte cap; the entry carries no
     /// chain fact. A stop of the named id's forward walk or of its own
     /// backward walk at the hop bound stands for good, since a chain only
-    /// grows; one of the head's backward walk can end once that head is folded
-    /// or merged into a survivor that begins a chain of its own. The row
+    /// grows; one of the head's backward walk can end when a later fold or
+    /// merge changes what stands behind the head the id leads to. The row
     /// total's and the byte cap's causes depend on the ids before it in the
     /// request, and stand for an id asked alone once the rows its own walks
     /// read, or its own entry's bytes, pass the total or the cap.
     Unresolved,
-    /// The id's chain. `first_id` and `head_first_id` can differ where the
-    /// path from the named id to its head crosses a merge or a fold: the head's
-    /// first id is then that of the chain the merge's or the fold's survivor
-    /// belongs to.
+    /// The id's chain. `head_first_id` is where the final head's own backward
+    /// walk ends. It differs from `first_id` only where the way from the named
+    /// id to that head crosses a merge or a fold: the head's backward walk then
+    /// ends past the last of them, at that merge's survivor or at the first id
+    /// of the chain the fold's survivor belongs to.
     Resolved {
         /// The first id of the named id's own chain.
         first_id: String,
@@ -134,7 +139,10 @@ pub(crate) enum ChainEntry {
 }
 
 /// Why a walk ended short of its end, or why a resolved entry did not fit the
-/// reply. A kernel error fails the request; the others answer for one id.
+/// reply. `Outside` and `HopBound` settle the id being walked alone, as
+/// `absent` and as `unresolved`; `Spent` answers `unresolved` for that id and
+/// leaves each later id of the bound project `unresolved` too; a kernel error
+/// fails the request.
 enum Stop {
     Outside,
     HopBound,

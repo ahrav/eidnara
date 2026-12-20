@@ -8152,9 +8152,10 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
 
 /// A resolved entry of a chain whose first id and head are 43,657 bytes long
 /// encodes to 101 + 3 × 43,657 = 131,072 bytes, so 64 of them take exactly the
-/// reply's 8 MiB cap and resolve. An entry whose head is one byte longer,
-/// asked behind 63 of them, needs 8,388,609 bytes in all and answers
-/// `unresolved`.
+/// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
+/// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
+/// of 63 of the others, it resolves, and the 64th entry, which would bring
+/// the reply to 8,388,609 bytes, answers `unresolved`.
 #[tokio::test]
 async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
     let daemon = Daemon::start().await;
@@ -8190,11 +8191,12 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
     let chains = daemon.chain(&[middle.as_str(); 64]).await;
     assert_eq!(chains["chains"], json!(vec![entry.clone(); 64]));
 
-    let (_, longer) = wide("v", 43_658);
-    let mut ids = vec![middle.as_str(); 63];
-    ids.push(longer.as_str());
+    let (longer_entry, longer) = wide("v", 43_658);
+    let mut ids = vec![longer.as_str()];
+    ids.extend([middle.as_str(); 63]);
     let chains = daemon.chain(&ids).await;
-    let mut expected = vec![entry; 63];
+    let mut expected = vec![longer_entry];
+    expected.extend(vec![entry; 62]);
     expected.push(json!({"state": "unresolved"}));
     assert_eq!(chains["chains"], json!(expected));
     daemon.handler.shutdown().await.unwrap();

@@ -124,6 +124,11 @@ harness it runs model calls with.
 What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.
+- A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
+  project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
+  it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
+  `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
+  passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
@@ -141,7 +146,7 @@ user is most likely to change:
 | `memory.enabled` | `true` | cross-session memory as a whole |
 | `memory.auto_capture` | `true` | extraction of the user's statements after each turn, with the session's model, and the background call that sorts stored statements into standing rules and remarks; a Pi session on a Pi virtual model needs the summarizer chain for both |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
-| `memory.injection_budget_tokens` | `4000` | the block's size, from 500 to 20,000 |
+| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
