@@ -16,6 +16,8 @@
 //! every provider calls: the expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is
 //! outside the contract.
 
+#![forbid(unsafe_code)]
+
 mod answer;
 mod client;
 mod expiry;
@@ -23,9 +25,9 @@ mod rank;
 mod request;
 
 pub use answer::{
-    BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody, FindResult,
-    Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Scope, SourceReport, decode_answer,
+    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
+    ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -95,10 +97,9 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// How long behind its deadline a client still accepts an answer, in milliseconds.
+/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
-/// How many times in a row a client follows `changed` for one key.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
 /// The highest version both lists hold, or `None` when they share none.
