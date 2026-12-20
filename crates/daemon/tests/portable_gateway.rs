@@ -102,39 +102,37 @@ impl Daemon {
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
     async fn row(&self, root: &Path, object_id: &str) -> Option<Value> {
-        let read = self.read(root, object_id).await;
+        let read = self.read(root, Some(&[object_id])).await;
         read["rows"].as_array().unwrap().first().cloned()
     }
 
     /// The store's tip, the sequence of its latest commit, as a read reports it.
     async fn tip(&self) -> i64 {
-        let read = self.read(Path::new(ALPHA_ROOT), "no-such-object").await;
+        let read = self
+            .read(Path::new(ALPHA_ROOT), Some(&["no-such-object"]))
+            .await;
         read["tip"].as_i64().expect("a read reports the tip")
     }
 
-    /// A read of `object_id` through a route at `root`.
-    async fn read(&self, root: &Path, object_id: &str) -> Value {
+    async fn read(&self, root: &Path, object_ids: Option<&[&str]>) -> Value {
+        let mut body = json!({
+            "method": "kernel.read",
+            "session_id": "reader",
+            "project_root": root.to_str().unwrap(),
+            "surface": "explicit_search",
+            "gated": false,
+        });
+        if let Some(object_ids) = object_ids {
+            body["object_ids"] = json!(object_ids);
+        }
         let route = self.plugin_route(root, "reader").await;
-        let read = request_json(
-            &self.client,
-            route,
-            json!({
-                "method": "kernel.read",
-                "session_id": "reader",
-                "project_root": root.to_str().unwrap(),
-                "surface": "explicit_search",
-                "gated": false,
-                "object_ids": [object_id],
-            }),
-        )
-        .await;
+        let read = request_json(&self.client, route, body).await;
         self.client.close_route(route).await.expect("route closes");
         assert_eq!(read["state"]["kind"], "available", "{read}");
         read
     }
 
-    /// Writes one memory through a plugin's route at `root`, as the memory tool does.
-    async fn plugin_put(&self, root: &Path, object_id: &str) {
+    async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
         let route = self.plugin_route(root, "plugin-session").await;
         let answer = request_json(
             &self.client,
@@ -145,28 +143,44 @@ impl Daemon {
                 "project_root": root.to_str().unwrap(),
                 "intent": {
                     "producer": "plugin",
-                    "operation_key": object_id,
-                    "request_digest": hex(object_id.as_bytes()),
+                    "operation_key": key,
+                    "request_digest": hex(serde_json::to_string(&operations).unwrap().as_bytes()),
                     "actor": "agent:opencode",
                     "cause": "eidnara_memory",
                 },
                 "tokens": [],
-                "operations": [{"op": "insert_decision", "spec": {
-                    "decision_id": format!("dec-{object_id}"),
-                    "object_id": object_id,
-                    "domain_id": "memory",
-                    "decision_kind": "DECISION",
-                    "payload": {"summary": "written by a plugin", "rationale": ""},
-                    "source_id": "eidnara_memory",
-                    "source_revision": 1,
-                }}],
+                "operations": operations,
                 "source_kind": "assistant",
             }),
         )
         .await;
         self.client.close_route(route).await.expect("route closes");
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        answer
     }
+
+    /// Writes one memory through a plugin's route at `root`, as the memory tool does.
+    async fn plugin_put(&self, root: &Path, object_id: &str) {
+        let insert = insert_decision(object_id, "written by a plugin", json!({}));
+        self.commit(root, object_id, vec![insert]).await;
+    }
+}
+
+/// Fields in `extra` override matching fields in the spec.
+fn insert_decision(object_id: &str, summary: &str, extra: Value) -> Value {
+    let mut spec = json!({
+        "decision_id": format!("dec-{object_id}"),
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    });
+    spec.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    json!({"op": "insert_decision", "spec": spec})
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -176,6 +190,27 @@ fn hex(bytes: &[u8]) -> String {
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
 fn scope_of(path: &Path) -> String {
     format!("project:{}", hex(path.as_os_str().as_bytes()))
+}
+
+/// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
+/// connection for some milliseconds behind its close, so a seed sent right after another's end can be refused
+/// `daemon_unreachable` while nothing was sent.
+async fn admitted(
+    config: &GatewayConfig,
+    request: &BindRequest,
+    statement: &SeedStatement<'_>,
+) -> Result<Written, SeedError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match seed(config, request, statement).await {
+            Err(SeedError::Refused(Refusal::DaemonUnreachable))
+                if std::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            answer => return answer,
+        }
+    }
 }
 
 fn bind_request(
@@ -758,9 +793,12 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         memory: SeedMemory::tool("DECISION", "tabs, not spaces"),
         writer: "agent:test",
     };
-    let first = seed(&config, &request, &put).await.expect("put");
+    let first = admitted(&config, &request, &put).await.expect("put");
     assert_eq!(first.revision, 1);
-    assert_eq!(seed(&config, &request, &put).await.expect("replay"), first);
+    assert_eq!(
+        admitted(&config, &request, &put).await.expect("replay"),
+        first
+    );
     assert!(
         !format!("{put:?}").contains("tabs") && !format!("{put:?}").contains("style"),
         "the debug form holds neither the memory's name nor its text"
@@ -771,7 +809,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         writer: "agent:test",
     };
     assert!(matches!(
-        seed(&config, &request, &other_text).await,
+        admitted(&config, &request, &other_text).await,
         Err(SeedError::Rejected(_))
     ));
     let other_kind = SeedStatement::Put {
@@ -784,7 +822,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     };
     assert!(
         matches!(
-            seed(&config, &request, &other_kind).await,
+            admitted(&config, &request, &other_kind).await,
             Err(SeedError::Rejected(word)) if word == "invalid: operation_key_reused"
         ),
         "a reused name with another source kind is no replay"
@@ -805,7 +843,9 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         memory: SeedMemory::tool("DECISION", "spaces, after all"),
         writer: "agent:test",
     };
-    let second = seed(&config, &request, &correct).await.expect("correct");
+    let second = admitted(&config, &request, &correct)
+        .await
+        .expect("correct");
     assert_ne!(second.object_id, first.object_id);
     assert_eq!(second.revision, 2);
     let row = daemon
@@ -823,7 +863,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         writer: "agent:test",
     };
     assert_eq!(
-        seed(&config, &request, &retire).await.expect("retire"),
+        admitted(&config, &request, &retire).await.expect("retire"),
         second
     );
     assert_eq!(daemon.row(&root, &second.object_id).await, None);
@@ -839,7 +879,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         memory: mark,
         writer: "agent:test",
     };
-    let marked = seed(&config, &request, &marked)
+    let marked = admitted(&config, &request, &marked)
         .await
         .expect("a user's mark");
     let row = daemon
@@ -859,7 +899,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         },
         writer: "agent:test",
     };
-    let revised = seed(&config, &request, &revised)
+    let revised = admitted(&config, &request, &revised)
         .await
         .expect("a revised mark");
     let row = daemon
@@ -879,7 +919,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         memory: &revised,
         writer: "agent:test",
     };
-    seed(&config, &request, &retire)
+    admitted(&config, &request, &retire)
         .await
         .expect("a retired mark");
     assert_eq!(daemon.row(&root, &revised.object_id).await, None);
@@ -1060,8 +1100,8 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
 }
 
 /// I5: the library writes no log line. Its root denies the print and debug macros, and it depends on no logging
-/// crate of its own: its direct normal dependencies are these eight, none of which re-exports one (tokio is built
-/// without its `tracing` feature), so no print or debug macro and no logging crate compiles in it.
+/// crate of its own: its direct normal dependencies are these seven, none of which re-exports one, so no print or
+/// debug macro and no logging crate compiles in it.
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [

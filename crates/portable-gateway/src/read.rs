@@ -3,9 +3,11 @@
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use portable_contract::{KEY_BYTES, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope};
+use portable_contract::{
+    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
+};
 
 use crate::find::{Budget, Chain, Clock, Row, lookup, page};
 use crate::route::{Daemon, Rows};
@@ -19,7 +21,11 @@ pub(crate) async fn read<D: Daemon>(
     request: &ReadRequest,
     received: Instant,
 ) -> ReadOutcome {
-    let budget = Budget::new(clock, received, request.deadline_ms);
+    let Some(deadline) = received.checked_add(Duration::from_millis(request.deadline_ms.into()))
+    else {
+        return ReadOutcome::Unavailable;
+    };
+    let budget = Budget { deadline, clock };
     answer(daemon, route, &budget, request)
         .await
         .unwrap_or(ReadOutcome::Unavailable)
@@ -76,10 +82,18 @@ async fn head_row<D: Daemon>(
     head_id: &str,
 ) -> Option<Option<Row>> {
     let heads = [head_id];
-    let rows = page(daemon, route, budget, Rows::Objects(&heads))
-        .await
-        .ok()??
-        .rows;
+    let rows = page(
+        daemon,
+        route,
+        budget,
+        Rows::Objects {
+            ids: &heads,
+            as_of: None,
+        },
+    )
+    .await
+    .ok()??
+    .rows;
     Some(rows.into_iter().find(|row| row.object.object_id == head_id))
 }
 
@@ -123,8 +137,9 @@ async fn resolve<D: Daemon>(
 /// serve; `changed` naming the current key and the head's revision where the request names another key or
 /// another revision; else the content of that same row.
 fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
-    let label = row.label();
-    let (Some(revision), Some(decision)) = (row.served_revision(), row.decision) else {
+    let revision = u64::try_from(row.object.source_revision).ok();
+    let label = row.labeled.then_some(Label::Inferred);
+    let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
     if request.key != current_key || request.revision != revision {

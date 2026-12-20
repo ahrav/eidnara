@@ -16,8 +16,32 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::find::{put, seeded, spec};
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of, insert_decision};
+
+/// A put as the memory tool writes one, by `agent:test`.
+fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
+    SeedStatement::Put {
+        name,
+        memory: SeedMemory::tool("DECISION", text),
+        writer: "agent:test",
+    }
+}
+
+/// Seeds `statement` in the unmapped workspace `workspace`, sent again while the daemon still ends the connection
+/// of the call before it.
+async fn seeded(
+    config: &portable_gateway::GatewayConfig,
+    workspace: &str,
+    statement: &SeedStatement<'_>,
+) -> Written {
+    admitted(
+        config,
+        &bind_request("s", &[1], workspace, "p-1"),
+        statement,
+    )
+    .await
+    .expect("seeded")
+}
 
 fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> ReadRequest {
     ReadRequest {
@@ -93,17 +117,15 @@ fn content_of(row: &Value, revision: u64) -> Value {
 fn insert(object_id: &str, summary: &str, revision: u64, extra: Value) -> Value {
     let mut extra = extra;
     extra["source_revision"] = json!(revision);
-    json!({"op": "insert_decision", "spec": spec(object_id, "DECISION", summary, extra)})
+    insert_decision(object_id, summary, extra)
 }
 
 /// A supersession of `replaced` by the decision `object_id` at `revision`.
 fn supersede(replaced: &str, object_id: &str, summary: &str, revision: u64) -> Value {
-    let extra = json!({"source_revision": revision});
-    json!({
-        "op": "supersede_decision",
-        "replaced_object_id": replaced,
-        "spec": spec(object_id, "DECISION", summary, extra),
-    })
+    let mut operation = insert(object_id, summary, revision, json!({}));
+    operation["op"] = json!("supersede_decision");
+    operation["replaced_object_id"] = json!(replaced);
+    operation
 }
 
 fn reject(object_id: &str) -> Value {

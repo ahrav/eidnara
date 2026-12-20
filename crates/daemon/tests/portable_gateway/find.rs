@@ -2,12 +2,15 @@
 //! moves (FD1), expiry before the cut (FD4), the scan bound over real pages, and a lost daemon (PC4). The rows
 //! are the daemon's own, so these cases also decode the read route's rows as the daemon serves them.
 //!
+//! Find reports no match with complete coverage when no live row matches the query. With 1 ms remaining, Find
+//! sends the page request with a 1 ms limit.
+//!
 //! A page of `kernel.read` holds at most 8 MiB of decision payload, and one commit at most about 1 MiB, so a
 //! store of more than a page is built from rows of one large text field each, in commits of their own.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
@@ -17,8 +20,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::support::direct_host::request_json;
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
 const LARGE_TEXT_BYTES: usize = 480 * 1024;
@@ -26,12 +28,32 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 /// Rows of one large text field in a store of more than one page.
 const LARGE_ROWS: usize = 19;
 
+const BUDGET_MS: u32 = 5_000;
+
+fn start() -> Instant {
+    static START: OnceLock<Instant> = OnceLock::new();
+    *START.get_or_init(Instant::now)
+}
+
+/// The fixture's own work spends none of the budget of a Find received at [`start`].
+fn frozen(daemon: &Daemon) -> Gateway {
+    daemon.gateway().with_clock(start)
+}
+
+async fn bound<D: Seam>(gateway: &mut Gateway<D>, request_id: &str, workspace: &str) -> String {
+    handle_of(
+        &gateway
+            .bind(&bind_request(request_id, &[1], workspace, "p-1"))
+            .await,
+    )
+}
+
 /// The text of a large row; it holds no term of the queries below.
 fn large_text(index: usize) -> String {
     format!("{index:04} {}", "z".repeat(LARGE_TEXT_BYTES))
 }
 
-pub(super) fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
+fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
@@ -40,11 +62,7 @@ pub(super) fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
 }
 
 /// Seeds `statement` in the unmapped workspace `workspace`.
-pub(super) async fn seeded(
-    config: &GatewayConfig,
-    workspace: &str,
-    statement: &SeedStatement<'_>,
-) -> Written {
+async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
     seed(
         config,
         &bind_request("s", &[1], workspace, "p-1"),
@@ -54,81 +72,28 @@ pub(super) async fn seeded(
     .expect("seeded")
 }
 
-/// Writes `count` large rows in `workspace`, one commit each.
-async fn large_rows(config: &GatewayConfig, workspace: &str, count: usize) {
+/// Each large row gets its own commit to keep the payload within the commit limit.
+async fn large_rows(
+    config: &GatewayConfig,
+    workspace: &str,
+    prefix: &str,
+    count: usize,
+) -> Vec<Written> {
+    let mut written = Vec::with_capacity(count);
     for index in 0..count {
-        let text = large_text(index);
-        seeded(config, workspace, &put(&format!("large-{index}"), &text)).await;
+        let name = format!("{workspace}-large-{index}");
+        let text = format!("{prefix}{}", large_text(index));
+        written.push(seeded(config, workspace, &put(&name, &text)).await);
     }
-}
-
-/// A memory decision spec as the memory tool writes one, with `extra` members merged in.
-pub(super) fn spec(object_id: &str, category: &str, summary: &str, extra: Value) -> Value {
-    let mut spec = json!({
-        "decision_id": format!("dec-{object_id}"),
-        "object_id": object_id,
-        "domain_id": "memory",
-        "decision_kind": category,
-        "payload": {"summary": summary, "rationale": ""},
-        "source_id": "eidnara_memory",
-        "source_revision": 1,
-    });
-    spec.as_object_mut()
-        .unwrap()
-        .extend(extra.as_object().unwrap().clone());
-    spec
+    written
 }
 
 impl Daemon {
-    /// Commits `operations` through a plugin's route at `root` and answers the daemon's reply, which must be
-    /// available.
-    pub(super) async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
-        let route = self.plugin_route(root, "plugin-session").await;
-        let answer = request_json(
-            &self.client,
-            route,
-            json!({
-                "method": "kernel.commit",
-                "session_id": "plugin-session",
-                "project_root": root.to_str().unwrap(),
-                "intent": {
-                    "producer": "plugin",
-                    "operation_key": key,
-                    "request_digest": super::hex(serde_json::to_string(&operations).unwrap().as_bytes()),
-                    "actor": "agent:opencode",
-                    "cause": "eidnara_memory",
-                },
-                "tokens": [],
-                "operations": operations,
-                "source_kind": "assistant",
-            }),
-        )
-        .await;
-        self.client.close_route(route).await.expect("route closes");
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
-        answer
-    }
-
-    /// The object ids of the first page of the explicit-search surface at `root`, and whether the page is
-    /// truncated: the surface holds more than one page.
-    async fn first_page(&self, root: &Path) -> (Vec<String>, bool) {
-        let route = self.plugin_route(root, "reader").await;
-        let read = request_json(
-            &self.client,
-            route,
-            json!({
-                "method": "kernel.read",
-                "session_id": "reader",
-                "project_root": root.to_str().unwrap(),
-                "surface": "explicit_search",
-                "gated": false,
-            }),
-        )
-        .await;
-        self.client.close_route(route).await.expect("route closes");
+    async fn page(&self, root: &Path, object_ids: Option<&[&str]>) -> (Vec<String>, bool) {
+        let read = self.read(root, object_ids).await;
         let ids = read["rows"]
             .as_array()
-            .unwrap()
+            .expect("an available read holds rows")
             .iter()
             .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
             .collect();
@@ -143,14 +108,17 @@ fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
         query: query.to_owned(),
         sources: vec!["memory".to_owned()],
         limit,
-        deadline_ms: 5000,
+        deadline_ms: BUDGET_MS,
         candidates: None,
     }
 }
 
-/// The encoded answer of a Find received now.
 async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let answer: FindAnswer = gateway.find(request, Received::now()).await;
+    let received = Received {
+        at: start(),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(request, received).await;
     serde_json::to_vec(&answer).unwrap()
 }
 
@@ -170,20 +138,24 @@ fn complete() -> Value {
     json!({"source": "memory", "outcome": "complete", "freshness": "current"})
 }
 
-/// IS1: a Find of one workspace is byte-equal before and after another workspace writes more than a page of
-/// rows newer than the binding's newest, which would rank first, and after the binding's own project gains rows
-/// that rank first and that the explicit-search surface hides, by the class `secret` and by a rejection, and a row
-/// whose revision passes 2^53-1, which is not served. The workspace's own `sensitive` memory is found with its
-/// label as any other. The answer's keys are the rows' first ids, and it holds the results and one report alone.
-/// The other workspace's own Find at limit 32 stops at a scan bound of one row with `scan_bound` after its first
-/// page, which holds fewer rows that match every term than the limit, with two more on the page it did not read,
-/// and each row the page read is a result. At the default bound it reads both pages and answers each of its rows
-/// with `complete`: their heads pass one answer's byte budget, so they are read again.
+fn partial(gap: &str) -> Value {
+    json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current"})
+}
+
+fn unavailable() -> Value {
+    json!({"source": "memory", "outcome": "unavailable"})
+}
+
+/// Find returns byte-identical answers for the bound workspace after another workspace writes more than a page
+/// of newer matching rows and after the bound workspace gains matching `secret`, rejected, and over-range rows.
+/// Find excludes `secret` and rejected rows, filters out rows with `source_revision` above 2^53-1, and includes
+/// matching `sensitive` rows from the bound workspace.
 #[tokio::test]
 async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
+    let beta = Path::new(BETA_ROOT);
     let old = seeded(
         &config,
         "ws-alpha",
@@ -192,25 +164,19 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     .await;
     let new = seeded(&config, "ws-alpha", &put("new", "Release checklist again")).await;
     let sensitive = json!({"sensitivity": "sensitive"});
-    let sensitive = spec(
+    let sensitive = insert_decision(
         "alpha-sensitive",
-        "DECISION",
         "a sensitive release checklist",
         sensitive,
     );
-    daemon
-        .commit(
-            alpha,
-            "sensitive",
-            vec![json!({"op": "insert_decision", "spec": sensitive})],
-        )
-        .await;
-    let mut gateway = daemon.gateway();
-    let handle = handle_of(
-        &gateway
-            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-            .await,
-    );
+    daemon.commit(alpha, "sensitive", vec![sensitive]).await;
+    let stored = daemon
+        .row(alpha, "alpha-sensitive")
+        .await
+        .expect("the sensitive row is served");
+    assert_eq!(stored["object"]["sensitivity"], "sensitive", "{stored}");
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "release checklist", 3);
     let before = find(&gateway, &request).await;
     assert_eq!(
@@ -225,36 +191,35 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         )
     );
 
-    for index in 0..LARGE_ROWS {
-        let text = format!("release checklist {}", large_text(index));
-        seeded(&config, "ws-beta", &put(&format!("beta-{index}"), &text)).await;
-    }
-    let (beta_first_page, truncated) = daemon.first_page(Path::new(BETA_ROOT)).await;
-    assert!(truncated, "the other workspace's rows pass one page");
-    let secret = spec(
+    let beta_rows = large_rows(&config, "ws-beta", "release checklist ", LARGE_ROWS).await;
+    assert!(
+        daemon.page(beta, None).await.1,
+        "the other workspace's rows pass one page"
+    );
+    let with_foreign = find(&gateway, &request).await;
+    assert_eq!(
+        with_foreign,
+        before,
+        "{}",
+        String::from_utf8_lossy(&with_foreign)
+    );
+
+    let secret = json!({"sensitivity": "secret"});
+    let secret = insert_decision(
         "alpha-secret",
-        "DECISION",
         "release checklist release checklist",
-        json!({"sensitivity": "secret"}),
+        secret,
     );
-    let rejected = spec(
-        "alpha-rejected",
-        "DECISION",
-        "release checklist, rejected",
-        json!({}),
-    );
+    daemon.commit(alpha, "secret", vec![secret]).await;
+    let rejected = insert_decision("alpha-rejected", "release checklist, rejected", json!({}));
+    daemon.commit(alpha, "rejected", vec![rejected]).await;
     let over_range = json!({"source_revision": MAX_REVISION + 2});
-    let over_range = spec(
+    let over_range = insert_decision(
         "alpha-over-range",
-        "DECISION",
         "release checklist, out of range",
         over_range,
     );
-    let inserts = [secret, rejected, over_range]
-        .into_iter()
-        .map(|spec| json!({"op": "insert_decision", "spec": spec}))
-        .collect();
-    daemon.commit(alpha, "hidden", inserts).await;
+    daemon.commit(alpha, "over-range", vec![over_range]).await;
     let reject =
         json!({"op": "disposition", "object_id": "alpha-rejected", "event": "explicit_reject"});
     let disposed = daemon.commit(alpha, "reject", vec![reject]).await;
@@ -272,43 +237,68 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     assert_eq!(after, before, "{}", String::from_utf8_lossy(&after));
     gateway.close().await;
 
-    let keys_of = |answer: &Value| -> Vec<String> {
-        let mut keys: Vec<String> = answer["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|result| result["key"].as_str().unwrap().to_owned())
-            .collect();
-        keys.sort();
-        keys
-    };
-    let mut beta = daemon.gateway().with_scan_bound(1);
-    let handle = handle_of(
-        &beta
-            .bind(&bind_request("b-2", &[1], "ws-beta", "p-1"))
-            .await,
-    );
-    let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 32)).await);
-    let mut first_page = beta_first_page.clone();
-    first_page.sort();
-    assert!(first_page.len() < LARGE_ROWS, "{}", first_page.len());
-    assert_eq!(keys_of(&answer), first_page);
+    let newest_first: Vec<Value> = beta_rows
+        .iter()
+        .rev()
+        .map(|row| result(&row.object_id, row.revision))
+        .collect();
+    let mut beta_gateway = frozen(&daemon).with_scan_bound(1);
+    let handle = bound(&mut beta_gateway, "b-2", "ws-beta").await;
+    let beta_request = find_request(&handle, "release checklist", 32);
+    let answer = decoded(&find(&beta_gateway, &beta_request).await);
     assert_eq!(
-        answer["sources"],
-        json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
+        answer,
+        found(newest_first[..1].to_vec(), partial("scan_bound"))
     );
-    beta.close().await;
+    beta_gateway.close().await;
 
-    let mut beta = daemon.gateway();
-    let handle = handle_of(
-        &beta
-            .bind(&bind_request("b-3", &[1], "ws-beta", "p-1"))
-            .await,
+    let mut beta_gateway = frozen(&daemon);
+    let handle = bound(&mut beta_gateway, "b-3", "ws-beta").await;
+    let heads: Vec<&str> = beta_rows.iter().map(|row| row.object_id.as_str()).collect();
+    assert!(
+        daemon.page(beta, Some(&heads)).await.1,
+        "the heads pass one answer"
     );
-    let answer = decoded(&find(&beta, &find_request(&handle, "release checklist", 32)).await);
-    assert_eq!(keys_of(&answer).len(), LARGE_ROWS, "{answer}");
-    assert_eq!(answer["sources"], json!([complete()]));
-    beta.close().await;
+    let tip = daemon.tip().await;
+    let answer = decoded(
+        &find(
+            &beta_gateway,
+            &find_request(&handle, "release checklist", 32),
+        )
+        .await,
+    );
+    assert_eq!(daemon.tip().await, tip, "Find writes nothing");
+    assert_eq!(answer, found(newest_first, complete()));
+    beta_gateway.close().await;
+}
+
+#[tokio::test]
+async fn rows_of_another_workspace_do_not_move_the_scan_bound() {
+    let mut answers = Vec::new();
+    for interleaved in [false, true] {
+        let daemon = Daemon::start().await;
+        let config = daemon.config();
+        let mut memories = Vec::new();
+        for index in 0..3 {
+            let name = format!("alpha-{index}");
+            memories.push(seeded(&config, "ws-alpha", &put(&name, "alpha beta")).await);
+            if interleaved {
+                let name = format!("beta-{index}");
+                seeded(&config, "ws-beta", &put(&name, "alpha beta")).await;
+            }
+        }
+        let mut gateway = frozen(&daemon).with_scan_bound(2);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        let answer = find(&gateway, &find_request(&handle, "alpha beta", 8)).await;
+        let newest = vec![
+            result(&memories[2].object_id, 1),
+            result(&memories[1].object_id, 1),
+        ];
+        assert_eq!(decoded(&answer), found(newest, partial("scan_bound")));
+        gateway.close().await;
+        answers.push(answer);
+    }
+    assert_eq!(answers[0], answers[1]);
 }
 
 /// The writes a test makes between the first page of a scan and the second.
@@ -319,20 +309,22 @@ struct Writes {
     retired: Written,
 }
 
-/// The fixture daemon's seam, which makes the test's writes once, after the first page and before the second,
-/// and counts the pages read.
+/// `Between` applies the test's writes once, between the first and second scan pages. It records the limit for
+/// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`.
 struct Between<'a> {
     wire: Wire,
     daemon: &'a Daemon,
     writes: Mutex<Option<Writes>>,
-    pages: Arc<AtomicUsize>,
+    limits: Arc<Mutex<Vec<Duration>>>,
+    newer: Arc<Mutex<Option<Written>>>,
 }
 
 impl Between<'_> {
     async fn write(&self, writes: Writes) {
         let config = self.daemon.config();
         let newer = put("newer", "alpha beta, written during the scan");
-        seeded(&config, "ws-alpha", &newer).await;
+        let newer = seeded(&config, "ws-alpha", &newer).await;
+        *self.newer.lock().unwrap() = Some(newer);
         for predecessor in &writes.corrected {
             let correct = SeedStatement::Correct {
                 predecessor,
@@ -367,14 +359,16 @@ impl Seam for Between<'_> {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        if !matches!(rows, Rows::Objects(_)) {
-            self.pages.fetch_add(1, Ordering::SeqCst);
-        }
-        if matches!(rows, Rows::Next(_)) {
-            let writes = self.writes.lock().unwrap().take();
-            if let Some(writes) = writes {
-                self.write(writes).await;
+        match rows {
+            Rows::Tip => self.limits.lock().unwrap().push(limit),
+            Rows::Next(_) => {
+                self.limits.lock().unwrap().push(limit);
+                let writes = self.writes.lock().unwrap().take();
+                if let Some(writes) = writes {
+                    self.write(writes).await;
+                }
             }
+            Rows::Objects { .. } => {}
         }
         self.wire.read(route, rows, limit).await
     }
@@ -390,16 +384,16 @@ impl Seam for Between<'_> {
 }
 
 /// FD1: the pages of a scan read the first page's snapshot. A memory written between two pages is not returned,
-/// though it would rank first; a memory read on the first page and corrected before the second is returned with
-/// its own first id and the revision it was read at, and so is one the second page reads after its correction. A
-/// memory read on the first page and rejected or retired before the answer is left out, and the report is
-/// `partial` with `read_interrupted`, with no memory from below the cut in its place. PC5: each call takes what
-/// is left of the budget as its time limit.
+/// though it would rank first; a memory corrected during the scan, read before or after its correction, is left
+/// out, as is one rejected or retired before the answer, and the report is `partial` with `read_interrupted`, with
+/// no memory from below the cut in its place. A Find after the writes finds the corrections under their first ids
+/// at their present revision with `complete`. PC5: each call takes what is left of the budget as its time limit.
 #[tokio::test]
 async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
-    seeded(
+    let alpha = Path::new(ALPHA_ROOT);
+    let bottom = seeded(
         &config,
         "ws-alpha",
         &put("bottom", "alpha beta, below the cut"),
@@ -411,7 +405,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         &put("oldest", "alpha beta, the oldest"),
     )
     .await;
-    large_rows(&config, "ws-alpha", LARGE_ROWS).await;
+    large_rows(&config, "ws-alpha", "", LARGE_ROWS).await;
     let newest = seeded(
         &config,
         "ws-alpha",
@@ -424,20 +418,11 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         &put("retired", "alpha beta, to retire"),
     )
     .await;
-    let doomed = spec(
-        "alpha-doomed",
-        "DECISION",
-        "alpha beta, to reject",
-        json!({}),
-    );
-    daemon
-        .commit(
-            Path::new(ALPHA_ROOT),
-            "doomed",
-            vec![json!({"op": "insert_decision", "spec": doomed})],
-        )
-        .await;
-    assert!(daemon.first_page(Path::new(ALPHA_ROOT)).await.1);
+    let doomed = insert_decision("alpha-doomed", "alpha beta, to reject", json!({}));
+    daemon.commit(alpha, "doomed", vec![doomed]).await;
+    assert!(daemon.page(alpha, None).await.1);
+    let limits = Arc::new(Mutex::new(Vec::new()));
+    let newer = Arc::new(Mutex::new(None));
     let seam = Between {
         wire: Wire::at(&daemon.fixture.connection_file()),
         daemon: &daemon,
@@ -445,52 +430,53 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
             corrected: [newest.clone(), oldest.clone()],
             retired,
         })),
-        pages: Arc::default(),
+        limits: Arc::clone(&limits),
+        newer: Arc::clone(&newer),
     };
-    let pages = Arc::clone(&seam.pages);
-    let mut gateway = Gateway::with_daemon(config, seam);
-    let handle = handle_of(
-        &gateway
-            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-            .await,
-    );
-    let answer = find(&gateway, &find_request(&handle, "alpha beta", 4)).await;
-    let interrupted = json!({
-        "source": "memory", "outcome": "partial", "gap": "read_interrupted", "freshness": "current",
-    });
+    let mut gateway = Gateway::with_daemon(config, seam).with_clock(start);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let request = find_request(&handle, "alpha beta", 4);
+    let answer = find(&gateway, &request).await;
+    assert_eq!(decoded(&answer), found(vec![], partial("read_interrupted")));
+    let budget = Duration::from_millis(BUDGET_MS.into());
+    assert_eq!(*limits.lock().unwrap(), [budget, budget]);
+
+    // Find returns revision 2 of each corrected chain under its original `object_id`.
+    let newer = newer.lock().unwrap().clone().expect("the writes ran");
+    let settled = find(&gateway, &request).await;
     assert_eq!(
-        decoded(&answer),
+        decoded(&settled),
         found(
-            vec![result(&newest.object_id, 1), result(&oldest.object_id, 1)],
-            interrupted
+            vec![
+                result(&oldest.object_id, 2),
+                result(&newest.object_id, 2),
+                result(&newer.object_id, 1),
+                result(&bottom.object_id, 1),
+            ],
+            complete()
         )
     );
-    assert_eq!(pages.load(Ordering::SeqCst), 2, "the scan read two pages");
 
-    // PC5 over the wire: with one millisecond left, the first page's call gets that millisecond as its limit and
-    // ends unanswered, where a page that ignored the limit would arrive and answer `partial`. A Find whose budget
-    // ended before the call was sent proves nothing, so the case runs until one call is sent.
-    let unavailable = found(
-        vec![],
-        json!({"source": "memory", "outcome": "unavailable"}),
+    // Find uses the remaining 1 ms as the page request limit.
+    let late = Received {
+        at: start() - Duration::from_millis(4_999),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(&request, late).await;
+    assert_eq!(
+        serde_json::to_value(&answer).unwrap(),
+        found(vec![], unavailable())
     );
-    let mut sent = false;
-    for _ in 0..20 {
-        let before = pages.load(Ordering::SeqCst);
-        let late = Received {
-            at: Instant::now() - Duration::from_millis(4_999),
-            ..Received::now()
-        };
-        let answer: FindAnswer = gateway
-            .find(&find_request(&handle, "alpha beta", 4), late)
-            .await;
-        assert_eq!(serde_json::to_value(&answer).unwrap(), unavailable);
-        if pages.load(Ordering::SeqCst) > before {
-            sent = true;
-            break;
-        }
-    }
-    assert!(sent, "no late Find sent its first page");
+    assert_eq!(limits.lock().unwrap()[4..], [Duration::from_millis(1)]);
+
+    let wire = Wire::at(&daemon.fixture.connection_file());
+    let route = wire.open(alpha, "limits").await.expect("route opens");
+    let ids = [newer.object_id.as_str()];
+    assert!(wire.chain(&route, &ids, budget).await.is_ok());
+    assert_eq!(
+        wire.chain(&route, &ids, Duration::ZERO).await,
+        Err(CallFailed::Answered)
+    );
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
@@ -519,15 +505,11 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
         writer: "agent:test",
     };
     let expiring = seeded(&config, "ws-alpha", &expiring).await;
-    let mut gateway = daemon.gateway();
-    let handle = handle_of(
-        &gateway
-            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-            .await,
-    );
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "deploy force push", 1);
     let at = |unix_ms| Received {
-        at: Instant::now(),
+        at: start(),
         unix_ms,
     };
     for (unix_ms, kept) in [(999, &expiring), (1_000, &lasting), (1_999, &lasting)] {
@@ -543,17 +525,141 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
         serde_json::to_value(&answer).unwrap(),
         found(vec![], complete())
     );
-    let nothing = find(&gateway, &find_request(&handle, "nothing matches", 5)).await;
-    assert_eq!(decoded(&nothing), found(vec![], complete()));
+    let nothing = gateway
+        .find(&find_request(&handle, "nothing matches", 5), at(999))
+        .await;
+    assert_eq!(
+        serde_json::to_value(&nothing).unwrap(),
+        found(vec![], complete())
+    );
 
     daemon.fixture.kill();
     let lost = find(&gateway, &request).await;
-    assert_eq!(
-        decoded(&lost),
-        found(
-            vec![],
-            json!({"source": "memory", "outcome": "unavailable"})
-        )
-    );
+    assert_eq!(decoded(&lost), found(vec![], unavailable()));
     gateway.close().await;
+}
+
+/// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
+/// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// Let the whole budget pass while the read of the heads, the Find's last call, is answered.
+    BudgetEndsAtTheHeads,
+    /// Take the `decision` member out of the first page's decision rows.
+    RowWithoutDecision,
+    /// Serve the heads with no labeled mark, as the tip would after the record was verified.
+    HeadsUnlabeled,
+}
+
+/// The fixture daemon's seam with one [`Shape`] laid on its answers, and the clock of the gateway it serves.
+struct Shaped {
+    wire: Wire,
+    shape: Shape,
+    elapsed_ms: Arc<AtomicU64>,
+}
+
+impl Shaped {
+    fn reshaped(&self, body: Vec<u8>, edit: impl Fn(&mut Value)) -> Vec<u8> {
+        let mut page: Value = serde_json::from_slice(&body).unwrap();
+        for row in page["rows"].as_array_mut().unwrap() {
+            edit(row);
+        }
+        serde_json::to_vec(&page).unwrap()
+    }
+}
+
+impl Seam for Shaped {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let heads = matches!(rows, Rows::Objects { .. });
+        let first = matches!(rows, Rows::Tip);
+        let body = self.wire.read(route, rows, limit).await?;
+        Ok(match self.shape {
+            Shape::BudgetEndsAtTheHeads if heads => {
+                self.elapsed_ms
+                    .fetch_add(u64::from(BUDGET_MS), Ordering::SeqCst);
+                body
+            }
+            Shape::RowWithoutDecision if first => self.reshaped(body, |row| {
+                if row["object"]["object_kind"] == "decision" {
+                    row.as_object_mut().unwrap().remove("decision");
+                }
+            }),
+            Shape::HeadsUnlabeled if heads => {
+                self.reshaped(body, |row| row["labeled"] = json!(false))
+            }
+            _ => body,
+        })
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// The answer of one Find for `alpha` at limit 1 over a store of one seeded memory, through a seam of `shape`, or
+/// of the plain wire where `shape` is `None`.
+async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
+    let elapsed_ms = Arc::new(AtomicU64::new(0));
+    let clock = Arc::clone(&elapsed_ms);
+    let seam = Shaped {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        shape: shape.unwrap_or(Shape::HeadsUnlabeled),
+        elapsed_ms,
+    };
+    let now = move || start() + Duration::from_millis(clock.load(Ordering::SeqCst));
+    let answer = if shape.is_some() {
+        let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(now);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        find(&gateway, &find_request(&handle, "alpha", 1)).await
+    } else {
+        let mut gateway = frozen(daemon);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        find(&gateway, &find_request(&handle, "alpha", 1)).await
+    };
+    decoded(&answer)
+}
+
+/// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
+/// budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
+/// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
+/// serves with no labeled mark gives a result with no label. The plain wire answers the seeded memory, labeled
+/// `inferred`, with `complete`.
+#[tokio::test]
+async fn the_answer_follows_the_budget_the_page_and_the_tip() {
+    let daemon = Daemon::start().await;
+    let memory = seeded(
+        &daemon.config(),
+        "ws-alpha",
+        &put("alpha", "alpha, the one memory"),
+    )
+    .await;
+    let plain = shaped_find(&daemon, None).await;
+    assert_eq!(plain, found(vec![result(&memory.object_id, 1)], complete()));
+
+    let late = shaped_find(&daemon, Some(Shape::BudgetEndsAtTheHeads)).await;
+    assert_eq!(late, found(vec![], partial("deadline")));
+
+    let broken = shaped_find(&daemon, Some(Shape::RowWithoutDecision)).await;
+    assert_eq!(broken, found(vec![], unavailable()));
+
+    let unlabeled = shaped_find(&daemon, Some(Shape::HeadsUnlabeled)).await;
+    let mut bare = result(&memory.object_id, 1);
+    bare.as_object_mut().unwrap().remove("label");
+    assert_eq!(unlabeled, found(vec![bare], complete()));
 }

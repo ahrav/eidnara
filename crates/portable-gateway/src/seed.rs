@@ -8,9 +8,9 @@ use portable_contract::{BindRequest, MAX_REVISION, Refusal};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::GatewayConfig;
 use crate::identity::tagged_digest;
 use crate::route::{self, Failure, Route, Wire};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -18,9 +18,6 @@ const PRODUCER: &str = "plugin";
 /// The source kind of a seeded retirement, and of every memory [`SeedMemory::tool`] names, as the memory tool
 /// writes.
 const SOURCE_KIND: &str = "assistant";
-
-/// The kernel domain of every memory the tool writes.
-const DOMAIN: &str = "memory";
 
 /// The lineage every memory the tool writes names.
 const LINEAGE: &str = "eidnara_memory";
@@ -239,7 +236,7 @@ fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Writte
     let spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
-        "domain_id": DOMAIN,
+        "domain_id": MEMORY_DOMAIN,
         "decision_kind": memory.category,
         "payload": {"summary": memory.summary, "rationale": memory.rationale},
         "source_id": memory.lineage,
@@ -278,7 +275,7 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
             Failure::Unknown(code) => SeedError::Unknown(code),
         })?;
     let state = &answer["state"];
-    if state["kind"] == "available" {
+    if state["kind"] == AVAILABLE {
         return Ok(());
     }
     let word = |field: &str| state[field].as_str().unwrap_or("none").to_owned();
