@@ -1828,13 +1828,7 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, not_available.clone())],
         vec![chain(0, chains(&["a", "b"]))],
         vec![resolved(), lost(Kind::Heads)],
-        vec![
-            resolved(),
-            Step {
-                asks: None,
-                ..heads_failed()
-            },
-        ],
+        vec![resolved(), heads_failed()],
         vec![
             resolved(),
             Step {

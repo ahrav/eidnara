@@ -302,10 +302,9 @@ impl Provider for Library {
             let held = 1 + store.bound.len() as u64;
             runtime.block_on(store.daemon.await_live_connections(held));
         }
-        let name = gateway;
-        let answer = runtime.block_on(store.gateway(name).bind(&request));
+        let answer = runtime.block_on(store.gateway(gateway).bind(&request));
         if matches!(answer.body, BindBody::Bound { .. }) {
-            store.bound.insert(name.to_owned());
+            store.bound.insert(gateway.to_owned());
         }
         Ok(answer)
     }

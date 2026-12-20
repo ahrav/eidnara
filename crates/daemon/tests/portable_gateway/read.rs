@@ -634,7 +634,6 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
     };
     daemon.await_live_connections(1).await;
     let narrow_handle = handle_of(&narrow.bind(&find_only).await);
-    daemon.await_live_connections(2).await;
     let mut gateway = Gateway::with_daemon(config, counting());
     let handle = handle_of(
         &gateway
