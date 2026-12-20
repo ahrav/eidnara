@@ -8,11 +8,12 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
+use crate::answer::{Members, Shape, known_members};
 use crate::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest,
-    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_answer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
+    ReadAnswer, ReadRequest, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -104,12 +105,13 @@ impl Canceller {
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
 /// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
-/// and every later request answers `unavailable`. Once the client knows of the end, by the latch its threads set
-/// or by its own end of the gateway, it hands no line to its writer, and the writer writes no line it takes from
-/// then on; a write that had passed the writer's check before the end is in flight and may still reach the
-/// gateway, and an answer to a line already handed over is still delivered. The caller keeps the other client
-/// rules: at most three follows of `changed` for one Read of its own, whatever keys the answers name, and no
-/// field of a later build that Bind did not list.
+/// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
+/// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
+/// line to its writer, and a line handed over between that read and the latch's setting is dropped by the writer,
+/// which reads the latch before each write; a write that had passed the writer's check before the latch was set is
+/// in flight and may still reach the gateway, and an answer to a line already handed over is still delivered. The
+/// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
+/// the answers name, and no field of a later build that Bind did not list.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
@@ -136,7 +138,8 @@ pub struct Client {
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
     /// end it sends, by the reader when it reads a last line with no newline, ahead of that line, and by the client
     /// when it ends the gateway. The client reads it before it hands a line to the writer, the writer before each
-    /// write, and the reader's discard of a long line before its reads.
+    /// write, the reader before each line it starts to read, and the reader's discard of a long line before its
+    /// reads.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -152,6 +155,8 @@ pub struct Client {
 /// How a request ended inside the client.
 enum Outcome<T> {
     Answer(T),
+    /// A Bind's answer bound a version the Bind did not offer.
+    Unoffered,
     Late,
     Cancelled,
     /// The gateway ended while the request was pending.
@@ -249,19 +254,17 @@ impl Client {
     /// [`BindReply::UnofferedVersion`] and ends the gateway.
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
         next_request(&mut request.request_id);
-        let offered = request.versions.clone();
-        match self.exchange(&Request::Bind(request), wait) {
-            Outcome::Answer(BindAnswer {
-                body: BindBody::Bound { version, .. },
-                ..
-            }) if !offered.contains(&version) => {
-                self.end();
-                BindReply::UnofferedVersion
-            }
+        // The offer is checked against this request's own list, in `unoffered`, ahead of the typed decode.
+        let request = Request::Bind(request);
+        match self.exchange(&request, wait) {
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
                 self.end();
                 BindReply::NoAnswer
+            }
+            Outcome::Unoffered => {
+                self.end();
+                BindReply::UnofferedVersion
             }
             Outcome::Closed => BindReply::Unavailable,
         }
@@ -306,7 +309,11 @@ impl Client {
         } else if self.is_cancelled(taken) {
             Outcome::Cancelled
         } else if let Some(line) = encode(request) {
-            self.answer(taken, request.request_id(), wait, line, called_at)
+            let offer = match request {
+                Request::Bind(bind) => Some(bind.versions.as_slice()),
+                Request::Find(_) | Request::Read(_) => None,
+            };
+            self.answer(taken, request.request_id(), offer, wait, line, called_at)
         } else {
             let refusal =
                 json!({"request_id": request.request_id(), "refusal": "malformed_request"});
@@ -328,11 +335,13 @@ impl Client {
     /// Hands `line` to the writer once it holds no earlier line and the latch shows no end, then reads events until an answer to the request,
     /// a cancel, the end of the output, or `wait` from the hand-off. Every other line is discarded. A line still
     /// held when `wait` from the call ends is never written, and no answer is taken for it. A wait longer than the
-    /// clock can count has no bound.
+    /// clock can count has no bound. With a Bind's `offer`, a line that binds the request to a version outside it
+    /// ends the wait ahead of its typed decode, as [`unoffered`] reads it.
     fn answer<T: Paired>(
         &mut self,
         taken: u64,
         request_id: &str,
+        offer: Option<&[u32]>,
         wait: Duration,
         line: Vec<u8>,
         called_at: Instant,
@@ -400,10 +409,16 @@ impl Client {
             }
             // An answer pairs only with a request whose line the writer has taken.
             if held.is_none()
-                && let Some(answer) = answer.and_then(|answer| decode_answer::<T>(&answer))
-                && answer.request_id() == Some(request_id)
+                && let Some(answer) = answer
             {
-                return Outcome::Answer(answer);
+                if offer.is_some_and(|offer| unoffered(&answer, request_id, offer)) {
+                    return Outcome::Unoffered;
+                }
+                if let Some(answer) = decode_answer::<T>(&answer)
+                    && answer.request_id() == Some(request_id)
+                {
+                    return Outcome::Answer(answer);
+                }
             }
         }
     }
@@ -474,8 +489,46 @@ fn next_request(request_id: &mut String) {
 fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
     match outcome {
         Outcome::Answer(answer) => Reply::Answer(answer),
-        Outcome::Late | Outcome::Cancelled | Outcome::Ended | Outcome::Closed => Reply::Unavailable,
+        Outcome::Unoffered
+        | Outcome::Late
+        | Outcome::Cancelled
+        | Outcome::Ended
+        | Outcome::Closed => Reply::Unavailable,
     }
+}
+
+/// The members of a Bind's answer that keep their names, types and meanings in every version.
+const STABLE: &[(&str, Shape)] = &[
+    ("request_id", Shape::Scalar),
+    ("refusal", Shape::Scalar),
+    ("version", Shape::Plain),
+];
+
+/// Whether `line` binds the Bind `request_id` to a version `offer` does not list, read from the members that
+/// keep their meaning in every version ahead of the rest of the line, under the decoder's framing and its rule on
+/// a member that appears twice: a line under `request_id` that holds no `refusal` and a whole number `version`
+/// outside `offer`. A line that holds `refusal` is a refusal whatever version stands beside it, and every other
+/// line is left to the typed decode.
+fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
+        return false;
+    }
+    let Some(Members(entries)) = std::str::from_utf8(line)
+        .ok()
+        .and_then(|text| serde_json::from_str(text).ok())
+    else {
+        return false;
+    };
+    let Some(stable) = known_members(entries, STABLE) else {
+        return false;
+    };
+    !stable.contains_key("refusal")
+        && stable.get("request_id").and_then(Value::as_str) == Some(request_id)
+        && stable
+            .get("version")
+            .and_then(Value::as_u64)
+            .is_some_and(|version| !offer.iter().any(|&offered| u64::from(offered) == version))
 }
 
 /// The line of a request within its ranges and the line bound, with its newline; `None` for a request the
@@ -523,9 +576,13 @@ impl Drop for EndOnExit {
 /// Sends each line of `reader` that holds at most [`MAX_LINE_BYTES`] with its newline, and a last line that holds
 /// no newline under the same bound, until the end of the output or a read error; the latch is set before that last
 /// line is sent. The rest of a longer line is discarded unkept, and the discard stops when the client has ended.
+/// Each new line's read starts only while the latch shows no end.
 fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     loop {
+        if events.1.load(Ordering::SeqCst) {
+            return;
+        }
         let mut line = Vec::new();
         match reader.by_ref().take(bound).read_until(b'\n', &mut line) {
             Ok(0) | Err(_) => return,
@@ -700,6 +757,22 @@ mod tests {
         assert!(matches!(events.try_recv(), Ok(Event::End)));
     }
 
+    /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
+    #[test]
+    fn the_reader_starts_no_line_behind_the_latch() {
+        let closed = Arc::new(AtomicBool::new(true));
+        let mut source = LatchOnLineEnd {
+            chunks: [b"next\n".to_vec()].into(),
+            served: 0,
+            closed: Arc::clone(&closed),
+            behind_latch: 0,
+        };
+        let (sender, events) = mpsc::sync_channel(4);
+        read_lines(&mut source, &EndOnExit(sender, closed));
+        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
     /// A client over channels the test holds, with no request taken up yet and the writer busy or not.
     fn bare_client(writing: bool) -> (Client, SyncSender<Event>, Receiver<Vec<u8>>) {
         let (wake, events) = mpsc::sync_channel(1);
@@ -732,6 +805,7 @@ mod tests {
         let outcome = client.answer::<ReadAnswer>(
             1,
             "c7",
+            None,
             Duration::from_millis(200),
             b"x\n".to_vec(),
             Instant::now(),
@@ -831,8 +905,14 @@ mod tests {
     #[test]
     fn a_line_with_no_wait_on_an_idle_writer_is_handed_over() {
         let (mut client, _wake, queue) = bare_client(false);
-        let outcome =
-            client.answer::<ReadAnswer>(1, "c7", Duration::ZERO, b"x\n".to_vec(), Instant::now());
+        let outcome = client.answer::<ReadAnswer>(
+            1,
+            "c7",
+            None,
+            Duration::ZERO,
+            b"x\n".to_vec(),
+            Instant::now(),
+        );
         assert!(matches!(outcome, Outcome::Late));
         assert_eq!(queue.try_recv().unwrap(), b"x\n");
     }
@@ -856,6 +936,7 @@ mod tests {
         let outcome = client.answer::<ReadAnswer>(
             1,
             "c7",
+            None,
             Duration::from_secs(2),
             b"x\n".to_vec(),
             Instant::now(),
@@ -885,6 +966,7 @@ mod tests {
         let outcome = client.answer::<ReadAnswer>(
             2,
             "c8",
+            None,
             Duration::from_secs(5),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1029,6 +1111,7 @@ mod tests {
             let outcome = client.answer::<ReadAnswer>(
                 1,
                 "c7",
+                None,
                 Duration::from_secs(5),
                 b"x\n".to_vec(),
                 called_at,
@@ -1064,6 +1147,7 @@ mod tests {
             let outcome = client.answer::<ReadAnswer>(
                 1,
                 "c7",
+                None,
                 Duration::from_millis(200),
                 b"x\n".to_vec(),
                 called_at,
@@ -1101,6 +1185,7 @@ mod tests {
         let outcome = client.answer::<ReadAnswer>(
             1,
             "c7",
+            None,
             Duration::from_millis(200),
             b"x\n".to_vec(),
             Instant::now(),

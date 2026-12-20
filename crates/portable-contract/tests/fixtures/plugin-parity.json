@@ -159,6 +159,9 @@
     {"name": "the query is lowered before it is split, so the dot of a dotted capital I splits the term off", "query": "\u0130stanbul", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "stanbul", "rationale": ""}],
       "ids": ["mem_00000000000000000000000000000001"]},
+    {"name": "a query of one letter beyond the BMP is one term of two UTF-16 units, lowered before it is matched", "query": "\ud801\udc00", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "the \ud801\udc28 row", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000001"]},
     {"name": "a rejected approach is left out at its instant and served one millisecond before it", "query": "deploy", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 9, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 2000", "rationale": ""},
       {"id": "mem_00000000000000000000000000000002", "seq": 1, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: rebase\nRejection reason: rewrites history\nExpires at: 2001", "rationale": ""}],

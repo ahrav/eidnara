@@ -151,9 +151,13 @@ fn the_term_class() {
     for range in class["ranges"].as_array().expect("ranges is a list") {
         for point in code_points(range) {
             let character = char::from_u32(point).expect("a listed code point is a character");
-            let terms = query_terms(&format!("a{character}b"));
-            let whole = terms.len() == 1 && terms[0].starts_with('a') && terms[0].ends_with('b');
-            assert!(whole, "U+{point:04X} splits the word: {terms:?}");
+            let probe = format!("a{character}b");
+            let terms = query_terms(&probe);
+            assert_eq!(
+                terms,
+                [probe.to_lowercase()],
+                "U+{point:04X} splits the word"
+            );
             count += 1;
         }
     }

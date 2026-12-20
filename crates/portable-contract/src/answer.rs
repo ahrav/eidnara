@@ -56,7 +56,7 @@ pub trait Sealed {
 }
 
 /// The members of an object that a decoder reads, each with its shape.
-type Fields = &'static [(&'static str, Shape)];
+pub(crate) type Fields = &'static [(&'static str, Shape)];
 
 /// `Scalar` covers JSON strings, numbers, booleans, and `null`; `Plain` is a scalar defined as a number or a
 /// boolean, where a string is no value whatever it holds.
@@ -140,7 +140,10 @@ impl Sealed for ReadAnswer {
 }
 
 /// Keeps the members that `members` names, each as its shape reads it; `None` where one appears twice.
-fn known_members(entries: Vec<(String, &RawValue)>, members: Fields) -> Option<Map<String, Value>> {
+pub(crate) fn known_members(
+    entries: Vec<(String, &RawValue)>,
+    members: Fields,
+) -> Option<Map<String, Value>> {
     let mut object = Map::new();
     for (name, value) in entries {
         let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
@@ -181,7 +184,7 @@ fn known_value(text: &str, shape: &Shape) -> Option<Value> {
     }
 }
 
-struct Members<'a>(Vec<(String, &'a RawValue)>);
+pub(crate) struct Members<'a>(pub(crate) Vec<(String, &'a RawValue)>);
 
 impl<'de> Deserialize<'de> for Members<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
