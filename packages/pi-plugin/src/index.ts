@@ -947,9 +947,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (typing.unwritten.length > MAX_PAIRED_ENTRIES) typing.unwritten.shift();
     }
     /**
-     * Pairs each user entry appended since the last read once: with a waiting event whose text
-     * the entry stores, else with the oldest waiting event, in both cases one not later than the
-     * entry; an entry whose time does not parse pairs with no event. An entry no event pairs with
+     * Pairs as many user entries appended since the last read as the waiting events allow, each
+     * once and with an event not later than the entry: an entry takes an event whose text it
+     * stores where the pairing allows, else the oldest one; an entry whose time does not parse
+     * pairs with no event. An entry no event pairs with
      * offers its stored text. Where an entry's offer is not its stored text, a custom entry
      * beside it records the typed text, or no text for an extension's message, so that a later
      * read in any process offers the same. Returns the entries paired, in branch order.
@@ -970,24 +971,44 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const pair = (entry: SessionMessageEntry, sameText: boolean): boolean => {
+        const holder = new Map<TypingEvent, SessionMessageEntry>();
+        // Kuhn's augmenting path: an entry takes a free event, or one whose holder moves to another.
+        // Within each group, choosing a free event preserves existing pairings.
+        const assign = (entry: SessionMessageEntry, seen: Set<TypingEvent>): boolean => {
             const appended = Date.parse(entry.timestamp);
             const stored = piMessageText(entry.message as { content?: unknown });
-            const index = typing.waiting.findIndex(
-                (input) => input.at <= appended && (!sameText || input.text === stored),
-            );
-            const input = typing.waiting[index];
-            if (!input) return false;
-            const offer = input.typed ? input.text : null;
-            typing.waiting.splice(index, 1);
-            typing.paired.set(entry.id, offer);
-            if (offer !== stored) writeTypedRecord(typing, piTypedRecordData(entry.id, offer));
-            return true;
+            const eligible = typing.waiting.filter((input) => input.at <= appended);
+            const same = eligible.filter((input) => input.text === stored);
+            for (const group of [same, eligible.filter((input) => input.text !== stored)]) {
+                const free = group.find((input) => !holder.has(input) && !seen.has(input));
+                if (free) {
+                    seen.add(free);
+                    holder.set(free, entry);
+                    return true;
+                }
+                for (const input of group) {
+                    if (seen.has(input)) continue;
+                    seen.add(input);
+                    const other = holder.get(input);
+                    if (other && assign(other, seen)) {
+                        holder.set(input, entry);
+                        return true;
+                    }
+                }
+            }
+            return false;
         };
-        // An entry that stores an event's text takes that event before the others take the oldest.
-        const rest: SessionMessageEntry[] = [];
-        for (const entry of users) if (!pair(entry, true)) rest.push(entry);
-        for (const entry of rest) pair(entry, false);
+        for (const entry of users) assign(entry, new Set());
+        const pairedTo = new Map([...holder].map(([input, entry]) => [entry, input]));
+        for (const entry of users) {
+            const input = pairedTo.get(entry);
+            if (!input) continue;
+            const offer = input.typed ? input.text : null;
+            typing.waiting.splice(typing.waiting.indexOf(input), 1);
+            typing.paired.set(entry.id, offer);
+            const stored = piMessageText(entry.message as { content?: unknown });
+            if (offer !== stored) writeTypedRecord(typing, piTypedRecordData(entry.id, offer));
+        }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
     }

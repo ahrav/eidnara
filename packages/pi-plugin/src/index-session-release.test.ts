@@ -634,6 +634,84 @@ describe("Pi daemon transport across runtime teardown", () => {
         ]);
     });
 
+    it("leaves an earlier expanded entry its event when a later entry stores the same text", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/release", source: "interactive" }, ctx);
+            await Bun.sleep(3);
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await Bun.sleep(3);
+            await input({ type: "input", text: "/release", source: "extension" }, ctx);
+            await Bun.sleep(3);
+            branch.push(userEntry("sent", "/release"));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "expanded", role: "user", text: "/release" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an entry by its stored text only with an event not later than the entry", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "Other.", source: "interactive" }, ctx);
+            await Bun.sleep(3);
+            branch.push(userEntry("unprompted", "/deploy"));
+            await Bun.sleep(3);
+            await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
+            await Bun.sleep(3);
+            branch.push(
+                userEntry("expanded", "Deploy from main every Friday."),
+                userEntry("other", "Other."),
+            );
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const users = offered.filter(({ role }) => role === "user");
+            expect(users.filter(({ id }) => id === "expanded")).toEqual([
+                { id: "expanded", role: "user", text: "/deploy" },
+            ]);
+            expect(users.filter(({ text }) => text.startsWith("Deploy from main"))).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an extension's entry with its own event where a later expanded entry stores its text", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/sync", source: "extension" }, ctx);
+            await Bun.sleep(3);
+            branch.push(userEntry("sent", "/sync"));
+            await Bun.sleep(3);
+            await input({ type: "input", text: "/mirror", source: "interactive" }, ctx);
+            await Bun.sleep(3);
+            // The template `/mirror` expands to the extension's line.
+            branch.push(userEntry("expanded", "/sync"));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "expanded", role: "user", text: "/mirror" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("records the typed text beside the entry, so a new extension reading the stored branch offers it", async () => {
         const typed = "/release v2";
         const body = "Cut the release branch from main on Tuesday.";
