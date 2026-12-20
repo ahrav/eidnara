@@ -8,24 +8,25 @@
 //! holds outlives the process.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::Read as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, SERVED_VERSIONS, Scope, SourceReport,
+    FindRequest, FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
     choose_version, decode_request, expired, query_terms, rank,
 };
 
+use crate::case::MEMORY_SOURCE;
 use crate::provider::{
-    MEMORY_SOURCE, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
-/// A source served from derived state: a copy of the workspace's memory that Find searches. While a case holds the
-/// copy behind the records, it answers `stale` to a binding whose own records the copy no longer matches.
+/// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
+/// holds the copy behind the records, each Find that reads a record compares the binding's own visible records
+/// with the copy and answers `stale` where they differ; a copied record the binding may no longer see is no
+/// result. A Find with no term reads no record and answers `current`.
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// The rows of a binding's memory one Find reads, unless the case sets its own bound.
@@ -35,12 +36,14 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
 
-/// The base of the revisions the provider gives.
-const REVISION_BASE: u64 = 100_003;
-/// The difference between the revisions that two consecutive values of the store's count give.
+/// The revision a put gives a memory.
+const FIRST_REVISION: u64 = 100_003;
+/// What each correction adds to the memory's revision.
 const REVISION_STEP: u64 = 7;
 
 /// The scripted provider. A fresh store opens for each case, and each gateway holds at most one binding.
+/// Keys and handles are drawn from `getrandom`, and where the operating system's random source fails, a put or
+/// a Bind returns a `ProviderError`, a Bind leaves the gateway unbound, and the case fails.
 #[derive(Debug)]
 pub struct ScriptedProvider {
     capabilities: Vec<Capability>,
@@ -58,8 +61,12 @@ enum Owner {
 struct Row {
     owner: Owner,
     key: String,
-    /// The store gives revisions in increasing order, so a higher revision is also a newer row.
     revision: u64,
+    /// The store-wide sequence number of the row's latest write. It orders recency in the ranking alone, and no
+    /// answer carries it, so a write to a memory with another owner shifts no key, revision or answer of a
+    /// binding. Workspaces mapped to one project share its memory, so the owner and not the workspace keeps
+    /// two memories apart.
+    written: u64,
     memory: Memory,
     live: bool,
 }
@@ -78,8 +85,8 @@ struct Store {
     /// The directories a workspace statement made exist.
     directories: HashSet<String>,
     rows: Vec<Row>,
-    /// How many keys and revisions the store has given.
-    given: u64,
+    /// How many puts and corrections the store has applied.
+    writes: u64,
     gateways: HashMap<String, Binding>,
     unavailable: bool,
     /// The rows as the derived state holds them while it is behind.
@@ -134,18 +141,19 @@ impl ScriptedProvider {
             && self.lists(source, operation)
     }
 
-    /// The next value of the store's count, which keys and revisions share so that each skips numbers.
-    fn give(&mut self) -> u64 {
-        self.store.given += 1;
-        self.store.given
-    }
-
-    fn revision(&mut self) -> u64 {
-        REVISION_BASE + REVISION_STEP * self.give()
+    fn write(&mut self) -> u64 {
+        self.store.writes += 1;
+        self.store.writes
     }
 
     /// The source's coverage, and the binding's rows of the source read up to the scan bound.
     fn scan(&self, binding: &Binding, source: &str, query: &str) -> (Coverage, Vec<&Row>) {
+        // A query with no term matches nothing, so the scan reads no row and compares none: the report is
+        // `complete` and `current`, also for a copy that is behind.
+        if query_terms(query).is_empty() {
+            let freshness = Freshness::Current;
+            return (Coverage::Complete { freshness }, Vec::new());
+        }
         let behind = self
             .store
             .behind
@@ -163,21 +171,21 @@ impl ScriptedProvider {
         } else {
             Freshness::Current
         };
-        // A query with no term matches nothing, so the scan reads no row.
-        if query_terms(query).is_empty() {
-            return (Coverage::Complete { freshness }, Vec::new());
-        }
         if self.store.unavailable {
             return (Coverage::Unavailable, Vec::new());
         }
         // A copy behind its records still never returns a record hidden since it was taken.
-        let now_visible: HashSet<&str> = (self.store.rows.iter())
-            .filter(|row| row.visible_to(&binding.owner))
-            .map(|row| row.key.as_str())
-            .collect();
+        let now_visible: Option<HashSet<&str>> = behind.map(|_| {
+            (self.store.rows.iter())
+                .filter(|row| row.visible_to(&binding.owner))
+                .map(|row| row.key.as_str())
+                .collect()
+        });
         let rows = behind.unwrap_or(&self.store.rows);
-        let mut visible = (rows.iter())
-            .filter(|row| row.visible_to(&binding.owner) && now_visible.contains(row.key.as_str()));
+        let mut visible = rows.iter().filter(|row| {
+            row.visible_to(&binding.owner)
+                && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
+        });
         let read = visible.by_ref().take(self.store.scan_bound).collect();
         let coverage = if visible.next().is_some() {
             Coverage::Partial {
@@ -225,9 +233,12 @@ impl Row {
     }
 }
 
-/// The request the line decodes to, or the request id a refusal echoes.
-fn decode(line: &[u8]) -> Result<Request, Option<String>> {
-    decode_request(line).map_err(|Malformed { request_id }| request_id)
+/// An outer `None` means the line decoded. For a malformed line, the inner `Option` carries the request id when
+/// the line yielded one.
+fn malformed(line: &[u8]) -> Option<Option<String>> {
+    decode_request(line)
+        .err()
+        .map(|Malformed { request_id }| request_id)
 }
 
 impl Owner {
@@ -250,11 +261,9 @@ impl Store {
     }
 }
 
-/// 256 bits drawn from the operating system's random source, the Unix random device, independent of Bind's
-/// inputs, written as 64 hexadecimal digits.
-fn random_handle() -> Result<String, ProviderError> {
+fn random_hex() -> Result<String, ProviderError> {
     let mut bits = [0_u8; 32];
-    (File::open("/dev/urandom").and_then(|mut source| source.read_exact(&mut bits)))
+    getrandom::getrandom(&mut bits)
         .map_err(|error| ProviderError(format!("the random source failed: {error}")))?;
     Ok(bits.iter().map(|byte| format!("{byte:02x}")).collect())
 }
@@ -294,16 +303,24 @@ impl Provider for ScriptedProvider {
             Statement::Put { workspace, memory } => {
                 let owner = (self.store.owners.get(workspace).cloned())
                     .ok_or_else(|| ProviderError(format!("no statement names {workspace:?}")))?;
-                let key = format!("scripted/{}", self.give());
-                let revision = self.revision();
+                // Key generation is independent of write order.
+                let key = format!("scripted/{}", random_hex()?);
+                if self.store.rows.iter().any(|row| row.key == key) {
+                    return Err(ProviderError("the random source repeated a key".into()));
+                }
+                let written = self.write();
                 self.store.rows.push(Row {
                     owner,
                     key: key.clone(),
-                    revision,
+                    revision: FIRST_REVISION,
+                    written,
                     memory: memory.clone(),
                     live: true,
                 });
-                Ok(Some(Stored { key, revision }))
+                Ok(Some(Stored {
+                    key,
+                    revision: FIRST_REVISION,
+                }))
             }
             Statement::Correct {
                 key,
@@ -311,9 +328,14 @@ impl Provider for ScriptedProvider {
                 summary,
                 rationale,
             } => {
-                let corrected = self.revision();
+                let corrected = (self.row(key, *revision)?.revision)
+                    .checked_add(REVISION_STEP)
+                    .filter(|corrected| *corrected <= MAX_REVISION)
+                    .ok_or_else(|| ProviderError(format!("{key:?} has no revision left")))?;
+                let written = self.write();
                 let row = self.row(key, *revision)?;
                 row.revision = corrected;
+                row.written = written;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
                 Ok(Some(Stored {
@@ -350,21 +372,14 @@ impl Provider for ScriptedProvider {
         gateway: &str,
         sent: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
-        let request = match decode(&sent.line()) {
-            Ok(Request::Bind(request)) => request,
-            Ok(_) => {
-                return Err(ProviderError(
-                    "a Bind line decoded as another request".into(),
-                ));
-            }
-            Err(request_id) => {
-                let body = BindBody::Refused {
-                    refusal: Refusal::MalformedRequest,
-                    versions: None,
-                };
-                return Ok(BindAnswer { request_id, body });
-            }
-        };
+        if let Some(request_id) = malformed(&sent.line()) {
+            let body = BindBody::Refused {
+                refusal: Refusal::MalformedRequest,
+                versions: None,
+            };
+            return Ok(BindAnswer { request_id, body });
+        }
+        let request = sent.request.clone();
         let request_id = Some(request.request_id.clone());
         let refused = |refusal, versions| {
             let body = BindBody::Refused { refusal, versions };
@@ -392,7 +407,7 @@ impl Provider for ScriptedProvider {
         if self.store.unavailable {
             return refused(Refusal::DaemonUnreachable, None);
         }
-        let handle = random_handle()?;
+        let handle = random_hex()?;
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -424,18 +439,13 @@ impl Provider for ScriptedProvider {
             };
             Ok(FindAnswer { request_id, body })
         };
-        let request = match decode(&sent.line()) {
-            Ok(Request::Find(request)) => request,
-            Ok(_) => {
-                return Err(ProviderError(
-                    "a Find line decoded as another request".into(),
-                ));
-            }
-            Err(request_id) => return refused(request_id),
-        };
+        if let Some(request_id) = malformed(&sent.line()) {
+            return refused(request_id);
+        }
+        let request = &sent.request;
         // No source of this provider takes candidates, so the ranges step refuses them before the handle.
         if request.candidates.is_some() {
-            return refused(Some(request.request_id));
+            return refused(Some(request.request_id.clone()));
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
@@ -468,7 +478,7 @@ impl Provider for ScriptedProvider {
         let entries: Vec<RankEntry<'_>> = (scanned.iter().zip(&texts))
             .map(|((_, row), text)| RankEntry {
                 text,
-                recency: row.revision,
+                recency: row.written,
                 id: row.key.as_bytes(),
             })
             .collect();
@@ -486,7 +496,7 @@ impl Provider for ScriptedProvider {
             .collect();
         let body = FindBody::Found { results, sources };
         Ok(FindAnswer {
-            request_id: Some(request.request_id),
+            request_id: Some(request.request_id.clone()),
             body,
         })
     }
@@ -496,20 +506,13 @@ impl Provider for ScriptedProvider {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let request = match decode(&sent.line()) {
-            Ok(Request::Read(request)) => request,
-            Ok(_) => {
-                return Err(ProviderError(
-                    "a Read line decoded as another request".into(),
-                ));
-            }
-            Err(request_id) => {
-                let body = ReadBody::Refused {
-                    refusal: Refusal::MalformedRequest,
-                };
-                return Ok(ReadAnswer { request_id, body });
-            }
-        };
+        if let Some(request_id) = malformed(&sent.line()) {
+            let body = ReadBody::Refused {
+                refusal: Refusal::MalformedRequest,
+            };
+            return Ok(ReadAnswer { request_id, body });
+        }
+        let request = &sent.request;
         // `denied` is decided from the binding alone, before any row is looked at.
         let binding = self
             .binding(gateway, &request.handle)
@@ -540,7 +543,7 @@ impl Provider for ScriptedProvider {
             }
         };
         Ok(ReadAnswer {
-            request_id: Some(request.request_id),
+            request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
         })
     }

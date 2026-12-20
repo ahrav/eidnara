@@ -19,6 +19,12 @@
       "includes": ["kept"],
       "excludes": ["gone"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["gone"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}}
   ]
 }
