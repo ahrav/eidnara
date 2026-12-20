@@ -340,3 +340,102 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
 }
+
+/// Outside seat h05 (attack, review), on the row total as a walk's one bound:
+/// `usize::MAX` hops stand for a walk with no hop bound.
+///
+/// A history of the shapes the product's writers leave: `m1` and `m2` merged
+/// into `c0`, `c0` corrected 1,030 times up to the head, past the 1,024 hops
+/// of the route, and five rows folded into the head by later commits. Every
+/// registry row a walk reads is charged, so each id resolves at its hand
+/// count of rows and answers `unresolved` with one row less. With `L` links
+/// and `F` folds, the head's backward walk reads `F + 1` link rows and a load
+/// at the head, a link row and a load at each of the `L - 1` members below
+/// it, and two link rows and two loads at `c0`, whose two predecessors end
+/// it: `2L + F + 4`. The head reads that alone; `c0` reads `L` loads forward
+/// and four rows back before it; `m1` reads `L + 1` loads forward and no row
+/// back; a folded row reads one load forward and no row back.
+#[test]
+fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_rows() {
+    const LINKS: usize = 1_030;
+    const FOLDS: usize = 5;
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("m1", 1, scope);
+    fixture.insert("m2", 2, scope);
+    fixture.write("merge", |envelope| {
+        envelope.correct_decision("m1", spec("c0", 3, scope))?;
+        envelope.correct_decision("m2", spec("c0", 3, scope))?;
+        Ok(())
+    });
+    for link in 1..=LINKS {
+        let (replaced, successor) = (format!("c{}", link - 1), format!("c{link}"));
+        fixture.correct(&replaced, &successor, 3 + link as i64, scope);
+    }
+    let head = format!("c{LINKS}");
+    let revision = 3 + LINKS as i64;
+    for fold in 0..FOLDS {
+        let folded = format!("f{fold}");
+        fixture.insert(&folded, 1, scope);
+        fixture.correct(&folded, &head, revision, scope);
+    }
+    let back_from_head = 2 * LINKS + FOLDS + 4;
+    for (id, first_id, rows) in [
+        (head.as_str(), "c0", back_from_head),
+        ("c0", "c0", LINKS + 4 + back_from_head),
+        ("m1", "m1", LINKS + 1 + back_from_head),
+        ("f0", "f0", 1 + back_from_head),
+    ] {
+        assert_eq!(
+            fixture.lookup(&[id], usize::MAX, rows),
+            [resolved(first_id, &head, "c0", revision)],
+            "{id} at {rows} rows"
+        );
+        assert_eq!(
+            fixture.lookup(&[id], usize::MAX, rows - 1),
+            [ChainEntry::Unresolved],
+            "{id} at {} rows",
+            rows - 1
+        );
+    }
+}
+
+/// Outside seat h05 (attack, review), on the row total as a walk's one bound.
+///
+/// No writer of the Kernel links two rows in a ring: a link is written once,
+/// when its row is invalidated, to a row that is live then, so no row is
+/// linked to after it has a link of its own. The backward walk cannot meet a
+/// ring on any store the schema admits, since it steps to a row invalidated at
+/// the current row's creating commit and the registry holds each row's
+/// creating commit below its invalidating one. A ring of two live rows
+/// written past the Kernel's writers still ends the forward walk: each hop
+/// spends a row, so the walk stops at the total, here and with no hop bound.
+#[test]
+fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("a", 1, scope);
+    fixture.insert("b", 2, scope);
+    fixture.insert("s", 3, scope);
+    let registry =
+        rusqlite::Connection::open(fixture._dir.path().join("kernel").join("kernel.sqlite"))
+            .unwrap();
+    for (row, link) in [("a", "b"), ("b", "a")] {
+        let changed = registry
+            .execute(
+                "UPDATE object_registry SET superseded_by=?1 WHERE object_id=?2",
+                [link, row],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+    }
+    drop(registry);
+    assert_eq!(
+        fixture.lookup(&["a", "s"], usize::MAX, 10_000),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    assert_eq!(
+        fixture.lookup(&["s", "b"], usize::MAX, 10_000),
+        [resolved("s", "s", "s", 3), ChainEntry::Unresolved]
+    );
+}
