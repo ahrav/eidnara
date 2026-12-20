@@ -63,12 +63,24 @@ enum Kind {
     Heads,
 }
 
-/// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call that fails.
-/// A call that takes its whole limit or more fails when its limit ends, as the internal client's does.
+/// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call the daemon
+/// answers with an error while the connection stands. A call that takes its whole limit or more gets no answer
+/// when its limit ends, as the internal client's does, and so does every call of a step that `lost` holds.
 struct Step {
     kind: Kind,
     took: Duration,
     body: Option<Value>,
+    lost: bool,
+}
+
+/// A call of `kind` on a connection that ends: it gets no answer, with time left.
+fn lost(kind: Kind) -> Step {
+    Step {
+        kind,
+        took: Duration::ZERO,
+        body: None,
+        lost: true,
+    }
 }
 
 fn read(took_ms: u64, body: Option<Value>) -> Step {
@@ -76,6 +88,7 @@ fn read(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Read,
         took: Duration::from_millis(took_ms),
         body,
+        lost: false,
     }
 }
 
@@ -99,6 +112,7 @@ fn heads(took_ms: u64, ids: &[&str]) -> Step {
         kind: Kind::Heads,
         took: Duration::from_millis(took_ms),
         body: page(rows, false),
+        lost: false,
     }
 }
 
@@ -134,6 +148,7 @@ fn chain(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Chain,
         took: Duration::from_millis(took_ms),
         body,
+        lost: false,
     }
 }
 
@@ -161,12 +176,15 @@ impl Scripted {
         assert_eq!(step.kind, kind, "the script orders another call: {call:?}");
         if step.took >= limit {
             self.clock.pass(limit);
-            return Err(CallFailed);
+            return Err(CallFailed::Unanswered);
         }
         self.clock.pass(step.took);
+        if step.lost {
+            return Err(CallFailed::Unanswered);
+        }
         step.body
             .map(|body| serde_json::to_vec(&body).unwrap())
-            .ok_or(CallFailed)
+            .ok_or(CallFailed::Answered)
     }
 }
 
@@ -637,9 +655,11 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
-/// K10, FD3: a row whose chain lookup is `unresolved` or `absent` is left out, and its place is not filled from
-/// below the limit; coverage is `partial` with `read_interrupted`. A lookup that fails, or answers another count
-/// of entries, leaves out every row. A scan's own gap is the first cause met and stays.
+/// K10, FD3: the ids a chain lookup answers `unresolved` are asked again in one request of their own, since the
+/// lookup's row total counts the ids beside them; a row still `unresolved` then, or `absent`, is left out, and its
+/// place is not filled from below the limit; coverage is `partial` with `read_interrupted`. A first lookup that
+/// fails, or answers another count of entries, leaves out every row, and a second one that fails leaves out the
+/// rows it asked for. A scan's own gap is the first cause met and stays.
 #[tokio::test]
 async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -655,9 +675,44 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&["unresolved", "m-3", "absent"])),
+        chain(0, chains(&["unresolved"])),
         heads(0, &["unresolved", "m-3", "absent"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    let calls = fixture.calls();
+    assert_eq!(
+        calls[2],
+        Call::Chain(vec!["unresolved".to_owned()], limit_ms(1000)),
+        "asked again alone"
+    );
+
+    // An id the row total left unresolved resolves when asked again: nothing is left out.
+    let busy = || vec![memory(4, "busy", "alpha"), memory(3, "m-3", "alpha")];
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, chains(&["unresolved", "m-3"])),
+        chain(0, chains(&["busy"])),
+        heads(0, &["busy", "m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("busy"), result("m-3")], complete())
+    );
+    fixture.calls();
+
+    // A second lookup the daemon fails leaves out the rows it asked for alone.
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, chains(&["unresolved", "m-3"])),
+        chain(0, None),
+        heads(0, &["m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(
         found,
         answer(vec![result("m-3")], partial("read_interrupted"))
@@ -995,5 +1050,65 @@ async fn heads_past_one_answer_are_read_again() {
         fixture.calls().len(),
         4,
         "a read that serves no head is the last"
+    );
+}
+
+/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, on a later page as on the first,
+/// and in the chain lookup or a read of the heads: no result of the pages read before is kept. A call the daemon
+/// fails while the connection stands is `read_interrupted` instead, and one that outlasts the budget `deadline`.
+#[tokio::test]
+async fn a_daemon_lost_at_any_call_is_unavailable() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let unavailable = answer(vec![], outcome("unavailable"));
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    let last = || read(0, page(vec![memory(8, "m-8", "alpha")], false));
+    let scripts = [
+        vec![lost(Kind::Read)],
+        vec![first(), lost(Kind::Read)],
+        vec![first(), last(), lost(Kind::Chain)],
+        vec![
+            first(),
+            last(),
+            chain(0, chains(&["unresolved", "m-8"])),
+            lost(Kind::Chain),
+        ],
+        vec![
+            first(),
+            last(),
+            chain(0, chains(&["m-9", "m-8"])),
+            lost(Kind::Heads),
+        ],
+        vec![
+            first(),
+            last(),
+            chain(0, chains(&["m-9", "m-8"])),
+            heads_page(&["m-9"], true),
+            lost(Kind::Heads),
+        ],
+    ];
+    for script in scripts {
+        let calls = script.len();
+        fixture.script(script);
+        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+        assert_eq!(found, unavailable, "lost at call {calls}");
+        assert_eq!(
+            fixture.calls().len(),
+            calls,
+            "nothing is sent after the loss"
+        );
+    }
+
+    // With the connection standing, a later page the daemon fails is `read_interrupted`.
+    fixture.script(vec![
+        first(),
+        read(0, None),
+        chain(0, chains(&["m-9"])),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-9")], partial("read_interrupted"))
     );
 }

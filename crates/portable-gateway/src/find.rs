@@ -9,9 +9,10 @@ use portable_contract::{
     TermMatcher, expired, rank_counted,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::MEMORY_SOURCE;
-use crate::route::{Daemon, NextPage, Rows};
+use crate::route::{CallFailed, Daemon, NextPage, Rows};
 
 /// The scan bound a gateway has unless it is given another: a scan that has read this many rows or more and has
 /// more to read stops. Sixteen full pages hold this many rows.
@@ -104,9 +105,11 @@ enum Chain {
         head_id: String,
         head_live: bool,
     },
-    /// `absent` and `unresolved`: the id leads to no key.
+    /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
+    Unresolved,
+    /// `absent`: the id leads to no key.
     #[serde(other)]
-    Unkeyed,
+    Absent,
 }
 
 /// The state word of an answer the daemon served.
@@ -210,9 +213,9 @@ impl Cursor {
 /// more with more to read.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read answers `unavailable`. The budget is checked before each call and
-/// before each row is matched, so work stops at the deadline within the matching of one row, with no result. The
-/// rows [`keys`] leaves out are not replaced from below the limit.
+/// otherwise; a first page that is not read, and a daemon lost at any call, answer `unavailable`. The budget is
+/// checked before each call and before each row is matched, so work stops at the deadline within the matching of
+/// one row, with no result. The rows [`keys`] leaves out are not replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -238,7 +241,10 @@ pub(crate) async fn search<D: Daemon>(
     let mut cursor: Option<Cursor> = None;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Cursor::next_page);
-        let Some(page) = page(daemon, route, &budget, rows).await else {
+        let Ok(page) = page(daemon, route, &budget, rows).await else {
+            return (Vec::new(), Coverage::Unavailable);
+        };
+        let Some(page) = page else {
             if cursor.is_none() {
                 return (Vec::new(), Coverage::Unavailable);
             }
@@ -278,7 +284,9 @@ pub(crate) async fn search<D: Daemon>(
         }
         cursor = last;
     };
-    let (results, unkeyed) = keys(daemon, route, &budget, kept).await;
+    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept).await else {
+        return (Vec::new(), Coverage::Unavailable);
+    };
     let coverage = match gap.or(unkeyed) {
         None => complete,
         Some(gap) => Coverage::Partial {
@@ -289,62 +297,82 @@ pub(crate) async fn search<D: Daemon>(
     (results, coverage)
 }
 
-/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call fails,
-/// or its answer holds no page.
+/// The daemon was lost during a Find: a call got no answer while the budget lasted. The whole Find then answers
+/// `unavailable`, on a later call as on the first.
+struct Lost;
+
+/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
+/// it, the daemon answers it with an error, or the answer holds no page.
 async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     rows: Rows<'_>,
-) -> Option<Page> {
+) -> Result<Option<Page>, Lost> {
     let left = budget.left();
     if left.is_zero() {
-        return None;
+        return Ok(None);
     }
-    let body = daemon.read(route, rows, left).await.ok()?;
-    serde_json::from_slice::<Page>(&body)
-        .ok()
-        .filter(|page| page.state.kind == AVAILABLE)
+    let answer = daemon.read(route, rows, left).await;
+    decoded(budget, answer, |page: &Page| page.state.kind == AVAILABLE)
+}
+
+/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call that got no answer
+/// with time left.
+fn decoded<T: DeserializeOwned>(
+    budget: &Budget<'_>,
+    answer: Result<Vec<u8>, CallFailed>,
+    keep: impl Fn(&T) -> bool,
+) -> Result<Option<T>, Lost> {
+    match answer {
+        Ok(body) => Ok(serde_json::from_slice::<T>(&body).ok().filter(keep)),
+        Err(CallFailed::Unanswered) if !budget.left().is_zero() => Err(Lost),
+        Err(_) => Ok(None),
+    }
 }
 
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
 /// label, as long as its record is still served.
 ///
-/// One chain lookup gives each memory's first id and its chain's head; a read at the tip of the heads by id, on the
-/// surface the scan read, tells which heads are served. That read is one call unless the heads pass the byte
-/// budget of one answer: a truncated answer is followed by a read of the heads it left out, while it served one.
-/// A memory the lookup leaves no key for, whose first id is no key of the contract's length, whose head is not
-/// live or whose head no read serves is left out with the gap `read_interrupted`; a call that fails leaves out
-/// all of them, with that gap or `deadline`, after the first cause met. A memory corrected since it was read
-/// keeps its own first id and the revision it was read at.
+/// One chain lookup gives each memory's first id and its chain's head, and the ids it answers `unresolved` are
+/// asked again in one request of their own, since the lookup's row total counts the ids asked beside them; a read
+/// at the tip of the heads by id, on the surface the scan read, tells which heads are served. That read is one call
+/// unless the heads pass the byte budget of one answer: a truncated answer is followed by a read of the heads it
+/// left out, while it served one. A memory the lookups leave no key for, whose first id is no key of the contract's
+/// length, whose head is not live or whose head no read serves is left out with the gap `read_interrupted`; a first
+/// lookup or a read of the heads that the daemon fails or that outlasts the budget leaves out all of them, with
+/// that gap or `deadline`, after the first cause met, and a call that gets no answer with time left is [`Lost`]. A
+/// memory corrected since it was read keeps its own first id and the revision it was read at.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     kept: Vec<Memory>,
-) -> (Vec<FindResult>, Option<Gap>) {
+) -> Result<(Vec<FindResult>, Option<Gap>), Lost> {
     if kept.is_empty() {
-        return (Vec::new(), None);
+        return Ok((Vec::new(), None));
     }
     let ids: Vec<&str> = kept
         .iter()
         .map(|memory| memory.object_id.as_str())
         .collect();
-    let chains = match budget.left() {
-        left if left.is_zero() => None,
-        left => daemon
-            .chain(route, &ids, left)
-            .await
-            .ok()
-            .and_then(|body| serde_json::from_slice::<Chains>(&body).ok())
-            .filter(|answer| answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()),
+    let Some(mut chains) = lookup(daemon, route, budget, &ids).await? else {
+        return Ok((Vec::new(), Some(budget.gap())));
     };
-    let Some(answer) = chains else {
-        return (Vec::new(), Some(budget.gap()));
-    };
+    let unresolved: Vec<usize> = (0..chains.len())
+        .filter(|&position| matches!(chains[position], Chain::Unresolved))
+        .collect();
+    if !unresolved.is_empty() {
+        let again: Vec<&str> = unresolved.iter().map(|&position| ids[position]).collect();
+        if let Some(answers) = lookup(daemon, route, budget, &again).await? {
+            for (position, chain) in unresolved.into_iter().zip(answers) {
+                chains[position] = chain;
+            }
+        }
+    }
     let mut gap = None;
     let mut keyed = Vec::with_capacity(kept.len());
-    for (memory, chain) in kept.into_iter().zip(answer.chains) {
+    for (memory, chain) in kept.into_iter().zip(chains) {
         match chain {
             Chain::Resolved {
                 first_id,
@@ -370,8 +398,8 @@ async fn keys<D: Daemon>(
         if unread.is_empty() {
             break;
         }
-        let Some(heads) = page(daemon, route, budget, Rows::Objects(&unread)).await else {
-            return (Vec::new(), gap.or(Some(budget.gap())));
+        let Some(heads) = page(daemon, route, budget, Rows::Objects(&unread)).await? else {
+            return Ok((Vec::new(), gap.or(Some(budget.gap()))));
         };
         let mut progressed = false;
         for keyed in keyed.iter_mut().filter(|keyed| !keyed.served) {
@@ -401,7 +429,26 @@ async fn keys<D: Daemon>(
             gap = Some(Gap::ReadInterrupted);
         }
     }
-    (results, gap)
+    Ok((results, gap))
+}
+
+/// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
+/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
+async fn lookup<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    ids: &[&str],
+) -> Result<Option<Vec<Chain>>, Lost> {
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let answer = daemon.chain(route, ids, left).await;
+    let chains = decoded(budget, answer, |answer: &Chains| {
+        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
+    })?;
+    Ok(chains.map(|answer| answer.chains))
 }
 
 /// A memory the chain lookup gave a key and a live head, and whether a read at the tip served that head.
