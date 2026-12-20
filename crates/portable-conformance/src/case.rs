@@ -223,7 +223,8 @@ pub enum KeyRef {
     First(String),
     /// The pair its latest put or correction returned.
     Latest(String),
-    /// The memory's key with its latest revision plus one, a revision no put or correction gave it.
+    /// The memory's key with a revision that is not its latest: the latest plus one, or `MAX_REVISION - 1` where
+    /// the latest is `MAX_REVISION`.
     Ahead(String),
     Unwritten,
 }
@@ -1099,7 +1100,7 @@ fn meetable(
     }
 }
 
-fn source_name(source: &str) -> bool {
+pub(crate) fn source_name(source: &str) -> bool {
     let request = ReadRequest {
         request_id: "r".into(),
         handle: "h".into(),

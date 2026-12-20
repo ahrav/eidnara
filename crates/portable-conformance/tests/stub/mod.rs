@@ -87,6 +87,11 @@ pub enum Fault {
     LongScope,
     StopsAtLimit,
     ContentAhead,
+    ReusesRevision,
+    RevisionAtMax,
+    MiscasedSource,
+    RepeatsResult,
+    UnknownGap,
     DropsRefusalIds,
 }
 
@@ -114,6 +119,7 @@ struct Row {
     scope: String,
     key: String,
     revision: u64,
+    put_revision: u64,
     memory: Memory,
     live: bool,
 }
@@ -155,6 +161,8 @@ impl Stub {
     fn revision(&mut self) -> u64 {
         let revision = if self.is(Fault::RevisionOutOfBounds) {
             MAX_REVISION + 1
+        } else if self.is(Fault::RevisionAtMax) {
+            MAX_REVISION - self.issued_revisions.len() as u64
         } else {
             7001 + 13 * self.issued_revisions.len() as u64
         };
@@ -261,6 +269,7 @@ impl Provider for Stub {
                     scope: self.scopes[workspace].clone(),
                     key: key.clone(),
                     revision,
+                    put_revision: revision,
                     memory: memory.clone(),
                     live: true,
                 });
@@ -274,10 +283,11 @@ impl Provider for Stub {
             } => {
                 self.row(key, *held)?;
                 let rekeys = self.is(Fault::Rekeys);
-                let revision = if self.is(Fault::KeepsRevision) {
-                    *held
-                } else {
-                    self.revision()
+                let put_revision = self.row(key, *held)?.put_revision;
+                let revision = match self.fault {
+                    Some(Fault::KeepsRevision) => *held,
+                    Some(Fault::ReusesRevision) if put_revision != *held => put_revision,
+                    _ => self.revision(),
                 };
                 let row = self.row(key, *held)?;
                 row.revision = revision;
@@ -327,8 +337,9 @@ impl Provider for Stub {
             if self.is(Fault::OtherRefusal) {
                 return Ok(refused(Refusal::DaemonUnreachable, None));
             }
-            let unshared = request.versions.iter().max().map_or(1, |most| most + 1);
-            let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![unshared]);
+            let versions = self
+                .is(Fault::VersionsOnRefusal)
+                .then(|| SERVED_VERSIONS.to_vec());
             return Ok(refused(Refusal::AlreadyBound, versions));
         }
         if self.is(Fault::RefusesBinds) {
@@ -359,7 +370,10 @@ impl Provider for Stub {
             _ => format!("stub-handle-{}", self.issued_handles.len()),
         };
         self.issued_handles.push(handle.clone());
-        let listed = (self.listing)(self.binds);
+        let mut listed = (self.listing)(self.binds);
+        if self.is(Fault::MiscasedSource) {
+            listed.push(capability("Memory"));
+        }
         self.binds += 1;
         let binding = Binding {
             handle: handle.clone(),
@@ -438,6 +452,9 @@ impl Provider for Stub {
             .map(|(_, _, result)| result)
             .take(limit)
             .collect();
+        if let (Some(first), Some(Fault::RepeatsResult)) = (results.first(), self.fault) {
+            results.push(first.clone());
+        }
         if let Some(first) = results.first_mut() {
             match self.fault {
                 Some(Fault::ForeignResult) => first.source = "elsewhere".into(),
@@ -604,7 +621,11 @@ impl Stub {
         if self.unavailable {
             Coverage::Unavailable
         } else if bound < visible.len() {
-            let gap = Gap::ScanBound;
+            let gap = if self.is(Fault::UnknownGap) {
+                Gap::Unrecognized
+            } else {
+                Gap::ScanBound
+            };
             Coverage::Partial { gap, freshness }
         } else {
             Coverage::Complete { freshness }

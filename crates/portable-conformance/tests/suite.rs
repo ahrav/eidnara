@@ -153,6 +153,9 @@ fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
         (Fault::RevisionOutOfBounds, PASSES, 1),
         (Fault::LongKey, PASSES, 1),
         (Fault::LongScope, PASSES, 4),
+        (Fault::MiscasedSource, PASSES, 4),
+        (Fault::RepeatsResult, PASSES, 5),
+        (Fault::UnknownGap, SCAN_BOUND, 6),
     ];
     for (fault, name, step) in broken {
         let report = run(&mut faulty(fault), &cases, HOST_REVISION);
@@ -215,6 +218,13 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             PASSES,
             "outside NAME_BYTES, 1 to 256 bytes",
         ),
+        (Fault::MiscasedSource, PASSES, "\"Memory\", no source name"),
+        (Fault::RepeatsResult, PASSES, "lists one record twice"),
+        (
+            Fault::UnknownGap,
+            SCAN_BOUND,
+            "a word the contract never sends",
+        ),
     ];
     for (fault, name, words) in named {
         let report = run(&mut faulty(fault), &cases, HOST_REVISION);
@@ -252,8 +262,7 @@ fn a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_serve
 }
 
 #[test]
-fn a_prefix_and_a_read_ahead_catch_a_provider_that_stops_at_the_limit_or_serves_any_later_revision()
-{
+fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reuses_a_revision() {
     let bind = r#"{"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
         "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}"#;
     let put = |memory: &str| {
@@ -277,9 +286,30 @@ fn a_prefix_and_a_read_ahead_catch_a_provider_that_stops_at_the_limit_or_serves_
             "expect": {{"outcome": "changed", "memory": "m1"}}}}}}]}}"#,
         put("m1")
     );
+    let correct = r#"{"correct": {"memory": "m1", "summary": "q2", "rationale": "r2"}}"#;
+    let twice_corrected = format!(
+        r#"{{"name": "twice", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {correct}, {correct}, {bind}]}}"#,
+        put("m1")
+    );
+    let read =
+        r#""gateway": "g", "source": "memory", "key": {"latest": "m1"}, "deadline_ms": 1000"#;
+    let equal_reads = format!(
+        r#"{{"name": "equal", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {bind},
+          {{"read": {{{read}, "name": "x", "expect": {{}}}}}},
+          {{"read": {{{read}, "expect": {{"equal_to": "x"}}}}}}]}}"#,
+        put("m1")
+    );
+    let mut at_most = faulty(Fault::RevisionAtMax);
+    assert_eq!(
+        alone(&mut at_most, &ahead),
+        CaseResult::Pass,
+        "a revision below the most"
+    );
     for (case, fault, step) in [
         (&prefix, Fault::StopsAtLimit, 6),
         (&ahead, Fault::ContentAhead, 3),
+        (&twice_corrected, Fault::ReusesRevision, 3),
+        (&equal_reads, Fault::ContentAtOtherRevision, 3),
     ] {
         assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
         assert!(
@@ -509,14 +539,14 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
 
 #[test]
 fn a_refused_case_file_fails_the_suite_before_any_call() {
-    let mut dirs: Vec<(PathBuf, &str)> = [
+    let mut dirs: Vec<(PathBuf, &str, bool)> = [
         "unknown-statement",
         "unknown-field",
         "unknown-word",
         "unmeetable",
         "no-accepted-bind",
     ]
-    .map(|dir| (cases(dir), ""))
+    .map(|dir| (cases(dir), "", false))
     .into();
     let valid = std::fs::read_to_string(cases("unknown-field").join("a-valid.json")).unwrap();
     let capability = r#""capability": {"source": "Memory", "operation": "find"}, "steps""#;
@@ -560,9 +590,9 @@ fn a_refused_case_file_fails_the_suite_before_any_call() {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a-valid.json"), &valid).unwrap();
         std::fs::write(dir.join("b-refused.json"), text).unwrap();
-        dirs.push((dir, reason));
+        dirs.push((dir, reason, true));
     }
-    for (dir, reason) in dirs {
+    for (dir, reason, made) in dirs {
         let mut stub = Stub::new(memory_only);
         let error = run_dir(&mut stub, &dir, HOST_REVISION)
             .expect_err(&format!("the cases of {} are refused", dir.display()));
@@ -572,7 +602,7 @@ fn a_refused_case_file_fails_the_suite_before_any_call() {
             stub.calls, 0,
             "{error}: no provider call precedes the refusal"
         );
-        if dir.starts_with(env!("CARGO_TARGET_TMPDIR")) {
+        if made {
             std::fs::remove_dir_all(&dir).unwrap();
         }
     }

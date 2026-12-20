@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadExpect, ReadWord, Step, load_cases,
+    ReadCall, ReadExpect, ReadWord, Step, load_cases, source_name,
 };
 use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
 
@@ -170,6 +170,8 @@ struct Remembered {
     first: u64,
     /// The revision of the latest put or correction.
     latest: u64,
+    /// Every revision the put and the corrections returned, which no later correction gives again.
+    issued: Vec<u64>,
 }
 
 fn failed(error: ProviderError) -> String {
@@ -181,6 +183,14 @@ fn judged(line: &[u8]) -> (Option<String>, bool) {
     match decode_request(line) {
         Ok(request) => (Some(request.request_id().to_owned()), false),
         Err(Malformed { request_id }) => (request_id, true),
+    }
+}
+
+/// Refuses an answer that holds a word the contract decodes and never sends, such as an unknown scope or gap.
+fn encodes(body: &impl Serialize) -> Result<(), String> {
+    match serde_json::to_value(body) {
+        Ok(_) => Ok(()),
+        Err(_) => Err("the answer holds a word the contract never sends".into()),
     }
 }
 
@@ -308,6 +318,7 @@ impl Run<'_> {
                     key,
                     first: revision,
                     latest: revision,
+                    issued: vec![revision],
                 };
                 state.memories.insert(put.memory.clone(), remembered);
             }
@@ -326,10 +337,11 @@ impl Run<'_> {
                             .into(),
                     );
                 }
-                if revision == memory.latest {
+                if memory.issued.contains(&revision) {
                     return Err("a correction gives the memory another revision, and the provider kept its own".into());
                 }
                 memory.latest = revision;
+                memory.issued.push(revision);
                 let content = &mut memory.memory.content;
                 content.summary.clone_from(&correct.summary);
                 content.rationale.clone_from(&correct.rationale);
@@ -387,6 +399,7 @@ impl Run<'_> {
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed)?;
         let (id, _) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
@@ -433,6 +446,12 @@ impl Run<'_> {
                     return Err("the binding's scope is not the one Bind named".into());
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
+                if let Some(capability) = capabilities.iter().find(|c| !source_name(&c.source)) {
+                    return Err(format!(
+                        "the binding lists {:?}, no source name",
+                        capability.source
+                    ));
+                }
                 let offered = listed(&capabilities);
                 self.listed.extend(offered.iter().cloned());
                 Ok(state
@@ -537,6 +556,7 @@ impl Run<'_> {
         let answer = self.provider.find(&find.gateway, &sent).map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
         match &answer.body {
             FindBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
                 return Err(format!("the Find is refused with {refusal:?}"));
@@ -611,6 +631,13 @@ fn found(
             ));
         }
     };
+    let records: HashSet<(&str, &str)> = results
+        .iter()
+        .map(|result| (result.source.as_str(), result.key.as_str()))
+        .collect();
+    if records.len() < results.len() {
+        return Err("the answer lists one record twice".into());
+    }
     if results.len() > request.limit as usize {
         return Err(format!(
             "the answer holds {} results, over the limit",
@@ -704,12 +731,11 @@ impl Run<'_> {
             }
             KeyRef::Ahead(memory) => {
                 let memory = &state.memories[memory];
-                if memory.latest == MAX_REVISION {
-                    return Err(
-                        "the memory's latest revision is MAX_REVISION, and none lies ahead".into(),
-                    );
-                }
-                (memory.key.clone(), memory.latest + 1)
+                let other = memory
+                    .latest
+                    .checked_add(1)
+                    .filter(|&next| next <= MAX_REVISION);
+                (memory.key.clone(), other.unwrap_or(MAX_REVISION - 1))
             }
             KeyRef::Unwritten => (state.unwritten_key(), 0),
         };
@@ -728,6 +754,7 @@ impl Run<'_> {
         let answer = self.provider.read(&read.gateway, &sent).map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
         match &answer.body {
             ReadBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
                 return Err(format!("the Read is refused with {refusal:?}"));
@@ -741,7 +768,7 @@ impl Run<'_> {
             _ => {}
         }
         let expect = &read.expect;
-        read_met(state, &sent.request.source, expect, &answer.body)?;
+        read_met(state, &sent.request, expect, &answer.body)?;
         if let Some(earlier) = &expect.equal_to
             && state.reads[earlier] != answer.body
         {
@@ -756,7 +783,7 @@ impl Run<'_> {
 
 fn read_met(
     state: &CaseState,
-    source: &str,
+    request: &ReadRequest,
     expect: &ReadExpect,
     body: &ReadBody,
 ) -> Result<(), String> {
@@ -776,6 +803,18 @@ fn read_met(
     if !outcome_in_range(outcome) {
         return Err("the Read's answer holds a value out of bounds".into());
     }
+    match outcome {
+        ReadOutcome::Content { revision, .. } if *revision != request.revision => {
+            return Err("the content's revision is not the one the Read sent".into());
+        }
+        ReadOutcome::Changed { key, revision }
+            if *key == request.key && *revision == request.revision =>
+        {
+            return Err("the changed answer names the pair the Read sent".into());
+        }
+        _ => {}
+    }
+    let source = request.source.as_str();
     let Some(word) = expect.outcome else {
         return Ok(());
     };
