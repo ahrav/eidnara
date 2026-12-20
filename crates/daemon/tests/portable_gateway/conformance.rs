@@ -4,7 +4,7 @@
 //! the `stale` cases alone go unserved.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CaseResult, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement, StoreState,
@@ -14,10 +14,12 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
     ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{Gateway, GatewayConfig, Received, SeedMemory, SeedStatement, Written};
+use portable_gateway::{
+    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
+};
 
 use super::support::direct_host::FixtureProcess;
-use super::{Daemon, admitted, bind_request};
+use super::{Daemon, bind_request};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
@@ -61,6 +63,27 @@ struct Library {
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
     ProviderError(format!("{what}: {error:?}"))
+}
+
+/// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
+/// connection for some milliseconds behind its close, so a seed sent right after another's end can be refused
+/// `daemon_unreachable` while nothing was sent. The tests' own resend helper checks the store's tip around a
+/// refused attempt through a client of its own; this form holds no connection, since a case binds up to five
+/// gateways at once and the daemon admits five connections.
+async fn admitted(
+    config: &GatewayConfig,
+    request: &BindRequest,
+    statement: &SeedStatement<'_>,
+) -> Result<Written, SeedError> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match seed(config, request, statement).await {
+            Err(SeedError::Refused(Refusal::DaemonUnreachable)) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            answer => return answer,
+        }
+    }
 }
 
 impl Library {
@@ -308,7 +331,7 @@ impl Provider for Library {
         // The daemon counts a closed connection for some milliseconds behind its close, so a Bind that follows a
         // seed or a close can be refused `daemon_unreachable` while a connection is free; while the daemon runs,
         // such a Bind is sent again.
-        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(10);
         let answer = loop {
             let answer = runtime.block_on(store.gateway(gateway).bind(&request));
             let unreachable = matches!(
@@ -321,7 +344,7 @@ impl Provider for Library {
             if !unreachable || store.killed || Instant::now() >= deadline {
                 break answer;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20));
         };
         Ok(answer)
     }

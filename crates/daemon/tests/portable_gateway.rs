@@ -177,32 +177,6 @@ impl Daemon {
         answer
     }
 
-    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
-    /// A closed connection stays held for some milliseconds behind its close.
-    async fn live_connections(&self) -> u64 {
-        let status = self.client.host_status().await.expect("host.status");
-        let count = |member: &str| {
-            status.shared_memory[member]["completed"]
-                .as_u64()
-                .expect("host.status counts connections")
-        };
-        count("activation") - count("reclamation")
-    }
-
-    /// Waits until the daemon holds at most `held` connections, so a Bind that follows a close finds the closed
-    /// connection released: a connection the daemon still counts can leave a Bind no room and refuse it
-    /// `daemon_unreachable`.
-    async fn await_live_connections(&self, held: u64) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while self.live_connections().await > held {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "a closed connection was never released"
-            );
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    }
-
     /// The object id and scope id of each row a read through `route` at `root` serves.
     async fn served(
         &self,
@@ -310,27 +284,6 @@ fn insert_decision(object_id: &str, summary: &str, extra: Value) -> Value {
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
 fn scope_of(path: &Path) -> String {
     format!("project:{}", sha256_hex(path.as_os_str().as_bytes()))
-}
-
-/// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
-/// connection for some milliseconds behind its close, so a seed sent right after another's end can be refused
-/// `daemon_unreachable` while nothing was sent.
-async fn admitted(
-    config: &GatewayConfig,
-    request: &BindRequest,
-    statement: &SeedStatement<'_>,
-) -> Result<Written, SeedError> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        match seed(config, request, statement).await {
-            Err(SeedError::Refused(Refusal::DaemonUnreachable))
-                if std::time::Instant::now() < deadline =>
-            {
-                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            }
-            answer => return answer,
-        }
-    }
 }
 
 fn bind_request(

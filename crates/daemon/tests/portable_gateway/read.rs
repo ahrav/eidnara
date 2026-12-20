@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, admitted, bind_request, handle_of, insert_decision};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
 
 /// A put as the memory tool writes one, by `agent:test`.
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
@@ -27,20 +27,17 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     }
 }
 
-/// Seeds `statement` in the unmapped workspace `workspace`, sent again while the daemon still ends the connection
-/// of the call before it.
-async fn seeded(
-    config: &portable_gateway::GatewayConfig,
-    workspace: &str,
-    statement: &SeedStatement<'_>,
-) -> Written {
-    admitted(
-        config,
-        &bind_request("s", &[1], workspace, "p-1"),
-        statement,
-    )
-    .await
-    .expect("seeded")
+/// Seeds `statement` in the unmapped workspace `workspace` through the daemon's resend helper, and waits until the
+/// daemon has ended the seed's connection, so the call that follows finds that connection released.
+async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+    let ended = daemon.ended_connections().await;
+    let request = bind_request("s", &[1], workspace, "p-1");
+    let written = daemon
+        .admitted(&daemon.config(), &request, statement)
+        .await
+        .expect("seeded");
+    daemon.await_ended_connections(ended + 1).await;
+    written
 }
 
 fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> ReadRequest {
@@ -80,7 +77,6 @@ fn missing() -> Value {
 
 /// A gateway bound to the unmapped workspace `workspace`, and its handle.
 async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
-    daemon.await_live_connections(1).await;
     let mut gateway = daemon.gateway();
     let handle = handle_of(
         &gateway
@@ -141,7 +137,6 @@ fn reject(object_id: &str) -> Value {
 #[tokio::test]
 async fn content_is_the_stored_text_and_a_correction_answers_changed() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let text = "tabs \u{2014} not spaces\n\t\"quoted\" \\ \u{1F600} \u{0}end";
     let memory = SeedMemory {
         category: "PATTERN",
@@ -151,7 +146,7 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
         lineage: "style \u{e9}",
     };
     let first = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &SeedStatement::Put {
             name: "style",
@@ -187,7 +182,7 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
         ..memory
     };
     let second = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &SeedStatement::Correct {
             predecessor: &first,
@@ -245,7 +240,7 @@ impl Racing<'_> {
             memory: SeedMemory::tool("DECISION", "corrected during the read"),
             writer: "agent:test",
         };
-        seeded(&self.daemon.config(), "ws-alpha", &correct).await;
+        seeded(self.daemon, "ws-alpha", &correct).await;
     }
 }
 
@@ -294,7 +289,6 @@ impl Seam for Racing<'_> {
 #[tokio::test]
 async fn a_read_racing_a_correction_answers_from_one_state() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let before = (1, Some("read during a correction"));
     let after = (2, Some("corrected during the read"));
     let changed_to_two = (2, None);
@@ -305,7 +299,7 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
     ];
     for (index, (lands, revision, (current, content))) in races.into_iter().enumerate() {
         let name = format!("raced-{index}");
-        let first = seeded(&config, "ws-alpha", &put(&name, "read during a correction")).await;
+        let first = seeded(&daemon, "ws-alpha", &put(&name, "read during a correction")).await;
         let (gateway, handle, frozen) = racing(&daemon, &first, lands, Arc::default()).await;
         let request = read_request("r-1", &handle, &first.object_id, revision);
         let answer = read_received(&gateway, &request, frozen).await;
@@ -324,13 +318,16 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
             changed(&first.object_id, 2),
             "{lands:?}: the correction landed"
         );
+        let ended = daemon.ended_connections().await;
+        drop(gateway);
+        daemon.await_ended_connections(ended + 1).await;
     }
 
     // IS2 across the race: a correction into a `secret` successor between the lookup and the head's read leaves
     // both heads with no row, so the third lookup names the hidden successor again and the key answers as an
     // unwritten one, after five calls.
     let first = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("raced-hidden", "corrected into a secret"),
     )
@@ -371,7 +368,6 @@ async fn racing<'a>(
         calls,
     };
     let frozen = Instant::now();
-    daemon.await_live_connections(1).await;
     let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(move || frozen);
     let handle = handle_of(
         &gateway
@@ -424,15 +420,14 @@ async fn merged_and_folded_keys_name_the_survivor_and_a_retired_key_is_missing()
     let after = read_at(&gateway, &handle, "kr2-s", 3).await;
     assert_eq!(after, before, "a fold leaves the survivor's key as it was");
 
-    let config = daemon.config();
-    let doomed = seeded(&config, "ws-alpha", &put("doomed", "a memory to retire")).await;
+    let doomed = seeded(&daemon, "ws-alpha", &put("doomed", "a memory to retire")).await;
     let content = read_at(&gateway, &handle, &doomed.object_id, 1).await;
     assert_eq!(content["outcome"], "content", "{content}");
     let retire = SeedStatement::Retire {
         memory: &doomed,
         writer: "agent:test",
     };
-    seeded(&config, "ws-alpha", &retire).await;
+    seeded(&daemon, "ws-alpha", &retire).await;
     let unwritten = read(&gateway, &read_request("r-2", &handle, "never-written", 1)).await;
     for revision in [1, 2] {
         let answer = read_at(&gateway, &handle, &doomed.object_id, revision).await;
@@ -465,10 +460,9 @@ fn without_id(answer: &Value) -> Value {
 #[tokio::test]
 async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let theirs = seeded(
-        &config,
+        &daemon,
         "ws-beta",
         &put("theirs", "the other workspace's memory"),
     )
@@ -524,7 +518,6 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         calls: Arc::clone(&calls),
     };
     let mut gateway = Gateway::with_daemon(daemon.config(), seam);
-    daemon.await_live_connections(1).await;
     let handle = handle_of(
         &gateway
             .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
@@ -572,7 +565,9 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
     );
     let answer = read_at(&gateway, &handle, "is2-sensitive", 1).await;
     assert_eq!(answer, content_of(&sensitive, 1));
+    let ended = daemon.ended_connections().await;
     drop(gateway);
+    daemon.await_ended_connections(ended + 1).await;
 
     let (beta, handle) = bound(&daemon, "ws-beta").await;
     let row = daemon
@@ -625,7 +620,7 @@ impl Seam for Counting {
 async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable() {
     let mut daemon = Daemon::start().await;
     let config = daemon.config();
-    let kept = seeded(&config, "ws-alpha", &put("kept", "read before the loss")).await;
+    let kept = seeded(&daemon, "ws-alpha", &put("kept", "read before the loss")).await;
     let calls = Arc::new(AtomicUsize::new(0));
     let counting = || Counting {
         wire: Wire::at(&daemon.fixture.connection_file()),
@@ -636,7 +631,6 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         operations: vec!["find".to_owned()],
         ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
-    daemon.await_live_connections(1).await;
     let narrow_handle = handle_of(&narrow.bind(&find_only).await);
     let mut gateway = Gateway::with_daemon(config, counting());
     let handle = handle_of(
