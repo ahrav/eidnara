@@ -453,6 +453,15 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     std::fs::remove_file(&marker).expect("the link is removed");
 
     place_marker(&daemon);
+    let mut words = vec!["--seed"];
+    words.extend(statement.split(' '));
+    let shell_split = run(root, &words, b"");
+    assert_eq!(shell_split.status.code(), Some(2), "{shell_split:?}");
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a statement split at its spaces wrote"
+    );
     let bind_line = format!("{}\n", bind("b-stdin", workspace));
     daemon.await_live_connections(1).await;
     let first = run(root, &["--seed", &statement], bind_line.as_bytes());
@@ -484,7 +493,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let statement = put(workspace, "big", &big);
     let (head, tail) = statement.split_at(statement.len() / 2);
     daemon.await_live_connections(1).await;
-    let split = run(root, &["--seed", head, tail], b"");
+    let split = run(root, &["--seed", head, "--seed", tail], b"");
     assert_eq!(split.status.code(), Some(0), "{:?}", split.status);
     let big_written: Value = serde_json::from_slice(&split.stdout).expect("the written memory");
 
@@ -578,8 +587,9 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty());
         assert!(
-            stderr
-                .contains("| gateway [--scan-bound <rows>] | gateway --seed <statement-json>... |")
+            stderr.contains(
+                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... |"
+            )
         );
         assert!(
             ["ws-", "zebra", "verbose", "extra"]
@@ -599,7 +609,7 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
     let mut no_root = Command::new(BIN);
     no_root.arg("gateway").env_clear();
-    for (mut command, no_root) in [(gateway_command(root.path(), &[]), false), (no_root, true)] {
+    for (mut command, rootless) in [(gateway_command(root.path(), &[]), false), (no_root, true)] {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -614,7 +624,7 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
         assert_eq!(answer, unreachable);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(stderr.contains("no data directory"), no_root, "{stderr}");
+        assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
         .expect("the data root")
