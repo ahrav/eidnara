@@ -167,19 +167,25 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
         String::from_utf8_lossy(&seeding.stderr).into_owned(),
         stderr,
     ];
-    for log in &logs {
-        for secret in daemon_key.iter().map(String::as_str).chain([
-            handle.as_str(),
-            query,
-            summary,
-            "lantern",
-            &key,
-            other,
-            workspace,
-        ]) {
+    for (which, log) in ["the seeding run's", "the session's"].iter().zip(&logs) {
+        for (position, secret) in daemon_key
+            .iter()
+            .map(String::as_str)
+            .chain([
+                handle.as_str(),
+                query,
+                summary,
+                "lantern",
+                &key,
+                other,
+                workspace,
+            ])
+            .enumerate()
+        {
+            // The message names the value by its position alone: the value may be the daemon key.
             assert!(
                 !log.contains(secret),
-                "standard error holds {secret}: {log}"
+                "{which} standard error holds secret {position} of the list"
             );
         }
     }

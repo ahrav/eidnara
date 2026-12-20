@@ -174,10 +174,9 @@ impl GatewayProcess {
 impl Drop for GatewayProcess {
     fn drop(&mut self) {
         drop(self.input.take());
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+        // Both are harmless on a child already reaped, and they run also where its status could not be read.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
