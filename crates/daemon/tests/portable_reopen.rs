@@ -11,7 +11,7 @@
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -95,17 +95,23 @@ impl Build {
     fn put(&self, workspace: &str, summary: &str, rationale: &str) {
         let memory = json!({"category": "FACT", "summary": summary, "rationale": rationale,
             "source_kind": "assistant", "lineage": "eidnara_memory"});
-        let statement = json!({"workspace": workspace, "write": {"put": {"name": "n", "memory": memory}}});
+        let statement =
+            json!({"workspace": workspace, "write": {"put": {"name": "n", "memory": memory}}});
         let deadline = Instant::now() + WAIT;
         loop {
-            let output = (self.command(&["gateway", "--seed", &statement.to_string()]).output())
-                .expect("the seeding mode runs");
+            let output = (self
+                .command(&["gateway", "--seed", &statement.to_string()])
+                .output())
+            .expect("the seeding mode runs");
             if output.status.success() {
                 return;
             }
             let said = String::from_utf8_lossy(&output.stderr).into_owned();
             assert!(said.contains("daemon_unreachable"), "{said}");
-            assert!(Instant::now() < deadline, "the seeding mode never wrote: {said}");
+            assert!(
+                Instant::now() < deadline,
+                "the seeding mode never wrote: {said}"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -147,13 +153,23 @@ impl Gateway {
             handle: String::new(),
             sent: 0,
         };
-        let bind = json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": workspace,
-            "principal": "p-1", "host_session": "s-1", "sources": ["memory"],
-            "operations": ["find", "read"]}});
-        let answer = gateway.exchange(&bind).expect("Bind is answered");
-        let handle = answer["handle"].as_str();
-        gateway.handle = handle.unwrap_or_else(|| panic!("{answer}")).to_owned();
-        gateway
+        // The daemon counts a closed connection for some milliseconds behind its close, and a refused Bind leaves
+        // the gateway open to another, so a Bind refused for a daemon with no connection to give is sent again.
+        let deadline = Instant::now() + WAIT;
+        loop {
+            gateway.sent += 1;
+            let bind = json!({"bind": {"request_id": format!("b-{}", gateway.sent), "versions": [1],
+                "workspace": workspace, "principal": "p-1", "host_session": "s-1",
+                "sources": ["memory"], "operations": ["find", "read"]}});
+            let answer = gateway.exchange(&bind).expect("Bind is answered");
+            if let Some(handle) = answer["handle"].as_str() {
+                gateway.handle = handle.to_owned();
+                return gateway;
+            }
+            assert_eq!(answer["refusal"], "daemon_unreachable", "{answer}");
+            assert!(Instant::now() < deadline, "Bind was never accepted");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// One request and its answer line, or `None` where the output ended first.
@@ -221,5 +237,158 @@ fn rationale(gateway: &mut Gateway, key: &str, revision: u64) -> String {
     match answer["content"]["rationale"].as_str() {
         Some(text) => text.to_owned(),
         None => format!("outcome {}", answer["outcome"]),
+    }
+}
+
+/// Stops the build's daemon when a test ends, also while a panic unwinds.
+struct Stop<'a>(&'a Build);
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.stop();
+    }
+}
+
+/// Stops the daemon at the build's data root when a test ends; where a first data root stands aside, puts it back
+/// and stops its daemon too.
+struct Restore<'a>(&'a Build);
+
+impl Drop for Restore<'_> {
+    fn drop(&mut self) {
+        let root = self.0.root();
+        let aside = root.with_extension("aside");
+        let _ = self.0.stop();
+        if aside.exists() {
+            let _ = std::fs::rename(&root, root.with_extension("second"));
+            let _ = std::fs::rename(&aside, &root);
+            let _ = self.0.stop();
+        }
+    }
+}
+
+/// A route opened again is Bind's own: two gateways that keep no connection, bound to two workspaces whose
+/// memories hold the same words under the same name, each find and read their own memory through sixty openings
+/// in turn, and each reads the other's key as an unwritten one. A reopen that took its root or its session from
+/// anything but its own Bind's request would answer the other workspace's text or key.
+#[test]
+fn a_route_opened_again_reaches_its_own_workspace_alone() {
+    let build = Build::new();
+    build.start();
+    let _stop = Stop(&build);
+    build.put("ws-a", "the shared words quorum", "of a");
+    build.put("ws-b", "the shared words quorum", "of b");
+    let mut a = Gateway::bound(&build, &RELEASED, "ws-a");
+    let mut b = Gateway::bound(&build, &RELEASED, "ws-b");
+    let (key_a, revision_a) = a.found("quorum");
+    let (key_b, revision_b) = b.found("quorum");
+    assert_ne!(key_a, key_b);
+    for _ in 0..10 {
+        assert_eq!(a.found("quorum"), (key_a.clone(), revision_a));
+        assert_eq!(rationale(&mut a, &key_a, revision_a), "of a");
+        assert_eq!(rationale(&mut a, &key_b, revision_b), "outcome \"missing\"");
+        assert_eq!(b.found("quorum"), (key_b.clone(), revision_b));
+        assert_eq!(rationale(&mut b, &key_b, revision_b), "of b");
+        assert_eq!(rationale(&mut b, &key_a, revision_a), "outcome \"missing\"");
+    }
+    assert_eq!((a.finish(), b.finish()), (0, 0));
+}
+
+/// The daemon behind a gateway's connection file changes between two of its requests, twice. After a restart on
+/// the same data root the gateway, which held no connection, answers `unavailable` and ends with status 1, as a
+/// gateway that holds its connection does, and a new gateway's Bind reads the stored pair as before. Then the
+/// first store's directory is moved aside with its daemon running, a fresh data root takes its path and a second
+/// daemon starts there with a memory of the same workspace and name: the gateway answers `unavailable` and ends,
+/// where a reopen that did not hold the route to Bind's daemon would answer from the second store, whose own
+/// gateway reads its text.
+#[test]
+fn a_gateway_whose_daemon_changed_between_two_requests_answers_unavailable_and_ends() {
+    let build = Build::new();
+    build.start();
+    let restore = Restore(&build);
+    build.put("ws-a", "the words quorum", "of the first store");
+    let mut restarted = Gateway::bound(&build, &RELEASED, "ws-a");
+    let (key, revision) = restarted.found("quorum");
+    let before = rationale(&mut restarted, &key, revision);
+    let stopped = build.stop();
+    build.start();
+    let after_restart = rationale(&mut restarted, &key, revision);
+    let restarted_exit = restarted.finish();
+    let mut moved = Gateway::bound(&build, &RELEASED, "ws-a");
+    let rebound = rationale(&mut moved, &key, revision);
+
+    let root = build.root();
+    std::fs::rename(&root, root.with_extension("aside")).expect("the first data root moves aside");
+    std::fs::create_dir(&root).expect("a fresh data root");
+    build.start();
+    build.put("ws-a", "the words quorum", "of the second store");
+    let after_swap = rationale(&mut moved, &key, revision);
+    let moved_exit = moved.finish();
+    let mut second = Gateway::bound(&build, &RELEASED, "ws-a");
+    let (second_key, second_revision) = second.found("quorum");
+    let second_text = rationale(&mut second, &second_key, second_revision);
+    let second_exit = second.finish();
+    drop(restore);
+
+    assert_eq!(before, "of the first store");
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(after_restart, "outcome \"unavailable\"");
+    assert_eq!(restarted_exit, 1);
+    assert_eq!(rebound, "of the first store");
+    assert_eq!(after_swap, "outcome \"unavailable\"");
+    assert_eq!(moved_exit, 1);
+    assert_eq!(
+        (second_text.as_str(), second_exit),
+        ("of the second store", 0)
+    );
+    let left = build.lifecycle(&["status"]);
+    assert_eq!(left["state"], "stopped", "{left}");
+}
+
+/// A request of a gateway that keeps no connection finds every connection of the daemon taken by five gateways
+/// that keep theirs: its Find answers `unavailable` with no result at the end of the gateway's wait of 60 ms,
+/// far inside the Find's own deadline of 5 s, and its Read answers `unavailable`; the gateway is still there, and
+/// once one holder has ended it reads its memory and finds it. The gateway tries the connect again every 5 ms and
+/// gives up once no more than one pause is left, so the answer comes no sooner than 55 ms; the test takes 50. A
+/// gateway that took a lost connection's rule for a busy daemon would have ended with status 1 at the first
+/// `unavailable`, and one that did not wait would have answered at once.
+#[test]
+fn a_request_that_finds_every_connection_taken_is_unavailable_within_the_wait_and_the_gateway_serves_on()
+ {
+    let build = Build::new();
+    build.start();
+    let _stop = Stop(&build);
+    build.put("ws-a", "the words quorum", "of a");
+    let mut released = Gateway::bound(&build, &RELEASED, "ws-a");
+    let (key, revision) = released.found("quorum");
+    let mut holders: Vec<Gateway> = (0..5)
+        .map(|_| Gateway::bound(&build, &[], "ws-a"))
+        .collect();
+
+    let began = Instant::now();
+    let answer = released.find("quorum", 5000).expect("Find is answered");
+    let waited = began.elapsed();
+    assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
+    assert_eq!(answer["results"], json!([]), "{answer}");
+    assert!(
+        waited >= Duration::from_millis(50) && waited < Duration::from_secs(2),
+        "the Find was answered after {waited:?}"
+    );
+    assert_eq!(
+        rationale(&mut released, &key, revision),
+        "outcome \"unavailable\""
+    );
+
+    assert_eq!(holders.pop().expect("a holder").finish(), 0);
+    let deadline = Instant::now() + WAIT;
+    while rationale(&mut released, &key, revision) != "of a" {
+        assert!(
+            Instant::now() < deadline,
+            "the freed connection never served"
+        );
+    }
+    assert_eq!(released.found("quorum"), (key, revision));
+    assert_eq!(released.finish(), 0);
+    for holder in holders {
+        assert_eq!(holder.finish(), 0);
     }
 }

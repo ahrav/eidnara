@@ -1623,6 +1623,7 @@ fn the_gateway_depends_on_no_logging_crate() {
         "serde_json",
         "sha2",
         "subtle",
+        "tokio",
     ]
     .map(str::to_owned)
     .into();

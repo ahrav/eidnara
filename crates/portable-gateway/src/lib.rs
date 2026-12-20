@@ -447,6 +447,10 @@ impl<D: Daemon> Gateway<D> {
         if let Some(route) = self.held() {
             return Some(route);
         }
+        // A gateway that found its daemon lost sends nothing more.
+        if self.lost() {
+            return None;
+        }
         let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
         let deadline = deadline.min(received.checked_add(self.reopen_wait)?);
         // The binding's identity as it stood at Bind: nothing at the reserved path for an unmapped root, and a
@@ -492,13 +496,14 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Takes back the route of a request that is answered: kept for the next request, or ended where the gateway
-    /// holds no connection between requests or the daemon is lost.
+    /// holds no connection between requests. A gateway that holds its connection keeps its route behind a lost
+    /// daemon too, as it did before the hold was a choice.
     async fn checkin(&self, route: D::Route) {
         self.keep(route, self.hold != Hold::Request).await;
     }
 
     async fn keep(&self, route: D::Route, kept: bool) {
-        if !kept || self.lost() {
+        if !kept {
             self.daemon.close(route).await;
         } else if let Ok(mut held) = self.route.lock() {
             *held = Some(route);
