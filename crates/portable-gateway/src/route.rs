@@ -42,9 +42,10 @@ impl Route {
     /// configured connection file. It answers Bind's refusals for the identity first, then `daemon_unreachable`
     /// when the connection or the route fails.
     ///
-    /// For an unmapped workspace the reserved path is probed once more behind the daemon's resolution, and the
-    /// route is closed and refused where it is present, so a directory that appeared during the open is caught
-    /// unless it also left again.
+    /// The identity is derived once more behind the daemon's resolution, and the route is closed and refused where
+    /// it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for a mapped
+    /// one where its directory no longer resolves to the root the route was opened with. A change that comes and
+    /// goes between the two resolutions is the residual the crate's documentation names.
     pub(crate) async fn open(
         config: &GatewayConfig,
         request: &BindRequest,
@@ -86,11 +87,13 @@ impl Route {
             project_root,
             session,
         };
-        if let Err(refusal) = identity.check_reserved(config) {
-            route.close().await;
-            return Err(refusal);
+        match identity.project_root(config) {
+            Ok(again) if again.as_os_str() == route.project_root.as_os_str() => Ok(route),
+            again => {
+                route.close().await;
+                Err(again.err().unwrap_or(Refusal::DirectoryUnresolved))
+            }
         }
-        Ok(route)
     }
 
     /// The root the route was opened with.

@@ -101,7 +101,7 @@ impl<'a> Identity<'a> {
     }
 
     /// Refuses an unmapped identity while anything stands at the configured probe.
-    pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
+    fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
         match self {
             Self::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)

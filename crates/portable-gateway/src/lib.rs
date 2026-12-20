@@ -30,11 +30,14 @@
 //! The gateway resolves a root, and the daemon resolves it again when the route opens; between the two, which
 //! spans the connection's handshake and the route's open, a change of the filesystem moves the identity the
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
-//! parent of the project. For an unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which
+//! parent of the project; the gateway resolves the directory again behind the open and refuses with
+//! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
+//! escapes. For an unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which
 //! neither a lookup nor a `mkdir` can reach where `/proc` is the process file system. On a host where `/proc` is
 //! an ordinary directory, the gateway probes `/proc/eidnara-workspace` before the open and again behind it, so
 //! only a directory that comes and goes inside the window escapes; the same holds for every [`seed`] call. The
-//! probe speaks for the daemon only where both processes see one filesystem.
+//! probe speaks for the daemon only where both processes see one filesystem. The full cure, which a later release
+//! may take, is the daemon pinning the identity it admitted at bind.
 
 #![forbid(unsafe_code)]
 // The library writes no log line: no print or debug macro passes the repository's clippy run.
