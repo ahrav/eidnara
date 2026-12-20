@@ -40,7 +40,9 @@ pub enum Reply<T> {
 #[must_use]
 pub enum BindReply {
     /// The gateway's answer to this request, or the client's own `malformed_request` for a request the contract
-    /// refuses, which the client never writes.
+    /// refuses, which the client never writes. A line that holds a refusal is a refusal whatever else it holds, so
+    /// an `unsupported_version` refusal can come with no `versions`: the build served none that the line gave in a
+    /// form that decodes.
     Answer(BindAnswer),
     /// The gateway gave no answer within the caller's wait, or the caller cancelled. The client treats the
     /// gateway as ended, so the caller starts a new gateway and binds again.
@@ -366,7 +368,7 @@ impl Client {
             }
             // An answer pairs only with a request whose line the writer has taken.
             if held.is_none()
-                && let Some(answer) = answer.and_then(|answer| T::decode(&answer))
+                && let Some(answer) = answer.and_then(|answer| decode_answer::<T>(&answer))
                 && answer.request_id() == Some(request_id)
             {
                 return Outcome::Answer(answer);
@@ -500,29 +502,11 @@ fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndO
 /// An answer type, which carries the request id it answers.
 trait Paired: Answer {
     fn request_id(&self) -> Option<&str>;
-
-    /// The answer a line holds, through the contract's decoding.
-    fn decode(line: &[u8]) -> Option<Self> {
-        decode_answer(line)
-    }
 }
 
 impl Paired for BindAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
-    }
-
-    /// A line that holds a refusal is a refusal or no answer: the decoder reads a refusal whose `versions` do not
-    /// decode as a binding when the line also holds a binding's members, and the client delivers no such binding.
-    fn decode(line: &[u8]) -> Option<Self> {
-        #[derive(serde::Deserialize)]
-        struct Refusal {
-            refusal: Option<serde::de::IgnoredAny>,
-        }
-        let answer: Self = decode_answer(line)?;
-        let refused =
-            serde_json::from_slice::<Refusal>(line).is_ok_and(|probe| probe.refusal.is_some());
-        (!refused || matches!(answer.body, crate::BindBody::Refused { .. })).then_some(answer)
     }
 }
 

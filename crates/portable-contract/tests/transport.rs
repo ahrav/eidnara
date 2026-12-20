@@ -310,37 +310,110 @@ fn an_answer_behind_a_cancel_is_dropped() {
 
 const BOUND: &str = r#""version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}"#;
 
-#[test]
-fn a_bind_answered_within_its_wait_is_delivered() {
-    let (mut client, peer) = connect(|mut peer, _| {
+/// A Bind's answer under a wait, from a peer that sends `lines` for its request id and keeps its output open.
+fn bind_with(lines: &'static [&'static str], wait: Duration) -> (BindReply, Client, Peer) {
+    let (mut client, peer) = connect(move |mut peer, _| {
         let id = peer.request_id();
-        // A refusal whose versions do not decode, beside members of a bound answer, is no answer.
-        let refused = format!(
-            r#"{{"request_id":"{id}","refusal":"unsupported_version","versions":["1"],{BOUND}}}"#
-        );
-        peer.send(&refused.replace("h-1", "h-refused"));
-        peer.send(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
-        // The peer's output stays open while the test holds it.
+        for line in lines {
+            peer.send(&line.replace("ID", &id));
+        }
         peer
     });
+    let reply = client.bind(bind_request(), wait);
+    let peer = peer.join().unwrap();
+    (reply, client, peer)
+}
+
+const BOUND_ANSWER: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}"#;
+
+fn handle(reply: &BindReply) -> &str {
+    match reply {
+        BindReply::Answer(BindAnswer {
+            body: BindBody::Bound { handle, .. },
+            ..
+        }) => handle,
+        other => panic!("{other:?} is a binding"),
+    }
+}
+
+#[test]
+fn a_bind_answered_within_its_wait_is_delivered() {
+    let (reply, mut client, peer) = bind_with(&[BOUND_ANSWER], Duration::from_secs(5));
+    assert_eq!(handle(&reply), "h-1");
+    assert!(!client.take_end());
+    drop(client);
+    assert_eq!(peer.remaining(), 0);
+}
+
+#[test]
+fn a_bind_with_no_bound_on_its_wait_is_delivered() {
     // A wait past what an instant can hold is a wait with no bound, not an overflow; a watchdog cancels the Bind
     // after five seconds, so a client that delivers nothing fails the test instead of hanging it.
+    let (mut client, peer) = connect(|mut peer, _| {
+        let id = peer.request_id();
+        peer.send(&BOUND_ANSWER.replace("ID", &id));
+        peer
+    });
     let watchdog = client.canceller();
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(5));
         watchdog.cancel();
     });
     let reply = client.bind(bind_request(), Duration::MAX);
-    let BindReply::Answer(answer) = reply else {
-        panic!("{reply:?} is an answer");
-    };
-    assert!(
-        matches!(answer.body, BindBody::Bound { version: 1, ref handle, .. } if handle == "h-1")
+    assert_eq!(handle(&reply), "h-1");
+    drop(peer.join().unwrap());
+}
+
+#[test]
+fn a_bind_line_that_holds_a_refusal_is_a_refusal() {
+    // Versions that do not decode read as absent, and the members of a binding beside the refusal are no answer.
+    const REFUSED: &str = concat!(
+        r#"{"request_id":"ID","refusal":"unsupported_version","versions":["1"],"version":1,"handle":"h-x","#,
+        r#""capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#
     );
-    let peer = peer.join().unwrap();
-    assert!(!client.take_end());
-    drop(client);
-    assert_eq!(peer.remaining(), 0);
+    let (reply, _client, _peer) = bind_with(&[REFUSED, BOUND_ANSWER], Duration::from_secs(5));
+    assert!(matches!(
+        reply,
+        BindReply::Answer(BindAnswer {
+            body: BindBody::Refused {
+                refusal: Refusal::UnsupportedVersion,
+                versions: None
+            },
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_valid_refusal_of_a_bind_is_delivered_with_its_versions() {
+    let (reply, _client, _peer) = bind_with(
+        &[r#"{"request_id":"ID","refusal":"unsupported_version","versions":[2,3]}"#],
+        Duration::from_secs(5),
+    );
+    assert!(matches!(
+        reply,
+        BindReply::Answer(BindAnswer {
+            body: BindBody::Refused {
+                refusal: Refusal::UnsupportedVersion,
+                versions: Some(ref versions)
+            },
+            ..
+        }) if versions == &[2, 3]
+    ));
+    let (reply, _client, _peer) = bind_with(
+        &[r#"{"request_id":"ID","refusal":"already_bound"}"#],
+        Duration::from_secs(5),
+    );
+    assert!(matches!(
+        reply,
+        BindReply::Answer(BindAnswer {
+            body: BindBody::Refused {
+                refusal: Refusal::AlreadyBound,
+                versions: None
+            },
+            ..
+        })
+    ));
 }
 
 #[test]
