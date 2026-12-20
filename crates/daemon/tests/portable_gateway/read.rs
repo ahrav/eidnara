@@ -672,7 +672,8 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 /// `kernel.chain` of the key and one `kernel.read` of the head by id, ungated, on the explicit-search surface, each
 /// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
 /// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
-/// members from, and the Read answers the row's content.
+/// members from, and the Read answers the row's content. Where the page holds no row, the Read sends one further
+/// `kernel.chain` of the key and nothing else.
 #[tokio::test]
 async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request() {
     let host = ScriptedHost::start();
@@ -681,7 +682,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
         .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
         .await;
     let handle = handle_of(&bound);
-    host.answer(json!({
+    let mut body = json!({
         "state": {"kind": "available"},
         "chains": [{
             "state": "resolved",
@@ -713,7 +714,8 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
             },
             "visibility": "visible",
         }],
-    }));
+    });
+    host.answer(&body);
     let answer = read_at(&gateway, &handle, "k", 2).await;
     assert_eq!(
         answer,
@@ -741,7 +743,16 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
-    assert_eq!(sent, [lookup, head]);
+    assert_eq!(sent, [lookup.clone(), head.clone()]);
+
+    // A head's read that returns a complete page with no row sends one further lookup of the key, on the same
+    // route, and the same head then answers `missing`; no other request is sent on that branch either.
+    body["rows"] = json!([]);
+    host.answer(&body);
+    let answer = read_at(&gateway, &handle, "k", 2).await;
+    assert_eq!(answer, missing());
+    let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(sent[2..], [lookup.clone(), head, lookup]);
     gateway.close().await;
 }
 

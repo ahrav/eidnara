@@ -1837,9 +1837,10 @@ async fn denied_reads_send_nothing_to_the_daemon() {
 /// answers the head's text and provenance from that read, also from a truncated page that holds the head's row;
 /// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that
 /// leads nowhere answers `missing` from one lookup, and so does a head the lookup reports as not live or at a
-/// revision outside the contract's range, which is never read; a served head that is no memory the
-/// contract serves, among them one whose mark contradicts its `labeled` flag or whose mark or class is a word the
-/// gateway does not know, answers `missing` whatever revision the request holds, so it never names a revision.
+/// revision outside the contract's range, which is never read, while a head at 0 or at the highest revision is
+/// read; a served head that is no memory the contract serves, among them one whose mark contradicts its `labeled`
+/// flag or whose mark or class is a word the gateway does not know, answers `missing` whatever revision the
+/// request holds, so it never names a revision.
 #[tokio::test]
 async fn a_read_compares_only_after_the_head_is_read() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1929,6 +1930,23 @@ async fn a_read_compares_only_after_the_head_is_read() {
         json!(MAX_REVISION),
         "the highest revision"
     );
+    fixture.calls();
+    // A stored revision 0 is the lowest of the contract's range: it is read, and answers content at 0 and
+    // `changed` naming 0 for another revision.
+    for (requested, expected) in [(0, "content"), (1, "changed")] {
+        fixture.script(vec![
+            chain(0, chain_to("h-1", "current", 0, true)),
+            head_rows(vec![head("h-1", 0)]),
+        ]);
+        let read = fixture
+            .read(&read_request(&handle, "current", requested, 1000))
+            .await;
+        assert_eq!(read["outcome"], expected, "{read}");
+        assert_eq!(
+            read["revision"], 0,
+            "the lowest revision, read at {requested}"
+        );
+    }
     fixture.calls();
     let longest = "k".repeat(512);
     fixture.script(vec![
@@ -2203,10 +2221,10 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
 /// PC4, PC5: Read answers `unavailable` for a lookup that passes its bounds, a daemon lost at any of its calls
 /// (the lookups, the head's read and the moved head's read), a call the daemon fails, an answer that holds no
 /// page or chain, a head's page that is truncated and holds no row or that a read of one id cannot give (a row of
-/// another id alone or beside the head's, two rows of the head, a truncated page of other ids, a row at another
-/// revision than the lookup before it named), a chain state the gateway does not know, and a budget that ends; no
-/// call follows the ones each script orders. Each call takes what is left of the budget as its limit, and no call
-/// is sent with no time left.
+/// another id alone or beside the head's, two rows of the head, a truncated page of other ids or of one other id
+/// alone, at the first head's read and at the moved head's, a row at another revision than the lookup before it
+/// named), a chain state the gateway does not know, and a budget that ends; no call follows the ones each script
+/// orders. Each call takes what is left of the budget as its limit, and no call is sent with no time left.
 #[tokio::test]
 async fn a_read_that_cannot_answer_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -2236,6 +2254,7 @@ async fn a_read_that_cannot_answer_is_unavailable() {
             resolved(),
             head_page(vec![head("other-1", 1), head("other-2", 1)], true),
         ],
+        vec![resolved(), head_page(vec![head("other", 1)], true)],
         vec![
             resolved(),
             head_rows(vec![]),
@@ -2247,6 +2266,12 @@ async fn a_read_that_cannot_answer_is_unavailable() {
             head_rows(vec![]),
             chain(0, chain_to("h-2", "k", 1, true)),
             heads_page(&[], true),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", 1, true)),
+            head_page(vec![head("other", 1)], true),
         ],
         // One id has one stored revision, so a head's row at another revision than its lookup named is no
         // evidence, at the first head's read and at the moved head's, which is held to its own lookup's revision.
@@ -2330,14 +2355,20 @@ async fn a_read_that_cannot_answer_is_unavailable() {
 
     // The clock moves 1 ms at each reading, and Read reads it at its receipt, before each call and behind each
     // answer. A head's answer that arrives inside its limit and leaves the clock at the deadline answers
-    // `unavailable`; one millisecond sooner it answers content. The calls' limits show that each answer arrived
-    // in time, so the outcome is the final check's and not a failed call's.
+    // `unavailable`; one millisecond sooner it answers content, or `changed` for another revision. The calls'
+    // limits show that each answer arrived in time, so the outcome is the final check's and not a failed call's.
     fixture
         .double
         .clock
         .tick_ns
         .store(1_000_000, Ordering::SeqCst);
-    for (head_ms, outcome) in [(595, "unavailable"), (594, "content")] {
+    let answers = [
+        (595, 1, "unavailable"),
+        (594, 1, "content"),
+        (595, 2, "unavailable"),
+        (594, 2, "changed"),
+    ];
+    for (head_ms, requested, outcome) in answers {
         fixture.script(vec![
             chain(400, chain_to("h-1", "k", 1, true)),
             Step {
@@ -2345,10 +2376,11 @@ async fn a_read_that_cannot_answer_is_unavailable() {
                 ..head_rows(vec![head("h-1", 1)])
             },
         ]);
-        let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+        let request = read_request(&handle, "k", requested, 1000);
+        let read = fixture.read(&request).await;
         assert_eq!(
             read["outcome"], outcome,
-            "a head's answer after {head_ms} ms"
+            "a head's answer after {head_ms} ms, read at {requested}"
         );
         assert_eq!(
             fixture.calls(),
