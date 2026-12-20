@@ -1005,6 +1005,34 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("offers nothing for an entry whose event the bound dropped", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            for (let index = 0; index <= 64; index += 1)
+                await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
+            await Bun.sleep(2);
+            for (let index = 0; index <= 64; index += 1)
+                branch.push(userEntry(`queued-${index}`, `The body of template ${index}.`));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const users = offered.filter(({ role }) => role === "user");
+            expect(users.filter(({ text }) => !text.startsWith("/typed "))).toEqual([]);
+            expect(users.filter(({ id }) => id === "queued-64")).toEqual([]);
+            expect(branch).toContainEqual(
+                expect.objectContaining({
+                    customType: "eidnara-typed",
+                    data: { entry: "queued-64" },
+                }),
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("keeps an event that came during the settling run, also where the run began with no input", async () => {
         for (const before of [true, false]) {
             const { offered, call } = captureCalls();

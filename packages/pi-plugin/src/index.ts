@@ -640,6 +640,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         unwritten: PiTypedRecordData[];
         /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
         own: string[];
+        /**
+         * `lostSince` holds the timestamp of the first event `waiting` drops when its length
+         * exceeds `MAX_WAITING_INPUTS`. Pairing records `null` for an unmatched user entry stamped
+         * at or after `lostSince`. A settle clears `lostSince` when Pi's queue is empty.
+         */
+        lostSince?: number;
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -854,6 +860,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!typing) return;
         const started = typing.runStartedAt;
         typing.runStartedAt = undefined;
+        if (!ctx.hasPendingMessages()) typing.lostSince = undefined;
         // A settle with no start known drops nothing.
         if (started !== undefined && !ctx.hasPendingMessages())
             typing.waiting = typing.waiting.filter((input) => input.at >= started);
@@ -916,7 +923,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
             // With no event waiting, the entries already on the branch predate this event.
-            if (typing.waiting.length === 0)
+            if (typing.waiting.length === 0 && typing.lostSince === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
@@ -925,7 +932,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typed: event.source === "interactive" || event.source === "rpc" || ownIndex >= 0,
                 at: Date.now(),
             });
-            if (typing.waiting.length > MAX_WAITING_INPUTS) typing.waiting.shift();
+            if (typing.waiting.length > MAX_WAITING_INPUTS) {
+                const dropped = typing.waiting.shift();
+                if (typing.lostSince === undefined)
+                    warn(
+                        `typed input: more than ${MAX_WAITING_INPUTS} events wait; the oldest goes`,
+                    );
+                typing.lostSince ??= dropped?.at;
+            }
         } catch (error) {
             warn("typed input not remembered:", error);
         }
@@ -960,11 +974,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
         const oldest = typing.waiting[0];
-        if (!oldest) {
+        if (!oldest && typing.lostSince === undefined) {
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
             return [];
         }
-        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, oldest.at);
+        const notBefore = typing.lostSince ?? oldest?.at ?? 0;
+        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
                 entry.type === "message" &&
@@ -1000,9 +1015,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         for (const entry of users) assign(entry, new Set());
         const pairedTo = new Map([...holder].map(([input, entry]) => [entry, input]));
+        const lost = typing.lostSince;
         for (const entry of users) {
             const input = pairedTo.get(entry);
-            if (!input) continue;
+            if (!input) {
+                if (lost !== undefined && Date.parse(entry.timestamp) >= lost) {
+                    typing.paired.set(entry.id, null);
+                    writeTypedRecord(typing, piTypedRecordData(entry.id, null));
+                }
+                continue;
+            }
             const offer = input.typed ? input.text : null;
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             typing.paired.set(entry.id, offer);
