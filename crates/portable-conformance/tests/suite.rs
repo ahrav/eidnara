@@ -236,6 +236,7 @@ fn a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_serve
         .collect();
     let mut stub = Stub::new(|_| vec![]);
     let report = run(&mut stub, &cases, HOST_REVISION);
+    assert_eq!(report.cases.len(), 3, "{report:?}");
     assert!(matches!(
         report.cases[0].result,
         CaseResult::NotServed { .. }
