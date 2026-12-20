@@ -35,8 +35,10 @@ pub use answer::{
     ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
-pub use expiry::{REJECTED_APPROACH, expired};
-pub use rank::{Counted, RankEntry, matched_terms, query_terms, rank, rank_counted};
+pub use expiry::{REJECTED_APPROACH, expired, expires_at};
+pub use rank::{
+    Counted, RankEntry, matched_in_lowered, matched_terms, query_terms, rank, rank_counted,
+};
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
 };

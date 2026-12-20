@@ -115,7 +115,9 @@ pub enum Rows<'a> {
     Tip,
     /// A later page of a scan.
     Next(&'a NextPage),
-    /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    /// `Objects` reads rows for `ids`, at most 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    /// A read that names no id serves no row and answers the state it read at, which is the store's tip with no
+    /// `as_of`; a binding that holds a scan checks the scan's snapshot against it.
     Objects {
         ids: &'a [&'a str],
         as_of: Option<u64>,

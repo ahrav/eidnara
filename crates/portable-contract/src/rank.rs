@@ -111,10 +111,16 @@ pub struct Counted<'a> {
 /// [`rank_counted`], so it reads an entry's text once and can check its deadline between entries.
 #[must_use]
 pub fn matched_terms(terms: &[String], text: &str) -> usize {
-    let text = text.to_lowercase();
+    matched_in_lowered(terms, &text.to_lowercase())
+}
+
+/// [`matched_terms`] for a text that is lowered already, as [`str::to_lowercase`] lowers it: a provider that keeps
+/// an entry between two Finds lowers its text once and counts each query's terms here.
+#[must_use]
+pub fn matched_in_lowered(terms: &[String], lowered: &str) -> usize {
     terms
         .iter()
-        .filter(|term| text.contains(term.as_str()))
+        .filter(|term| lowered.contains(term.as_str()))
         .count()
 }
 

@@ -5,13 +5,14 @@
 //! budgeted calls.
 
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, expired,
-    matched_terms, query_terms, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, expires_at,
+    matched_in_lowered, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -25,6 +26,10 @@ pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
 const PAGE_ROWS: usize = 8_192;
+
+/// A bound for the bytes a binding holds of one scan between Finds, for a gateway that is given no other: the
+/// rows of a scan at [`DEFAULT_SCAN_BOUND`] whose lowered text averages about 1,900 bytes a row.
+pub const DEFAULT_HELD_BYTES: usize = 256 * 1024 * 1024;
 
 const DECISION: &str = "decision";
 
@@ -248,8 +253,21 @@ struct Memory {
     revision: u64,
 }
 
-impl Memory {
-    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
+/// A row the scan ranks, as every query reads it: the text a query's terms are counted in, the instant its expiry
+/// holds from, and what its result carries. Nothing of it depends on a Find's query, limit or instant, so a
+/// gateway that holds scans keeps it for the Finds behind the one that read it.
+struct Ranked {
+    /// The row's summary, a line feed and its rationale, lowered as the reference ranking lowers them.
+    lowered: String,
+    /// The instant the expiry rule holds from, for a rejected approach whose summary names one.
+    expires_at: Option<u64>,
+    recency: u64,
+    object_id: String,
+    revision: u64,
+}
+
+impl Ranked {
+    fn of(row: Row) -> Option<Self> {
         if !row.ranks() {
             return None;
         }
@@ -259,23 +277,112 @@ impl Memory {
             summary: mut text,
             rationale,
         } = decision.payload;
-        if expired(&decision.decision_kind, &text, unix_ms) {
-            return None;
-        }
+        let expires_at = expires_at(&decision.decision_kind, &text);
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
-        let matched = matched_terms(terms, &text);
         let mut object_id = row.object.object_id;
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
         object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
-        (matched > 0).then_some(Self {
-            matched,
+        let mut lowered = text.to_lowercase();
+        lowered.shrink_to_fit();
+        object_id.shrink_to_fit();
+        Some(Self {
+            lowered,
+            expires_at,
             recency: row.object.created_commit_seq,
             object_id,
             revision,
         })
+    }
+
+    /// The row as a Find received at `unix_ms` keeps it for `terms`: `None` where it has expired by then or holds
+    /// no term.
+    fn memory(&self, terms: &[String], unix_ms: u64) -> Option<Memory> {
+        if self.expires_at.is_some_and(|at| at <= unix_ms) {
+            return None;
+        }
+        let matched = matched_in_lowered(terms, &self.lowered);
+        (matched > 0).then(|| Memory {
+            matched,
+            recency: self.recency,
+            object_id: self.object_id.clone(),
+            revision: self.revision,
+        })
+    }
+
+    /// The bytes the row takes while it is held: its own, and its two strings' allocations.
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.lowered.capacity() + self.object_id.capacity()
+    }
+}
+
+/// The rows one scan ranked, held in the gateway for the Finds behind it.
+///
+/// The kernel's commit sequence is append-only, and a read at one sequence serves one state, so the rows a scan
+/// read at `snapshot` are the rows any scan reads at `snapshot`. A later Find asks the daemon for the store's tip
+/// with one read that names no row: where the tip is still `snapshot`, the held rows are the state a scan of
+/// that instant would read, and the Find ranks them and reads no page; where the tip has moved, by a commit of any
+/// project, the Find scans as a gateway that holds nothing does.
+pub(crate) struct Held {
+    /// The sequence of the store's latest commit when the scan read its first page.
+    snapshot: u64,
+    /// The rows the scan ranked, in serving order: the scan bound of them at most.
+    rows: Vec<Ranked>,
+    /// Whether the scan met its scan bound behind `rows`.
+    bound_met: bool,
+}
+
+/// What a binding holds between Finds: nothing, or the rows of its last whole scan, within a bound on their bytes.
+pub(crate) struct HeldScan {
+    /// The most bytes of [`Ranked::bytes`] the held rows take together.
+    max_bytes: usize,
+    held: Mutex<Option<Held>>,
+}
+
+impl HeldScan {
+    pub(crate) fn within(max_bytes: usize) -> Self {
+        Self {
+            max_bytes,
+            held: Mutex::new(None),
+        }
+    }
+}
+
+/// The cell's content. No guard is held across a call to the daemon: a Find takes the held scan out and puts it
+/// back.
+fn held_in(cell: &HeldScan) -> std::sync::MutexGuard<'_, Option<Held>> {
+    cell.held
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The held scan of `cell` where the store's tip is still its snapshot, taken out of the cell for the Find that
+/// ranks it. `Ok(None)` where the cell holds none, where the tip has moved, which drops the held scan, and where
+/// the read of the tip got no answer in the budget, which leaves it held.
+async fn standing<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    cell: &HeldScan,
+) -> Result<Option<Held>, Lost> {
+    let Some(held) = held_in(cell).take() else {
+        return Ok(None);
+    };
+    let tip = Rows::Objects {
+        ids: &[],
+        as_of: None,
+    };
+    match page(daemon, route, budget, tip).await? {
+        Some(tip) if tip.rows.is_empty() && !tip.truncated => {
+            Ok((tip.known_as_of == held.snapshot).then_some(held))
+        }
+        Some(_) => Ok(None),
+        None => {
+            *held_in(cell) = Some(held);
+            Ok(None)
+        }
     }
 }
 
@@ -342,9 +449,17 @@ impl<'a> Budget<'a> {
     }
 }
 
+/// What bounds the scans of one binding: the rows of its memory that one scan ranks at most, and the binding's held
+/// scan, where its gateway holds scans.
+#[derive(Clone, Copy)]
+pub(crate) struct Scans<'a> {
+    pub(crate) bound: usize,
+    pub(crate) held: Option<&'a HeldScan>,
+}
+
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
 /// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past
-/// `scan_bound` such rows.
+/// `scans.bound` such rows.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a first page that is not read, and a daemon lost at a call whatever time is left, answer `unavailable`.
@@ -353,6 +468,13 @@ impl<'a> Budget<'a> {
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
 /// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
 /// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
+///
+/// With `scans.held`, a search behind a whole scan first reads the store's tip ([`standing`]). Where the tip is the
+/// held scan's snapshot, the search ranks the held rows in place of the pages, with the gap `scan_bound` where the
+/// held scan met its bound, and goes on to the keys and the heads as a scan does; that read is its first page, so
+/// a budget that ends before its answer is `unavailable` and one that ends while the held rows are ranked is
+/// `partial` with `deadline`. Where the tip has moved, or nothing is held, the search scans, and a scan that ends
+/// at the store's last page or at its scan bound, within the cell's bytes, is held in its turn.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -360,8 +482,12 @@ pub(crate) async fn search<D: Daemon>(
     lost: &AtomicBool,
     request: &FindRequest,
     received: Received,
-    scan_bound: usize,
+    scans: Scans<'_>,
 ) -> (Vec<FindResult>, Coverage) {
+    let Scans {
+        bound: scan_bound,
+        held,
+    } = scans;
     let terms = query_terms(&request.query);
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
@@ -375,66 +501,121 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), decided);
     }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
+    let standing = match held {
+        Some(cell) => match standing(daemon, route, &budget, cell).await {
+            Ok(standing) => standing,
+            Err(Lost(())) => return (Vec::new(), Coverage::Unavailable),
+        },
+        None => None,
+    };
     let mut kept: Vec<Memory> = Vec::new();
-    let mut memories_read = 0usize;
-    let mut cursor: Option<NextPage> = None;
-    let mut read_ids: HashSet<String> = HashSet::new();
-    let mut snapshot = None;
-    let gap = loop {
-        let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+    let (gap, snapshot) = if let (Some(cell), Some(standing)) = (held, standing) {
+        // The held rows are ranked a page's rows at a time, as a scan ranks them, and go back to the cell whatever
+        // the Find then answers: the deadline says nothing of the rows.
+        let mut in_time = true;
+        'held: for rows in standing.rows.chunks(PAGE_ROWS) {
+            for row in rows {
+                if budget.left().is_zero() {
+                    in_time = false;
+                    break 'held;
+                }
+                kept.extend(row.memory(&terms, received.unix_ms));
+            }
+            kept = best(limit, kept);
+        }
+        let scanned = (
+            standing.bound_met.then_some(Gap::ScanBound),
+            standing.snapshot,
+        );
+        *held_in(cell) = Some(standing);
+        if !in_time {
+            return (Vec::new(), partial(Gap::Deadline));
+        }
+        scanned
+    } else {
+        // The rows this scan ranks, and their bytes, while a gateway that holds scans can still hold them.
+        let mut ranked: Option<(Vec<Ranked>, usize)> = held.map(|_| (Vec::new(), 0));
+        let mut memories_read = 0usize;
+        let mut cursor: Option<NextPage> = None;
+        let mut read_ids: HashSet<String> = HashSet::new();
+        let mut snapshot = None;
+        let gap = loop {
+            let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
+            let Ok(page) = page(daemon, route, &budget, rows).await else {
+                return (Vec::new(), Coverage::Unavailable);
+            };
+            let page = page.filter(|page| {
+                let mut on_page = HashSet::new();
+                page.follows(cursor.as_ref())
+                    && page.rows.iter().all(|row| {
+                        // An id is one row of a scan: every id of a page is held for the page, and the ids the
+                        // gateway names, of the binding's memory alone, across pages, within the scan bound and a
+                        // key's length.
+                        let id = &row.object.object_id;
+                        on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
+                    })
+            });
+            let Some(page) = page else {
+                if cursor.is_none() {
+                    return (Vec::new(), Coverage::Unavailable);
+                }
+                break Some(budget.gap());
+            };
+            snapshot.get_or_insert(page.known_as_of);
+            let last = page.rows.last().map(|row| NextPage {
+                as_of: page.known_as_of,
+                created_commit_seq: row.object.created_commit_seq,
+                object_id: row.object.object_id.clone(),
+            });
+            let mut bound_met = false;
+            for row in page.rows {
+                if budget.left().is_zero() {
+                    return (Vec::new(), partial(Gap::Deadline));
+                }
+                if row.ranks() {
+                    if memories_read >= scan_bound {
+                        bound_met = true;
+                        break;
+                    }
+                    memories_read += 1;
+                }
+                let Some(row) = Ranked::of(row) else {
+                    continue;
+                };
+                kept.extend(row.memory(&terms, received.unix_ms));
+                ranked = ranked.and_then(|(mut rows, bytes)| {
+                    let bytes = bytes.saturating_add(row.bytes());
+                    (bytes <= held.map_or(0, |cell| cell.max_bytes)).then(|| {
+                        rows.push(row);
+                        (rows, bytes)
+                    })
+                });
+            }
+            kept = best(limit, kept);
+            if bound_met {
+                break Some(Gap::ScanBound);
+            }
+            if !page.truncated {
+                break None;
+            }
+            if last.is_none() {
+                break Some(Gap::ReadInterrupted);
+            }
+            cursor = last;
+        };
+        let Some(snapshot) = snapshot else {
             return (Vec::new(), Coverage::Unavailable);
         };
-        let page = page.filter(|page| {
-            let mut on_page = HashSet::new();
-            page.follows(cursor.as_ref())
-                && page.rows.iter().all(|row| {
-                    // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
-                    // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
-                    let id = &row.object.object_id;
-                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
-                })
-        });
-        let Some(page) = page else {
-            if cursor.is_none() {
-                return (Vec::new(), Coverage::Unavailable);
-            }
-            break Some(budget.gap());
-        };
-        snapshot.get_or_insert(page.known_as_of);
-        let last = page.rows.last().map(|row| NextPage {
-            as_of: page.known_as_of,
-            created_commit_seq: row.object.created_commit_seq,
-            object_id: row.object.object_id.clone(),
-        });
-        let mut bound_met = false;
-        for row in page.rows {
-            if budget.left().is_zero() {
-                return (Vec::new(), partial(Gap::Deadline));
-            }
-            if row.ranks() {
-                if memories_read >= scan_bound {
-                    bound_met = true;
-                    break;
-                }
-                memories_read += 1;
-            }
-            kept.extend(Memory::of(row, &terms, received.unix_ms));
+        // A scan that read to the store's last page or to its scan bound read every row a scan of its snapshot
+        // ranks; one that a failed page ended did not, and holds nothing.
+        if let (Some(cell), Some((rows, _)), None | Some(Gap::ScanBound)) = (held, ranked, gap) {
+            *held_in(cell) = Some(Held {
+                snapshot,
+                rows,
+                bound_met: gap.is_some(),
+            });
         }
-        kept = best(limit, kept);
-        if bound_met {
-            break Some(Gap::ScanBound);
-        }
-        if !page.truncated {
-            break None;
-        }
-        if last.is_none() {
-            break Some(Gap::ReadInterrupted);
-        }
-        cursor = last;
-    };
-    let Some(snapshot) = snapshot else {
-        return (Vec::new(), Coverage::Unavailable);
+        (gap, snapshot)
     };
     // A kept row whose id the gateway does not name has no lookup to give its key: the row may be the head of a
     // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.

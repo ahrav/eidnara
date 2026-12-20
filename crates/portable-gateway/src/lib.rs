@@ -128,7 +128,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
-pub use find::{DEFAULT_SCAN_BOUND, Received};
+pub use find::{DEFAULT_HELD_BYTES, DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
@@ -271,6 +271,9 @@ pub struct Binding<D: Daemon = Wire> {
     served: Vec<Operation>,
     project_root: PathBuf,
     route: D::Route,
+    /// The rows of the binding's last whole scan, where its gateway holds scans ([`Gateway::with_held_scan`]).
+    /// The cell is the binding's own, so no Find of another binding reads it.
+    held: Option<find::HeldScan>,
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -334,6 +337,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
+    /// The most bytes a binding of this gateway holds of its last whole scan between Finds; `None` holds nothing.
+    held_bytes: Option<usize>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -373,6 +378,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             lost: AtomicBool::new(false),
+            held_bytes: None,
         }
     }
 
@@ -401,6 +407,20 @@ impl<D: Daemon> Gateway<D> {
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
+            ..self
+        }
+    }
+
+    /// The same gateway, whose binding holds the rows of its last whole scan between Finds while they take at
+    /// most `bytes` bytes ([`DEFAULT_HELD_BYTES`] is a setting for a store at the default scan bound); a scan that
+    /// ranks more holds nothing. A Find then asks the daemon for the store's tip first, with one read that names no
+    /// row: where no commit has landed in the store since the held scan's snapshot, it ranks the held rows and
+    /// reads no page; where one has, in any project, it scans and holds the new scan. The answer's keys, heads and
+    /// labels are read at each Find as before. The held rows live in the binding and end with it. An outside
+    /// seat's prototype (h22): a gateway holds nothing unless it is built with this.
+    pub fn with_held_scan(self, bytes: usize) -> Self {
+        Self {
+            held_bytes: Some(bytes),
             ..self
         }
     }
@@ -465,6 +485,7 @@ impl<D: Daemon> Gateway<D> {
             served,
             project_root,
             route,
+            held: self.held_bytes.map(find::HeldScan::within),
         });
         BindAnswer {
             request_id: Some(request.request_id.clone()),
@@ -505,8 +526,8 @@ impl<D: Daemon> Gateway<D> {
     /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
     /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call answers the
     /// Find `unavailable` whatever time is left, and a Find whose budget has ended otherwise answers by the deadline's
-    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
-    /// position, score or count of rows read.
+    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, unless its gateway
+    /// holds scans ([`Gateway::with_held_scan`]); the answer holds no store position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
@@ -531,7 +552,10 @@ impl<D: Daemon> Gateway<D> {
                     &self.lost,
                     request,
                     received,
-                    self.scan_bound,
+                    find::Scans {
+                        bound: self.scan_bound,
+                        held: binding.held.as_ref(),
+                    },
                 )
                 .await
             }
