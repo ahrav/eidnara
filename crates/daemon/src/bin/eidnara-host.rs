@@ -2548,7 +2548,7 @@ mod tests {
     }
 
     /// A runtime whose builder panics, as the runtime library's does where no thread can start, is the same error as
-    /// one whose builder fails, so each command ends with its documented status and not the panic's.
+    /// one whose builder fails. The process test of status 3 runs the real builder under a descriptor limit.
     #[test]
     fn a_runtime_builder_that_panics_reads_as_a_failed_build() {
         let failed = Err("tokio runtime construction failed");

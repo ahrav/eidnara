@@ -673,7 +673,8 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
     assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
 }
 
-/// The answer of a process that binds with `bind` and reads `key` at `revision`, and then exits 0.
+/// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
+/// the request id `r-1`, and then exits 0.
 async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -> Value {
     let mut process = started(daemon, &[]).await;
     let handle = handle_of(&process.exchange(bind), "b-1");
@@ -747,8 +748,8 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
-/// `gateway_serve` returns 3 if an input read or an output write fails. It reserves status 1 for daemon loss
-/// during a request.
+/// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start. It reserves
+/// status 1 for daemon loss during a request.
 #[test]
 fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     let root = tempfile::tempdir().expect("a data root");
@@ -780,6 +781,23 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     drop(stdin);
     let output = child.wait_with_output().expect("the process exits");
     assert_eq!(output.status.code(), Some(3), "{output:?}");
+
+    // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
+    // start, and the seeding mode's status for it is 1.
+    for (args, status) in [(&[][..], 3), (&["--seed", &put("ws-starved", "n", "s")], 1)] {
+        let output = Command::new("/bin/sh")
+            .args(["-c", "ulimit -n 6; exec \"$0\" gateway \"$@\"", BIN])
+            .args(args)
+            .env_clear()
+            .env("XDG_DATA_HOME", root.path())
+            .stdin(Stdio::null())
+            .output()
+            .expect("a shell runs eidnara-host gateway");
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("runtime construction failed"), "{stderr}");
+    }
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
