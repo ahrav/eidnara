@@ -441,7 +441,8 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};
 
-    let fixture = FixtureProcess::start();
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
     let client = fixture.client().await;
     let session = "block-order-judging";
     let route = fixture
