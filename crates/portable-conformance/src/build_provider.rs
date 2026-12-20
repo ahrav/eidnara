@@ -12,6 +12,11 @@
 //! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
 //! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
 //! leaves the daemon running, which `eidnara-host stop` under the data root ends.
+//!
+//! The provider makes its scratch directory private to the running user and addresses it, a launcher and a build
+//! file by path. A process of the same user that replaces an entry between two of the provider's steps is outside
+//! its model, as it is outside the suite's, which runs a build that user chose. The provider reads the running user
+//! from `/proc/self`, so it needs the process file system, and a child's standard error past 1 MiB comes back empty.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -243,8 +248,15 @@ impl BuildProvider {
         // The lock keeps a second provider off the root, so a failed start stops no daemon of another's.
         let lease =
             std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
-        (lease.try_lock())
-            .map_err(|cause| failed("the data root is in use by another provider", cause))?;
+        match lease.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(error("the data root is in use by another provider"));
+            }
+            Err(std::fs::TryLockError::Error(cause)) => {
+                return Err(failed("the data root cannot be locked", cause));
+            }
+        }
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -270,11 +282,15 @@ impl BuildProvider {
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
-    /// or the daemon did not stop; the provider's drop does the same, and says so on standard error.
+    /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
+    /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
-        let closed = self.end_case();
-        let stopped = self.stop_daemon();
-        closed.and(stopped)
+        match (self.end_case(), self.stop_daemon()) {
+            (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
+                Err(error(format!("{closed}; and {stopped}")))
+            }
+            (closed, stopped) => closed.and(stopped),
+        }
     }
 
     fn stop_daemon(&mut self) -> Result<(), ProviderError> {
@@ -382,12 +398,18 @@ impl BuildProvider {
         }
     }
 
-    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns.
+    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
+    /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
+    /// number among the provider's opens.
     fn end_case(&mut self) -> Result<(), ProviderError> {
         let mut closed = Ok(());
+        let case = self.cases;
         for (name, gateway) in self.store.gateways.drain() {
             let failure = gateway.close().map_err(|ProviderError(cause)| {
-                failed(&format!("the gateway {name:?} a case left open"), cause)
+                failed(
+                    &format!("the gateway {name:?} that case {case} of the run left open"),
+                    cause,
+                )
             });
             closed = closed.and(failure);
         }
@@ -532,11 +554,12 @@ impl Provider for BuildProvider {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.end_case()?;
+        let left = self.end_case();
+        self.cases += 1;
+        left?;
         if !self.ready {
             self.start()?;
         }
-        self.cases += 1;
         let root = self.scratch.path.join("cases").join(self.cases.to_string());
         std::fs::create_dir_all(&root).map_err(|cause| failed("the case's root", cause))?;
         self.store = Store {
@@ -663,7 +686,9 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
             let answer: FindAnswer = decoded(&answered)?;
-            let lost = matches!(&answer.body, FindBody::Found { sources, .. }
+            // A gateway finds its daemon lost only while the provider holds the daemon down.
+            let lost = !self.ready
+                && matches!(&answer.body, FindBody::Found { sources, .. }
                 if sources.iter().any(|report| matches!(report.coverage, Coverage::Unavailable
                     | Coverage::Partial { gap: Gap::Deadline | Gap::ReadInterrupted, .. })));
             self.store
@@ -695,7 +720,8 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
             let answer: ReadAnswer = decoded(&answered)?;
-            let lost = matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+            let lost =
+                !self.ready && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
             self.store
                 .gateways
                 .get_mut(gateway)
@@ -732,8 +758,9 @@ struct Gateway {
     lines: Option<SyncSender<Vec<u8>>>,
     /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
     answers: Receiver<Option<Vec<u8>>>,
-    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read or a Find cut short,
-    /// behind which the gateway may end with status 1; `bound` that its Bind was accepted.
+    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read or a Find cut short
+    /// while the provider holds its daemon down, behind which the gateway may end with status 1; `bound` that its
+    /// Bind was accepted.
     may_end: bool,
     bound: bool,
 }

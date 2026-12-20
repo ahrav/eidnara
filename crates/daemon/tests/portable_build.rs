@@ -698,8 +698,12 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
 /// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
 /// (`rebind`), binds and ends with status 0 (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
-/// reads (`deaf`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a
-/// grandchild that holds its standard output (`held`), or print a terminal word with no terminal record (`bare`).
+/// reads (`deaf`); or it binds and then answers one Find as cut short at its deadline and ends with status 1 at
+/// the next line (`partial`), answers one Find `unavailable` and ends with status 3 at the next line (`lost3`),
+/// writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`). `SEARCH`
+/// has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds its
+/// standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
+/// as often as `STARTING` lists a word (`starting`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
 # The next word of the list in the variable $1, counted in the file $2 under the data root.
@@ -793,6 +797,7 @@ impl Recorded {
         calls.lines().map(str::to_owned).collect()
     }
 }
+    [ "$SEARCH" = starting ] && [ -n "$(next STARTING searches)" ] && echo '{"kind":"status","state":{"reason":"store_starting"}}' && exit 0
 
 /// A start that fails is followed at once by a `stop`, since it can leave a daemon behind, and the next `open`
 /// starts again; one daemon then serves every later case. A start that finds a daemon running already fails and
@@ -804,6 +809,13 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     let starts = |calls: &[String]| calls.iter().filter(|call| *call == "start").count();
     let stops = |calls: &[String]| calls.iter().filter(|call| *call == "stop").count();
 
+      found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
+      case "$GATEWAY" in
+        partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
+        lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit 3 ;;
+        surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
+        late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
+      esac
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("START", "refused")]);
     assert!(provider.open(None).is_err());
@@ -1173,8 +1185,9 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
 }
 
 /// A close fails for a gateway that ends with another status than 0 or 1, also a close of a gateway the case left
-/// open, which the next `open` and the provider's `stop` return; and a workspace id stated twice over a provider's
-/// life fails, since one provider serves one run.
+/// open, which the next `open` and the provider's `stop` return with the number of the case that left it open;
+/// `stop` stops the daemon all the same, and names both failures where the daemon's stop fails too. A workspace id
+/// stated twice over a provider's life fails, since one provider serves one run.
 #[test]
 fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
     let recorded = Recorded::new();
@@ -1191,7 +1204,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
             .is_some_and(|error| error.0.contains("status: 3")),
         "{closed:?}"
     );
-    for end in ["open", "stop"] {
+    for (end, case) in [("open", "case 1 of the run"), ("stop", "case 2 of the run")] {
         provider
             .bind("h", &sent(request.clone()))
             .expect("the gateway answers");
@@ -1202,7 +1215,8 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
         };
         let ended = ended.err();
         assert!(
-            ended.as_ref().is_some_and(|error| error.0.contains("left open")
+            ended.as_ref().is_some_and(|error| error.0.contains(case)
+                && error.0.contains("left open")
                 && error.0.contains("status: 3")),
             "{end}: {ended:?}"
         );
@@ -1272,6 +1286,11 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     std::fs::write(scratch.path().join("broken.txt"), b"!!").expect("a broken build file");
     let from_file = |file: &str, launcher: &str, payload: &str| {
         BuildProvider::from_build_file(
+    assert_eq!(
+        recorded.calls().last().map(String::as_str),
+        Some("stop"),
+        "a stop whose gateway fails to close still stops the daemon"
+    );
             &scratch.path().join(file),
             Path::new(launcher),
             Path::new(payload),
@@ -1288,6 +1307,105 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         ("../bin/launcher", "payload"),
         ("/bin/launcher", "payload"),
         ("bin/../bin/launcher", "payload"),
+
+    // Where a gateway fails to close and the daemon fails to stop, `stop` names both failures.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "exit3"), ("STOP", "fail")]);
+    provider.open(None).expect("the launcher starts");
+    provider
+        .bind("g", &sent(request))
+        .expect("the gateway answers");
+    let both = provider.stop().err();
+    assert!(
+        both.as_ref().is_some_and(
+            |error| error.0.contains("status: 3") && error.0.contains("shutdown_timeout")
+        ),
+        "{both:?}"
+    );
+}
+
+/// A gateway may end on its own only behind an answer that found its daemon lost, which it finds only while the
+/// provider holds the daemon down, and then with status 1. One that ends with status 1 behind a Find cut short at
+/// its deadline fails the next call while the daemon is up, where that call read as `unavailable` before, and
+/// answers `unavailable` in the outage; one that ends with a crash status behind an `unavailable` answer fails
+/// the next call in the outage too. A line a gateway writes with no request pending fails the next call or the
+/// close, whether the line is queued already or comes at the end of the gateway's input.
+#[test]
+fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
+    let find = || {
+        sent(FindRequest {
+            request_id: "f".to_owned(),
+            handle: "h-1".to_owned(),
+            query: "kilo".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 1,
+            deadline_ms: 1000,
+            candidates: None,
+        })
+    };
+    let bound = |gateway: &str| {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
+        provider.open(None).expect("the launcher starts");
+        let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+        assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
+        (recorded, provider)
+    };
+    for (gateway, down, failure) in [
+        ("partial", false, Some("ended before it answered")),
+        ("partial", true, None),
+        ("lost3", true, Some("status: 3")),
+    ] {
+        let (_recorded, mut provider) = bound(gateway);
+        if down {
+            provider
+                .set_store(&StoreState::Unavailable)
+                .expect("the store goes down");
+        }
+        let first = provider.find("g", &find()).expect("the gateway answers");
+        assert!(matches!(first.body, FindBody::Found { .. }), "{first:?}");
+        let next = provider.find("g", &find());
+        match failure {
+            Some(text) => assert!(
+                next.as_ref().is_err_and(|error| error.0.contains(text)),
+                "{gateway}, down {down}: {next:?}"
+            ),
+            None => assert!(
+                matches!(&next, Ok(FindAnswer { body: FindBody::Found { sources, .. }, .. })
+                    if sources[0].coverage == Coverage::Unavailable),
+                "{gateway}, down {down}: {next:?}"
+            ),
+        }
+    }
+    for (gateway, call) in [("surplus", "find"), ("surplus", "close"), ("late", "close")] {
+        let (_recorded, mut provider) = bound(gateway);
+        // The second line stands in the pipe with the Bind's answer; the pause lets the reader queue it.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let failed = if call == "find" {
+            provider.find("g", &find()).map(drop)
+        } else {
+            provider.close("g")
+        };
+        assert!(
+            failed
+                .as_ref()
+                .is_err_and(|error| error.0.contains("no request asked for")),
+            "{gateway}, {call}: {failed:?}"
+        );
+    }
+}
+
+/// `open` returns once the store leaves `store_starting`: a status read that still names it is read again.
+#[test]
+fn open_reads_the_status_again_while_the_store_is_starting() {
+    let recorded = Recorded::new();
+    let mut provider =
+        recorded.provider(&[("SEARCH", "starting"), ("STARTING", "starting starting")]);
+    provider.open(None).expect("the store becomes ready");
+    let reads = (recorded.calls().iter())
+        .filter(|call| *call == "search status")
+        .count();
+    assert_eq!(reads, 3, "two reads of store_starting, then the ready one");
         ("bin/launcher", "/payload"),
         ("bin/launcher", "payload/../payload"),
     ] {
