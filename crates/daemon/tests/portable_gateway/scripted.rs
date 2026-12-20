@@ -1563,7 +1563,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
     }));
     let cases = [
-        ("current", 3, content),
+        ("current", 3, content.clone()),
         ("current", 2, changed("current", 3)),
         ("alias", 3, changed("current", 3)),
         ("alias", 4, changed("current", 3)),
@@ -1579,6 +1579,18 @@ async fn a_read_compares_only_after_the_head_is_read() {
         assert_eq!(answer, expected, "{key} at {revision}");
         assert_eq!(fixture.calls(), [lookup(key), read_head.clone()]);
     }
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", true)),
+        head_page(vec![head("h-1", 3)], true),
+    ]);
+    let read = fixture
+        .read(&read_request(&handle, "current", 3, 1000))
+        .await;
+    assert_eq!(
+        read, content,
+        "a truncated page that holds the head's row answers from the row"
+    );
+    assert_eq!(fixture.calls(), [lookup("current"), read_head.clone()]);
 
     fixture.script(vec![chain(0, chain_state("absent"))]);
     let missing = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
@@ -1727,7 +1739,7 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
 
     fixture.script(vec![
         chain(0, chain_to("h-1", "k", true)),
-        head_rows(vec![head("other", 3)]),
+        head_rows(vec![]),
         chain(0, chain_to("h-2", "k", true)),
         head_rows(vec![head("h-2", 4)]),
     ]);
@@ -1735,7 +1747,7 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
     assert_eq!(
         read,
         changed("k", 4),
-        "a row of another id is no row of the head"
+        "a head corrected since the lookup is answered from the new state"
     );
     assert_eq!(
         fixture.calls(),
@@ -1874,7 +1886,9 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
 
 /// PC4, PC5: Read answers `unavailable` for a lookup that passes its bounds, a daemon lost at any of its calls
 /// (the lookups, the head's read and the moved head's read), a call the daemon fails, an answer that holds no
-/// page or chain, a chain state the gateway does not know, and a budget that ends; each call takes what is left of
+/// page or chain, a head's page that is truncated and holds no row or that a read of one id cannot give (a row of
+/// another id alone or beside the head's, two rows of the head, a truncated page of other ids), a chain state the
+/// gateway does not know, and a budget that ends; each call takes what is left of
 /// the budget as its limit, and no call is sent with no time left.
 #[tokio::test]
 async fn a_read_that_cannot_answer_is_unavailable() {
@@ -1891,6 +1905,26 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, not_available.clone())],
         vec![chain(0, chains(&["a", "b"]))],
         vec![resolved(), heads_page(&[], true)],
+        vec![resolved(), head_rows(vec![head("other", 1)])],
+        vec![
+            resolved(),
+            head_rows(vec![head("h-1", 1), head("other", 1)]),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![head("other", 1), head("h-1", 1)]),
+        ],
+        vec![resolved(), head_rows(vec![head("h-1", 1), head("h-1", 1)])],
+        vec![
+            resolved(),
+            head_page(vec![head("other-1", 1), head("other-2", 1)], true),
+        ],
+        vec![
+            resolved(),
+            head_rows(vec![]),
+            chain(0, chain_to("h-2", "k", true)),
+            head_rows(vec![head("h-1", 1)]),
+        ],
         vec![
             resolved(),
             head_rows(vec![]),

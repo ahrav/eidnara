@@ -13,8 +13,9 @@
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
 //! pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads; for Read a `kernel.chain` of
-//! the key and the read of its head by id, and where a head's read returns no row a further `kernel.chain` and
-//! the read of a head that moved, then a last `kernel.chain`: at most three lookups and two reads. No path calls
+//! the key and the read of its head by id, and where a head's read returns a complete page with no row a further
+//! `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three lookups and two
+//! reads. No path calls
 //! the daemon's batch eligibility method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is
 //! the seam over the internal client.
 //!
@@ -513,15 +514,17 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
     /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, to a head
-    /// that is not live, or to a head that no read serves or that is no memory the contract serves answers
-    /// `missing`, whatever revision the request holds. Where the read returns no row, the key is looked up once
+    /// that is not live or whose revision lies outside the contract's range, or to a head that no read serves or
+    /// that is no memory the contract serves answers `missing`, whatever revision the request holds. Where the
+    /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
     /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
     /// the head's content and provenance from that same read. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
-    /// that holds no page or chain, a chain state the gateway does not know and a lookup that passes its bounds
+    /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
+    /// id or more than one row, a chain state the gateway does not know and a lookup that passes its bounds
     /// answer `unavailable`. Read writes nothing and keeps nothing beyond its answer.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {

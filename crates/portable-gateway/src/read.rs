@@ -28,11 +28,12 @@ pub(crate) async fn read<D: Daemon>(
         .unwrap_or(ReadOutcome::Unavailable)
 }
 
-/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns no row is looked up
-/// once more: the same head answers `missing`, and a head that moved is read and answered from its row under the
-/// current key that lookup names. Where the moved head's read returns no row either, a third lookup decides by the
-/// same rule: the moved head again, or no live head, answers `missing`, from one state; another live head answers
-/// `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns a complete page with no
+/// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
+/// row under the current key that lookup names. Where the moved head's read returns no row either, a third lookup
+/// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
+/// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup.
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -70,8 +71,10 @@ async fn answer<D: Daemon>(
     (again == moved).then_some(ReadOutcome::Missing)
 }
 
-/// `head_row` reads `head_id` at the tip. Read answers `unavailable` on an outer `None`, which a truncated page
-/// that omits `head_id` yields. `Some(None)` means a complete page omits `head_id`.
+/// `head_row` reads `head_id` at the tip. `Some(None)` means a complete page holds no row. Read answers
+/// `unavailable` on an outer `None`: the read failed, outlasted the budget or lost the daemon, its answer holds no
+/// page, a truncated page holds no row, or the page holds what a read of one id cannot give, a row of another id
+/// or more than one row, and so is no evidence of the head.
 async fn head_row<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -90,14 +93,12 @@ async fn head_row<D: Daemon>(
     )
     .await
     .ok()??;
-    let row = page
-        .rows
-        .into_iter()
-        .find(|row| row.object.object_id == head_id);
-    if row.is_none() && page.truncated {
-        return None;
+    let mut rows = page.rows.into_iter();
+    match (rows.next(), rows.next()) {
+        (Some(row), None) if row.object.object_id == head_id => Some(Some(row)),
+        (None, _) if !page.truncated => Some(None),
+        _ => None,
     }
-    Some(row)
 }
 
 /// What one lookup of a key gives.
