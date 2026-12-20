@@ -247,7 +247,9 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
 /// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
-/// `invalid` state with its reason is a rejection, save `invalid: internal` and one that also carries a receipt. An
+/// `invalid` state is a rejection only where its reason is a non-empty string other than `internal` and the answer
+/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's word,
+/// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer.
 fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
@@ -271,14 +273,17 @@ fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
         Value::Array(merged) => Some(!merged.is_empty()),
         _ => Some(true),
     };
-    let receipt = !answer["receipt"].is_null();
+    // A rejection carries nothing a commit's answer carries.
+    let bare = ["receipt", "known_as_of", "tokens", "merged"]
+        .iter()
+        .all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {
         (Some("available"), _) if folded == Some(true) => {
             Err(SeedError::Unknown("merged".to_owned()))
         }
         (Some("available"), _) if confirmed && folded == Some(false) => Ok(()),
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
-            if reason != "internal" && !receipt =>
+            if !reason.is_empty() && reason != "internal" && bare =>
         {
             Err(SeedError::Rejected(format!("{kind}: {reason}")))
         }
@@ -325,6 +330,16 @@ mod tests {
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
             );
         }
+        // A member that is null carries nothing.
+        let nulls = json!({
+            "state": {"kind": "conflict", "reason": "superseded"},
+            "receipt": null,
+            "tokens": null,
+        });
+        assert_eq!(
+            outcome_of(Ok(nulls)),
+            Err(SeedError::Rejected("conflict: superseded".to_owned()))
+        );
         let mut later = committed(json!(false), touched.clone());
         later["known_as_of"] = json!(8);
         let other_token = committed(
@@ -356,6 +371,11 @@ mod tests {
             json!({"state": {"kind": "available"}}),
             json!({"state": {"kind": "invalid"}}),
             json!({"state": {"kind": "invalid", "reason": "internal"}}),
+            json!({"state": {"kind": "conflict", "reason": ""}}),
+            json!({"state": {"kind": "invalid", "reason": 7}}),
+            json!({"state": {"kind": "conflict", "reason": "superseded"}, "known_as_of": 7}),
+            json!({"state": {"kind": "conflict", "reason": "superseded"}, "tokens": []}),
+            json!({"state": {"kind": "invalid", "reason": "not_found"}, "merged": []}),
             json!({
                 "state": {"kind": "invalid", "reason": "not_found"},
                 "receipt": {"commit_seq": 7, "replayed": true},
