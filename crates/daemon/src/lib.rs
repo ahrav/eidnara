@@ -5406,10 +5406,10 @@ impl HandlerCore {
         })
     }
 
-    /// Cancels every history_summarizer firing or reattach running for `session_id`.
-    ///
-    /// The tasks drop their producers at the next await and release their guards; a later
-    /// firing for a recreated session with the same id is then no longer `Busy`.
+    /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
+    /// not yet polled returns at its first poll; a task parked at an await ends there, drops its
+    /// producer and releases its guard, so a later firing for a recreated session with the same
+    /// id is no longer `Busy`. A poll already in progress runs on to its next await.
     fn cancel_history_summarizer_work(&self, session_id: &str) {
         if let Some(live) = self
             .live_history_summarizer_sessions
@@ -5620,7 +5620,7 @@ impl HandlerCore {
                 let observed = history_summarizer::compute_chunk_fingerprint(&fingerprint_items);
                 let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
-                    let _guard = guard;
+                    let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = async {
                         let action = history_summarizer::handle_restart_load(
                             &store,
@@ -5659,7 +5659,7 @@ impl HandlerCore {
                                 ..
                             } => (producer_session_id, producer_run_id),
                         };
-                        let mut producer = tokio::select! {
+                        let mut producer = tokio::select! { biased;
                             () = cancel.cancelled() => {
                                 return Err(history_summarizer::HistorySummarizerDriveError::Cancelled);
                             }
@@ -5705,7 +5705,7 @@ impl HandlerCore {
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
                             },
                         );
-                        tokio::select! {
+                        tokio::select! { biased;
                             () = cancel.cancelled() => {
                                 Err(history_summarizer::HistorySummarizerDriveError::Cancelled)
                             }
@@ -5743,7 +5743,7 @@ impl HandlerCore {
                 });
                 let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
-                    let _guard = guard;
+                    let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = match history_summarizer::handle_restart_load(
                         &store,
                         &session_id,
@@ -6495,7 +6495,7 @@ impl HandlerCore {
                 output.clone(),
             ))
                 as Box<dyn history_summarizer::HistorySummarizerProducerDriver + Send>),
-            None => tokio::select! {
+            None => tokio::select! { biased;
                 () = cancel.cancelled() => return Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                 connected = factory.connect(&project_root, &harness, &credential_fingerprints) => {
                     connected
@@ -6515,7 +6515,7 @@ impl HandlerCore {
                 request.publication_fence = publication_fence.as_deref();
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
-                let outcome = tokio::select! {
+                let outcome = tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                     outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
                 };
