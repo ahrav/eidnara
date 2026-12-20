@@ -162,7 +162,8 @@ operations `find` and `read`.
   algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the directory's real
   path itself where none does, which is the project
   that the product's explicit memory tools use for a session started there under that same spelling of the
-  directory. Memory that an integration captured under another root, as one integration's capture does for a
+  directory, where the gateway and the daemon see one file system, as the paragraph on the host's duty gives.
+  Memory that an integration captured under another root, as one integration's capture does for a
   session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
@@ -618,13 +619,14 @@ the record no further than the binding it came through. Where a row says to rese
 names a retryable refusal, the caller sends again a bounded number of times, and the bound and any wait between
 attempts are its own, to fit its own time.
 
-A refusal is retryable where its word names a state of the daemon, so that a Bind with the same members and a new
-`request_id`, sent later, may succeed: `daemon_unreachable` and `daemon_busy`, and no other word of version 1. A word
-whose cause lies in the request, in the gateway or in the machine it runs on is not retryable, also where an act of
-the host may clear that cause, as mounting `/proc` clears `reserved_path_present`. A word whose request may succeed
-later in some of the cases its row in Bind's refusal table names, and not in others, is not retryable either, since it does not tell those
-cases apart: a Bind refused with `directory_unresolved` because its directory did not stand still may bind once
-the directory stands still, and the same word refuses a directory that never resolves.
+A refusal is retryable where its word says that the gateway reached no running daemon or got no connection from
+one, so that a Bind with the same members and a new `request_id`, sent later, may succeed: `daemon_unreachable` and
+`daemon_busy`, and no other word of version 1. A word whose cause lies in the request, or in the directory or the
+reserved path that Bind checks, is not retryable, also where an act of the host may clear that cause, as mounting
+`/proc` clears `reserved_path_present`. A word whose request may succeed later in some of the cases its row in
+Bind's refusal table names, and not in others, is not retryable either, since it does not tell those cases apart: a
+Bind refused with `directory_unresolved` because its directory did not stand still may bind once the directory
+stands still, and the same word refuses a directory that never resolves.
 
 ## Client rules
 
@@ -834,7 +836,7 @@ Release 1 pins one build of this product. That build's gateway serves:
   connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and
   binds at most four gateways at a time. `restart` of a running daemon connects twice in a row, the second time
   right behind the close of the first, which the daemon may not have released by then, so a host that restarts its
-  daemon by command keeps two connections free for that, or ends a gateway first;
+  daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind whose connect a running daemon answers with no connection, in release 1 as a rule because every
   connection is in use or the rings of one just closed are not yet released, which the gateway tries again inside
   a window of 60 ms from its first attempt, with a pause of 5 ms between attempts, and answers `daemon_busy` once

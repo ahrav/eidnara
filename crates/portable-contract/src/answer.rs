@@ -229,9 +229,6 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// Whether the word names a state of the daemon, so that a Bind with the same members and a new `request_id`,
-    /// sent later, may succeed: `daemon_unreachable` and `daemon_busy`. The retry flag stays false for request,
-    /// gateway, and host causes, even when a host change can clear the cause, and for `directory_unresolved`.
     pub fn retryable(self) -> bool {
         matches!(self, Self::DaemonUnreachable | Self::DaemonBusy)
     }
