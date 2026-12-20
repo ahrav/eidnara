@@ -3483,7 +3483,7 @@ evaluation of this area and its disposition are recorded in
 [call-bind]: ../../../../crates/daemon/src/lib.rs#L13233
 [eff-proj]: ../../../../crates/daemon/src/config.rs#L690-L698
 [eff-warn]: ../../../../crates/daemon/src/config.rs#L805-L922
-[tier-cached]: ../../../../crates/daemon/src/config.rs#L1017-L1047
+[tier-cached]: ../../../../crates/daemon/src/config.rs#L1017-L1047 "read_tier_cached, which parses each tier with parse_tier"
 [merge]: ../../../../crates/daemon/src/config.rs#L1462
 [raise-only]: ../../../../crates/daemon/src/config.rs#L1486-L1497
 [memo]: ../../../../crates/daemon/src/config.rs#L567-L685
