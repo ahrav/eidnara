@@ -1,5 +1,6 @@
-//! The seeding function: test memory written through the daemon's existing `kernel.commit` with the values the
-//! memory tool sends. It is no operation of the contract, which defines no write.
+//! The seeding function: test memory written through the daemon's existing `kernel.commit` with the memory tool's
+//! producer and domain and the memory each statement names. It is no operation of the contract, which defines no
+//! write.
 
 use std::fmt;
 
@@ -14,7 +15,8 @@ use crate::route::{self, Failure, Route, Wire};
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
 
-/// The source kind of every seeded commit, as the memory tool writes.
+/// The source kind of a seeded retirement, and of every memory [`SeedMemory::tool`] names, as the memory tool
+/// writes.
 const SOURCE_KIND: &str = "assistant";
 
 /// The kernel domain of every memory the tool writes.
@@ -29,24 +31,65 @@ const CAUSE: &str = "portable_seed";
 /// The domain tag of the digest seeded ids and operation keys are taken from.
 const SEED_TAG: &[u8] = b"eidnara.portable.seed.v1";
 
+/// How many times a statement tries a connection the daemon does not take. A daemon can refuse a connection's
+/// shared-memory setup right behind the connection of the statement before it, which it is still closing, so a
+/// test that seeds statement after statement tries again before it reports the daemon unreachable. Nothing is
+/// sent before a connection opens, so a second try repeats no effect.
+const OPEN_ATTEMPTS: u32 = 4;
+
+/// The pause before the second try, which grows by itself at each further try.
+const OPEN_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The text of a seeded memory and the names its writer gives it. The seeding function writes each as given,
+/// also past the contract's bounds where the daemon stores it (a source kind is a word of the daemon's table), so a
+/// test can build a record the contract does not serve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SeedMemory<'a> {
+    /// The decision kind.
+    pub category: &'a str,
+    /// The decision's summary: the memory's text.
+    pub summary: &'a str,
+    /// The decision's rationale.
+    pub rationale: &'a str,
+    /// The commit's source kind, a word the daemon's table of source kinds holds, such as `assistant` or `user`.
+    pub source_kind: &'a str,
+    /// The decision's `source_id`.
+    pub lineage: &'a str,
+}
+
+impl<'a> SeedMemory<'a> {
+    /// A memory as the memory tool writes one: `category` and `summary`, an empty rationale, the source kind
+    /// `assistant` and the lineage `eidnara_memory`. A correction of a memory of another source kind or lineage
+    /// names both to keep them, as the memory tool keeps the predecessor's.
+    pub fn tool(category: &'a str, summary: &'a str) -> Self {
+        Self {
+            category,
+            summary,
+            rationale: "",
+            source_kind: SOURCE_KIND,
+            lineage: LINEAGE,
+        }
+    }
+}
+
 /// One write of test memory. The writer is recorded as the commit's actor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SeedStatement<'a> {
     /// A new memory at revision 1, named `name` within the workspace's root and session.
     Put {
         name: &'a str,
-        category: &'a str,
-        text: &'a str,
+        memory: SeedMemory<'a>,
         writer: &'a str,
     },
-    /// A supersession of `predecessor` on its lineage at the next revision, served under a new object id.
+    /// A supersession of `predecessor` at the next revision, served under a new object id, with the source kind
+    /// and on the lineage `memory` names; the memory tool keeps the predecessor's of both.
     Correct {
         predecessor: &'a Written,
-        category: &'a str,
-        text: &'a str,
+        memory: SeedMemory<'a>,
         writer: &'a str,
     },
-    /// A retirement of `memory`, which invalidates it.
+    /// A retirement of `memory`, which invalidates it. It commits with the source kind `assistant`, as the memory
+    /// tool's retirement does.
     Retire {
         memory: &'a Written,
         writer: &'a str,
@@ -65,8 +108,8 @@ impl fmt::Debug for SeedStatement<'_> {
     }
 }
 
-/// The memory a statement wrote, or retired. A correct writes on the memory tool's lineage at `revision` plus one
-/// whatever the stored row holds, so a predecessor is a value the seeding function returned.
+/// The memory a statement wrote, or retired. A correct writes at `revision` plus one whatever the stored row holds,
+/// so a predecessor is a value the seeding function returned.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
     pub object_id: String,
@@ -76,7 +119,8 @@ pub struct Written {
 /// Why a statement may not have been written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
-    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
+    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent. A
+    /// connection the daemon does not take is tried four times, with a pause between tries, before it is refused.
     Refused(Refusal),
     /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
     Rejected(String),
@@ -87,8 +131,8 @@ pub enum SeedError {
 /// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, and
 /// returns the written memory's object id and revision.
 ///
-/// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
-/// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
+/// The commit carries the memory tool's producer and domain, the statement's source kind and lineage, its
+/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root, the
 /// session and the statement, so a repeated statement replays the first commit, and one that reuses a name with
 /// other content is rejected. A correct whose predecessor stands at the contract's highest revision is rejected
 /// before anything is sent.
@@ -103,9 +147,17 @@ pub async fn seed(
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
     let wire = Wire::new(config.connection_file());
-    let (route, _) = route::open(&wire, config, bind)
-        .await
-        .map_err(SeedError::Refused)?;
+    let mut attempt = 1;
+    let route = loop {
+        match route::open(&wire, config, bind).await {
+            Ok((route, _)) => break route,
+            Err(Refusal::DaemonUnreachable) if attempt < OPEN_ATTEMPTS => {
+                tokio::time::sleep(OPEN_PAUSE * attempt).await;
+                attempt += 1;
+            }
+            Err(refusal) => return Err(SeedError::Refused(refusal)),
+        }
+    };
     let commit = commit_of(&route, statement);
     let answer = send(&route, &commit, writer_of(statement))
         .await
@@ -123,16 +175,17 @@ fn writer_of<'a>(statement: &SeedStatement<'a>) -> &'a str {
 }
 
 /// One commit of a statement: its operation, its operation key, and the memory it names.
-struct Commit {
+struct Commit<'a> {
     operation: Value,
     key: String,
     written: Written,
+    source_kind: &'a str,
 }
 
 /// The commit of `statement` on `route`. Ids and keys derive from the route's root and session, so they differ
 /// between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
 /// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
-fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
+fn commit_of<'a>(route: &Route, statement: &SeedStatement<'a>) -> Commit<'a> {
     let root = route.project_root().to_string_lossy();
     let digest = |parts: &[&str]| {
         let mut all = vec![root.as_ref(), route.session()];
@@ -140,30 +193,25 @@ fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
         tagged_digest(SEED_TAG, &all)
     };
     match *statement {
-        SeedStatement::Put {
-            name,
-            category,
-            text,
-            ..
-        } => {
+        SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, category, text, 1);
+            let (spec, written) = decision(&key, &memory, 1);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
                 key,
                 written,
+                source_kind: memory.source_kind,
             }
         }
         SeedStatement::Correct {
             predecessor,
-            category,
-            text,
+            memory,
             ..
         } => {
             let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
-            let (spec, written) = decision(&key, category, text, revision);
+            let (spec, written) = decision(&key, &memory, revision);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
@@ -173,26 +221,28 @@ fn commit_of(route: &Route, statement: &SeedStatement<'_>) -> Commit {
                 operation,
                 key,
                 written,
+                source_kind: memory.source_kind,
             }
         }
         SeedStatement::Retire { memory, .. } => Commit {
             operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
             key: digest(&["retire", &memory.object_id]),
             written: memory.clone(),
+            source_kind: SOURCE_KIND,
         },
     }
 }
 
-/// A memory decision as the memory tool writes it, with ids taken from `key`.
-fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Written) {
+/// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
+fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Written) {
     let object_id = format!("mem_{}", &key[..32]);
     let spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
         "domain_id": DOMAIN,
-        "decision_kind": category,
-        "payload": {"summary": text, "rationale": ""},
-        "source_id": LINEAGE,
+        "decision_kind": memory.category,
+        "payload": {"summary": memory.summary, "rationale": memory.rationale},
+        "source_id": memory.lineage,
         "source_revision": revision,
     });
     (
@@ -205,9 +255,10 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
 }
 
 /// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
-async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
+async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
-    let request_digest = format!("{:x}", Sha256::digest(operations.to_string().as_bytes()));
+    let digested = json!({"operations": operations, "source_kind": commit.source_kind});
+    let request_digest = format!("{:x}", Sha256::digest(digested.to_string().as_bytes()));
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({
         "producer": PRODUCER,
@@ -218,7 +269,7 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
     });
     body["tokens"] = json!([]);
     body["operations"] = operations;
-    body["source_kind"] = json!(SOURCE_KIND);
+    body["source_kind"] = json!(commit.source_kind);
     let answer = route
         .request(&body)
         .await

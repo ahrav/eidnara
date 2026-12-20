@@ -3,8 +3,8 @@
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "an older memory the derived state copies", "writer": "agent:pi", "lineage": "one"}},
-    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "a newer memory the derived state copies", "writer": "agent:opencode", "lineage": "two"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "an older memory the derived state copies", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "a newer memory the derived state copies", "writer": "assistant", "lineage": "two"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,

@@ -5,7 +5,7 @@
     {"workspace": {"name": "a", "directory": "project", "existing_project": true}},
     {"workspace": {"name": "c", "directory": "project", "existing_project": true}},
     {"workspace": {"name": "d", "directory": "absent", "existing_project": true, "unresolved": true}},
-    {"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "alpha project", "rationale": "a memory of the project that both workspaces reach", "writer": "agent:opencode", "lineage": "shared"}},
+    {"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "alpha project", "rationale": "a memory of the project that both workspaces reach", "writer": "assistant", "lineage": "shared"}},
     {"bind": {"gateway": "g", "workspace": "c", "principal": "q", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,

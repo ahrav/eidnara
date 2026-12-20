@@ -3,7 +3,7 @@
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "uniform", "rationale": "the memory the requests aim at", "writer": "agent:pi", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "uniform", "rationale": "the memory the requests aim at", "writer": "assistant", "lineage": "kept"}},
     {"find": {"gateway": "g", "query": "uniform", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "denied"}]

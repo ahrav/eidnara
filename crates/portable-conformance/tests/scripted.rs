@@ -1,6 +1,6 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases alone go
 //! unserved on a provider that does not list the derived source, and the files reach every outcome word, gap and
-//! refusal that a case can build.
+//! refusal that a case can build; and a case of a bound no release case holds.
 
 use std::collections::HashSet;
 
@@ -159,4 +159,17 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     ];
     let refusals = named(refusals.iter().map(|word| format!("{word:?}")).collect());
     assert_eq!(expected.bind_refusals, refusals);
+}
+
+/// The contract's rule for a source kind past its bound, which no release case holds since no build of this
+/// product stores one: in `tests/cases/writer-bound`, the scripted provider leaves a memory whose writer passes
+/// 4,096 bytes out of Find and reads its key `missing`, while a memory beside it whose writer is at the bound is
+/// found and read with that writer as its source kind.
+#[test]
+fn a_writer_past_the_bound_is_not_served() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/writer-bound");
+    let report =
+        run_dir(&mut ScriptedProvider::new(), &dir, HOST_REVISION).expect("the case loads");
+    assert_eq!(report.cases.len(), 1);
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
 }

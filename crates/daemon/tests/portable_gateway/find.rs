@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedStatement,
-    Unreachable, Wire, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedMemory,
+    SeedStatement, Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
@@ -34,8 +34,7 @@ fn large_text(index: usize) -> String {
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
-        category: "DECISION",
-        text,
+        memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     }
 }
@@ -333,8 +332,7 @@ impl Between<'_> {
         for predecessor in &writes.corrected {
             let correct = SeedStatement::Correct {
                 predecessor,
-                category: "DECISION",
-                text: "alpha beta, corrected during the scan",
+                memory: SeedMemory::tool("DECISION", "alpha beta, corrected during the scan"),
                 writer: "agent:test",
             };
             seeded(&config, "ws-alpha", &correct).await;
@@ -504,17 +502,16 @@ fn rejected_approach(expires_ms: u64) -> String {
 async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     let mut daemon = Daemon::start().await;
     let config = daemon.config();
+    let (lasting_text, expiring_text) = (rejected_approach(2_000), rejected_approach(1_000));
     let lasting = SeedStatement::Put {
         name: "lasting",
-        category: REJECTED_APPROACH,
-        text: &rejected_approach(2_000),
+        memory: SeedMemory::tool(REJECTED_APPROACH, &lasting_text),
         writer: "agent:test",
     };
     let lasting = seeded(&config, "ws-alpha", &lasting).await;
     let expiring = SeedStatement::Put {
         name: "expiring",
-        category: REJECTED_APPROACH,
-        text: &rejected_approach(1_000),
+        memory: SeedMemory::tool(REJECTED_APPROACH, &expiring_text),
         writer: "agent:test",
     };
     let expiring = seeded(&config, "ws-alpha", &expiring).await;

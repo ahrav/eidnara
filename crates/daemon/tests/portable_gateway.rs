@@ -22,8 +22,8 @@ use std::process::Command;
 use host_runtime::{Client, ClientRoute, RouteIdentity, RouteTarget, TargetKind};
 use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, SeedError, SeedStatement, Written, internal_session, seed,
-    unmapped_root,
+    Denied, Gateway, GatewayConfig, SeedError, SeedMemory, SeedStatement, Written,
+    internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -376,8 +376,7 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let config = daemon.config();
     let put = |name| SeedStatement::Put {
         name,
-        category: "DECISION",
-        text: "kept in one workspace",
+        memory: SeedMemory::tool("DECISION", "kept in one workspace"),
         writer: "agent:test",
     };
     let seeded = |workspace, principal| bind_request("s", &[1], workspace, principal);
@@ -453,8 +452,7 @@ async fn an_unmapped_bind_is_refused_while_the_probed_path_exists() {
     std::os::unix::fs::symlink(daemon.scratch.path().join("absent"), &dangling).unwrap();
     let statement = SeedStatement::Put {
         name: "m",
-        category: "DECISION",
-        text: "never written",
+        memory: SeedMemory::tool("DECISION", "never written"),
         writer: "agent:test",
     };
     for probe in [&reserved, &dangling] {
@@ -544,8 +542,7 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
         daemon.plugin_put(&root, &plugin_id).await;
         let statement = SeedStatement::Put {
             name: "m",
-            category: "DECISION",
-            text: "seeded in a mapped workspace",
+            memory: SeedMemory::tool("DECISION", "seeded in a mapped workspace"),
             writer: "agent:test",
         };
         let seeded = seed(
@@ -571,8 +568,7 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
 
     let put = SeedStatement::Put {
         name: "m",
-        category: "DECISION",
-        text: "seeded in a mapped workspace",
+        memory: SeedMemory::tool("DECISION", "seeded in a mapped workspace"),
         writer: "agent:test",
     };
     let config = daemon.config();
@@ -619,8 +615,7 @@ async fn a_mapped_bind_is_refused_where_the_directory_does_not_resolve() {
     }
     let statement = SeedStatement::Put {
         name: "m",
-        category: "DECISION",
-        text: "never written",
+        memory: SeedMemory::tool("DECISION", "never written"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -737,8 +732,9 @@ async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
 }
 
 /// CF3: the seeding function writes under the scope of the binding Bind gives the workspace, with the memory
-/// tool's values; a correct keeps the lineage and raises the revision under a new object id, a repeated
-/// statement replays, and a retire invalidates.
+/// tool's values or the source kind, lineage and rationale a statement names; a correct keeps the lineage and
+/// raises the revision under a new object id, a repeated statement replays, a reused name with other text or
+/// another source kind is refused, and a retire invalidates.
 #[tokio::test]
 async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let daemon = Daemon::start().await;
@@ -755,8 +751,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let put = SeedStatement::Put {
         name: "style",
-        category: "DECISION",
-        text: "tabs, not spaces",
+        memory: SeedMemory::tool("DECISION", "tabs, not spaces"),
         writer: "agent:test",
     };
     let first = seed(&config, &request, &put).await.expect("put");
@@ -768,14 +763,28 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     );
     let other_text = SeedStatement::Put {
         name: "style",
-        category: "DECISION",
-        text: "a reused name with other text",
+        memory: SeedMemory::tool("DECISION", "a reused name with other text"),
         writer: "agent:test",
     };
     assert!(matches!(
         seed(&config, &request, &other_text).await,
         Err(SeedError::Rejected(_))
     ));
+    let other_kind = SeedStatement::Put {
+        name: "style",
+        memory: SeedMemory {
+            source_kind: "user",
+            ..SeedMemory::tool("DECISION", "tabs, not spaces")
+        },
+        writer: "agent:test",
+    };
+    assert!(
+        matches!(
+            seed(&config, &request, &other_kind).await,
+            Err(SeedError::Rejected(word)) if word == "invalid: operation_key_reused"
+        ),
+        "a reused name with another source kind is no replay"
+    );
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
@@ -789,8 +798,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let correct = SeedStatement::Correct {
         predecessor: &first,
-        category: "DECISION",
-        text: "spaces, after all",
+        memory: SeedMemory::tool("DECISION", "spaces, after all"),
         writer: "agent:test",
     };
     let second = seed(&config, &request, &correct).await.expect("correct");
@@ -815,6 +823,62 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         second
     );
     assert_eq!(daemon.row(&root, &second.object_id).await, None);
+    let mark = SeedMemory {
+        category: "PATTERN",
+        summary: "a user's mark",
+        rationale: "why it was marked",
+        source_kind: "user",
+        lineage: "marks",
+    };
+    let marked = SeedStatement::Put {
+        name: "marked",
+        memory: mark,
+        writer: "agent:test",
+    };
+    let marked = seed(&config, &request, &marked)
+        .await
+        .expect("a user's mark");
+    let row = daemon
+        .row(&root, &marked.object_id)
+        .await
+        .expect("the mark's row");
+    assert_eq!(row["object"]["source_kind"], "user");
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(row["decision"]["decision_kind"], "PATTERN");
+    assert_eq!(row["decision"]["payload"]["summary"], "a user's mark");
+    assert_eq!(row["decision"]["payload"]["rationale"], "why it was marked");
+    let revised = SeedStatement::Correct {
+        predecessor: &marked,
+        memory: SeedMemory {
+            summary: "a user's mark, revised",
+            ..mark
+        },
+        writer: "agent:test",
+    };
+    let revised = seed(&config, &request, &revised)
+        .await
+        .expect("a revised mark");
+    let row = daemon
+        .row(&root, &revised.object_id)
+        .await
+        .expect("the revised mark's row");
+    assert_eq!(
+        row["object"]["source_kind"], "user",
+        "a correct keeps the source kind it names"
+    );
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(
+        row["decision"]["payload"]["summary"],
+        "a user's mark, revised"
+    );
+    let retire = SeedStatement::Retire {
+        memory: &revised,
+        writer: "agent:test",
+    };
+    seed(&config, &request, &retire)
+        .await
+        .expect("a retired mark");
+    assert_eq!(daemon.row(&root, &revised.object_id).await, None);
 }
 
 /// K9: with no daemon at the connection file, Bind is refused with `daemon_unreachable`, the gateway stays
@@ -903,8 +967,7 @@ async fn bind_is_refused_where_no_daemon_runs() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &at_the_bound,
-        category: "DECISION",
-        text: "past the range",
+        memory: SeedMemory::tool("DECISION", "past the range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -922,8 +985,7 @@ async fn bind_is_refused_where_no_daemon_runs() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &below_the_bound,
-        category: "DECISION",
-        text: "the last revision in range",
+        memory: SeedMemory::tool("DECISION", "the last revision in range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -994,8 +1056,8 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
 }
 
 /// I5: the library writes no log line. Its root denies the print and debug macros, and it depends on no logging
-/// crate of its own: its direct normal dependencies are these six, none of which re-exports one, so no print or
-/// debug macro and no logging crate compiles in it.
+/// crate of its own: its direct normal dependencies are these eight, none of which re-exports one (tokio is built
+/// without its `tracing` feature), so no print or debug macro and no logging crate compiles in it.
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [
@@ -1007,6 +1069,7 @@ fn the_gateway_depends_on_no_logging_crate() {
         "serde_json",
         "sha2",
         "subtle",
+        "tokio",
     ]
     .map(str::to_owned)
     .into();

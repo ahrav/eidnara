@@ -110,8 +110,9 @@ pub enum Statement {
 pub struct Memory {
     /// The text a Read of the memory answers.
     pub content: MemoryContent,
-    /// Who wrote the memory, as the writer names itself, such as an integration's actor. A Read's provenance
-    /// answers it as the memory's source kind.
+    /// The kind of writer that recorded the memory, as the writer named it, which a Read's provenance answers as the
+    /// memory's source kind. The release case files name source kinds the product stores: `assistant` for a memory
+    /// tool's write, `user` for a user's mark.
     pub writer: String,
     /// The lineage name the writer chose, which a Read's provenance answers as it stands.
     pub lineage: String,

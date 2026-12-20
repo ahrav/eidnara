@@ -63,7 +63,7 @@ use subtle::ConstantTimeEq as _;
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
-pub use seed::{SeedError, SeedStatement, Written, seed};
+pub use seed::{SeedError, SeedMemory, SeedStatement, Written, seed};
 
 use find::Clock;
 use identity::Identity;
