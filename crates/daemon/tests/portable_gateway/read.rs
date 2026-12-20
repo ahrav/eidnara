@@ -91,7 +91,8 @@ async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
 }
 
 /// The content answer of a memory decision `row` as the daemon serves it, at `revision`, built from the row's
-/// own members: its text, its lineage and source kind, and its label.
+/// own members: its text, its lineage and source kind; and the label `inferred` where the row is served labeled, the
+/// caution of every labeled memory these tests write, which none of them marks stale or disputed.
 fn content_of(row: &Value, revision: u64) -> Value {
     let mut provenance = json!({
         "source_kind": row["object"]["source_kind"],

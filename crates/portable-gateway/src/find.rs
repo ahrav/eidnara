@@ -1,7 +1,7 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, one chain lookup that maps each result to its key, and a read of
-//! the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the decoded
-//! answers, the rule of the rows the contract serves and the budgeted calls.
+//! the reference ranking, the cut at the limit, one chain lookup that maps each result to its key and its label, and
+//! a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the
+//! decoded answers, the rule of the rows the contract serves and the budgeted calls.
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -79,7 +79,6 @@ fn refuses_root(body: &[u8]) -> bool {
 pub(crate) struct Row {
     #[serde(deserialize_with = "Option::deserialize")]
     pub(crate) decision: Option<Decision>,
-    pub(crate) labeled: bool,
     pub(crate) object: Object,
 }
 
@@ -169,6 +168,11 @@ pub(crate) enum Chain {
         /// The first id of the head's own chain: the record's current key, which Read names.
         head_first_id: String,
         head_live: bool,
+        /// The head's caution as the lookup read it at the tip, decoded into the contract's label; absent for a head
+        /// with no caution. A word this gateway does not know decodes as `disputed`, as the contract crate decodes
+        /// one.
+        #[serde(default)]
+        caution: Option<Label>,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
     Unresolved,
@@ -386,8 +390,8 @@ fn decoded<T: DeserializeOwned>(
     }
 }
 
-/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
-/// label, as long as its record is still served.
+/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and the label
+/// the lookup gave its head, as long as its record is still served.
 ///
 /// One chain lookup gives each memory's first id and its chain's head, and the ids it answers `unresolved` are
 /// asked again in one request of their own, since the lookup's row total counts the ids asked beside them; a read
@@ -432,6 +436,7 @@ async fn keys<D: Daemon>(
                 first_id,
                 head_id,
                 head_live: true,
+                caution,
                 ..
             } if head_id == memory.object_id
                 && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
@@ -439,6 +444,7 @@ async fn keys<D: Daemon>(
                 keyed.push(Keyed {
                     memory,
                     first_id,
+                    caution,
                     served: None,
                 });
             }
@@ -446,18 +452,18 @@ async fn keys<D: Daemon>(
         }
     }
     if !served(daemon, route, budget, &mut keyed).await? {
-        let left_out = keyed.iter().any(|keyed| keyed.served == Some(None));
+        let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
         let first = gap.or(left_out.then_some(Gap::ReadInterrupted));
         return Ok((Vec::new(), first.or(Some(budget.gap()))));
     }
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(Some(labeled)) => results.push(FindResult {
+            Some(true) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label: labeled.then_some(Label::Inferred),
+                label: keyed.caution,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
         }
@@ -484,12 +490,14 @@ pub(crate) async fn lookup<D: Daemon>(
     Ok(chains.map(|answer| answer.chains))
 }
 
-/// The chain lookup supplies the memory's key and live head.
+/// The chain lookup supplies the memory's key, its live head and the head's caution.
 struct Keyed {
     memory: Memory,
     first_id: String,
-    /// A read by id determines whether the daemon serves the head.
-    served: Option<Option<bool>>,
+    caution: Option<Label>,
+    /// A read by id determines whether the daemon serves the head; the mark that read serves it with decides no
+    /// label.
+    served: Option<bool>,
 }
 
 async fn served<D: Daemon>(
@@ -526,8 +534,7 @@ async fn served<D: Daemon>(
                 continue;
             };
             let revision = u64::try_from(head.object.source_revision);
-            let same = head.in_contract() && revision == Ok(keyed.memory.revision);
-            keyed.served = Some(same.then_some(head.labeled));
+            keyed.served = Some(head.in_contract() && revision == Ok(keyed.memory.revision));
             progressed = true;
         }
         if !heads.truncated || !progressed {

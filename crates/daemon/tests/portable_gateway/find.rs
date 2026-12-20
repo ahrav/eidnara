@@ -540,14 +540,14 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
 }
 
 /// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
-/// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
+/// make: the daemon serves every row whole, and the read of a head serves the mark of the head as it stands.
 #[derive(Clone, Copy)]
 enum Shape {
     /// Let the whole budget pass while the read of the heads, the Find's last call, is answered.
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
     RowWithoutDecision,
-    /// Serve the heads with no labeled mark, as the tip would after the record was verified.
+    /// Serve the heads with no labeled mark, a mark that decides no label.
     HeadsUnlabeled,
 }
 
@@ -635,13 +635,13 @@ async fn shaped_find(daemon: &Daemon, shape: Option<Shape>) -> Value {
     decoded(&answer)
 }
 
-/// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
-/// budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
+/// PC5, FD3, and the label as the lookup gave it, each against the fixture daemon's rows with one state laid on them:
+/// a budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
 /// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
-/// serves with no labeled mark gives a result with no label. The plain wire answers the seeded memory, labeled
-/// `inferred`, with `complete`.
+/// serves with no labeled mark keeps the label `inferred` its lookup gave, since the mark of a row the Find reads
+/// decides no label. The plain wire answers the seeded memory, labeled `inferred`, with `complete`.
 #[tokio::test]
-async fn the_answer_follows_the_budget_the_page_and_the_tip() {
+async fn the_answer_follows_the_budget_the_page_and_the_lookup() {
     let daemon = Daemon::start().await;
     let memory = seeded(
         &daemon.config(),
@@ -659,7 +659,5 @@ async fn the_answer_follows_the_budget_the_page_and_the_tip() {
     assert_eq!(broken, found(vec![], unavailable()));
 
     let unlabeled = shaped_find(&daemon, Some(Shape::HeadsUnlabeled)).await;
-    let mut bare = result(&memory.object_id, 1);
-    bare.as_object_mut().unwrap().remove("label");
-    assert_eq!(unlabeled, found(vec![bare], complete()));
+    assert_eq!(unlabeled, plain);
 }

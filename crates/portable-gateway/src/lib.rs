@@ -23,8 +23,9 @@
 //! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
 //! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
 //! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
-//! the mark of the row's visibility, the class adds none of its own, and the provenance holds no member for it. The
-//! surface hides the class `secret` and a rejected row. Three residuals stand:
+//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
+//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
+//! stand:
 //!
 //! - A head the lookup reports as not live is answered `missing` from the lookup alone, with no read of the
 //!   head; only a head the lookup reports as live is read.
@@ -364,7 +365,7 @@ impl<D: Daemon> Gateway<D> {
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row no read by id serves, so no record hidden
+    /// key and label from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row no read by id serves, so no record hidden
     /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`, and
     /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
     /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
@@ -428,7 +429,8 @@ impl<D: Daemon> Gateway<D> {
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
     /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
-    /// the head's content and provenance from that same read. The Read has one budget, `deadline_ms` from
+    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a chain state the gateway does not know and a lookup that passes its bounds
     /// answer `unavailable`. Read writes nothing and keeps nothing beyond its answer.

@@ -45,16 +45,18 @@ async fn answer<D: Daemon>(
     let Resolved::Head {
         head_id,
         current_key,
+        caution,
     } = resolve(daemon, route, budget, &request.key).await?
     else {
         return Some(ReadOutcome::Missing);
     };
     if let Some(row) = head_row(daemon, route, budget, &head_id).await? {
-        return Some(compare(request, current_key, row));
+        return Some(compare(request, current_key, caution, row));
     }
     let Resolved::Head {
         head_id: moved,
         current_key,
+        caution,
     } = resolve(daemon, route, budget, &request.key).await?
     else {
         return Some(ReadOutcome::Missing);
@@ -63,7 +65,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     }
     if let Some(row) = head_row(daemon, route, budget, &moved).await? {
-        return Some(compare(request, current_key, row));
+        return Some(compare(request, current_key, caution, row));
     }
     let Resolved::Head { head_id: again, .. } =
         resolve(daemon, route, budget, &request.key).await?
@@ -101,10 +103,12 @@ async fn head_row<D: Daemon>(
 enum Resolved {
     /// The key leads to no record, or to a head that is not live or whose key passes the contract's bound.
     Missing,
-    /// The key leads to the live head `head_id`, whose own chain's first id is `current_key`.
+    /// The key leads to the live head `head_id`, whose own chain's first id is `current_key` and whose caution the
+    /// lookup read as `caution`.
     Head {
         head_id: String,
         current_key: String,
+        caution: Option<Label>,
     },
 }
 
@@ -123,10 +127,12 @@ async fn resolve<D: Daemon>(
             head_id,
             head_first_id,
             head_live: true,
+            caution,
             ..
         } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => Some(Resolved::Head {
             head_id,
             current_key: head_first_id,
+            caution,
         }),
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
@@ -135,10 +141,15 @@ async fn resolve<D: Daemon>(
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve; `changed` naming the current key and the head's revision where the request names another key or
-/// another revision; else the content of that same row.
-fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
+/// another revision; else the content of that same row, labeled with `caution`, the word of the lookup that
+/// resolved the key to this head.
+fn compare(
+    request: &ReadRequest,
+    current_key: String,
+    caution: Option<Label>,
+    row: Row,
+) -> ReadOutcome {
     let revision = u64::try_from(row.object.source_revision).ok();
-    let label = row.labeled.then_some(Label::Inferred);
     let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
@@ -158,7 +169,7 @@ fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome 
         provenance: Provenance {
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
-            label,
+            label: caution,
             scope: Scope::Workspace,
         },
     }
