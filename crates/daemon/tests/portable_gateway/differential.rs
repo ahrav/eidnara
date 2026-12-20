@@ -20,7 +20,8 @@
 //! step by step. `H14_MASK` takes generator features to leave out, separated by commas, so that a known
 //! difference does not end every sequence that reaches it: `free_writer`, `scan_bound`, `lineage_reuse`,
 //! `expiry`, `mapped`, `unavailable`, `narrow_bind`, `long_text`, `big_text`, `odd_text`, `odd_query`; and `label`, which leaves the labels
-//! out of the comparison and counts them.
+//! out of the comparison and counts them. `H14_EXTRA` takes `hidden` and `deadline`: steps that hide a memory from
+//! every binding, and deadlines of 1 to 21 ms on half of the Finds and Reads.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +37,7 @@ use portable_contract::{
 };
 use serde_json::{Map, Value, json};
 
-use super::conformance::Library;
+use super::conformance::{Hidden, Library};
 
 /// SplitMix64: a generator with one word of state, so a seed names its whole sequence.
 struct Rng(u64);
@@ -98,6 +99,11 @@ enum Step {
     Retire {
         memory: String,
     },
+    /// Hides the memory from every binding; no step of the case format.
+    Hide {
+        memory: String,
+        secret: bool,
+    },
     StoreUnavailable,
     Bind {
         gateway: String,
@@ -114,21 +120,26 @@ enum Step {
         query: String,
         sources: Vec<String>,
         limit: u32,
+        deadline_ms: u32,
     },
     Read {
         gateway: String,
         handle_of: Option<String>,
         source: String,
         key: Key,
+        deadline_ms: u32,
     },
     Close {
         gateway: String,
     },
 }
 
-/// The deadline every generated Find and Read carries: long beside the fixture's work, so no answer here is the
-/// deadline's.
+/// The deadline a generated Find or Read carries unless `H14_EXTRA` asks for short ones: long beside the
+/// fixture's work, so no answer under it is the deadline's.
 const DEADLINE_MS: u32 = 5000;
+
+/// The short deadlines, in milliseconds, around the time one call to the fixture daemon takes.
+const SHORT_DEADLINES_MS: [u32; 7] = [1, 2, 3, 5, 8, 13, 21];
 
 impl Step {
     /// The step as a case file writes it, without the expectation a case's call carries.
@@ -173,6 +184,14 @@ impl Step {
                 rationale,
             } => json!({"correct": {"memory": memory, "summary": summary, "rationale": rationale}}),
             Self::Retire { memory } => json!({"retire": {"memory": memory}}),
+            Self::Hide { memory, secret } => {
+                let by = if *secret {
+                    "the class secret"
+                } else {
+                    "a rejection"
+                };
+                json!({"hide": {"memory": memory, "by": by}})
+            }
             Self::StoreUnavailable => json!({"store": "unavailable"}),
             Self::Bind {
                 gateway,
@@ -193,9 +212,10 @@ impl Step {
                 query,
                 sources,
                 limit,
+                deadline_ms,
             } => {
                 let mut find = json!({"gateway": gateway, "query": query, "sources": sources,
-                    "limit": limit, "deadline_ms": DEADLINE_MS});
+                    "limit": limit, "deadline_ms": deadline_ms});
                 handle(&mut find, handle_of);
                 json!({"find": find})
             }
@@ -204,6 +224,7 @@ impl Step {
                 handle_of,
                 source,
                 key,
+                deadline_ms,
             } => {
                 let key = match key {
                     Key::First(memory) => json!({"first": memory}),
@@ -212,7 +233,7 @@ impl Step {
                     Key::Unwritten => json!("unwritten"),
                 };
                 let mut read = json!({"gateway": gateway, "source": source, "key": key,
-                    "deadline_ms": DEADLINE_MS});
+                    "deadline_ms": deadline_ms});
                 handle(&mut read, handle_of);
                 json!({"read": read})
             }
@@ -223,7 +244,19 @@ impl Step {
 
 /// The generator features a run leaves out, as `H14_MASK` names them.
 #[derive(Debug, Clone, Default)]
-struct Mask(HashSet<String>, Pages);
+struct Mask(HashSet<String>, Pages, Extra);
+
+/// What `H14_EXTRA` adds to the sequences, by the names `hidden` and `deadline`, separated by commas. Neither is
+/// in the case format's vocabulary, and each draws from the generator, so a seed names another sequence with one
+/// of them on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Extra {
+    /// A step that hides a memory from every binding: the library rejects its head or corrects it into a
+    /// successor of the class `secret`, and the scripted provider, which has no hidden record, retires it.
+    hidden: bool,
+    /// Half of the Finds and Reads carry a deadline of 1 to 21 ms, which can end the library's work.
+    deadline: bool,
+}
 
 /// Whether a run asks for sequences whose scans pass one page, as `H14_PAGES` does when it is set: every put
 /// then goes to the workspace `a` with 500 KiB of text, every Bind names `a`, and a sequence holds three times
@@ -241,6 +274,14 @@ impl Mask {
                 .map(str::to_owned)
                 .collect(),
             Pages(std::env::var("H14_PAGES").is_ok()),
+            {
+                let extra = std::env::var("H14_EXTRA").unwrap_or_default();
+                let named = |name: &str| extra.split(',').any(|word| word == name);
+                Extra {
+                    hidden: named("hidden"),
+                    deadline: named("deadline"),
+                }
+            },
         )
     }
 
@@ -421,6 +462,11 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
         let reached = bound.get(gateway).cloned();
         let handle_of = rng.chance(5).then(|| other.to_owned());
         let live: Vec<usize> = (0..puts.len()).filter(|&at| puts[at].live).collect();
+        let deadline_ms = if mask.2.deadline && rng.chance(50) {
+            SHORT_DEADLINES_MS[rng.below(SHORT_DEADLINES_MS.len())]
+        } else {
+            DEADLINE_MS
+        };
         let roll = rng.below(100);
         let early = position * 3 < length;
         let both_bound = bound.contains_key(gateway) && bound.contains_key(other);
@@ -473,8 +519,12 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                     }
                 } else {
                     puts[at].live = false;
-                    Step::Retire {
-                        memory: puts[at].name.clone(),
+                    let memory = puts[at].name.clone();
+                    if mask.2.hidden && rng.chance(60) {
+                        let secret = rng.chance(50);
+                        Step::Hide { memory, secret }
+                    } else {
+                        Step::Retire { memory }
                     }
                 }
             }
@@ -516,6 +566,7 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                 } else {
                     1 + rng.below(5) as u32
                 },
+                deadline_ms,
             },
             _ => {
                 // Two Reads in three ask for a memory of the workspace the gateway is bound to, where it holds one.
@@ -538,6 +589,7 @@ fn generate(seed: u64, mask: &Mask) -> Sequence {
                         3 => Key::Ahead(memory),
                         _ => Key::Latest(memory),
                     },
+                    deadline_ms,
                 }
             }
         };
@@ -584,9 +636,45 @@ fn bind(rng: &mut Rng, mask: &Mask, gateway: &str, bindable: &[&str]) -> Step {
     }
 }
 
+/// A provider the sequences drive: a provider of the contract that can also take a memory out of every
+/// binding's sight, each by its own means.
+trait Driven: Provider {
+    /// Hides the memory stored under `key` at `revision`, its latest.
+    fn hide(&mut self, key: &str, revision: u64, secret: bool) -> Result<(), ProviderError>;
+}
+
+impl Driven for Library {
+    fn hide(&mut self, key: &str, revision: u64, secret: bool) -> Result<(), ProviderError> {
+        let how = if secret {
+            Hidden::Secret
+        } else {
+            Hidden::Rejected
+        };
+        Library::hide(self, key, revision, how)
+    }
+}
+
+/// The scripted provider holds no hidden record: a hidden memory is one it no longer has.
+fn retire(provider: &mut dyn Provider, key: &str, revision: u64) -> Result<(), ProviderError> {
+    let key = key.to_owned();
+    (provider.seed(&Statement::Retire { key, revision })).map(|_| ())
+}
+
+impl Driven for ScriptedProvider {
+    fn hide(&mut self, key: &str, revision: u64, _secret: bool) -> Result<(), ProviderError> {
+        retire(self, key, revision)
+    }
+}
+
+impl Driven for Planted {
+    fn hide(&mut self, key: &str, revision: u64, _secret: bool) -> Result<(), ProviderError> {
+        retire(self, key, revision)
+    }
+}
+
 /// One provider as a sequence drives it: the provider, and what it gave for the case's names.
 struct Side<'a> {
-    provider: &'a mut dyn Provider,
+    provider: &'a mut dyn Driven,
     root: String,
     workspaces: HashMap<String, (Option<String>, bool)>,
     /// The pairs the provider returned for each memory, the put's first.
@@ -604,7 +692,7 @@ struct Side<'a> {
 }
 
 impl<'a> Side<'a> {
-    fn open(provider: &'a mut dyn Provider, scan_bound: Option<u32>, compare_labels: bool) -> Self {
+    fn open(provider: &'a mut dyn Driven, scan_bound: Option<u32>, compare_labels: bool) -> Self {
         let root = provider.open(scan_bound).expect("a store opens").root;
         Self {
             provider,
@@ -759,6 +847,15 @@ impl<'a> Side<'a> {
                     Err(error) => self.failed(at, error),
                 }
             }
+            Step::Hide { memory, secret } => {
+                let Some(Stored { key, revision }) = self.latest(memory) else {
+                    return json!({"skipped": "the memory has no pair"});
+                };
+                match self.provider.hide(&key, revision, *secret) {
+                    Ok(()) => json!({"stored": null}),
+                    Err(error) => self.failed(at, error),
+                }
+            }
             Step::StoreUnavailable => match self.provider.set_store(&StoreState::Unavailable) {
                 Ok(()) => json!({"stored": null}),
                 Err(error) => self.failed(at, error),
@@ -813,6 +910,7 @@ impl<'a> Side<'a> {
                 query,
                 sources,
                 limit,
+                deadline_ms,
             } => {
                 let request = FindRequest {
                     request_id: self.request_id(),
@@ -820,7 +918,7 @@ impl<'a> Side<'a> {
                     query: query.clone(),
                     sources: sources.clone(),
                     limit: *limit,
-                    deadline_ms: DEADLINE_MS,
+                    deadline_ms: *deadline_ms,
                     candidates: None,
                 };
                 let sent = Sent {
@@ -853,6 +951,7 @@ impl<'a> Side<'a> {
                 handle_of,
                 source,
                 key,
+                deadline_ms,
             } => {
                 let pair = match key {
                     Key::Unwritten => Some((UNWRITTEN_KEY.to_owned(), 0)),
@@ -881,7 +980,7 @@ impl<'a> Side<'a> {
                     source: source.clone(),
                     key,
                     revision,
-                    deadline_ms: DEADLINE_MS,
+                    deadline_ms: *deadline_ms,
                 };
                 let sent = Sent {
                     request,
@@ -1044,11 +1143,49 @@ fn class(step: &Step, scripted: &Value, library: &Value) -> String {
     format!("{kind}: {} against {}", word(scripted), word(library))
 }
 
+/// The form of a library answer that a short deadline ended, where the scripted provider answered in full: a
+/// Read `unavailable` where the scripted provider read the store; a Find with no result whose reports equal the
+/// scripted provider's but for searched sources that report `unavailable` or `partial` with the gap `deadline`.
+/// `None` for equal answers and for every other pair, a deadline answer that carries results among them.
+fn ended_by_deadline(scripted: &Value, library: &Value) -> Option<String> {
+    let read = ["content", "changed", "missing"];
+    if library["outcome"] == "unavailable"
+        && (scripted["outcome"].as_str()).is_some_and(|word| read.contains(&word))
+    {
+        return Some("read ended by its deadline: unavailable".to_owned());
+    }
+    let (full, cut) = (
+        scripted["sources"].as_array()?,
+        library["sources"].as_array()?,
+    );
+    let no_result = library["results"].as_array()?.is_empty();
+    if !no_result || full.len() != cut.len() || full == cut {
+        return None;
+    }
+    let mut forms = Vec::new();
+    for (full, cut) in full.iter().zip(cut) {
+        if full == cut {
+            continue;
+        }
+        let searched = ["complete", "partial"].contains(&full["outcome"].as_str()?);
+        let form = match (cut["outcome"].as_str()?, cut["gap"].as_str()) {
+            ("unavailable", _) => "unavailable",
+            ("partial", Some("deadline")) => "partial with the gap deadline",
+            _ => return None,
+        };
+        if !searched || full["source"] != cut["source"] {
+            return None;
+        }
+        forms.push(form);
+    }
+    Some(format!("find ended by its deadline: {}", forms.join(", ")))
+}
+
 /// Runs the sequence of `seed` on both providers, each on a fresh store, up to its first difference.
 fn run_sequence(
     seed: u64,
     mask: &Mask,
-    scripted: &mut ScriptedProvider,
+    scripted: &mut dyn Driven,
     library: &mut Library,
     trace: bool,
 ) -> Outcome {
@@ -1071,6 +1208,14 @@ fn run_sequence(
         if trace {
             println!("step {at}: {}", step.case_json());
             println!("  scripted: {scripted}\n  library:  {library}");
+        }
+        // A deadline that ended the library's work, where the scripted provider holds no request to its
+        // deadline: counted by its form, and no difference.
+        let short = matches!(step, Step::Find { deadline_ms, .. } | Step::Read { deadline_ms, .. }
+            if *deadline_ms < DEADLINE_MS);
+        if short && let Some(ended) = ended_by_deadline(&scripted, &library) {
+            *answers.entry(ended).or_default() += 1;
+            continue;
         }
         if scripted != library {
             let difference = Difference {
@@ -1117,6 +1262,63 @@ fn failure_words(error: &str) -> String {
     plain.replace('\n', " ")
 }
 
+/// What makes the provider that stands in the scripted provider's place for one sequence.
+type Scripted = Arc<dyn Fn() -> Box<dyn Driven> + Send + Sync>;
+
+/// Runs the sequences of the seeds `from..to` on `threads` threads, each sequence on a provider of `scripted`
+/// and a library of its own, and answers each seed's outcome in the seeds' order.
+fn run_seeds(
+    from: u64,
+    to: u64,
+    threads: u64,
+    mask: &Mask,
+    trace: bool,
+    scripted: &Scripted,
+) -> Vec<(u64, Outcome)> {
+    let next = Arc::new(AtomicU64::new(from));
+    let outcomes: Arc<Mutex<Vec<(u64, Outcome)>>> = Arc::new(Mutex::new(Vec::new()));
+    let workers: Vec<_> = (0..threads.min(to - from))
+        .map(|_| {
+            let (next, outcomes, mask) = (Arc::clone(&next), Arc::clone(&outcomes), mask.clone());
+            let scripted = Arc::clone(scripted);
+            std::thread::spawn(move || {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed >= to {
+                        break;
+                    }
+                    // Fresh providers for each sequence, so a panic of the fixture's helpers costs one sequence.
+                    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let mut scripted = scripted();
+                        let mut library = Library::new();
+                        run_sequence(seed, &mask, &mut *scripted, &mut library, trace)
+                    }));
+                    let outcome = ran.unwrap_or_else(|_| Outcome {
+                        labels: Default::default(),
+                        answers: BTreeMap::new(),
+                        alike: 0,
+                        difference: Some(Difference {
+                            seed,
+                            at: 0,
+                            class: "harness: a helper of the fixture panicked".to_owned(),
+                            scripted: Value::Null,
+                            library: Value::Null,
+                            errors: [None, None],
+                        }),
+                    });
+                    outcomes.lock().expect("the outcomes").push((seed, outcome));
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.join().expect("a worker ends");
+    }
+    let mut outcomes = std::mem::take(&mut *outcomes.lock().expect("the outcomes"));
+    outcomes.sort_by_key(|(seed, _)| *seed);
+    outcomes
+}
+
 /// Runs the sequences of `H14_SEEDS` on `H14_THREADS` threads, each with a scripted provider and a library of
 /// its own, and prints how many ran alike to their end and each class of first difference with its seeds. With
 /// one seed it prints the sequence and both providers' answers. It asserts nothing about the differences: it is
@@ -1141,46 +1343,8 @@ fn generated_sequences() {
         }
         return;
     }
-    let next = Arc::new(AtomicU64::new(from));
-    let outcomes: Arc<Mutex<Vec<(u64, Outcome)>>> = Arc::new(Mutex::new(Vec::new()));
-    let workers: Vec<_> = (0..threads.min(to - from))
-        .map(|_| {
-            let (next, outcomes, mask) = (Arc::clone(&next), Arc::clone(&outcomes), mask.clone());
-            std::thread::spawn(move || {
-                loop {
-                    let seed = next.fetch_add(1, Ordering::Relaxed);
-                    if seed >= to {
-                        break;
-                    }
-                    // Fresh providers for each sequence, so a panic of the fixture's helpers costs one sequence.
-                    let ran = std::panic::catch_unwind(|| {
-                        let mut scripted = ScriptedProvider::without_derived_source();
-                        let mut library = Library::new();
-                        run_sequence(seed, &mask, &mut scripted, &mut library, trace)
-                    });
-                    let outcome = ran.unwrap_or_else(|_| Outcome {
-                        labels: Default::default(),
-                        answers: BTreeMap::new(),
-                        alike: 0,
-                        difference: Some(Difference {
-                            seed,
-                            at: 0,
-                            class: "harness: a helper of the fixture panicked".to_owned(),
-                            scripted: Value::Null,
-                            library: Value::Null,
-                            errors: [None, None],
-                        }),
-                    });
-                    outcomes.lock().expect("the outcomes").push((seed, outcome));
-                }
-            })
-        })
-        .collect();
-    for worker in workers {
-        worker.join().expect("a worker ends");
-    }
-    let mut outcomes = std::mem::take(&mut *outcomes.lock().expect("the outcomes"));
-    outcomes.sort_by_key(|(seed, _)| *seed);
+    let scripted: Scripted = Arc::new(|| Box::new(ScriptedProvider::without_derived_source()));
+    let outcomes = run_seeds(from, to, threads, &mask, trace, &scripted);
     let alike_steps: usize = outcomes.iter().map(|(_, outcome)| outcome.alike).sum();
     let mut classes: BTreeMap<String, Vec<&Difference>> = BTreeMap::new();
     for (_, outcome) in &outcomes {
@@ -1194,9 +1358,10 @@ fn generated_sequences() {
     }
     let differing: usize = classes.values().map(Vec::len).sum();
     println!(
-        "sequences {from}..{to} with mask {:?} and {:?}: {} ran, {} alike to their end, {} differed; {} steps alike",
+        "sequences {from}..{to} with mask {:?}, {:?} and {:?}: {} ran, {} alike to their end, {} differed; {} steps alike",
         mask.0,
         mask.1,
+        mask.2,
         outcomes.len(),
         outcomes.len() - differing,
         differing,
@@ -1522,6 +1687,359 @@ fn the_classes_as_case_files() {
         println!(
             "{}\n    scripted provider: {}\n    gateway library:   {}",
             case.name, scripted[at], library[at]
+        );
+    }
+}
+
+/// A defect planted in a provider, to measure which check sees it: the case files, the generated sequences, both
+/// or neither. Each breaks one sentence of the contract document and leaves the rest of the provider as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Defect {
+    /// `changed` names the revision one correction behind the asked one, where the record was corrected at least
+    /// twice, and not the current one.
+    ChangedOneHop,
+    /// A Read of the current key at an earlier revision answers the current content, where it is `changed`.
+    StaleContent,
+    /// A Find whose results reach its limit of three or more leaves out the last.
+    DropsLastAtLimit,
+    /// A Find with three or more results swaps the first two.
+    SwapsTopTwo,
+    /// A Find that the scan bound cuts reports `complete`.
+    CompleteUnderBound,
+    /// A Bind that names a directory with no statement reaches the project at that directory.
+    DirectoryMaps,
+    /// The expiry rule reads every category as a rejected approach.
+    ExpiryForAnyCategory,
+    /// A Read of an expired rejected approach answers `missing`.
+    ExpiredReadsMissing,
+    /// A Find keeps a result only where its text holds a word of the query in the query's own case.
+    CaseSensitive,
+    /// A gateway that is closed and bound again serves the workspace of its first binding.
+    RebindKeepsFirst,
+    /// A gateway whose Bind was refused answers its next Bind `already_bound`.
+    RefusedBindBinds,
+    /// A Find or a Read that carries another gateway's handle is served by that gateway's binding.
+    ForeignHandleServes,
+}
+
+const DEFECTS: [Defect; 12] = [
+    Defect::ChangedOneHop,
+    Defect::StaleContent,
+    Defect::DropsLastAtLimit,
+    Defect::SwapsTopTwo,
+    Defect::CompleteUnderBound,
+    Defect::DirectoryMaps,
+    Defect::ExpiryForAnyCategory,
+    Defect::ExpiredReadsMissing,
+    Defect::CaseSensitive,
+    Defect::RebindKeepsFirst,
+    Defect::RefusedBindBinds,
+    Defect::ForeignHandleServes,
+];
+
+/// A provider that answers as `inner` does but for one planted defect.
+struct Planted {
+    inner: Box<dyn Provider>,
+    defect: Defect,
+    /// The revisions each key held, in order, and its current text.
+    revisions: HashMap<String, Vec<u64>>,
+    texts: HashMap<String, MemoryContent>,
+    first_bind: HashMap<String, BindRequest>,
+    refused: HashSet<String>,
+    /// The gateway each handle was given to.
+    handles: HashMap<String, String>,
+}
+
+impl Planted {
+    fn new(inner: Box<dyn Provider>, defect: Defect) -> Self {
+        Self {
+            inner,
+            defect,
+            revisions: HashMap::new(),
+            texts: HashMap::new(),
+            first_bind: HashMap::new(),
+            refused: HashSet::new(),
+            handles: HashMap::new(),
+        }
+    }
+
+    fn now_ms() -> u64 {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        since.map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+    }
+
+    /// The gateway a call goes to: the one whose binding holds the call's handle, under the defect that lets a
+    /// foreign handle serve.
+    fn served_by<'a>(&'a self, gateway: &'a str, handle: &str) -> &'a str {
+        match self.handles.get(handle) {
+            Some(holder) if self.defect == Defect::ForeignHandleServes => holder,
+            _ => gateway,
+        }
+    }
+}
+
+impl Provider for Planted {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(
+        &mut self,
+        scan_bound: Option<u32>,
+    ) -> Result<portable_conformance::Opened, ProviderError> {
+        *self = Self::new(
+            std::mem::replace(&mut self.inner, Box::new(ScriptedProvider::new())),
+            self.defect,
+        );
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        let stored = self.inner.seed(statement)?;
+        match (statement, &stored) {
+            (Statement::Put { memory, .. }, Some(stored)) => {
+                self.revisions
+                    .insert(stored.key.clone(), vec![stored.revision]);
+                self.texts
+                    .insert(stored.key.clone(), memory.content.clone());
+            }
+            (
+                Statement::Correct {
+                    summary, rationale, ..
+                },
+                Some(stored),
+            ) => {
+                self.revisions
+                    .entry(stored.key.clone())
+                    .or_default()
+                    .push(stored.revision);
+                if let Some(text) = self.texts.get_mut(&stored.key) {
+                    text.summary.clone_from(summary);
+                    text.rationale.clone_from(rationale);
+                }
+            }
+            _ => {}
+        }
+        Ok(stored)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<portable_contract::BindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let asked = sent.request.clone();
+        match self.defect {
+            Defect::DirectoryMaps if asked.directory.is_some() => {
+                sent.request.existing_project = true
+            }
+            Defect::RebindKeepsFirst => {
+                if let Some(first) = self.first_bind.get(gateway) {
+                    sent.request.workspace.clone_from(&first.workspace);
+                    sent.request.directory.clone_from(&first.directory);
+                    sent.request.existing_project = first.existing_project;
+                }
+            }
+            Defect::RefusedBindBinds if self.refused.contains(gateway) => {
+                return Ok(portable_contract::BindAnswer {
+                    request_id: Some(asked.request_id),
+                    body: BindBody::Refused {
+                        refusal: portable_contract::Refusal::AlreadyBound,
+                        versions: None,
+                    },
+                });
+            }
+            _ => {}
+        }
+        let mut answer = self.inner.bind(gateway, &sent)?;
+        match &mut answer.body {
+            BindBody::Bound { handle, scope, .. } => {
+                self.handles.insert(handle.clone(), gateway.to_owned());
+                self.first_bind
+                    .entry(gateway.to_owned())
+                    .or_insert(asked.clone());
+                // The answer names the workspace the host asked for, whatever the defect bound.
+                scope.workspace = asked.workspace;
+            }
+            BindBody::Refused { refusal, .. } => {
+                if *refusal != portable_contract::Refusal::AlreadyBound {
+                    self.refused.insert(gateway.to_owned());
+                }
+            }
+        }
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<portable_contract::FindAnswer, ProviderError> {
+        let served_by = self.served_by(gateway, &sent.request.handle).to_owned();
+        let mut answer = self.inner.find(&served_by, sent)?;
+        let FindBody::Found { results, sources } = &mut answer.body else {
+            return Ok(answer);
+        };
+        let limit = sent.request.limit as usize;
+        match self.defect {
+            Defect::DropsLastAtLimit if results.len() == limit && limit >= 3 => {
+                results.pop();
+            }
+            Defect::SwapsTopTwo if results.len() >= 3 => results.swap(0, 1),
+            Defect::CompleteUnderBound => {
+                for report in sources {
+                    if let portable_contract::Coverage::Partial { freshness, .. } = report.coverage
+                    {
+                        report.coverage = portable_contract::Coverage::Complete { freshness };
+                    }
+                }
+            }
+            Defect::ExpiryForAnyCategory => {
+                let now = Self::now_ms();
+                results.retain(|result| {
+                    (self.texts.get(&result.key)).is_none_or(|text| {
+                        !portable_contract::expired(
+                            portable_contract::REJECTED_APPROACH,
+                            &text.summary,
+                            now,
+                        )
+                    })
+                });
+            }
+            Defect::CaseSensitive => {
+                let words: Vec<&str> = sent.request.query.split_whitespace().collect();
+                results.retain(|result| {
+                    (self.texts.get(&result.key)).is_none_or(|text| {
+                        (words.iter()).any(|word| {
+                            text.summary.contains(word) || text.rationale.contains(word)
+                        })
+                    })
+                });
+            }
+            _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<portable_contract::ReadAnswer, ProviderError> {
+        let served_by = self.served_by(gateway, &sent.request.handle).to_owned();
+        let mut answer = self.inner.read(&served_by, sent)?;
+        let asked = &sent.request;
+        match (&answer.body, self.defect) {
+            (ReadBody::Answered(ReadOutcome::Changed { key, .. }), Defect::ChangedOneHop) => {
+                let held = self.revisions.get(key).cloned().unwrap_or_default();
+                if held.len() >= 3 && held.first() == Some(&asked.revision) {
+                    let (key, revision) = (key.clone(), held[1]);
+                    answer.body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+                }
+            }
+            (ReadBody::Answered(ReadOutcome::Changed { key, revision }), Defect::StaleContent)
+                if *key == asked.key =>
+            {
+                let mut again = sent.clone();
+                again.request.revision = *revision;
+                let request_id = answer.request_id.clone();
+                answer = self.inner.read(&served_by, &again)?;
+                answer.request_id = request_id;
+            }
+            (
+                ReadBody::Answered(ReadOutcome::Content { content, .. }),
+                Defect::ExpiredReadsMissing,
+            ) if portable_contract::expired(
+                &content.category,
+                &content.summary,
+                Self::now_ms(),
+            ) =>
+            {
+                answer.body = ReadBody::Answered(ReadOutcome::Missing);
+            }
+            _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.refused.remove(gateway);
+        self.inner.close(gateway)
+    }
+}
+
+/// Plants each defect of [`DEFECTS`], or the one `H14_DEFECT` names by its position, in the scripted provider
+/// and prints what sees it: how many of the release's case files fail on the provider with the defect, how many
+/// of the two case files of `portable_gateway/differential_gaps/`, and how many of the sequences of `H14_SEEDS`
+/// end at a difference between it and the library, with the first such seed. The sequences run with the labels, the free writer and the over-bound text left out, the classes in
+/// which the two providers differ with no defect planted.
+#[test]
+#[ignore = "an outside seat's prototype: it starts one fixture daemon for each generated sequence"]
+fn planted_defects() {
+    let (from, to) = seeds();
+    let threads: u64 =
+        std::env::var("H14_THREADS").map_or(4, |count| count.parse().expect("a count"));
+    let only: Option<usize> = std::env::var("H14_DEFECT")
+        .ok()
+        .map(|at| at.parse().expect("a position"));
+    let mask = Mask(
+        list(&["free_writer", "long_text", "label"])
+            .into_iter()
+            .collect(),
+        Pages(false),
+        Extra::default(),
+    );
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    // Two case files for the two defects that no case file of the release fails on.
+    let gaps_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/portable_gateway/differential_gaps");
+    let gaps = load_cases(&gaps_dir).expect("the gap case files load");
+    let failing =
+        |results: Vec<String>| (results.iter()).filter(|result| *result != "pass").count();
+    println!(
+        "the {} gap case files with no defect planted: {} fail on the scripted provider, {} on the library",
+        gaps.len(),
+        failing(results(&mut ScriptedProvider::new(), &gaps)),
+        failing(results(&mut Library::new(), &gaps))
+    );
+    for (at, defect) in DEFECTS.into_iter().enumerate() {
+        if only.is_some_and(|only| only != at) {
+            continue;
+        }
+        let mut planted = Planted::new(Box::new(ScriptedProvider::new()), defect);
+        let gaps_failing = failing(results(&mut planted, &gaps));
+        let failing = (results(&mut planted, &cases).iter())
+            .filter(|result| result.starts_with("fail"))
+            .count();
+        let scripted: Scripted = Arc::new(move || {
+            Box::new(Planted::new(
+                Box::new(ScriptedProvider::without_derived_source()),
+                defect,
+            ))
+        });
+        let outcomes = run_seeds(from, to, threads, &mask, false, &scripted);
+        let differing: Vec<u64> = (outcomes.iter())
+            .filter(|(_, outcome)| outcome.difference.is_some())
+            .map(|(seed, _)| *seed)
+            .collect();
+        let first = (outcomes.iter())
+            .find_map(|(_, outcome)| outcome.difference.as_ref())
+            .map_or_else(String::new, |difference| {
+                format!(", first seed {}: {}", difference.seed, difference.class)
+            });
+        println!(
+            "{at:2} {defect:?}: {failing} of {} case files fail, {gaps_failing} of the {} gap case files; {} of {} sequences differ{first}",
+            cases.len(),
+            gaps.len(),
+            differing.len(),
+            outcomes.len()
         );
     }
 }

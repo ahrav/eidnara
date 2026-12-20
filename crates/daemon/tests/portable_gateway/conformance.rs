@@ -94,6 +94,59 @@ impl Library {
     }
 }
 
+/// What hides a memory from every binding, for the sibling module's generated sequences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hidden {
+    /// A rejection of the memory's head.
+    Rejected,
+    /// A correction into a successor of the class `secret`.
+    Secret,
+}
+
+impl Library {
+    /// Hides the memory stored under `key` at `revision`, its latest, from every binding. The gateway offers no
+    /// such write, so the commit goes through a plugin's route at the workspace's root, as the fixture tests of
+    /// Find and Read send theirs. A successor keeps its predecessor's source kind, and the fixture's commit is
+    /// an assistant's, so a memory another writer wrote is rejected whatever `how` asks.
+    pub(super) fn hide(
+        &mut self,
+        key: &str,
+        revision: u64,
+        how: Hidden,
+    ) -> Result<(), ProviderError> {
+        let (runtime, store) = self.parts()?;
+        let kept = store.kept(key, revision)?;
+        let stated = (store.workspaces.get(&kept.workspace)).ok_or_else(|| {
+            ProviderError("a memory of a workspace no statement named".to_owned())
+        })?;
+        let root = match &stated.directory {
+            Some(directory) if stated.existing_project => {
+                std::fs::canonicalize(directory).map_err(|error| failed("a project root", error))?
+            }
+            _ => portable_gateway::unmapped_root(&kept.workspace),
+        };
+        let head = &kept.head.object_id;
+        let operation = if how == Hidden::Secret && kept.source_kind == "assistant" {
+            let successor = format!("{head}-secret");
+            serde_json::json!({"op": "supersede_decision", "replaced_object_id": head, "spec": {
+                "decision_id": format!("dec-{successor}"),
+                "object_id": successor,
+                "domain_id": "memory",
+                "decision_kind": kept.category,
+                "payload": {"summary": "hidden by its class", "rationale": ""},
+                "source_id": kept.lineage,
+                "source_revision": kept.head.revision + 1,
+                "sensitivity": "secret",
+            }})
+        } else {
+            serde_json::json!({"op": "disposition", "object_id": head, "event": "explicit_reject"})
+        };
+        let commit_key = format!("hide-{head}");
+        runtime.block_on(store.daemon.commit(&root, &commit_key, vec![operation]));
+        Ok(())
+    }
+}
+
 impl Drop for Library {
     fn drop(&mut self) {
         self.end_store();
