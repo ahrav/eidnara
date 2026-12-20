@@ -446,7 +446,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
         expect(prompts.transcript()).not.toContain("OpenCode's native compaction folds");
         expect(prompts.optionLabels).toContain(
-            "History summarizer: No summarizer: remove every summarizer model field",
+            "History summarizer: No summarizer: remove every summarizer model field (memory capture also stores nothing without a summarizer model)",
         );
         expect(prompts.optionLabels.filter((label) => label.includes("folds"))).toEqual([]);
     });

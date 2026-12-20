@@ -946,6 +946,7 @@ fn pi_request(rows: &[Value], base: &str) -> Value {
     request["serializer_profile"] = json!("pi");
     request["native_messages"] = json!(rows);
     request["base_revision"] = json!(base);
+    request["working_directory"] = json!("");
     request
 }
 
