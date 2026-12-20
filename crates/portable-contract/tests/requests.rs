@@ -293,6 +293,18 @@ fn byte_bounds_count_the_decoded_text_and_escapes_decode() {
         panic!("a Read line decodes as Read")
     };
     assert_eq!(read.key, "a\"b\nc");
+    // A directory and a candidate's fields are bounded by checks of their own, and those count bytes as well.
+    let directory =
+        |directory: &str| BIND.replace(r#""s-3""#, &format!(r#""s-3","directory":"{directory}""#));
+    decoded(&directory(&format!("/{}d", "\u{e9}".repeat(2047))));
+    refused_echoing(&directory(&format!("/{}", "\u{e9}".repeat(2048))), "b-1");
+    let fields = |fields: &str| {
+        self::find(&format!(
+            r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"n","revision":0,"fields":{fields}}}]"#
+        ))
+    };
+    decoded(&fields(&format!(r#"["{}"]"#, "\u{e9}".repeat(2048))));
+    refused_with_id(&fields(&format!(r#"["{}","f"]"#, "\u{e9}".repeat(2048))));
 }
 
 #[test]

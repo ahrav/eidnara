@@ -29,6 +29,110 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::RELEASE_1_CORRECTIONS_BOUND, 65_000);
 }
 
+/// `number` as the document writes it, with a comma before each group of three digits.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+#[test]
+fn the_document_states_each_bound_with_the_constants_value() {
+    use portable_contract as c;
+    let document = include_str!("../../../docs/portable-contract.md");
+    let (id, handle, name, key) = (
+        c::REQUEST_ID_BYTES,
+        c::HANDLE_BYTES,
+        c::NAME_BYTES,
+        c::KEY_BYTES,
+    );
+    let bytes =
+        |(fewest, most): (usize, usize)| format!("{fewest} to {} bytes", grouped(most as u64));
+    let most = |most: usize| format!("at most {} bytes", grouped(most as u64));
+    let list = c::MAX_LIST_ENTRIES;
+    assert_eq!(c::MAX_REVISION, 2_u64.pow(53) - 1);
+    // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
+    let rows = [
+        ("request_id", bytes(id), 3),
+        ("handle", bytes(handle), 3),
+        ("versions", format!("1 to {list} "), 2),
+        ("workspace", bytes(name), 1),
+        ("principal", bytes(name), 1),
+        ("host_session", bytes(name), 1),
+        ("sources", format!("1 to {list} distinct source names"), 2),
+        ("operations", format!("1 to {list} distinct words"), 1),
+        ("directory", most(c::MAX_DIRECTORY_BYTES), 1),
+        (
+            "query",
+            format!("0 to {} bytes", grouped(c::MAX_QUERY_BYTES as u64)),
+            1,
+        ),
+        ("limit", format!("{} to {} |", c::LIMIT.0, c::LIMIT.1), 1),
+        (
+            "deadline_ms",
+            format!(
+                "{} to {} |",
+                c::DEADLINE_MS.0,
+                grouped(c::DEADLINE_MS.1.into())
+            ),
+            2,
+        ),
+        (
+            "candidates",
+            format!("0 to {} entries", grouped(c::MAX_CANDIDATES as u64)),
+            1,
+        ),
+        ("key", bytes(key), 4),
+        ("revision", "0 to 2^53-1".to_owned(), 4),
+        (
+            "fields",
+            format!(
+                "0 to {} entries of {} together",
+                c::MAX_CANDIDATE_FIELDS,
+                most(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES)
+            ),
+            1,
+        ),
+        ("source_kind", most(c::MAX_SOURCE_KIND_BYTES), 1),
+        ("lineage", most(c::MAX_LINEAGE_BYTES), 1),
+    ];
+    for (field, bound, count) in rows {
+        let cell = format!("| `{field}` |");
+        let stated = document
+            .lines()
+            .filter(|line| line.starts_with(&cell) && line.contains(&bound))
+            .count();
+        assert_eq!(stated, count, "rows of `{field}` that state {bound:?}");
+    }
+    let text = c::MAX_TEXT_FIELD_BYTES as u64;
+    let line = c::MAX_LINE_BYTES as u64;
+    assert_eq!(
+        c::MAX_CHANGED_FOLLOWS,
+        3,
+        "the document writes the number as a word"
+    );
+    for phrase in [
+        format!("states version {} of", c::CONTRACT_VERSION),
+        format!("are each {} of", bytes(c::WORD_BYTES)),
+        format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
+        format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
+        format!("a grace of {} ms", c::CLIENT_GRACE_MS),
+        "at most three times".to_owned(),
+        format!(
+            "at most {} corrections",
+            grouped(c::RELEASE_1_CORRECTIONS_BOUND.into())
+        ),
+    ] {
+        assert!(document.contains(&phrase), "the document holds {phrase:?}");
+    }
+}
+
 #[test]
 fn the_crate_depends_on_serde_and_serde_json_alone() {
     let output = std::process::Command::new(env!("CARGO"))

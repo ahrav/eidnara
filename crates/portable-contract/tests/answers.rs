@@ -1337,7 +1337,8 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
 
 #[test]
 fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds() {
-    for text in ["x", r"\ud800"] {
+    // A string that spells a number or a boolean is no more a value than any other.
+    for text in ["x", "1", "true", r"\ud800"] {
         let refused: BindAnswer = decoded(&format!(
             r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"{text}"]}}"#
         ));
