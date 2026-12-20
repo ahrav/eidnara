@@ -1,8 +1,8 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
 //! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key and its label, with
-//! a further lookup for ids the first left `unresolved`, and a read of the results' heads at the tip that leaves out
-//! a record hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves
-//! and the budgeted calls.
+//! further lookups for the ids one left `unresolved` behind its first id, at most one lookup for each result in all,
+//! and a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares
+//! the decoded answers, the rule of the rows the contract serves and the budgeted calls.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

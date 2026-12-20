@@ -12,7 +12,9 @@
 //! `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain` and the reads of the results' heads; for Read a
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
+//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
