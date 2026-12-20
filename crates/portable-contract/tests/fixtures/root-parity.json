@@ -1,0 +1,43 @@
+{
+  "about": "One reading, two languages: the project root of a directory. The plugins find it in TypeScript (`resolveProjectRootDirectory` and the home rule of `resolveProjectIdentityForSession`, in packages/opencode-plugin/src/features/context/project-identity.ts); the gateway restates it in Rust for a Bind that maps a workspace to an existing project. Each side builds `tree` under a fresh directory and runs every case: project-root-parity.test.ts beside the plugin's function, and the gateway's own test of `mapped_root`. Paths are relative to that directory; `root: null` means that neither side binds a project. A case with `plugin` and `crate` holds a difference in place, with the rule that makes it one in `why`.",
+  "tree": [
+    {"dir": "repo/.git"},
+    {"dir": "repo/pkg/src"},
+    {"file": "repo/pkg/f.txt"},
+    {"dir": "repo/vendor/inner"},
+    {"file": "repo/vendor/inner/.git"},
+    {"dir": "repo/dangling/sub"},
+    {"link": "repo/dangling/.git", "to": "gone"},
+    {"dir": "other/.git"},
+    {"dir": "other/sub/deep"},
+    {"link": "repo/pkg/out", "to": "../../other/sub"},
+    {"dir": "store/gitdir"},
+    {"dir": "repo2/sub"},
+    {"link": "repo2/.git", "to": "../store/gitdir"},
+    {"dir": "plain/dir"}
+  ],
+  "cases": [
+    {"name": "a directory inside a checkout", "directory": "repo/pkg/src", "home": null, "root": "repo"},
+    {"name": "the checkout's own root", "directory": "repo", "home": null, "root": "repo"},
+    {"name": "a trailing slash and a dot component", "directory": "repo/pkg/src/./", "home": null, "root": "repo"},
+    {"name": "a .git file marks a root", "directory": "repo/vendor/inner", "home": null, "root": "repo/vendor/inner"},
+    {"name": "a .git link to a directory marks a root", "directory": "repo2/sub", "home": null, "root": "repo2"},
+    {"name": "a .git link whose target is absent marks none, and the search goes on above it", "directory": "repo/dangling/sub", "home": null, "root": "repo"},
+    {"name": "no .git at or above the directory", "directory": "plain/dir", "home": null, "root": "plain/dir"},
+    {"name": "a directory reached through a link belongs to the checkout of the link's target", "directory": "repo/pkg/out/deep", "home": null, "root": "other"},
+    {"name": "a link to a directory", "directory": "repo/pkg/out", "home": null, "root": "other"},
+    {"name": "the directory is the home directory", "directory": "repo/pkg/src", "home": "repo/pkg/src", "root": null},
+    {"name": "the checkout's root is the home directory", "directory": "repo/pkg/src", "home": "repo", "root": null},
+    {"name": "the home directory named through a link", "directory": "other/sub", "home": "repo/pkg/out", "root": null},
+    {"name": "a home directory elsewhere", "directory": "repo/pkg/src", "home": "other", "root": "repo"},
+    {"name": "a directory under a home directory that holds no .git", "directory": "plain/dir", "home": "plain", "root": "plain/dir"},
+    {"name": "a parent component after a link", "directory": "repo/pkg/out/..", "home": null, "plugin": "repo", "crate": "other",
+     "why": "the contract resolves the directory's real path, which follows the link before it takes the parent; the plugin folds the parent component out of the spelling first. No plugin is started with such a spelling, since a working directory holds no parent component"},
+    {"name": "a parent component after a missing component", "directory": "repo/pkg/missing/..", "home": null, "plugin": "repo", "crate": null,
+     "why": "the contract refuses a directory that does not resolve with directory_unresolved; the plugin folds the spelling to a directory that exists"},
+    {"name": "a directory that does not exist", "directory": "repo/pkg/missing", "home": null, "plugin": "repo", "crate": null,
+     "why": "the contract refuses a directory that does not resolve with directory_unresolved; the plugin binds the nearest checkout above the spelling"},
+    {"name": "a file", "directory": "repo/pkg/f.txt", "home": null, "plugin": "repo", "crate": null,
+     "why": "the gateway binds a directory alone; the plugin binds the checkout that holds the file"}
+  ]
+}
