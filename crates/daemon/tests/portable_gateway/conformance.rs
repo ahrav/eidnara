@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use portable_conformance::{
-    CaseResult, Needed, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
-    fixtures_dir, load_cases, run_dir,
+    CaseResult, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement, StoreState,
+    Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
@@ -402,8 +402,12 @@ fn every_case_file_runs_through_the_library() {
         "the stale cases need the derived source"
     );
     let mut library = Library::new();
-    let report = run_dir(&mut library, &fixtures_dir(), "gateway-library").expect("the cases run");
-    assert_eq!(report.cases.len(), cases.len());
+    let report = run(&mut library, &cases, "gateway-library");
+    let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
+    let ran: Vec<&str> = (report.cases.iter())
+        .map(|case| case.name.as_str())
+        .collect();
+    assert_eq!(ran, loaded, "each loaded case runs once, in order");
     let mismatched: Vec<String> = (report.cases.iter())
         .filter_map(|case| {
             let expected = if unserved.contains(&case.name) {
@@ -417,12 +421,14 @@ fn every_case_file_runs_through_the_library() {
         })
         .collect();
     assert!(mismatched.is_empty(), "{mismatched:#?}");
-    let reported: HashSet<String> = report
-        .not_served
-        .iter()
-        .map(|case| case.case.clone())
+    let not_served: Vec<NotServed> = (cases.iter())
+        .filter(|case| unserved.contains(&case.name))
+        .map(|case| NotServed {
+            case: case.name.clone(),
+            capability: stale.clone(),
+        })
         .collect();
-    assert_eq!(reported, unserved);
+    assert_eq!(report.not_served, not_served);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
 }
