@@ -1894,6 +1894,25 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(read, unavailable, "a read that outlasts the budget");
     fixture.calls();
 
+    // The clock moves 1 ms at each reading: the head's answer arrives inside its limit and leaves the clock at the
+    // deadline, so `read` returns `unavailable`.
+    fixture
+        .double
+        .clock
+        .tick_ns
+        .store(1_000_000, Ordering::SeqCst);
+    fixture.script(vec![
+        chain(400, chain_to("h-1", "k", true)),
+        Step {
+            took: limit_ms(597),
+            ..head_rows(vec![head("h-1", 1)])
+        },
+    ]);
+    let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
+    assert_eq!(read, unavailable, "an answer that ends with the budget");
+    fixture.calls();
+    fixture.double.clock.tick_ns.store(0, Ordering::SeqCst);
+
     let at = fixture.double.clock.now() - limit_ms(1000);
     let answer: ReadAnswer = fixture
         .gateway

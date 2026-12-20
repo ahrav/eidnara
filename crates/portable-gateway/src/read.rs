@@ -13,7 +13,7 @@ use crate::find::{Budget, Chain, Clock, Row, lookup, page};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
-/// at `received`.
+/// at `received`. If the budget has ended when `answer` returns, `read` returns `ReadOutcome::Unavailable`.
 pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -28,6 +28,7 @@ pub(crate) async fn read<D: Daemon>(
     let budget = Budget { deadline, clock };
     answer(daemon, route, &budget, request)
         .await
+        .filter(|_| !budget.left().is_zero())
         .unwrap_or(ReadOutcome::Unavailable)
 }
 

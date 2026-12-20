@@ -252,7 +252,7 @@ pub(crate) struct Budget<'a> {
 }
 
 impl Budget<'_> {
-    fn left(&self) -> Duration {
+    pub(crate) fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
