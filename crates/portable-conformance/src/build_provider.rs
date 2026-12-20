@@ -56,6 +56,7 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 /// every child runs with beside the data root variable.
 #[derive(Debug, Clone, Default)]
 pub struct Launch {
+    /// The launcher, which every command runs by this path, so it must stay unchanged for the provider's life.
     pub launcher: PathBuf,
     pub start_args: Vec<OsString>,
     pub env: Vec<(OsString, OsString)>,
@@ -119,9 +120,7 @@ impl BuildProvider {
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
-        if !std::fs::metadata(&launch.launcher).is_ok_and(|meta| meta.is_file()) {
-            return Err(error("the launcher is not a regular file"));
-        }
+        regular(&launch.launcher, "the launcher")?;
         let scratch = Scratch::new()?;
         let identity = sha256(&launch.launcher)?;
         let mut provider = Self::with(launch, data_root, identity, scratch)?;
@@ -149,12 +148,13 @@ impl BuildProvider {
         }
         let scratch = Scratch::new()?;
         let copy = scratch.path.join("build.base32");
-        let regular =
-            std::fs::metadata(build_file).map_err(|cause| failed("the build file", cause));
-        if !regular?.is_file() {
-            return Err(error("the build file is not a regular file"));
-        }
-        let input = std::fs::File::open(build_file);
+        regular(build_file, "the build file")?;
+        // The opened file is checked again, since the path may have changed since.
+        let input =
+            std::fs::File::open(build_file).and_then(|file| match file.metadata()?.is_file() {
+                true => Ok(file),
+                false => Err(std::io::Error::other("it is no longer a regular file")),
+            });
         let staged = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -273,8 +273,8 @@ impl BuildProvider {
     /// or the daemon did not stop; the provider's drop does the same, and says so on standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
         let closed = self.end_case();
-        self.stop_daemon()?;
-        closed
+        let stopped = self.stop_daemon();
+        closed.and(stopped)
     }
 
     fn stop_daemon(&mut self) -> Result<(), ProviderError> {
@@ -331,8 +331,11 @@ impl BuildProvider {
     /// Starts the daemon and waits for its store. A daemon that was running already is not the provider's: the start
     /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind.
     fn start(&mut self) -> Result<(), ProviderError> {
-        if self.direct && sha256(&self.launch.launcher)? != self.identity {
-            return Err(error("the launcher changed after it was hashed"));
+        if self.direct {
+            regular(&self.launch.launcher, "the launcher")?;
+            if sha256(&self.launch.launcher)? != self.identity {
+                return Err(error("the launcher changed after it was hashed"));
+            }
         }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
         let owned = std::mem::replace(&mut self.running, true);
@@ -649,9 +652,6 @@ impl Provider for BuildProvider {
             }
             self.close(gateway)?;
             thread::sleep(RESEND_PAUSE);
-            if Instant::now() >= deadline {
-                return Ok(answer);
-            }
         }
     }
 
@@ -924,6 +924,12 @@ fn finish(command: &mut Command) -> Result<Output, ProviderError> {
     })
 }
 
+/// Refuses a path that is no regular file before anything opens it, so a FIFO cannot hold the caller.
+fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
+    let meta = std::fs::metadata(path).map_err(|cause| failed(what, cause))?;
+    (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
+}
+
 fn sha256(path: &Path) -> Result<String, ProviderError> {
     let file =
         std::fs::File::open(path).map_err(|cause| failed(&path.display().to_string(), cause))?;
@@ -981,8 +987,9 @@ impl Scratch {
         let mut directory = std::fs::DirBuilder::new();
         (directory.mode(0o700).create(&path))
             .map_err(|cause| failed("the scratch directory", cause))?;
-        let made = std::fs::symlink_metadata(&path);
-        if !made.is_ok_and(|made| made.is_dir() && made.uid() == user) {
+        let made = std::fs::symlink_metadata(&path)
+            .map_err(|cause| failed("the scratch directory", cause))?;
+        if !(made.is_dir() && made.uid() == user) {
             let _ = std::fs::remove_dir(&path);
             return Err(error("the scratch directory is not the running user's own"));
         }

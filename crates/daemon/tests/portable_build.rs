@@ -676,6 +676,18 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
             "{refused:?}"
         );
     }
+    // A missing launcher names the cause.
+    let launch = Launch {
+        launcher: open.join("missing"),
+        ..Launch::default()
+    };
+    let refused = BuildProvider::new(launch, &open.join("data")).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("the launcher: No such file")),
+        "{refused:?}"
+    );
 }
 
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
@@ -838,6 +850,22 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
         "{refused:?}"
     );
     assert_eq!(recorded.calls(), Vec::<String>::new());
+    // A launcher replaced by a FIFO is refused before the start hashes it, which would wait for a writer.
+    std::fs::remove_file(&launcher).expect("the launcher goes");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&launcher)
+            .status()
+            .expect("mkfifo runs")
+            .success()
+    );
+    let refused = provider.open(None).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("not a regular file")),
+        "{refused:?}"
+    );
 }
 
 /// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output
@@ -917,6 +945,26 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
     ];
+    // The workspace and the one memory each provider below seeds.
+    let workspace = Statement::Workspace {
+        workspace: "ws-seed".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "kilo".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "seed".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "ws-seed".to_owned(),
+        memory,
+    };
     for (answers, failure, sends) in rows {
         let recorded = Recorded::new();
         let said = seed_said();
@@ -927,26 +975,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         env.push(("SEED_ANSWERS", answers));
         let mut provider = recorded.provider(&env);
         provider.open(None).expect("the launcher starts");
-        let workspace = Statement::Workspace {
-            workspace: "ws-seed".to_owned(),
-            directory: None,
-            existing_project: false,
-            resolves: true,
-        };
         provider.seed(&workspace).expect("the workspace is stated");
-        let memory = Memory {
-            content: MemoryContent {
-                category: "FACT".to_owned(),
-                summary: "kilo".to_owned(),
-                rationale: String::new(),
-            },
-            writer: "assistant".to_owned(),
-            lineage: "seed".to_owned(),
-        };
-        let put = Statement::Put {
-            workspace: "ws-seed".to_owned(),
-            memory,
-        };
         let seeded = provider.seed(&put);
         drop(provider);
         match failure {
@@ -973,26 +1002,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok ok")]);
     provider.open(None).expect("the launcher starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws-stale".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
     provider.seed(&workspace).expect("the workspace is stated");
-    let memory = Memory {
-        content: MemoryContent {
-            category: "FACT".to_owned(),
-            summary: "kilo".to_owned(),
-            rationale: String::new(),
-        },
-        writer: "assistant".to_owned(),
-        lineage: "seed".to_owned(),
-    };
-    let put = Statement::Put {
-        workspace: "ws-stale".to_owned(),
-        memory,
-    };
     provider.seed(&put).expect("the put");
     let correct = |revision| Statement::Correct {
         key: "o-1".to_owned(),
@@ -1011,11 +1021,9 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     assert_eq!(seeds, 2, "the stale correction sent nothing");
 }
 
-/// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call; and a
-/// gateway that never answers fails a Find at its deadline and the client's grace, not later.
-#[test]
-fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
-    let request = BindRequest {
+/// A Bind of the workspace `ws` for Find under the request id `b`, which the recording launcher's gateways echo.
+fn bind_ws() -> BindRequest {
+    BindRequest {
         request_id: "b".to_owned(),
         versions: vec![1],
         workspace: "ws".to_owned(),
@@ -1025,7 +1033,14 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         operations: vec!["find".to_owned()],
         directory: None,
         existing_project: false,
-    };
+    }
+}
+
+/// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call; and a
+/// gateway that never answers fails a Find at its deadline and the client's grace, not later.
+#[test]
+fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
+    let request = bind_ws();
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "extra")]);
     provider.open(None).expect("the launcher starts");
@@ -1091,19 +1106,7 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "rebind")]);
     provider.open(None).expect("the launcher starts");
-    let request = || {
-        sent(BindRequest {
-            request_id: "b".to_owned(),
-            versions: vec![1],
-            workspace: "ws".to_owned(),
-            principal: "p".to_owned(),
-            host_session: "s".to_owned(),
-            sources: vec!["memory".to_owned()],
-            operations: vec!["find".to_owned()],
-            directory: None,
-            existing_project: false,
-        })
-    };
+    let request = || sent(bind_ws());
     let first = provider.bind("g", &request()).expect("the first Bind");
     assert!(matches!(first.body, BindBody::Bound { .. }), "{first:?}");
     let second = provider.bind("g", &request()).expect("the second Bind");
@@ -1177,17 +1180,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "exit3")]);
     provider.open(None).expect("the launcher starts");
-    let request = BindRequest {
-        request_id: "b".to_owned(),
-        versions: vec![1],
-        workspace: "ws".to_owned(),
-        principal: "p".to_owned(),
-        host_session: "s".to_owned(),
-        sources: vec!["memory".to_owned()],
-        operations: vec!["find".to_owned()],
-        directory: None,
-        existing_project: false,
-    };
+    let request = bind_ws();
     provider
         .bind("g", &sent(request.clone()))
         .expect("the gateway answers");
