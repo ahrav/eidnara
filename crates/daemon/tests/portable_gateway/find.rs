@@ -544,7 +544,7 @@ enum Shape {
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
     RowWithoutDecision,
-    /// Serve the heads with no labeled mark, as the tip would after the record was verified.
+    /// Serve the heads marked `visible` with the `labeled` flag unset, as the tip would after the record was verified.
     HeadsUnlabeled,
 }
 
@@ -592,9 +592,10 @@ impl Seam for Shaped {
                     row.as_object_mut().unwrap().remove("decision");
                 }
             }),
-            Shape::HeadsUnlabeled if heads => {
-                self.reshaped(body, |row| row["labeled"] = json!(false))
-            }
+            Shape::HeadsUnlabeled if heads => self.reshaped(body, |row| {
+                row["labeled"] = json!(false);
+                row["visibility"] = json!("visible");
+            }),
             _ => body,
         })
     }
