@@ -12,12 +12,11 @@
 //! `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
-//! pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads; for Read a `kernel.chain` of
-//! the key and the read of its head by id, and where a head's read returns a complete page with no row a further
-//! `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three lookups and two
-//! reads. No path calls
-//! the daemon's batch eligibility method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is
-//! the seam over the internal client.
+//! pages of `kernel.read`, the chain lookups of `kernel.chain` and the reads of the results' heads; for Read a
+//! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
+//! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
+//! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
+//! from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
 //! # What Read serves
 //!
@@ -54,6 +53,8 @@
 //! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
+//!
+//! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
 //!
 //! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
 //! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
@@ -357,8 +358,7 @@ impl<D: Daemon> Gateway<D> {
 
     /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
     /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
-    /// contract's bounds do not count. The
-    /// bound is no promise about time.
+    /// contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -527,8 +527,14 @@ impl<D: Daemon> Gateway<D> {
     /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
-    /// id or more than one row, a chain state the gateway does not know and a lookup that passes its bounds
-    /// answer `unavailable`. Read writes nothing and keeps nothing beyond its answer.
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
+    /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
+    /// nothing and keeps nothing beyond its answer.
+    ///
+    /// # Panics
+    ///
+    /// A call that a Read sends through [`Wire`] builds a timer of the Tokio runtime for its time limit, so it
+    /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
         let binding = self

@@ -32,10 +32,13 @@ pub(crate) async fn read<D: Daemon>(
 
 /// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
-/// row under the current key that lookup names. Where the moved head's read returns no row either, a third lookup
+/// row under the current key that lookup names. That lookup holds the moved head to the first's checks in
+/// [`resolve`]: a head that is not live, whose current key passes a key's bounds or whose revision lies outside the
+/// contract's range answers `missing` with no read. Where the moved head's read returns no row either, a third lookup
 /// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
 /// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
-/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup.
+/// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
+/// head's row at another revision than the lookup it follows names, since one id has one stored revision.
 async fn answer<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -46,7 +49,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     };
     if let Some(row) = head_row(daemon, route, budget, &head.id).await? {
-        return Some(compare(request, head, row));
+        return at_revision(request, head, row);
     }
     let Resolved::Head(moved) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
@@ -55,7 +58,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     }
     if let Some(row) = head_row(daemon, route, budget, &moved.id).await? {
-        return Some(compare(request, moved, row));
+        return at_revision(request, moved, row);
     }
     let Resolved::Head(again) = resolve(daemon, route, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
@@ -93,6 +96,12 @@ async fn head_row<D: Daemon>(
     }
 }
 
+/// The outcome for the head `row` that a read served after a lookup named `head` at its `revision`: `None` where
+/// the row stands at another revision, which no state of the store gives, else what [`compare`] answers.
+fn at_revision(request: &ReadRequest, head: Head, row: Row) -> Option<ReadOutcome> {
+    (row.object.source_revision == head.revision).then(|| compare(request, head, row))
+}
+
 /// What one lookup of a key gives.
 enum Resolved {
     /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
@@ -101,11 +110,12 @@ enum Resolved {
     Head(Head),
 }
 
-/// A live head; a single lookup supplies its `id`, `current_key` and `caution`.
+/// A live head; a single lookup supplies its `id`, `current_key`, stored `revision` and `caution`.
 struct Head {
     id: String,
     /// The first id of the head's own chain.
     current_key: String,
+    revision: i64,
     caution: Option<Label>,
 }
 
@@ -133,6 +143,7 @@ async fn resolve<D: Daemon>(
             Some(Resolved::Head(Head {
                 id: head_id,
                 current_key: head_first_id,
+                revision: head_revision,
                 caution,
             }))
         }
@@ -142,9 +153,10 @@ async fn resolve<D: Daemon>(
 }
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
-/// serve; `changed` naming the current key and the head's revision where the request names another key or
-/// another revision; else the content of that same row, labeled with `caution`, the word of the lookup that
-/// resolved the key to this head.
+/// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
+/// the request names another key or another revision; else the content of that same row, labeled with `caution`,
+/// the word of the lookup that resolved the key to this head. The head's own object id is no key and its length is
+/// not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
 fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
     let Head {
         current_key,
@@ -152,7 +164,7 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
         ..
     } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
-    let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
+    let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
     if request.key != current_key || request.revision != revision {

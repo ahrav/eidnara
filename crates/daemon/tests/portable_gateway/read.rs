@@ -660,7 +660,8 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 /// `kernel.chain` of the key and one `kernel.read` of the head by id, ungated, on the explicit-search surface, each
 /// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
 /// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
-/// members from, and the Read answers the row's content.
+/// members from, and the Read answers the row's content. Where the page holds no row, the Read sends one further
+/// `kernel.chain` of the key and nothing else.
 #[tokio::test]
 async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request() {
     let host = ScriptedHost::start();
@@ -669,7 +670,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
         .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
         .await;
     let handle = handle_of(&bound);
-    host.answer(json!({
+    let mut body = json!({
         "state": {"kind": "available"},
         "chains": [{
             "state": "resolved",
@@ -701,7 +702,8 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
             },
             "visibility": "visible",
         }],
-    }));
+    });
+    host.answer(&body);
     let answer = read_at(&gateway, &handle, "k", 2).await;
     assert_eq!(
         answer,
@@ -729,7 +731,16 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
-    assert_eq!(sent, [lookup, head]);
+    assert_eq!(sent, [lookup.clone(), head.clone()]);
+
+    // A head's read that returns a complete page with no row sends one further lookup of the key, on the same
+    // route, and the same head then answers `missing`; no other request is sent on that branch either.
+    body["rows"] = json!([]);
+    host.answer(&body);
+    let answer = read_at(&gateway, &handle, "k", 2).await;
+    assert_eq!(answer, missing());
+    let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(sent[2..], [lookup.clone(), head, lookup]);
     gateway.close().await;
 }
 
@@ -758,6 +769,37 @@ async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     let content = read_at(&gateway, &handle, "long-0", head_revision).await;
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["revision"], head_revision);
+    gateway.close().await;
+}
+
+/// KR1: the head's own object id is no key, so its length is not held to a key's bounds. A visible memory under a
+/// short key corrected under an id of 513 bytes answers `changed` naming the new revision for the old pair and
+/// content for the new pair, as one corrected under an id of 512 bytes does.
+#[tokio::test]
+async fn a_correction_under_a_long_id_is_read_under_its_key() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    for length in [512, 513] {
+        let key = format!("short-{length}");
+        let successor = "s".repeat(length);
+        let operations = [
+            insert(&key, "before the correction", 1, json!({})),
+            supersede(&key, &successor, "after the correction", 2),
+        ];
+        for (index, operation) in operations.into_iter().enumerate() {
+            let commit = format!("long-id-{length}-{index}");
+            daemon.commit(alpha, &commit, vec![operation]).await;
+        }
+    }
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    for length in [512, 513] {
+        let key = format!("short-{length}");
+        let answer = read_at(&gateway, &handle, &key, 1).await;
+        assert_eq!(answer, changed(&key, 2), "a successor id of {length} bytes");
+        let content = read_at(&gateway, &handle, &key, 2).await;
+        assert_eq!(content["outcome"], "content", "{length}: {content}");
+        assert_eq!(content["content"]["summary"], "after the correction");
+    }
     gateway.close().await;
 }
 
