@@ -314,8 +314,9 @@ No two entries share a source and a key. The provider ranks those entries agains
 and keeps nothing: no candidate, field or result enters a log, a file or a store. In a Find whose sources all take
 candidates, the results, their count and their positions come from the request alone; in a Find that also names
 other sources, their records share the one ranked list and limit, so how many entries appear and where can depend
-on them. A source that takes candidates reports `complete` and `current` unless the deadline rules apply or the
-provider sees its store lost, as the coverage rule gives. A
+on them. A source that takes candidates reports, when searched, `complete` and `current` unless the deadline rules
+apply or the provider sees its store lost, where the coverage rule's sentence on a lost store answers
+`unavailable`; one refused at the binding check reports `denied`. A
 source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member
 is no candidates.
 
@@ -590,7 +591,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | --- | --- | --- |
 | `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider read the request's line: a matching record that expired between that instant and the answer may be a result, and one that expired before it is no match. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
-| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline may also have ended the work behind the bound: a `partial` report with no results does not say that nothing matched, and a longer deadline can return what the scan found. |
+| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
@@ -816,8 +817,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   a row's visibility, and the class adds none. A record of the class `secret` and a record the store marks
   rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category, and
   the expiry rule applies to the visible records of that category;
-- a store that admits a correction only inside one project, so no record of it leads, by its corrections, through
-  a record of another project;
+- a store whose corrections stay inside one project, so no record of it leads, by its corrections, through a
+  record of another project. The store itself compares no scope between a record and its correction: the
+  confinement rests on the daemon's writers, whose commit route admits a correction only between records of the
+  route's project, and the daemon tests the scope again at each record that a walk along corrections steps onto;
 - no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that reads past the rows other workspaces keep in the same store, so a Find's time grows with the size
@@ -876,8 +879,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   file system, and a host that cannot ensure that maps no directory.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
-- A data root is accepted only when every directory on the way to it is owned by the running user or by root and
-  is either not writable by group or other, or sticky. A data root under a directory of another owner is refused.
+- A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
+  user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
+  link: the product opens each without following a link and refuses one it finds there. A data root under a
+  directory of another owner is refused.
   This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
   unmapped, since that parent then shows another owner.
 
