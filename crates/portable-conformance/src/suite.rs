@@ -97,6 +97,7 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
         sent: 0,
         listed: HashSet::new(),
         lacking: Vec::new(),
+        served: None,
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -146,6 +147,9 @@ struct Run<'p> {
     listed: HashSet<Needed>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked.
     lacking: Vec<Vec<Needed>>,
+    /// The versions the build serves, once an `unsupported_version` refusal of the run has shown them: each later
+    /// binding is at `choose_version` of them and its request's.
+    served: Option<Vec<u32>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -426,6 +430,13 @@ impl Run<'_> {
                         "the binding's version {bound} is none of the request's"
                     ));
                 }
+                let highest =
+                    |served: &Vec<u32>| choose_version(&request.versions, served) == Some(bound);
+                if !self.served.as_ref().is_none_or(highest) {
+                    return Err(format!(
+                        "the binding's version {bound} is not the highest of the request's that the build serves"
+                    ));
+                }
                 if version.is_some_and(|version| version != bound) {
                     return Err(format!(
                         "the binding's version {bound} is not the expected one"
@@ -479,6 +490,7 @@ impl Run<'_> {
                 if *expected == refusal =>
             {
                 served_versions(&request.versions, refusal, versions.as_deref())?;
+                self.served = versions.or(self.served.take());
                 Ok(None)
             }
             (expected, BindBody::Bound { .. }) => {

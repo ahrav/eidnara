@@ -74,6 +74,7 @@ pub enum Fault {
     RefusesRead,
     ForgetsOnClose,
     UnofferedVersion,
+    BindsLowest,
     WrongPrincipal,
     WrongWorkspace,
     ServesClosed,
@@ -116,6 +117,8 @@ pub struct Stub {
     pub fails: Option<&'static str>,
     pub fault: Option<Fault>,
     pub root: String,
+    /// The versions the stub serves.
+    pub served: Vec<u32>,
     pub unwritten_keys: bool,
     pub issued_keys: Vec<String>,
     pub issued_handles: Vec<String>,
@@ -156,6 +159,7 @@ impl Stub {
             fails: None,
             fault: None,
             root: "/stub/root".into(),
+            served: SERVED_VERSIONS.to_vec(),
             unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),
@@ -379,14 +383,19 @@ impl Provider for Stub {
         if self.is(Fault::RefusesBinds) {
             return Ok(refused(Refusal::DaemonUnreachable, None));
         }
-        let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
+        let shared = (request.versions.iter()).filter(|version| self.served.contains(version));
+        let chosen = match self.fault {
+            Some(Fault::BindsLowest) => shared.min().copied(),
+            _ => choose_version(&request.versions, &self.served),
+        };
+        let Some(version) = chosen else {
             let served = match self.fault {
                 Some(Fault::UnlistedVersions) => None,
                 Some(Fault::OverlappingVersions) => Some(request.versions.clone()),
                 Some(Fault::ZeroVersion) => Some(vec![0]),
                 Some(Fault::EmptyVersions) => Some(vec![]),
                 Some(Fault::AtBounds) => Some(std::iter::once(1).chain(101..=115).collect()),
-                _ => Some(SERVED_VERSIONS.to_vec()),
+                _ => Some(self.served.clone()),
             };
             return Ok(refused(Refusal::UnsupportedVersion, served));
         };

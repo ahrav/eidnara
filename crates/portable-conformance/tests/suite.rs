@@ -596,6 +596,41 @@ fn a_memory_is_found_in_the_memory_source_alone_and_the_reports_keep_the_request
 const BIND: &str = r#"{"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
     "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}"#;
 
+#[test]
+fn a_binding_is_at_the_expected_version_and_at_the_highest_that_a_refusal_showed_served() {
+    let bind = |gateway: &str, versions: &str, expect: &str| {
+        BIND.replace(r#""gateway": "g""#, &format!(r#""gateway": "{gateway}""#))
+            .replace("[1]", versions)
+            .replace(r#"{"bound": {}}"#, expect)
+    };
+    let case = |binds: &str| {
+        format!(r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {binds}]}}"#)
+    };
+    let unsupported = bind("v", "[7]", r#"{"refused": "unsupported_version"}"#);
+    let both = |expect: &str| bind("g", "[1, 2]", expect);
+    // The stub serves versions 1 and 2, and binds a request of both at 2.
+    let serving = |fault| {
+        let mut stub = Stub::new(memory_only);
+        (stub.served, stub.fault) = (vec![1, 2], fault);
+        stub
+    };
+    let expected = |version: u32| case(&both(&format!(r#"{{"bound": {{"version": {version}}}}}"#)));
+    assert_eq!(alone(&mut serving(None), &expected(2)), CaseResult::Pass);
+    assert!(
+        matches!(alone(&mut serving(None), &expected(1)), CaseResult::Fail { step: Some(1), reason } if reason.contains("not the expected one"))
+    );
+    // Once a refusal has shown the served versions, a binding at the lower of two shared versions fails. Without
+    // the refusal the suite does not know what the build serves, and the same binding passes.
+    let lowest = Some(Fault::BindsLowest);
+    let any = both(r#"{"bound": {}}"#);
+    let shown = case(&format!("{unsupported}, {any}"));
+    assert_eq!(alone(&mut serving(None), &shown), CaseResult::Pass);
+    assert!(
+        matches!(alone(&mut serving(lowest), &shown), CaseResult::Fail { step: Some(2), reason } if reason.contains("not the highest"))
+    );
+    assert_eq!(alone(&mut serving(lowest), &case(&any)), CaseResult::Pass);
+}
+
 fn put_as(memory: &str, summary: &str) -> String {
     format!(
         r#"{{"put": {{"memory": "{memory}", "workspace": "a", "category": "c", "summary": "{summary}",
