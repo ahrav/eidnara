@@ -619,6 +619,69 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(process.finish().0, 0);
 }
 
+/// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
+/// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
+/// same workspace id with no mapping answers `missing`. A correct's values are stored as given too.
+#[tokio::test]
+async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let checkout = tempfile::tempdir().expect("a checkout");
+    std::fs::create_dir(checkout.path().join(".git")).expect("the checkout's .git");
+    let directory = checkout.path().to_str().expect("a UTF-8 path");
+    let (summary, rationale) = ("violet anchor notes", "the tide turns at noon");
+    let memory = json!({"category": "PATTERN", "summary": summary, "rationale": rationale,
+        "source_kind": "user", "lineage": "harbor log"});
+    let statement = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
+        "write": {"put": {"name": "mapped", "memory": memory}}});
+    let written = seeded(&daemon, &statement.to_string()).await;
+    let key = written["object_id"].as_str().expect("an object id");
+    let unmapped = bind("b-1", "ws-mapped");
+    let mut mapped = unmapped.clone();
+    mapped["bind"]["directory"] = json!(directory);
+    mapped["bind"]["existing_project"] = json!(true);
+
+    let answer = read_through(&daemon, &mapped, key, 1).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "PATTERN", "summary": summary, "rationale": rationale}),
+        "{answer}"
+    );
+    assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
+    assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+    assert_eq!(
+        read_through(&daemon, &unmapped, key, 1).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+
+    let mended = json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+        "rationale": "the tide turns at one", "source_kind": "user", "lineage": "harbor log"});
+    let correction = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
+        "write": {"correct": {"predecessor": written, "memory": mended}}});
+    assert_eq!(
+        seeded(&daemon, &correction.to_string()).await["revision"],
+        2
+    );
+    let answer = read_through(&daemon, &mapped, key, 2).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+            "rationale": "the tide turns at one"}),
+        "{answer}"
+    );
+    assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
+    assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+}
+
+/// The answer of a process that binds with `bind` and reads `key` at `revision`, and then exits 0.
+async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -> Value {
+    let mut process = started(daemon, &[]).await;
+    let handle = handle_of(&process.exchange(bind), "b-1");
+    let answer = process.exchange(&read("r-1", &handle, key, revision));
+    assert_eq!(process.finish().0, 0);
+    answer
+}
+
 /// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
 /// naming no part of the argument.
 #[test]
