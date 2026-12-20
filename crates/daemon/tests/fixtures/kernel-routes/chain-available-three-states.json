@@ -1,0 +1,24 @@
+{
+  "chains": [
+    {
+      "first_id": "chain-l-0",
+      "head_first_id": "chain-l-0",
+      "head_id": "chain-l-1025",
+      "head_live": true,
+      "head_revision": 1026,
+      "state": "resolved"
+    },
+    {
+      "state": "unresolved"
+    },
+    {
+      "state": "absent"
+    },
+    {
+      "state": "unresolved"
+    }
+  ],
+  "state": {
+    "kind": "available"
+  }
+}

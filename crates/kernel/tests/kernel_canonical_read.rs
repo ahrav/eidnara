@@ -528,6 +528,8 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                         min_rows,
                         u64::MAX,
                         None,
+                        None,
+                        None,
                     )
                     .unwrap();
                 assert_eq!(
@@ -544,6 +546,13 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                     .count();
                 let len = rows.len();
                 served.extend(rows);
+                // A chunk that repeats rows would grow the read past the snapshot's rows instead of ending it.
+                assert!(
+                    served.len() <= expected.len(),
+                    "{surface:?} min_rows {min_rows}: {} rows of {}",
+                    served.len(),
+                    expected.len()
+                );
                 if chunk.exhausted {
                     break;
                 }
@@ -591,6 +600,8 @@ fn a_chunk_after_a_position_serves_exactly_the_rows_that_follow_it() {
                     Some(position),
                     usize::MAX,
                     u64::MAX,
+                    None,
+                    None,
                     None,
                 )
                 .unwrap();
@@ -662,6 +673,8 @@ fn a_chunk_carries_each_decision_object_with_its_decision() {
             None,
             usize::MAX,
             u64::MAX,
+            None,
+            None,
             None,
         )
         .unwrap();
@@ -759,6 +772,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
                 usize::MAX,
                 u64::MAX,
                 None,
+                None,
+                None,
             )
             .unwrap();
         let row = chunk
@@ -807,6 +822,8 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
                 after,
                 usize::MAX,
                 budget,
+                None,
+                None,
                 None,
             )
             .unwrap()
@@ -899,6 +916,8 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
                 usize::MAX,
                 budget,
                 None,
+                None,
+                None,
             )
             .unwrap()
     };
@@ -954,6 +973,8 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
                 None,
                 usize::MAX,
                 budget,
+                None,
+                None,
                 None,
             )
             .unwrap();
