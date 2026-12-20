@@ -440,6 +440,13 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let statement = put(workspace, "first", "amber kettle notes");
     let tip = daemon.tip().await;
     let root = daemon.fixture.root();
+    // A refusal's standard error holds none of the statement's words and not its workspace id.
+    let quiet = |output: &Output| {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for word in [workspace, "first", "amber", "kettle", "notes"] {
+            assert!(!stderr.contains(word), "{word}: {stderr}");
+        }
+    };
     let unflagged = run(root, &[&statement], b"");
     assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
     assert!(unflagged.stdout.is_empty());
@@ -454,6 +461,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert!(rootless.stdout.is_empty(), "{rootless:?}");
     let stderr = String::from_utf8_lossy(&rootless.stderr);
     assert!(stderr.contains("no data directory"), "{stderr}");
+    quiet(&rootless);
     daemon.await_live_connections(1).await;
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
@@ -478,6 +486,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let shell_split = run(root, &words, b"");
     assert_eq!(shell_split.status.code(), Some(2), "{shell_split:?}");
     assert!(shell_split.stdout.is_empty(), "{shell_split:?}");
+    quiet(&shell_split);
     assert_eq!(
         daemon.tip().await,
         tip,
@@ -500,6 +509,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
     assert!(foreign(&unpublished), "{unpublished:?}");
+    quiet(&unpublished);
     let copied = runtime.join("connection.json");
     std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
@@ -509,6 +519,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
     assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
     assert!(foreign(&misplaced), "{misplaced:?}");
+    quiet(&misplaced);
     assert_eq!(
         daemon.tip().await,
         tip,
@@ -595,7 +606,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     );
     let content = process.exchange(&read("r-2", &handle, key, 2));
     assert_eq!(
-        content["content"]["summary"], "amber kettle notes, mended",
+        content["content"],
+        json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),
         "{content}"
     );
     let retired = second["object_id"].as_str().unwrap();
@@ -621,7 +633,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
 
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
 /// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
-/// same workspace id with no mapping answers `missing`. A correct's values are stored as given too.
+/// same workspace id with no mapping answers `missing`. A correct's values, another category among them, are stored
+/// as given too. The same directory with the project flag false is written under the unmapped scope.
 #[tokio::test]
 async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() {
     let daemon = Daemon::start().await;
@@ -654,7 +667,7 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
         json!({"request_id": "r-1", "outcome": "missing"})
     );
 
-    let mended = json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+    let mended = json!({"category": "DECISION", "summary": "violet anchor notes, mended",
         "rationale": "the tide turns at one", "source_kind": "user", "lineage": "harbor log"});
     let correction = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
         "write": {"correct": {"predecessor": written, "memory": mended}}});
@@ -665,12 +678,29 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
     let answer = read_through(&daemon, &mapped, key, 2).await;
     assert_eq!(
         answer["content"],
-        json!({"category": "PATTERN", "summary": "violet anchor notes, mended",
+        json!({"category": "DECISION", "summary": "violet anchor notes, mended",
             "rationale": "the tide turns at one"}),
         "{answer}"
     );
     assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
     assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+
+    // C14: the same directory with the project flag false is the unmapped workspace: an unmapped Bind reads the
+    // memory, and a mapped Bind answers `missing`.
+    let unflagged = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": false,
+        "write": {"put": {"name": "unflagged", "memory": text("violet buoy notes")}}});
+    let written = seeded(&daemon, &unflagged.to_string()).await;
+    let key = written["object_id"].as_str().expect("an object id");
+    let answer = read_through(&daemon, &unmapped, key, 1).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "FACT", "summary": "violet buoy notes", "rationale": ""}),
+        "{answer}"
+    );
+    assert_eq!(
+        read_through(&daemon, &mapped, key, 1).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
 }
 
 /// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
