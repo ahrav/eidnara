@@ -146,7 +146,7 @@ fn an_extra_member_that_names_any_field_of_its_request_is_refused() {
         sources: vec!["memory".into()],
         operations: vec!["find".into()],
         directory: Some("/d".into()),
-        existing_project: Some(true),
+        existing_project: true,
     };
     let names = |request: Value| {
         request
@@ -360,7 +360,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         ),
         (
             find(r#"{"sources": [{"source": "memory", "outcome": "complete"}]}"#),
-            "no value the contract defines".into(),
+            "missing field `freshness`".into(),
         ),
         (
             find(r#"{"refused": "already_bound"}"#),
