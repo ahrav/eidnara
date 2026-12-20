@@ -1,12 +1,12 @@
 //! `chain_entries` with short bounds: each walk's hop bound, the scope test of
-//! the head's walk, and the request's row total.
+//! the head's walk, and the request's row total; and the caution's mapping.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Envelope, KernelError, KernelStore};
+use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
 
-use super::{Bounds, ChainEntry, chain_entries};
+use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
@@ -38,6 +38,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: true,
+        caution: None,
     }
 }
 
@@ -105,11 +106,12 @@ impl Fixture {
 
     fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
-        let mut filter = ScopeFilter::new(&ProjectBinding::new(Path::new(&self.project_a)));
+        let project = ProjectBinding::new(Path::new(&self.project_a));
+        let mut filter = ScopeFilter::new(&project);
         let deadline = Instant::now() + Duration::from_secs(5);
         self.store
             .preview(deadline, |preview| {
-                chain_entries(preview, &mut filter, &ids, bounds)
+                chain_entries(preview, &mut filter, project.scope_term(), &ids, bounds)
             })
             .unwrap()
             .1
@@ -339,4 +341,51 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
         fixture.lookup_within(&[long.as_str(), "s"], bounds(S_ENTRY.len() + 10)),
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
+}
+
+/// The caution for each surface verdict and each own disposition, the table
+/// worked by hand from the ticket's mapping: a head served with a label is
+/// `disputed` where it is disputed, `outdated` where it is stale and
+/// `inferred` otherwise, also with no own admission; a head served with no
+/// label, or hidden, has none. It reaches the cells no route builds, such as a
+/// labeled head that is superseded or a hidden one that is disputed.
+#[test]
+fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
+    let labeled = [
+        ("active", Some(Caution::Inferred)),
+        ("stale", Some(Caution::Outdated)),
+        ("disputed", Some(Caution::Disputed)),
+        ("superseded", Some(Caution::Inferred)),
+        ("rejected", Some(Caution::Inferred)),
+        ("contradicted", Some(Caution::Inferred)),
+        ("quarantined", Some(Caution::Inferred)),
+    ];
+    assert_eq!(labeled.len(), Disposition::ALL.len());
+    for (word, expected) in labeled {
+        let disposition = Disposition::try_from(word).unwrap();
+        assert_eq!(
+            caution(SurfaceVisibility::Labeled, Some(disposition)),
+            expected,
+            "labeled, {word}"
+        );
+        for served in [SurfaceVisibility::Visible, SurfaceVisibility::Hidden] {
+            assert_eq!(
+                caution(served, Some(disposition)),
+                None,
+                "{served:?}, {word}"
+            );
+        }
+    }
+    assert_eq!(
+        caution(SurfaceVisibility::Labeled, None),
+        Some(Caution::Inferred)
+    );
+    assert_eq!(caution(SurfaceVisibility::Visible, None), None);
+    assert_eq!(caution(SurfaceVisibility::Hidden, None), None);
+    assert_eq!(SurfaceVisibility::ALL.len(), 3);
+    let words: Vec<String> = [Caution::Inferred, Caution::Outdated, Caution::Disputed]
+        .iter()
+        .map(|word| serde_json::to_string(word).unwrap())
+        .collect();
+    assert_eq!(words, [r#""inferred""#, r#""outdated""#, r#""disputed""#]);
 }

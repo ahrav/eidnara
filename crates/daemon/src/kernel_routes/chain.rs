@@ -3,15 +3,20 @@
 //! kernel store's read preview, so a lookup appends nothing to the commit log.
 //!
 //! The answer holds one entry for each position of `ids`, in request order,
-//! so a repeated id is answered at each of its positions. An entry applies
-//! the bound project's scope test alone: a surface's visibility is
+//! so a repeated id is answered at each of its positions. An entry's walks
+//! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row.
+//! returns its row. A resolved entry also reads the explicit-search surface's
+//! verdict on its head, at the same state, and names the head's caution where
+//! that surface serves the head with a label.
 
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessors};
+use kernel::{
+    Disposition, Envelope, KernelError, ObjectState, ScopeTermFilter, SupersessionPredecessors,
+    Surface, SurfaceVisibility,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -79,7 +84,69 @@ pub(crate) enum ChainEntry {
         /// The head's `source_revision`.
         head_revision: i64,
         head_live: bool,
+        /// The head's caution, as the function `caution` maps it; left out for a head
+        /// with no caution.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caution: Option<Caution>,
     },
+}
+
+/// The caution a label names: the portable contract's label words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Caution {
+    Inferred,
+    Outdated,
+    Disputed,
+}
+
+/// The caution of a head the explicit-search surface serves as `served`,
+/// whose own latest admission holds `disposition`: a head served with a label
+/// is `disputed` where its own disposition is disputed, `outdated` where it is
+/// stale, and `inferred` otherwise, as for a head active below verified
+/// maturity or labeled through its lineage alone. A head served with no label
+/// or hidden has none. No live head of a store the daemon wrote holds
+/// `superseded`, so it has no word of its own.
+pub(crate) fn caution(
+    served: SurfaceVisibility,
+    disposition: Option<Disposition>,
+) -> Option<Caution> {
+    if served != SurfaceVisibility::Labeled {
+        return None;
+    }
+    Some(match disposition {
+        Some(Disposition::Disputed) => Caution::Disputed,
+        Some(Disposition::Stale) => Caution::Outdated,
+        _ => Caution::Inferred,
+    })
+}
+
+/// The caution of `head`, read at the preview's state: the surface's verdict
+/// as the commit route takes it, then the head's own admission for a labeled
+/// head alone. A head that is not live has none. Each read is one row and
+/// stands outside the walks' row total.
+fn head_caution(
+    envelope: &Envelope<'_>,
+    scope: ScopeTermFilter<'_>,
+    head: &ObjectState,
+) -> Result<Option<Caution>, KernelError> {
+    if head.object.invalidated_commit_seq.is_some() {
+        return Ok(None);
+    }
+    let head_id = head.object.object_id.as_str();
+    let served = envelope
+        .served_rows_for(&[head_id], Some(scope))?
+        .get(head_id)
+        .map_or(SurfaceVisibility::Hidden, |row| {
+            row.visibility(Surface::ExplicitSearch)
+        });
+    if served != SurfaceVisibility::Labeled {
+        return Ok(None);
+    }
+    let disposition = envelope
+        .subject_admission(head_id)?
+        .map(|(own, _)| own.disposition);
+    Ok(caution(served, disposition))
 }
 
 /// Why a walk ended short of its end.
@@ -191,10 +258,11 @@ fn member(
 }
 
 /// The resolved entry of `named`: its head, then its own first id, then the
-/// head's.
+/// head's, then the head's caution.
 fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
+    scope: ScopeTermFilter<'_>,
     bounds: &mut Bounds,
     named: ObjectState,
 ) -> Result<ChainEntry, Stop> {
@@ -212,6 +280,7 @@ fn resolve(
     };
     Ok(ChainEntry::Resolved {
         first_id,
+        caution: head_caution(envelope, scope, &head)?,
         head_id: head.object.object_id,
         head_first_id,
         head_revision: head.object.source_revision,
@@ -219,12 +288,14 @@ fn resolve(
     })
 }
 
-/// The entries of `ids` in request order. Each id's scope test comes before
-/// any walk, also once the row total is spent, so a foreign id answers
-/// `absent` wherever it stands in the request.
+/// The entries of `ids` in request order, for the project whose scope test
+/// `filter` applies and whose scope term is `scope`. Each id's scope test
+/// comes before any walk, also once the row total is spent, so a foreign id
+/// answers `absent` wherever it stands in the request.
 pub(crate) fn chain_entries(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
+    scope: ScopeTermFilter<'_>,
     ids: &[String],
     mut bounds: Bounds,
 ) -> Result<Vec<ChainEntry>, KernelError> {
@@ -237,7 +308,7 @@ pub(crate) fn chain_entries(
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry = match resolve(envelope, filter, &mut bounds, named) {
+            let entry = match resolve(envelope, filter, scope, &mut bounds, named) {
                 Ok(entry) => entry,
                 Err(Stop::Outside) => return Ok(ChainEntry::Absent),
                 Err(Stop::HopBound) => return Ok(ChainEntry::Unresolved),
@@ -288,7 +359,13 @@ impl HandlerCore {
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                chain_entries(preview, &mut filter, &parsed.ids, bounds)
+                chain_entries(
+                    preview,
+                    &mut filter,
+                    project.scope_term(),
+                    &parsed.ids,
+                    bounds,
+                )
             })
         })
         .await;

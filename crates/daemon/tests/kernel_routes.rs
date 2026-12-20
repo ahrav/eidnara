@@ -7570,6 +7570,15 @@ fn resolved(
     })
 }
 
+/// The entry of a live head the commit route wrote: it admits a memory as a
+/// candidate, below verified, which the explicit-search surface serves with a
+/// label, so the head's caution is `inferred`.
+fn candidate(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> Value {
+    let mut entry = resolved(first_id, head_id, head_first_id, revision, true);
+    entry["caution"] = json!("inferred");
+    entry
+}
+
 impl Daemon {
     async fn chain(&self, ids: &[&str]) -> Value {
         let response = self
@@ -7625,12 +7634,11 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     let before = daemon.chain(&["decision-object-1"]).await;
     assert_eq!(
         before["chains"],
-        json!([resolved(
+        json!([candidate(
             "decision-object-1",
             "decision-object-1",
             "decision-object-1",
             1,
-            true
         )])
     );
     let revised = daemon
@@ -7644,12 +7652,11 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     let after = daemon
         .chain(&["decision-object-1", "decision-object-2"])
         .await;
-    let entry = resolved(
+    let entry = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     assert_eq!(after["chains"], json!([entry, entry]));
     daemon.handler.shutdown().await.unwrap();
@@ -7689,26 +7696,23 @@ async fn merged_memories_lead_to_a_survivor_that_starts_a_chain() {
     assert_eq!(
         chains["chains"],
         json!([
-            resolved(
+            candidate(
                 "decision-object-1",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
-            resolved(
+            candidate(
                 "decision-object-2",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
-            resolved(
+            candidate(
                 "decision-object-3",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
         ])
     );
@@ -7740,12 +7744,11 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
             vec![],
         )
         .await;
-    let survivor = resolved(
+    let survivor = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     let before = daemon.chain(&["decision-object-2"]).await;
     assert_eq!(before["chains"], json!([survivor]));
@@ -7764,12 +7767,11 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
         after["chains"],
         json!([
             survivor,
-            resolved(
+            candidate(
                 "decision-object-3",
                 "decision-object-2",
                 "decision-object-1",
                 2,
-                true
             ),
         ])
     );
@@ -7859,12 +7861,11 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     assert_eq!(
         on_b["chains"],
         json!([
-            resolved(
+            candidate(
                 "decision-object-5",
                 "decision-object-6",
                 "decision-object-5",
                 6,
-                true
             ),
             absent(),
         ])
@@ -7992,12 +7993,11 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
             unresolved,
             unresolved,
             absent(),
-            resolved(
+            candidate(
                 "decision-object-1",
                 "decision-object-1",
                 "decision-object-1",
                 1,
-                true
             ),
         ])
     );
@@ -8154,12 +8154,11 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     assert_eq!(daemon.tip(), tip);
     let entries = chains["chains"].as_array().unwrap();
     assert_eq!(entries.len(), 64);
-    let entry = resolved(
+    let entry = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     assert_eq!(entries[..2], [entry.clone(), entry]);
     assert!(entries[2..].iter().all(|entry| *entry == absent()));
