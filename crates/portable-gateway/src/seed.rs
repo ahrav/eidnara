@@ -1,5 +1,6 @@
-//! The seeding function: test memory written through the daemon's existing `kernel.commit` with the values the
-//! memory tool sends. It is no operation of the contract, which defines no write.
+//! The seeding function: test memory written through the daemon's existing `kernel.commit` with the memory tool's
+//! producer and domain and the memory each statement names. It is no operation of the contract, which defines no
+//! write.
 
 use std::fmt;
 
@@ -14,7 +15,8 @@ use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN};
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
 
-/// The source kind of every seeded commit, as the memory tool writes.
+/// The source kind of a seeded retirement, and of every memory [`SeedMemory::tool`] names, as the memory tool
+/// writes.
 const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
@@ -26,24 +28,57 @@ const CAUSE: &str = "portable_seed";
 /// The domain tag of the digest seeded ids and operation keys are taken from.
 const SEED_TAG: &[u8] = b"eidnara.portable.seed.v1";
 
+/// The text of a seeded memory and the names its writer gives it. The seeding function writes each as given,
+/// also past the contract's bounds where the daemon stores it (a source kind is a word of the daemon's table), so a
+/// test can build a record the contract does not serve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SeedMemory<'a> {
+    /// The decision kind.
+    pub category: &'a str,
+    /// The decision's summary: the memory's text.
+    pub summary: &'a str,
+    /// The decision's rationale.
+    pub rationale: &'a str,
+    /// The commit's source kind, a word the daemon's table of source kinds holds, such as `assistant` or `user`.
+    pub source_kind: &'a str,
+    /// The decision's `source_id`.
+    pub lineage: &'a str,
+}
+
+impl<'a> SeedMemory<'a> {
+    /// A memory as the memory tool writes one: `category` and `summary`, an empty rationale, the source kind
+    /// `assistant` and the lineage `eidnara_memory`. A correction of a memory of another source kind or lineage
+    /// names both to keep them, as the memory tool keeps the predecessor's.
+    pub fn tool(category: &'a str, summary: &'a str) -> Self {
+        Self {
+            category,
+            summary,
+            rationale: "",
+            source_kind: SOURCE_KIND,
+            lineage: LINEAGE,
+        }
+    }
+}
+
 /// One write of test memory. The writer is recorded as the commit's actor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SeedStatement<'a> {
     /// A new memory at revision 1, named `name` within the workspace's root and session.
     Put {
         name: &'a str,
-        category: &'a str,
-        text: &'a str,
+        memory: SeedMemory<'a>,
         writer: &'a str,
     },
-    /// A supersession of `predecessor` on its lineage at the next revision, served under a new object id.
+    /// A supersession of `predecessor` at the next revision, served under a new object id, with the source kind
+    /// and on the lineage `memory` names. Both must equal the predecessor's, since the kernel's `validate_successor`
+    /// refuses a successor whose source kind or lineage differs.
     Correct {
         predecessor: &'a Written,
-        category: &'a str,
-        text: &'a str,
+        memory: SeedMemory<'a>,
         writer: &'a str,
     },
-    /// A retirement of `memory`, which invalidates it.
+    /// A retirement of `memory`, which invalidates it. It commits with the source kind `assistant`, as the memory
+    /// tool's retirement does.
     Retire {
         memory: &'a Written,
         writer: &'a str,
@@ -62,8 +97,8 @@ impl fmt::Debug for SeedStatement<'_> {
     }
 }
 
-/// The memory a statement wrote, or retired. A correct writes on the memory tool's lineage at `revision` plus one
-/// whatever the stored row holds, so a predecessor is a value the seeding function returned.
+/// The memory a statement wrote, or retired. A correct writes at `revision` plus one whatever the stored row holds,
+/// so a predecessor is a value the seeding function returned.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
     pub object_id: String,
@@ -80,15 +115,16 @@ pub enum SeedError {
     /// words say what it answered. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon
     /// could not finish may still be served after its next start.
     Rejected(String),
-    /// The commit may have taken effect; sending the same statement again can settle it, as [`seed`] says.
+    /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
+    /// [`seed`] says.
     Unknown(String),
 }
 
 /// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, and
 /// returns the written memory's object id and revision.
 ///
-/// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
-/// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
+/// The commit carries the memory tool's producer and domain, the statement's source kind and lineage, its
+/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root, the
 /// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
 /// is kept in the daemon's one store under the scope of the project the daemon admitted, and the repeat reaches that
 /// scope under the same root
@@ -97,8 +133,10 @@ pub enum SeedError {
 /// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
 /// so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
-/// first root's project, is rejected. A statement that keeps its name but changes its content or its writer is
-/// rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
+/// first root's project, is rejected. Only a statement equal in every field replays: the commit's request digest
+/// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
+/// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
+/// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
 /// where that memory has since been corrected or retired. A correct whose predecessor stands at the contract's
 /// highest revision is rejected before anything is sent.
 ///
@@ -142,46 +180,42 @@ fn writer_of<'a>(statement: &SeedStatement<'a>) -> &'a str {
 }
 
 /// One commit of a statement: its operation, its operation key, and the memory it names.
-struct Commit {
+struct Commit<'a> {
     operation: Value,
     key: String,
     written: Written,
+    source_kind: &'a str,
 }
 
 /// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
 /// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
 /// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
-fn commit_of(root: &str, session: &str, statement: &SeedStatement<'_>) -> Commit {
+fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Commit<'a> {
     let digest = |parts: &[&str]| {
         let mut all = vec![root, session];
         all.extend_from_slice(parts);
         tagged_digest(SEED_TAG, &all)
     };
     match *statement {
-        SeedStatement::Put {
-            name,
-            category,
-            text,
-            ..
-        } => {
+        SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, category, text, 1);
+            let (spec, written) = decision(&key, &memory, 1);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
                 key,
                 written,
+                source_kind: memory.source_kind,
             }
         }
         SeedStatement::Correct {
             predecessor,
-            category,
-            text,
+            memory,
             ..
         } => {
             let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
-            let (spec, written) = decision(&key, category, text, revision);
+            let (spec, written) = decision(&key, &memory, revision);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
@@ -191,26 +225,28 @@ fn commit_of(root: &str, session: &str, statement: &SeedStatement<'_>) -> Commit
                 operation,
                 key,
                 written,
+                source_kind: memory.source_kind,
             }
         }
         SeedStatement::Retire { memory, .. } => Commit {
             operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
             key: digest(&["retire", &memory.object_id]),
             written: memory.clone(),
+            source_kind: SOURCE_KIND,
         },
     }
 }
 
-/// A memory decision as the memory tool writes it, with ids taken from `key`.
-fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Written) {
+/// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
+fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Written) {
     let object_id = format!("mem_{}", &key[..32]);
     let spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
         "domain_id": MEMORY_DOMAIN,
-        "decision_kind": category,
-        "payload": {"summary": text, "rationale": ""},
-        "source_id": LINEAGE,
+        "decision_kind": memory.category,
+        "payload": {"summary": memory.summary, "rationale": memory.rationale},
+        "source_id": memory.lineage,
         "source_revision": revision,
     });
     (
@@ -238,18 +274,22 @@ fn sorted(value: &Value) -> Value {
     }
 }
 
-/// The digest the daemon matches a repeated commit by: the SHA-256 of the writer and the operations as JSON text
-/// with the members of every object in the order of their names, so the text does not depend on how the JSON
-/// library orders a map in a build.
-fn request_digest(writer: &str, operations: &Value) -> String {
-    let fingerprint = sorted(&json!({"actor": writer, "operations": operations}));
+/// The digest the daemon matches a repeated commit by: the SHA-256 of the writer, the source kind and the operations
+/// as JSON text with the members of every object in the order of their names, so the text does not depend on how the
+/// JSON library orders a map in a build.
+fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
+    let fingerprint = sorted(&json!({
+        "actor": writer,
+        "operations": operations,
+        "source_kind": source_kind,
+    }));
     format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()))
 }
 
 /// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
-async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
+async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
-    let request_digest = request_digest(writer, &operations);
+    let request_digest = request_digest(writer, commit.source_kind, &operations);
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({
         "producer": PRODUCER,
@@ -260,7 +300,7 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
     });
     body["tokens"] = json!([]);
     body["operations"] = operations;
-    body["source_kind"] = json!(SOURCE_KIND);
+    body["source_kind"] = json!(commit.source_kind);
     outcome_of(route.request(&body).await, &commit.written.object_id)
 }
 
@@ -327,21 +367,23 @@ mod tests {
     use super::*;
 
     /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
-    /// fingerprint's members were sorted. The vectors are worked outside this crate: a key is `sha256sum` over
-    /// the tag `eidnara.portable.seed.v1` and each part behind its length as eight big-endian bytes, and a digest is
-    /// `sha256sum` over the fingerprint written out by hand with its members in the order of their names.
+    /// fingerprint's members were sorted, which held the writer, the source kind and the operations. The vectors
+    /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
+    /// behind its length as eight big-endian bytes, and a digest is `sha256sum` over the fingerprint written out by
+    /// hand with its members in the order of their names.
     #[test]
     fn the_key_and_the_request_digest_of_each_statement_are_fixed() {
         let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
         let session = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
-        let digest_of = |commit: &Commit| request_digest("agent:test", &json!([commit.operation]));
+        let digest_of = |commit: &Commit| {
+            request_digest("agent:test", commit.source_kind, &json!([commit.operation]))
+        };
         let put = commit_of(
             root,
             session,
             &SeedStatement::Put {
                 name: "m",
-                category: "DECISION",
-                text: "kept",
+                memory: SeedMemory::tool("DECISION", "kept"),
                 writer: "agent:test",
             },
         );
@@ -351,15 +393,14 @@ mod tests {
         );
         assert_eq!(
             digest_of(&put),
-            "b49c8fd7f2434f2b146806dd777e2081de51659359f392c88f5c608c74611b51"
+            "960c2f872c4691b5bbd00fd8e9077031f2fc104841987a9fcfb8a7a4a4e836a1"
         );
         let correct = commit_of(
             root,
             session,
             &SeedStatement::Correct {
                 predecessor: &put.written,
-                category: "DECISION",
-                text: "kept, corrected",
+                memory: SeedMemory::tool("DECISION", "kept, corrected"),
                 writer: "agent:test",
             },
         );
@@ -369,7 +410,7 @@ mod tests {
         );
         assert_eq!(
             digest_of(&correct),
-            "0ae289f37e557198f6753ce8de94e0f55187ca3544abc1880bb008aa73c200f0"
+            "e9d36c50f198b151216a5e071e0c41a980ff3624663fd74976f9c2a40ca67828"
         );
         let retire = commit_of(
             root,
@@ -385,7 +426,7 @@ mod tests {
         );
         assert_eq!(
             digest_of(&retire),
-            "0fcd7ee135c06e804ed8e7c39470e3ccb091cb25699d8c0cdc79ea33871b4e8c"
+            "26754d318630e6733214a7c32f239c99509eac68e1a1dcba9a4a1f357deaed22"
         );
         // The order a map is built in changes nothing of the text that is hashed.
         let unordered: Value =

@@ -1,17 +1,17 @@
 {
-  "name": "a memory written by each plugin is found and read with its writer as the source kind",
+  "name": "a memory the memory tool writes and a memory a user marks are found and read with their writer as the source kind",
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a", "directory": "project", "existing_project": true}},
-    {"put": {"memory": "from-pi", "workspace": "a", "category": "DECISION", "summary": "charlie written through one plugin", "rationale": "one plugin's memory tool wrote this", "writer": "agent:pi", "lineage": "from-pi"}},
-    {"put": {"memory": "from-opencode", "workspace": "a", "category": "PATTERN", "summary": "charlie written through the other plugin", "rationale": "the other plugin's memory tool wrote this", "writer": "agent:opencode", "lineage": "from-opencode"}},
+    {"put": {"memory": "from-tool", "workspace": "a", "category": "DECISION", "summary": "charlie written through the memory tool", "rationale": "an integration's memory tool wrote this", "writer": "assistant", "lineage": "from-tool"}},
+    {"put": {"memory": "from-user", "workspace": "a", "category": "PATTERN", "summary": "charlie marked by a user", "rationale": "a user marked this through an integration's mark command", "writer": "user", "lineage": "from-user"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "charlie", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,
-      "includes": ["from-pi", "from-opencode"],
+      "includes": ["from-tool", "from-user"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "from-pi"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "from-pi"}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "from-opencode"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "from-opencode"}}}
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "from-tool"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "from-tool"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "from-user"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "from-user"}}}
   ]
 }

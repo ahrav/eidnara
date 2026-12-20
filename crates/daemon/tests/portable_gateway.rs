@@ -9,8 +9,12 @@
 
 mod support;
 
+#[path = "portable_gateway/conformance.rs"]
+mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/read.rs"]
+mod read;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 
@@ -33,7 +37,7 @@ use portable_contract::{
 };
 use portable_gateway::{
     BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError,
-    SeedStatement, Written, internal_session, seed, unmapped_root,
+    SeedMemory, SeedStatement, Written, internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -236,6 +240,24 @@ impl Daemon {
             )
             .expect("the object is registered")
     }
+
+    /// `seed`, sent once, with the store's tip held around a refusal. A seed sent right after another's end can find
+    /// the daemon still ending that connection; the route's open behind `seed` sends its connect again within its
+    /// window, so one call stands for the seed. A refused seed wrote nothing: the store's tip stands where it stood
+    /// before it.
+    async fn admitted(
+        &self,
+        config: &GatewayConfig,
+        request: &BindRequest,
+        statement: &SeedStatement<'_>,
+    ) -> Result<Written, SeedError> {
+        let tip = self.tip().await;
+        let answer = seed(config, request, statement).await;
+        if let Err(SeedError::Refused(_)) = answer {
+            assert_eq!(self.tip().await, tip, "a refused seed wrote nothing");
+        }
+        answer
+    }
 }
 
 /// Fields in `extra` override matching fields in the spec.
@@ -292,8 +314,7 @@ fn mapped(request_id: &str, workspace: &str, directory: &Path) -> BindRequest {
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
-        category: "DECISION",
-        text,
+        memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     }
 }
@@ -1130,9 +1151,10 @@ async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
 }
 
 /// CF3: the seeding function writes under the scope of the binding Bind gives the workspace, with the memory
-/// tool's values, the statement's category and its writer as the commit's actor; a correct supersedes its
-/// predecessor on the lineage at the next revision under a new object id, and a retire invalidates. Each statement
-/// replays as sent and is rejected under another writer or with other content.
+/// tool's values or the source kind, lineage and rationale a statement names, the statement's category and its
+/// writer as the commit's actor; a correct supersedes its predecessor on the lineage at the next revision under a
+/// new object id and keeps the source kind it names, and a retire invalidates. Each statement replays as sent and
+/// is rejected under another writer, with another source kind or with other content.
 #[tokio::test]
 async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let daemon = Daemon::start().await;
@@ -1149,8 +1171,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let style = |text, writer| SeedStatement::Put {
         name: "style",
-        category: "PROJECT_RULES",
-        text,
+        memory: SeedMemory::tool("PROJECT_RULES", text),
         writer,
     };
     let put = style("tabs, not spaces", "agent:seeder");
@@ -1164,15 +1185,32 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
+    let tip = daemon.tip().await;
     let other_text = style("a reused name with other text", "agent:seeder");
     assert_eq!(seed(&config, &request, &other_text).await, reused);
     let other_writer = style("tabs, not spaces", "agent:other");
-    assert_eq!(seed(&config, &request, &other_writer).await, reused);
+    assert_eq!(
+        daemon.admitted(&config, &request, &other_writer).await,
+        reused
+    );
+    let other_kind = SeedStatement::Put {
+        name: "style",
+        memory: SeedMemory {
+            source_kind: "user",
+            ..SeedMemory::tool("PROJECT_RULES", "tabs, not spaces")
+        },
+        writer: "agent:seeder",
+    };
+    assert_eq!(
+        daemon.admitted(&config, &request, &other_kind).await,
+        reused,
+        "a reused name with another source kind is no replay"
+    );
+    assert_eq!(daemon.tip().await, tip, "a rejected put writes nothing");
     // A second name is a second memory, also with the first one's category, text and writer.
     let named_apart = SeedStatement::Put {
         name: "layout",
-        category: "PROJECT_RULES",
-        text: "tabs, not spaces",
+        memory: SeedMemory::tool("PROJECT_RULES", "tabs, not spaces"),
         writer: "agent:seeder",
     };
     let apart = seed(&config, &request, &named_apart)
@@ -1198,8 +1236,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let correct = |predecessor, text, writer| SeedStatement::Correct {
         predecessor,
-        category: "DECISION",
-        text,
+        memory: SeedMemory::tool("DECISION", text),
         writer,
     };
     let second = seed(
@@ -1262,6 +1299,71 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         seed(&config, &request, &retire("agent:other")).await,
         reused
     );
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a rejected correction or retirement writes nothing"
+    );
+
+    let mark = SeedMemory {
+        category: "PATTERN",
+        summary: "a user's mark",
+        rationale: "why it was marked",
+        source_kind: "user",
+        lineage: "marks",
+    };
+    let marked = SeedStatement::Put {
+        name: "marked",
+        memory: mark,
+        writer: "agent:test",
+    };
+    let marked = daemon
+        .admitted(&config, &request, &marked)
+        .await
+        .expect("a user's mark");
+    let row = daemon
+        .row(&root, &marked.object_id)
+        .await
+        .expect("the mark's row");
+    assert_eq!(row["object"]["source_kind"], "user");
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(row["decision"]["decision_kind"], "PATTERN");
+    assert_eq!(row["decision"]["payload"]["summary"], "a user's mark");
+    assert_eq!(row["decision"]["payload"]["rationale"], "why it was marked");
+    let revised = SeedStatement::Correct {
+        predecessor: &marked,
+        memory: SeedMemory {
+            summary: "a user's mark, revised",
+            ..mark
+        },
+        writer: "agent:test",
+    };
+    let revised = daemon
+        .admitted(&config, &request, &revised)
+        .await
+        .expect("a revised mark");
+    let row = daemon
+        .row(&root, &revised.object_id)
+        .await
+        .expect("the revised mark's row");
+    assert_eq!(
+        row["object"]["source_kind"], "user",
+        "a correct keeps the source kind it names"
+    );
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(
+        row["decision"]["payload"]["summary"],
+        "a user's mark, revised"
+    );
+    let retired = SeedStatement::Retire {
+        memory: &revised,
+        writer: "agent:test",
+    };
+    daemon
+        .admitted(&config, &request, &retired)
+        .await
+        .expect("a retired mark");
+    assert_eq!(daemon.row(&root, &revised.object_id).await, None);
 }
 
 /// K9: with no daemon at the connection file, Bind is refused with `daemon_unreachable`, the gateway stays
@@ -1415,8 +1517,7 @@ async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &at_the_bound,
-        category: "DECISION",
-        text: "past the range",
+        memory: SeedMemory::tool("DECISION", "past the range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -1434,8 +1535,7 @@ async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &below_the_bound,
-        category: "DECISION",
-        text: "the last revision in range",
+        memory: SeedMemory::tool("DECISION", "the last revision in range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -1784,8 +1884,7 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
     let unknown = |word: &str| Err(SeedError::Unknown(word.to_owned()));
     let statement = SeedStatement::Put {
         name: "m",
-        category: "PROJECT_RULES",
-        text: "sent to a scripted host",
+        memory: SeedMemory::tool("PROJECT_RULES", "sent to a scripted host"),
         writer: "agent:seeder",
     };
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
@@ -1849,8 +1948,7 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
     // A correct's fresh answer names its predecessor too; that alone does not show the successor written.
     let correct = SeedStatement::Correct {
         predecessor: &written,
-        category: "DECISION",
-        text: "corrected",
+        memory: SeedMemory::tool("DECISION", "corrected"),
         writer: "agent:seeder",
     };
     let predecessor_alone = reached!(host, seed(&config, &request, &correct).await);

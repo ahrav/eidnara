@@ -209,6 +209,7 @@ export interface StatusDetail extends SidebarSnapshot {
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
+    memoryNotice?: string;
 }
 
 export interface RpcNotificationMessage {
