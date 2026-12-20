@@ -16,6 +16,7 @@ behavior, test counts, or CI selection.
 | Model-map differential | Active; scheduler map tests exist, but do not compare both walks | The golden deserializes maps and resolves them (`crates/daemon/src/scheduler.rs:923-932`, `crates/daemon/src/scheduler.rs:1011-1013`, `crates/daemon/src/scheduler.rs:1087-1096`); the daemon adapter remains scalar (`crates/daemon/src/transform.rs:5447-5454`) |
 | Chunk-budget totality | Active; proof corrected to the final integer clamp, not cast saturation | `config.rs:28-29`, `config.rs:39-46`, and existing boundary check at `config.rs:1449-1455` |
 | Config-reader integration and CI | Existing coverage is inventoried as unaudited; the no-CI/no-integration premise is retired | Nondefault 500-token user-config check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`; workspace nextest at `.github/workflows/ci.yml:413-417` |
+| Memory-budget range premise | Invalidated after this snapshot; range guarantee and unaudited regression checks retained | `apply_memory_budget` in `crates/daemon/src/config.rs`; see the [record](catalog.md#dec-a-memory-injection-budget-documented-range-has-no-implementing-code) |
 
 Each bare `config.rs` coordinate in this table names a line of
 `crates/daemon/src/config.rs` in the tree of #330 (`63c22d924`), the working
@@ -23,7 +24,9 @@ tree based on `74044960e`; that base commit is not in this repository's history.
 #1308 restored those coordinates by symbol, because earlier sweeps had moved
 each one by later changes' line offsets onto unrelated code.
 
-Counts are record and row censuses, not adequacy verdicts:
+Counts are record and row censuses at `74044960e`, not adequacy verdicts. The
+[catalog](catalog.md) and the [fault map](fault-map.md) give the current census,
+which counts the memory-budget premise and the two codec records as invalidated:
 
 - 27 records and 27 index rows remain: 25 active and two invalidated.
 - All records: 26 safety, one reachability; 26 `always`, one `reachable`.
