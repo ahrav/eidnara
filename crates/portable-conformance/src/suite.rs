@@ -29,6 +29,9 @@ pub const NO_BINDING: &str = "conformance-no-binding";
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
 
+/// The request ids of a run are this prefix and the count of the requests it has sent, so the shortest is 13 bytes.
+pub(crate) const REQUEST_IDS: &str = "conformance-";
+
 /// A run's report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[must_use = "a report does not mean that the run passed; read `passed`"]
@@ -283,7 +286,7 @@ impl Run<'_> {
 
     fn request_id(&mut self) -> String {
         self.sent += 1;
-        format!("conformance-{}", self.sent)
+        format!("{REQUEST_IDS}{}", self.sent)
     }
 
     /// Runs one step; `Some` names the capability that leaves the case not served.

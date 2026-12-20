@@ -12,13 +12,15 @@ use std::rc::Rc;
 
 use portable_contract::{
     BindRequest, Candidate, Coverage, FindRequest, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, Operation, ReadRequest, Refusal, SourceReport, decode_request,
+    MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadRequest, Refusal, SourceReport,
+    decode_request, expired,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::provider::{BIND_FIELDS, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
@@ -26,6 +28,9 @@ pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
+
+/// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
+const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
 /// One case. Its derived `Deserialize` applies neither the once-only rule for members nor the one-form rule;
 /// [`load_cases`] applies both, and [`Case::check`] the rest.
@@ -35,9 +40,12 @@ pub struct Case {
     pub name: String,
     /// A capability the case needs beside those of its calls. A Find or a Read needs its operation on each source
     /// it asks that the Bind request of its own gateway's binding allows with that operation, unless its line is
-    /// malformed, the case expects the call refused, or the case expects that source `denied`, of this call, of a
-    /// call it equals or of the Find it is a prefix of. A case is not served when the first accepted Bind answer
-    /// of the case does not list each capability it needs; a case that needs none always runs.
+    /// malformed or the case expects it refused, of this call or of a call it equals, or unless the source is
+    /// forced `denied`: Finds joined by `equal_to` or by `prefix_of`, through any number of them, answer one report
+    /// for a source, which is `denied` where one of them expects it so or its binding does not allow it, and Reads
+    /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A case
+    /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
+    /// case that needs none always runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find reads, set through the provider when the case opens.
@@ -155,9 +163,10 @@ pub struct FindCall {
     pub sources: Vec<String>,
     pub limit: u32,
     pub deadline_ms: u32,
-    /// Records the host owns. After the case's first accepted Bind, the Find must be answered where the case's
-    /// Bind answers list `candidates` for a source it asks and for each entry's source, and refused elsewhere.
-    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails.
+    /// Records the host owns. After the case's first accepted Bind, the Find is answered where its line is well
+    /// formed and the build's capabilities list `candidates` for a source it asks and for each entry's source,
+    /// and refused elsewhere. The flag is no capability a case needs: where the build takes none, a case that
+    /// expects results fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<Candidate>>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
@@ -256,6 +265,9 @@ pub struct ReadExpect {
     /// whose latest key and revision it names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<String>,
+    /// An earlier Read whose answer this one equals in every field but the request id. The Reads so joined meet
+    /// their expectations together, and where they name a memory each ran when it had had as many corrections.
+    /// Their keys may differ: a Read of the unwritten key can equal one of a retired memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_to: Option<String>,
 }
@@ -434,15 +446,22 @@ struct Declared {
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
-    /// The calls whose answers equal one another, each class with its calls' expectations together: a Find's
-    /// with the least limit among them, a Read's with the corrections of the memory it names. A call that no
-    /// other equals is a class of its own.
+    /// The calls whose answers equal one another, each class with its calls' expectations together and, for
+    /// Finds, the least limit among them. A call that no other equals is a class of its own.
     equal_finds: Equal<Class<FindExpect, FindCall>>,
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
+    /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
+    /// contract's rule at the time the case is checked, before any of its Finds runs.
+    rejected: HashSet<String>,
+    lapsed: HashSet<String>,
+    /// The versions that Binds expected refused with `unsupported_version` offer, which the build does not serve,
+    /// and the versions of each Bind expected bound with the version it states.
+    unserved_versions: HashSet<u32>,
+    bound_versions: Vec<(Vec<u32>, Option<u32>)>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then those
@@ -479,6 +498,12 @@ impl Declared {
         } else {
             self.unserved.insert(memory.to_owned());
         }
+        let now = crate::scripted::now_ms();
+        if self.rejected.contains(memory) && expired(REJECTED_APPROACH, summary, now) {
+            self.lapsed.insert(memory.to_owned());
+        } else {
+            self.lapsed.remove(memory);
+        }
     }
 
     /// The binding the call's handle names where it is its own gateway's.
@@ -493,14 +518,19 @@ impl Declared {
         }
     }
 
-    /// Refuses a memory the binding cannot reach: one put in another workspace, unless both are mapped, since two
-    /// mapped workspaces can name one project.
+    /// Refuses a memory the binding cannot reach: one put in another workspace, unless both are mapped to one
+    /// directory and so name one project.
     fn reaches(&self, grant: Option<&Grant>, memory: &str) -> Result<(), String> {
         let (Some(grant), Some(home)) = (grant, self.homes.get(memory)) else {
             return Ok(());
         };
-        let mapped = |name: &String| self.workspaces[name].existing_project;
-        if *home != grant.workspace && !(mapped(home) && mapped(&grant.workspace)) {
+        let project = |name: &String| {
+            let workspace = &self.workspaces[name];
+            workspace.existing_project.then_some(&workspace.directory)
+        };
+        if *home != grant.workspace
+            && (project(home).is_none() || project(home) != project(&grant.workspace))
+        {
             return Err(format!(
                 "{memory:?} lies in another workspace than the binding's"
             ));
@@ -514,43 +544,76 @@ impl Declared {
         self.classed && self.needed.iter().any(needs)
     }
 
-    /// Adds to what the case needs the operation of each Find and Read on each source that the Bind request of the
-    /// call's own binding allows. A call adds nothing where its line is malformed or its class of equal answers, as
-    /// the whole case leaves it, expects the refusal; a source adds nothing where that class, or the Find the call
-    /// is a prefix of, expects it denied.
-    fn gather(&mut self) {
-        let off = |reports: &Option<Vec<SourceReport>>| -> Vec<String> {
-            let denied = |report: &&SourceReport| report.coverage == Coverage::Denied;
-            let reports = reports.iter().flatten().filter(denied);
-            reports.map(|report| report.source.clone()).collect()
-        };
-        for class in &self.equal_finds.held {
-            for (call, then) in class.calls.iter().map(|member| &**member) {
-                let longer = call.expect.prefix_of.as_ref();
-                let longer = longer.and_then(|name| self.equal_finds.held(name).ok());
-                let mut denied = off(&class.expect.sources);
-                denied.extend(longer.iter().flat_map(|longer| off(&longer.expect.sources)));
-                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
-                let open = call.reply() != Some(true) && class.expect.refused.is_none();
-                let allowed = |s: &String| grant.is_some_and(|g| g.allows(s, Operation::Find));
-                let used = |source: &&String| open && !denied.contains(source) && allowed(source);
-                for source in call.sources.iter().filter(used).cloned() {
-                    let operation = Operation::Find;
-                    union(&mut self.needed, &[Needed { source, operation }]);
+    /// Holds what joined calls answer together, and adds to what the case needs what `Case::capability` names: the
+    /// operation of each call on each source its own binding allows and no joined call forces `denied`, where the
+    /// calls are not refused. A call ahead of the loss of the store is read as answered within its deadline.
+    fn gather(&mut self) -> Result<(), String> {
+        let (mut needed, finds) = (Vec::new(), &self.equal_finds);
+        for component in finds.components() {
+            let classes = || component.iter().map(|&class| &finds.held[class]);
+            let members = || classes().flat_map(|class| class.calls.iter().map(|member| &**member));
+            let stated: Vec<_> = classes().flat_map(|class| &class.expect.sources).collect();
+            if stated.windows(2).any(|pair| pair[0] != pair[1]) {
+                return Err(CLASH.into());
+            }
+            let reports = stated.first().map_or(&[][..], |reports| reports);
+            let refused = members().any(|member| member.call.reply() == Some(true))
+                || classes().any(|class| class.expect.refused.is_some());
+            let answered = classes().any(|class| class.expect.expects_results())
+                || members()
+                    .any(|m| m.call.reply() == Some(false) || m.call.expect.prefix_of.is_some());
+            let operation = Operation::Find;
+            for member in members() {
+                let sources = member.call.sources.iter();
+                for source in sources.filter(|source| member.allows(source, operation)) {
+                    let report = reports.iter().find(|report| report.source == *source);
+                    let denied = report.map(|report| report.coverage == Coverage::Denied);
+                    let shut = |m: &Member<FindCall>| {
+                        m.call.sources.contains(source) && !m.allows(source, operation)
+                    };
+                    if denied == Some(true) || members().any(shut) {
+                        if denied == Some(false) {
+                            return Err("a source the binding does not allow answers denied".into());
+                        } else if !refused && answered && self.serves(source, operation) {
+                            return Err("a capability the case needs serves this source, so its report is not denied".into());
+                        }
+                    } else if !refused {
+                        needed.push(Needed {
+                            source: source.clone(),
+                            operation,
+                        });
+                    }
                 }
             }
         }
+        let operation = Operation::Read;
         for class in &self.equal_reads.held {
-            for (call, then) in class.calls.iter().map(|member| &**member) {
-                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
-                let allowed = grant.is_some_and(|g| g.allows(&call.source, Operation::Read));
-                let denied = class.expect.outcome == Some(ReadWord::Denied);
-                if allowed && !denied && call.reply() == Some(false) {
-                    let (source, operation) = (call.source.clone(), Operation::Read);
-                    union(&mut self.needed, &[Needed { source, operation }]);
+            let members = || class.calls.iter().map(|member| &**member);
+            let allowed = |m: &Member<ReadCall>| m.allows(&m.call.source, operation);
+            let served =
+                |m: &Member<ReadCall>| allowed(m) && self.serves(&m.call.source, operation);
+            let memory = |lost: bool| {
+                members().any(|m| m.lost == lost && m.call.source == MEMORY_SOURCE && served(m))
+            };
+            if !members().all(|member| member.call.reply() == Some(false)) {
+                continue;
+            } else if class.expect.outcome == Some(ReadWord::Denied) || !members().all(allowed) {
+                if members().any(served) {
+                    return Err(
+                        "a capability the case needs serves this Read, so it is not denied".into(),
+                    );
                 }
+            } else if memory(false) && memory(true) {
+                return Err("a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not".into());
+            } else {
+                needed.extend(members().map(|m| Needed {
+                    source: m.call.source.clone(),
+                    operation,
+                }));
             }
         }
+        union(&mut self.needed, &needed);
+        Ok(())
     }
 }
 
@@ -591,14 +654,12 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        // The first walk gathers the needs; the second holds each `denied` the case expects against them all.
-        let needed = self.walk(self.capability.iter().cloned().collect())?;
-        self.walk(needed)
+        self.walk()
     }
 
-    fn walk(&self, needed: Vec<Needed>) -> Result<Vec<Needed>, String> {
+    fn walk(&self) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
-            needed,
+            needed: self.capability.iter().cloned().collect(),
             ..Declared::default()
         };
         for (index, step) in self.steps.iter().enumerate() {
@@ -626,11 +687,17 @@ impl Case {
                 "{name:?} expects nothing of its answer, and no later call compares with it"
             ));
         }
-        declared.gather();
+        // The first gather finds the needs; the second holds each source forced `denied` against them all.
+        declared.gather()?;
+        declared.gather()?;
         Ok(declared.needed)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
+        let write = matches!(step, Step::Put(_) | Step::Correct(_) | Step::Retire(_));
+        if write && declared.unavailable {
+            return Err("no put, correction or retirement follows the loss of the store".into());
+        }
         match step {
             Step::Workspace(statement) => {
                 if !(1..=MAX_WORKSPACE_NAME_BYTES).contains(&statement.name.len()) {
@@ -676,6 +743,9 @@ impl Case {
                 }
                 new_name(&mut declared.memories, &put.memory)?;
                 (declared.homes).insert(put.memory.clone(), put.workspace.clone());
+                if put.category == REJECTED_APPROACH {
+                    declared.rejected.insert(put.memory.clone());
+                }
                 if put.category.len() > MAX_TEXT_FIELD_BYTES
                     || put.writer.len() > MAX_SOURCE_KIND_BYTES
                     || put.lineage.len() > MAX_LINEAGE_BYTES
@@ -739,16 +809,20 @@ impl Case {
                     },
                 };
                 let held = &class.expect;
-                let ranked = held.before.iter().flat_map(|(a, b)| [a.clone(), b.clone()]);
-                let found: Vec<String> = held.includes.iter().cloned().chain(ranked).collect();
+                let found = held.found();
                 let reply = find.reply();
+                // Where the class needs a found answer, every call of it is answered, to one list of sources.
+                let needs_found = held.expects_results()
+                    || (class.calls.iter()).any(|member| member.call.expect.prefix_of.is_some());
                 for member in &class.calls {
-                    let (call, then) = &**member;
+                    let (call, then) = (&member.call, member.then());
                     let found_both =
                         !matches!((call.reply(), reply), (Some(true), _) | (_, Some(true)));
                     let forced = call.reply() == Some(false) || reply == Some(false);
+                    let one_list = (found_both && forced) || needs_found;
                     if clash(&call.reply(), &reply)
-                        || (found_both && forced && call.sources != find.sources)
+                        || (one_list && call.sources != find.sources)
+                        || (needs_found && !found_both)
                     {
                         return Err(
                             "a Find equals an answer its request's form or sources rule out".into(),
@@ -777,14 +851,18 @@ impl Case {
                 }
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
-                let class = class.with(find, declared.snapshot());
+                let keep = find.name.is_some() || equal_to.is_some();
+                let grant = declared
+                    .grant(&find.gateway, find.handle_of.as_ref())
+                    .cloned();
+                let class = class.with(declared.member(find, grant, keep));
                 (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
                 // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
-                for class in &declared.equal_finds.held {
-                    for (call, _) in class.calls.iter().map(|member| &**member) {
-                        if let Some(longer) = &call.expect.prefix_of {
-                            let of = declared.equal_finds.held(longer)?;
-                            class.expect.prefix(call, class.limit, of, longer)?;
+                let finds = &declared.equal_finds;
+                for (index, class) in finds.held.iter().enumerate() {
+                    for member in &class.calls {
+                        if let Some(longer) = &member.call.expect.prefix_of {
+                            finds.prefix(index, member, longer)?;
                         }
                     }
                 }
@@ -811,7 +889,7 @@ impl Case {
                 let corrections =
                     |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
                 for member in &class.calls {
-                    let (call, then) = &**member;
+                    let (call, then) = (&member.call, member.then());
                     if clash(&call.reply(), &read.reply()) {
                         return Err("a Read equals an answer its request's form rules out".into());
                     }
@@ -828,7 +906,11 @@ impl Case {
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
-                let class = class.with(read, declared.snapshot());
+                let keep = read.name.is_some() || equal_to.is_some();
+                let grant = declared
+                    .grant(&read.gateway, read.handle_of.as_ref())
+                    .cloned();
+                let class = class.with(declared.member(read, grant, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
                 declared.gateways.insert(read.gateway.clone());
             }
@@ -841,7 +923,7 @@ impl FindCall {
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
         let request = FindRequest {
-            request_id: "r".into(),
+            request_id: format!("{REQUEST_IDS}1"),
             handle: "h".into(),
             query: self.query.clone(),
             sources: self.sources.clone(),
@@ -868,7 +950,7 @@ impl ReadCall {
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
         let request = ReadRequest {
-            request_id: "r".into(),
+            request_id: format!("{REQUEST_IDS}1"),
             handle: "h".into(),
             source: self.source.clone(),
             key: "k".into(),
@@ -895,7 +977,7 @@ impl BindCall {
         // The workspace id the suite sends, and its directory (a root of at most 3,840 bytes and a name of at most
         // 255) with the statement, are always in range, so the placeholder leaves the directory out.
         let request = BindRequest {
-            request_id: "r".into(),
+            request_id: format!("{REQUEST_IDS}1"),
             versions: self.versions.clone(),
             workspace: format!("case-0-{}", self.workspace),
             principal: self.principal.clone(),
@@ -939,6 +1021,9 @@ impl BindCall {
             BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
                 return Err("directory_unresolved comes before daemon_unreachable".into());
             }
+            BindExpect::Refused(Refusal::DaemonUnreachable) if !declared.unavailable => {
+                return Err("no Bind ahead of the loss is refused with daemon_unreachable".into());
+            }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
             }
@@ -958,6 +1043,17 @@ impl BindCall {
             };
             declared.bound.insert(self.gateway.clone(), grant);
             declared.classed = true;
+            (declared.bound_versions).push((self.versions.clone(), version));
+        } else if self.expect == BindExpect::Refused(Refusal::UnsupportedVersion) {
+            declared.unserved_versions.extend(&self.versions);
+        }
+        let unserved = |version: &u32| declared.unserved_versions.contains(version);
+        let unmet = |(offered, version): &(Vec<u32>, Option<u32>)| {
+            version.map_or(offered.iter().all(unserved), |v| unserved(&v))
+        };
+        if declared.bound_versions.iter().any(unmet) {
+            return Err("a build serves one set of versions, so no Bind is refused with unsupported_version for every \
+                        version a bound Bind offers or for the version it states".into());
         }
         declared.gateways.insert(self.gateway.clone());
         Ok(())
@@ -986,6 +1082,9 @@ impl FindExpect {
         let found: Vec<&String> = self.includes.iter().chain(ranked).collect();
         for memory in &found {
             declared.served(memory)?;
+            if declared.lapsed.contains(*memory) {
+                return Err(format!("{memory:?} has expired, so Find leaves it out"));
+            }
         }
         for memory in &self.excludes {
             known(&declared.memories, memory)?;
@@ -1004,6 +1103,9 @@ impl FindExpect {
         if fewest < distinct || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
+        if find.query.is_empty() && fewest > 0 {
+            return Err("a Find of the empty query reads no record, so it finds nothing".into());
+        }
         let named = self.sources.iter().flatten().map(|report| &report.source);
         if self.sources.is_some() && !named.eq(&find.sources) {
             return Err("the expected reports name the requested sources in order".into());
@@ -1020,19 +1122,9 @@ impl FindExpect {
             declared.reaches(grant, memory)?;
         }
         // A lost store gives the memory source no result; another source or a candidate may give one.
-        let memory_alone = find.sources == [MEMORY_SOURCE] && find.candidates.is_none();
-        if declared.unavailable && (!found.is_empty() || (memory_alone && fewest > 0)) {
+        let gives = gives_result(find, self, grant);
+        if declared.unavailable && (!found.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
-        }
-        let served = |report: &&SourceReport| declared.serves(&report.source, Operation::Find);
-        let mut stated = self.sources.iter().flatten();
-        if stated.any(|report| {
-            report.coverage == Coverage::Denied && allowed(&report.source) && served(&report)
-        }) {
-            return Err(
-                "a capability the case needs serves this source, so its report is not denied"
-                    .into(),
-            );
         }
         let mut reports = self.sources.iter().flatten();
         if reports
@@ -1087,38 +1179,103 @@ impl FindExpect {
         Ok(joined)
     }
 
-    /// Refuses a prefix that no answer can meet against the class of the longer Find it names.
-    fn prefix(
-        &self,
-        find: &FindCall,
-        limit: u32,
-        longer: &Class<FindExpect, FindCall>,
-        name: &String,
-    ) -> Result<(), String> {
-        let named = longer
-            .calls
+    /// The memories the answer holds: those it includes and those it ranks.
+    fn found(&self) -> HashSet<&String> {
+        let ranked = self
+            .before
             .iter()
-            .find(|member| member.0.name.as_ref() == Some(name));
-        let (call, _) = &**named.expect("a class holds its named calls");
-        let forced = (longer.calls.iter()).any(|member| member.0.reply() == Some(true));
-        let most = longer.limit as usize;
-        let longer = &longer.expect;
+            .flat_map(|(first, second)| [first, second]);
+        self.includes.iter().chain(ranked).collect()
+    }
+}
+
+/// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
+/// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
+/// that an entry of its candidates names.
+fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
+    let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
+    let open = |source: &String| {
+        let mut stated =
+            (expect.sources.iter().flatten()).filter(|report| report.source == *source);
+        let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
+        allowed && find.sources.contains(source) && !stated.any(shut)
+    };
+    let mut entries = find.candidates.iter().flatten().map(|entry| &entry.source);
+    (find.sources.iter()).any(|source| source != MEMORY_SOURCE && open(source)) || entries.any(open)
+}
+
+impl Equal<Class<FindExpect, FindCall>> {
+    /// The classes of Finds joined by `prefix_of`, through any number of them, each as its classes' indices.
+    fn components(&self) -> Vec<Vec<usize>> {
+        let mut of: Vec<usize> = (0..self.held.len()).collect();
+        for (index, class) in self.held.iter().enumerate() {
+            for longer in (class.calls.iter()).filter_map(|m| m.call.expect.prefix_of.as_ref()) {
+                let (one, other) = (of[index], of[self.class[longer]]);
+                of.iter_mut()
+                    .filter(|at| **at == one)
+                    .for_each(|at| *at = other);
+            }
+        }
+        let component = |label| (0..of.len()).filter(|&at| of[at] == label).collect();
+        (0..of.len())
+            .map(component)
+            .filter(|it: &Vec<_>| !it.is_empty())
+            .collect()
+    }
+
+    /// The count of results of a class's answer: the one the case states, or one carried from a Find that a call of
+    /// the class is a prefix of, cut at that call's limit. Each class is entered once, so a cycle of prefix edges
+    /// ends.
+    fn count(&self, class: usize, seen: &mut [bool]) -> Option<usize> {
+        let held = &self.held[class];
+        held.expect.count.or_else(|| {
+            if std::mem::replace(&mut seen[class], true) {
+                return None;
+            }
+            held.calls.iter().find_map(|member| {
+                let longer = self.class[member.call.expect.prefix_of.as_ref()?];
+                Some(self.count(longer, seen)?.min(member.call.limit as usize))
+            })
+        })
+    }
+
+    /// Refuses a prefix, a call of the class at `index`, that no answer can meet against the class of the longer
+    /// Find it names: it holds the first results of the longer answer, up to its own limit, and the same reports.
+    fn prefix(&self, index: usize, member: &Member<FindCall>, name: &String) -> Result<(), String> {
+        let (class, of) = (&self.held[index], self.class[name]);
+        let (find, longer) = (&member.call, &self.held[of]);
+        let named = (longer.calls.iter()).find(|member| member.call.name.as_ref() == Some(name));
+        let call = &named.expect("a class holds its named calls").call;
+        let forced = (longer.calls.iter()).any(|member| member.call.reply() == Some(true));
+        let sources = (longer.calls.iter()).any(|member| member.call.sources != find.sources);
         if call.limit <= find.limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
-        if call.sources != find.sources || longer.refused.is_some() || forced {
+        if sources || longer.expect.refused.is_some() || forced {
             return Err("a prefix holds the reports of a found answer to the same sources".into());
         }
-        let ranked = longer.before.iter().flat_map(|(a, b)| [a, b]);
-        let found: HashSet<&String> = longer.includes.iter().chain(ranked).collect();
+        let (prefix, most) = (&class.expect, longer.limit as usize);
+        let (found, longer) = (longer.expect.found(), &longer.expect);
         let cut = |count: usize| count.min(find.limit as usize);
-        // The prefix holds the longer answer's count of results, or at least its memories, cut at its own limit,
-        // and no more than the least limit of the longer answer's class.
-        let (count, fewest) = (longer.count.map(cut), cut(found.len()));
-        let off = |count: usize| count < fewest || count > most;
-        let over = count.unwrap_or(fewest) > limit as usize || self.count.is_some_and(off);
-        if over || clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
-            return Err("a prefix expects another answer than the Find it is a prefix of".into());
+        // The longer answer holds its count of results, stated or carried, and no more than the least limit of its
+        // class; the prefix holds them, or at least the memories found among them, up to its own limit.
+        let carried = self.count(of, &mut vec![false; self.held.len()]);
+        let (count, fewest) = (carried.map(cut), cut(found.len()));
+        let room = count.unwrap_or(cut(most));
+        let whole = carried.unwrap_or(most).min(most) <= find.limit as usize;
+        let own = self.count(index, &mut vec![false; self.held.len()]);
+        let off = |count: usize| count < fewest || count > room;
+        let over = count.unwrap_or(fewest) > class.limit as usize || own.is_some_and(off);
+        let crossed = (prefix.found().iter()).any(|memory| longer.excludes.contains(memory))
+            || (whole && prefix.excludes.iter().any(|memory| found.contains(memory)));
+        if over || crossed || prefix.found().len() > room || clash(&own, &count) {
+            return Err(CLASH.into());
+        }
+        if member.lost
+            && count.unwrap_or(fewest) > 0
+            && !gives_result(find, prefix, member.grant.as_ref())
+        {
+            return Err("a Find of an unavailable store finds no memory".into());
         }
         Ok(())
     }
@@ -1167,10 +1324,6 @@ impl ReadExpect {
         let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
         if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
             return Err("a Read the binding does not allow answers denied".into());
-        }
-        let denied = self.outcome == Some(ReadWord::Denied);
-        if denied && allowed && declared.serves(&read.source, Operation::Read) {
-            return Err("a capability the case needs serves this Read, so it is not denied".into());
         }
         if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
             (self.outcome, &self.memory)
@@ -1224,14 +1377,33 @@ fn union<T: PartialEq + Clone>(into: &mut Vec<T>, from: &[T]) {
     }
 }
 
-/// One class of calls whose answers are equal: what each answer meets, and each call with the case as it stood at
-/// its step, so that a later call's expectation is checked against every earlier request of the class too.
+/// One class of calls whose answers are equal: what each answer meets, and each call as a member, so that a later
+/// call's expectation is checked against every earlier request of the class too.
 #[derive(Clone)]
 struct Class<E, C> {
     expect: E,
     /// The least limit of the class's Finds.
     limit: u32,
-    calls: Vec<Rc<(C, Declared)>>,
+    calls: Vec<Rc<Member<C>>>,
+}
+
+/// A call with its own binding's grant and whether the store was lost at its step, and, where it is named or
+/// equals an earlier call so that a later call can join it, the case as it stood at its step.
+struct Member<C> {
+    call: C,
+    grant: Option<Grant>,
+    lost: bool,
+    then: Option<Declared>,
+}
+
+impl<C> Member<C> {
+    fn then(&self) -> &Declared {
+        (self.then.as_ref()).expect("a call that a later one joins is named or joins one itself")
+    }
+
+    fn allows(&self, source: &str, operation: Operation) -> bool {
+        (self.grant.as_ref()).is_some_and(|grant| grant.allows(source, operation))
+    }
 }
 
 impl<E: Default, C> Default for Class<E, C> {
@@ -1244,9 +1416,9 @@ impl<E: Default, C> Default for Class<E, C> {
     }
 }
 
-impl<E, C: Clone> Class<E, C> {
-    fn with(mut self, call: &C, then: Declared) -> Self {
-        self.calls.push(Rc::new((call.clone(), then)));
+impl<E, C> Class<E, C> {
+    fn with(mut self, member: Member<C>) -> Self {
+        self.calls.push(Rc::new(member));
         self
     }
 }
@@ -1268,6 +1440,16 @@ impl Declared {
         let then = self.clone();
         (self.equal_finds, self.equal_reads) = (finds, reads);
         then
+    }
+
+    /// A call of this step as a member of its class, which keeps the case as it stands where `keep` asks it.
+    fn member<C: Clone>(&mut self, call: &C, grant: Option<Grant>, keep: bool) -> Member<C> {
+        Member {
+            call: call.clone(),
+            grant,
+            lost: self.unavailable,
+            then: keep.then(|| self.snapshot()),
+        }
     }
 }
 

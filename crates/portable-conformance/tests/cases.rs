@@ -310,20 +310,24 @@ fn a_sent_request_carries_its_extra_members_on_the_line() {
 /// The reason `Case::check` gives for a case of these steps after a workspace `a`, a memory `kept` in it and an
 /// accepted Bind on gateway `g`; `None` when it accepts the case.
 fn refusal(steps: &str) -> Option<String> {
-    let text = format!(
-        r#"{{"name": "t", "steps": [
+    case_refusal(&base("", steps))
+}
+
+/// The text of the case [`refusal`] checks, which names the capability `needs` holds where it is not empty.
+fn base(needs: &str, steps: &str) -> String {
+    let capability = match needs {
+        "" => String::new(),
+        needs => format!(r#""capability": {needs}, "#),
+    };
+    format!(
+        r#"{{"name": "t", {capability}"steps": [
           {{"workspace": {{"name": "a"}}}},
           {{"put": {{"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "s",
             "rationale": "r", "writer": "w", "lineage": "l"}}}},
           {{"bind": {{"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
             "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {{"bound": {{}}}}}}}}
           {steps}]}}"#
-    );
-    let case: Case = match serde_json::from_str(&text) {
-        Ok(case) => case,
-        Err(error) => return Some(error.to_string()),
-    };
-    case.check().err()
+    )
 }
 
 const FIND: &str =
@@ -1014,4 +1018,725 @@ fn a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused() 
         1,
     );
     assert!(load_text("form-twice", &reversed).is_err());
+}
+
+/// Holds each row: one with a reason is refused with a reason that holds those words, one without loads. The
+/// failure lists every row that does otherwise, so that one run shows each.
+fn rows(rows: &[(String, Option<&str>)]) {
+    let wrong: Vec<String> = (rows.iter())
+        .filter_map(|(text, reason)| {
+            let got = case_refusal(text);
+            let held = match (reason, &got) {
+                (Some(words), Some(got)) => got.contains(words),
+                (None, None) => true,
+                _ => false,
+            };
+            (!held).then(|| format!("expected {reason:?}, got {got:?}: {text}"))
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} rows:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// A Find on a gateway of the query `s`, with `rest` as its further members.
+fn find_on(gateway: &str, sources: &str, limit: u32, rest: &str) -> String {
+    format!(
+        r#", {{"find": {{"gateway": "{gateway}", "query": "s", "sources": {sources}, "limit": {limit}, "deadline_ms": 100, {rest}}}}}"#
+    )
+}
+
+fn read_on(gateway: &str, source: &str, key: &str, rest: &str) -> String {
+    format!(
+        r#", {{"read": {{"gateway": "{gateway}", "source": "{source}", "key": {key}, "deadline_ms": 100, {rest}}}}}"#
+    )
+}
+
+/// A binding on gateway `h` that allows Find and Read on `memory` and `derived`.
+fn derived_binding() -> String {
+    bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#)
+}
+
+const CANDIDATE: &str =
+    r#""candidates": [{"source": "memory", "key": "k", "revision": 0, "fields": ["s"]}]"#;
+const LOST: &str = r#", {"store": "unavailable"}"#;
+const OTHER: &str = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+const FORM: &str = "form or sources rule out";
+const CLASH: &str = "another answer than the Find it is a prefix of";
+const LOSS: &str = "unavailable store finds no memory";
+
+#[test]
+fn l1_a_class_that_needs_a_found_answer_is_answered_to_one_list_of_sources() {
+    let (one, both) = (r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let first = |expect: &str| {
+        find_on(
+            "g",
+            one,
+            5,
+            &format!(r#"{CANDIDATE}, "name": "x", "expect": {expect}"#),
+        )
+    };
+    let second = |sources: &str| {
+        find_on(
+            "g",
+            sources,
+            5,
+            &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#),
+        )
+    };
+    let differ = |expect: &str| base("", &format!("{}{}", first(expect), second(both)));
+    let all = find_on("g", one, 5, r#""name": "all", "expect": {"count": 1}"#);
+    let prefix = find_on(
+        "g",
+        one,
+        2,
+        &format!(r#"{CANDIDATE}, "name": "x", "expect": {{"prefix_of": "all"}}"#),
+    );
+    let joins = |call: String| base("", &format!("{all}{prefix}{call}"));
+    let malformed = find_on(
+        "g",
+        one,
+        5,
+        r#""extra": {"u": 1}, "expect": {"equal_to": "x"}"#,
+    );
+    let longer = find_on(
+        "g",
+        one,
+        5,
+        &format!(r#"{CANDIDATE}, "name": "all", "expect": {{}}"#),
+    );
+    let wider = find_on(
+        "g",
+        both,
+        5,
+        &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "all"}}"#),
+    );
+    let short = find_on(
+        "g",
+        one,
+        2,
+        &format!(r#"{CANDIDATE}, "expect": {{"prefix_of": "all"}}"#),
+    );
+    rows(&[
+        (differ(r#"{"count": 1}"#), Some(FORM)),
+        (differ(r#"{"includes": ["kept"]}"#), Some(FORM)),
+        (differ(r#"{"excludes": ["kept"]}"#), Some(FORM)),
+        (
+            base(
+                "",
+                &format!(
+                    "{OTHER}{}{}",
+                    first(r#"{"before": [["kept", "other"]]}"#),
+                    second(both)
+                ),
+            ),
+            Some(FORM),
+        ),
+        (joins(second(both)), Some(FORM)),
+        (joins(malformed), Some(FORM)),
+        (
+            base("", &format!("{longer}{wider}{short}")),
+            Some("a found answer to the same sources"),
+        ),
+        (differ("{}"), None),
+        (joins(second(one)), None),
+        (
+            base("", &format!("{longer}{}{short}", wider.replace(both, one))),
+            None,
+        ),
+    ]);
+}
+
+#[test]
+fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() {
+    let needs = r#"{"source": "derived", "operation": "find"}"#;
+    let derived = r#"["derived"]"#;
+    let on = |gateway: &str, limit: u32, rest: &str| find_on(gateway, derived, limit, rest);
+    let equal = format!(
+        "{}{}",
+        on("g", 5, r#""name": "x", "expect": {}"#),
+        on("h", 5, r#""expect": {"equal_to": "x"}"#)
+    );
+    let backward = format!(
+        "{}{}",
+        on("h", 5, r#""name": "all", "expect": {}"#),
+        on("g", 2, r#""expect": {"prefix_of": "all"}"#)
+    );
+    let forward = format!(
+        "{}{}",
+        on("g", 5, r#""name": "all", "expect": {}"#),
+        on("h", 2, r#""expect": {"prefix_of": "all"}"#)
+    );
+    let chain = format!(
+        "{}{}{}",
+        on("h", 5, r#""name": "a", "expect": {}"#),
+        on("h", 3, r#""name": "b", "expect": {"prefix_of": "a"}"#),
+        on("g", 1, r#""expect": {"prefix_of": "b"}"#)
+    );
+    let elsewhere = on("h", 5, r#""expect": {"count": 0}"#);
+    let reads = |source: &str| {
+        let first = read_on(
+            "g",
+            source,
+            r#""unwritten""#,
+            r#""name": "x", "expect": {}"#,
+        );
+        format!(
+            "{first}{}",
+            read_on(
+                "h",
+                "derived",
+                r#""unwritten""#,
+                r#""expect": {"equal_to": "x"}"#
+            )
+        )
+    };
+    let read_needs = r#"{"source": "derived", "operation": "read"}"#;
+    let with = |needs: &str, calls: &str| base(needs, &format!("{}{calls}", derived_binding()));
+    const FIND: &str = "serves this source, so its report is not denied";
+    const READ: &str = "serves this Read, so it is not denied";
+    // With candidates both calls may be refused for them, so the source need not be denied.
+    let entry = CANDIDATE.replace(r#""source": "memory""#, r#""source": "derived""#);
+    let offered = format!(
+        "{}{}",
+        on("g", 5, &format!(r#"{entry}, "name": "x", "expect": {{}}"#)),
+        on(
+            "h",
+            5,
+            &format!(r#"{entry}, "expect": {{"equal_to": "x"}}"#)
+        )
+    );
+    let allowed_first = format!(
+        "{}{}",
+        read_on(
+            "h",
+            "derived",
+            r#""unwritten""#,
+            r#""name": "x", "expect": {}"#
+        ),
+        read_on(
+            "g",
+            "derived",
+            r#""unwritten""#,
+            r#""expect": {"equal_to": "x"}"#
+        )
+    );
+    rows(&[
+        (with(needs, &equal), Some(FIND)),
+        (with(needs, &backward), Some(FIND)),
+        (with(needs, &forward), Some(FIND)),
+        (with(needs, &chain), Some(FIND)),
+        (with("", &format!("{equal}{elsewhere}")), Some(FIND)),
+        (with(read_needs, &reads("derived")), Some(READ)),
+        (with(read_needs, &reads("elsewhere")), Some(READ)),
+        (with(read_needs, &allowed_first), Some(READ)),
+        (with("", &equal), None),
+        (with("", &chain), None),
+        (with("", &reads("elsewhere")), None),
+        (with(needs, &offered), None),
+    ]);
+}
+
+#[test]
+fn l4_l5_a_find_behind_the_loss_expects_a_result_only_of_a_source_that_can_give_one() {
+    let (one, both) = (r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let count = |gateway: &str, sources: &str, rest: &str| {
+        find_on(
+            gateway,
+            sources,
+            5,
+            &format!(r#"{rest}"expect": {{"count": 1}}"#),
+        )
+    };
+    let derived_denied = r#""expect": {"count": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "derived", "outcome": "denied"}]}"#;
+    let entry = CANDIDATE.replace(r#""source": "memory""#, r#""source": "derived""#);
+    let lost = |calls: &str| base("", &format!("{}{LOST}{calls}", derived_binding()));
+    let prefix = |longer: &str, gateway: &str, sources: &str| {
+        let all = find_on(
+            gateway,
+            sources,
+            5,
+            &format!(r#""name": "all", "expect": {longer}"#),
+        );
+        let short = find_on(gateway, sources, 2, r#""expect": {"prefix_of": "all"}"#);
+        base("", &format!("{}{all}{LOST}{short}", derived_binding()))
+    };
+    let complete = r#""expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
+    let named = find_on("g", one, 5, r#""name": "x", "expect": {}"#);
+    rows(&[
+        (lost(&count("g", both, "")), Some(LOSS)),
+        (lost(&find_on("h", both, 5, derived_denied)), Some(LOSS)),
+        (lost(&count("g", one, r#""candidates": [], "#)), Some(LOSS)),
+        (lost(&count("g", both, &format!("{entry}, "))), Some(LOSS)),
+        (prefix(r#"{"count": 1}"#, "g", one), Some(LOSS)),
+        (prefix(r#"{"includes": ["kept"]}"#, "g", one), Some(LOSS)),
+        (lost(&count("h", both, "")), None),
+        (lost(&count("h", both, &format!("{entry}, "))), None),
+        (lost(&find_on("g", one, 5, complete)), None),
+        (
+            base(
+                "",
+                &format!(
+                    "{named}{LOST}{}",
+                    find_on("g", one, 5, r#""expect": {"equal_to": "x"}"#)
+                ),
+            ),
+            None,
+        ),
+        (prefix(r#"{"count": 0}"#, "g", one), None),
+        (
+            lost(&find_on(
+                "h",
+                both,
+                5,
+                &derived_denied.replace(
+                    r#""derived", "outcome": "denied""#,
+                    r#""derived", "outcome": "unavailable""#,
+                ),
+            )),
+            Some(LOSS),
+        ),
+        (prefix(r#"{"count": 1}"#, "h", both), None),
+    ]);
+}
+
+#[test]
+fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() {
+    let latest = r#"{"latest": "kept"}"#;
+    let across = |gateway: &str, expect: &str| {
+        let ahead = read_on(
+            gateway,
+            "memory",
+            latest,
+            &format!(r#""name": "x", "expect": {expect}"#),
+        );
+        let behind = read_on(gateway, "memory", latest, r#""expect": {"equal_to": "x"}"#);
+        format!("{ahead}{LOST}{behind}")
+    };
+    let find_only = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["find", "read"]"#, r#"["find"]"#);
+    let unreachable = bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#);
+    // A class of Reads of another source than `memory` may span the loss.
+    let derived = across("h", "{}").replace(r#""source": "memory""#, r#""source": "derived""#);
+    const ACROSS: &str =
+        "behind the loss of the store answers unavailable, and one ahead of it does not";
+    rows(&[
+        (base("", &across("g", "{}")), Some(ACROSS)),
+        (
+            base("", &across("g", r#"{"outcome": "unavailable"}"#)),
+            Some(ACROSS),
+        ),
+        (base("", &format!("{find_only}{}", across("h", "{}"))), None),
+        (
+            base(
+                "",
+                &format!("{LOST}{}", across("g", "{}").replace(LOST, "")),
+            ),
+            None,
+        ),
+        (
+            base("", &unreachable),
+            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+        ),
+        (
+            base("", &format!("{unreachable}{LOST}")),
+            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+        ),
+        (base("", &format!("{}{derived}", derived_binding())), None),
+        (base("", &format!("{LOST}{unreachable}")), None),
+    ]);
+}
+
+#[test]
+fn l8_a_prefix_holds_the_first_results_of_its_longer_find() {
+    let one = r#"["memory"]"#;
+    let find = |limit: u32, rest: &str| find_on("g", one, limit, rest);
+    let pair = |longer: &str, short: &str| {
+        let all = find(5, &format!(r#""name": "all", "expect": {longer}"#));
+        base(
+            "",
+            &format!(
+                "{OTHER}{all}{}",
+                find(2, &format!(r#""expect": {{"prefix_of": "all", {short}}}"#))
+            ),
+        )
+    };
+    let narrow = format!(
+        "{}{}{}",
+        find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
+        find(2, r#""expect": {"equal_to": "all"}"#),
+        find(3, r#""expect": {"prefix_of": "all", "excludes": ["kept"]}"#)
+    );
+    let hops = |top: &str, mid: &str, low: &str| {
+        let top = find(5, &format!(r#""name": "top", "expect": {top}"#));
+        let mid = find(
+            4,
+            &format!(r#""name": "mid", "expect": {{"prefix_of": "top"{mid}}}"#),
+        );
+        base(
+            "",
+            &format!(
+                "{top}{mid}{}",
+                find(2, &format!(r#""expect": {{"prefix_of": "mid", {low}}}"#))
+            ),
+        )
+    };
+    let complete =
+        r#"{"sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
+    let partial = r#""sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]"#;
+    rows(&[
+        (
+            pair(r#"{"excludes": ["kept"]}"#, r#""includes": ["kept"]"#),
+            Some(CLASH),
+        ),
+        (
+            pair(
+                r#"{"count": 1, "includes": ["kept"]}"#,
+                r#""excludes": ["kept"]"#,
+            ),
+            Some(CLASH),
+        ),
+        (base("", &narrow), Some(CLASH)),
+        (
+            hops(
+                r#"{"count": 1}"#,
+                r#", "includes": ["kept"]"#,
+                r#""excludes": ["kept"]"#,
+            ),
+            Some(CLASH),
+        ),
+        (
+            pair(r#"{"count": 1}"#, r#""includes": ["kept", "other"]"#),
+            Some(CLASH),
+        ),
+        (hops(r#"{"count": 3}"#, "", r#""count": 1"#), Some(CLASH)),
+        (hops(complete, "", partial), Some(CLASH)),
+        (
+            pair(
+                r#"{"count": 3, "includes": ["kept"]}"#,
+                r#""excludes": ["kept"]"#,
+            ),
+            None,
+        ),
+        (hops(r#"{"count": 3}"#, "", r#""count": 2"#), None),
+        (hops(complete, "", &complete[1..complete.len() - 1]), None),
+        // Memories taken through `equal_to`, on the prefix's side and on the longer side.
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{}",
+                    find(
+                        5,
+                        r#""name": "all", "expect": {"count": 1, "includes": ["kept"]}"#
+                    ),
+                    find(2, r#""name": "x", "expect": {"prefix_of": "all"}"#),
+                    find(2, r#""expect": {"equal_to": "x", "excludes": ["kept"]}"#)
+                ),
+            ),
+            Some(CLASH),
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{}",
+                    find(5, r#""name": "all", "expect": {}"#),
+                    find(5, r#""expect": {"equal_to": "all", "excludes": ["kept"]}"#),
+                    find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#)
+                ),
+            ),
+            Some(CLASH),
+        ),
+        (
+            pair(r#"{"includes": ["kept"]}"#, r#""excludes": ["kept"]"#),
+            None,
+        ),
+        (pair(r#"{"count": 1}"#, r#""includes": ["kept"]"#), None),
+        (
+            pair(r#"{"excludes": ["other"]}"#, r#""includes": ["kept"]"#),
+            None,
+        ),
+        // A class that is a prefix of itself, twice, beside forty other classes, loads in a walk of each class once.
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{}{}",
+                    find(5, r#""name": "a", "expect": {}"#),
+                    find(3, r#""expect": {"equal_to": "a", "prefix_of": "a"}"#),
+                    find(2, r#""expect": {"equal_to": "a", "prefix_of": "a"}"#),
+                    find(5, r#""expect": {"count": 0}"#).repeat(40)
+                ),
+            ),
+            None,
+        ),
+        // Twenty-six levels of two classes that state no count, each call a prefix of a class of the level above: a
+        // walk that entered a class twice would take some two to the twenty-sixth steps, about an hour.
+        (base("", &diamonds(26)), None),
+    ]);
+}
+
+/// Levels of two classes `a` and `b`, each of two calls: the first named, the second equal to it, each a prefix of
+/// one of the two classes of the level above, with a limit one less than theirs.
+fn diamonds(levels: u32) -> String {
+    let class = |level: u32, side: &str| {
+        let call = |rest: String| find_on("g", r#"["memory"]"#, 30 - level, &rest);
+        let name = format!("{side}{level}");
+        match level {
+            0 => call(format!(r#""name": "{name}", "expect": {{}}"#)),
+            _ => {
+                let above = |side: &str| format!(r#""prefix_of": "{side}{}""#, level - 1);
+                let first = call(format!(r#""name": "{name}", "expect": {{{}}}"#, above("a")));
+                let second = call(format!(
+                    r#""expect": {{"equal_to": "{name}", {}}}"#,
+                    above("b")
+                ));
+                format!("{first}{second}")
+            }
+        }
+    };
+    (0..=levels)
+        .flat_map(|level| [class(level, "a"), class(level, "b")])
+        .collect()
+}
+
+#[test]
+fn l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_out() {
+    let mapped = |name: &str, directory: &str| {
+        format!(
+            r#", {{"workspace": {{"name": "{name}", "directory": "{directory}", "existing_project": true}}}}"#
+        )
+    };
+    let far = r#", {"put": {"memory": "far", "workspace": "n", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#""workspace": "a""#, r#""workspace": "m""#);
+    let reach = |directory: &str, call: &str| {
+        base(
+            "",
+            &format!(
+                "{}{}{far}{bound}{call}",
+                mapped("m", "p"),
+                mapped("n", directory)
+            ),
+        )
+    };
+    let found = find_on(
+        "h",
+        r#"["memory"]"#,
+        5,
+        r#""expect": {"includes": ["far"]}"#,
+    );
+    let content = read_on(
+        "h",
+        "memory",
+        r#"{"latest": "far"}"#,
+        r#""expect": {"outcome": "content", "memory": "far"}"#,
+    );
+    let empty = |expect: &str| {
+        find_on("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#))
+            .replace(r#""query": "s""#, r#""query": """#)
+    };
+    const FAR: &str = "lies in another workspace than the binding's";
+    const EMPTY: &str = "a Find of the empty query reads no record, so it finds nothing";
+    rows(&[
+        (reach("q", &found), Some(FAR)),
+        (reach("q", &content), Some(FAR)),
+        (reach("p", &found), None),
+        (reach("p", &content), None),
+        (base("", &empty(r#"{"count": 1}"#)), Some(EMPTY)),
+        (base("", &empty(r#"{"includes": ["kept"]}"#)), Some(EMPTY)),
+        (
+            base(
+                "",
+                &format!("{OTHER}{}", empty(r#"{"before": [["kept", "other"]]}"#)),
+            ),
+            Some(EMPTY),
+        ),
+        (
+            base("", &empty(r#"{"count": 0, "excludes": ["kept"]}"#)),
+            None,
+        ),
+        // The empty query joins a class that expects a result.
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}",
+                    find_on(
+                        "g",
+                        r#"["memory"]"#,
+                        5,
+                        r#""name": "x", "expect": {"count": 1}"#
+                    ),
+                    empty(r#"{"equal_to": "x"}"#)
+                ),
+            ),
+            Some(EMPTY),
+        ),
+    ]);
+}
+
+#[test]
+fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
+    let unsupported = |gateway: &str, versions: &str| {
+        bind(
+            gateway,
+            versions,
+            r#""expect": {"refused": "unsupported_version"}"#,
+        )
+    };
+    let bound = |gateway: &str, versions: &str, expect: &str| {
+        bind(
+            gateway,
+            versions,
+            &format!(r#""expect": {{"bound": {expect}}}"#),
+        )
+    };
+    const VERSIONS: &str = "a build serves one set of versions";
+    const WRITE: &str = "no put, correction or retirement follows the loss of the store";
+    let writes = [
+        OTHER.to_owned(),
+        r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#.to_owned(),
+        r#", {"retire": {"memory": "kept"}}"#.to_owned(),
+    ];
+    let mut rows_of = vec![
+        (base("", &unsupported("v", "[1, 2]")), Some(VERSIONS)),
+        (
+            base(
+                "",
+                &format!("{}{}", unsupported("v", "[7]"), bound("i", "[7]", "{}")),
+            ),
+            Some(VERSIONS),
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}",
+                    bound("i", "[1, 3]", r#"{"version": 3}"#),
+                    unsupported("v", "[3]")
+                ),
+            ),
+            Some(VERSIONS),
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{}",
+                    bound("i", "[7, 8]", "{}"),
+                    unsupported("v", "[7]"),
+                    unsupported("w", "[8]")
+                ),
+            ),
+            Some(VERSIONS),
+        ),
+        (base("", &unsupported("v", "[7]")), None),
+        // A Bind that states its version needs that one served, not every one it offers.
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}",
+                    bound("i", "[3, 4]", r#"{"version": 3}"#),
+                    unsupported("v", "[4]")
+                ),
+            ),
+            None,
+        ),
+        (
+            base(
+                "",
+                &format!("{}{}", bound("i", "[7, 8]", "{}"), unsupported("v", "[7]")),
+            ),
+            None,
+        ),
+    ];
+    for write in &writes {
+        rows_of.push((base("", &format!("{LOST}{write}")), Some(WRITE)));
+        rows_of.push((base("", &format!("{write}{LOST}")), None));
+    }
+    rows(&rows_of);
+}
+
+#[test]
+fn l13_a_find_expects_no_rejected_approach_that_has_expired() {
+    let put = |expires: &str| {
+        format!(
+            r#", {{"put": {{"memory": "lapsed", "workspace": "a", "category": "REJECTED_APPROACH", "summary": "Trigger: s\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires}", "rationale": "r", "writer": "w", "lineage": "l"}}}}"#
+        )
+    };
+    let find = |expect: &str| find_on("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#));
+    let renewed = r#", {"correct": {"memory": "lapsed", "summary": "Trigger: s\nRejected strategy: retry\nRejection reason: it loops\nExpires at: 9007199254740991", "rationale": "r"}}"#;
+    const EXPIRED: &str = "has expired, so Find leaves it out";
+    let (past, future) = (put("1"), put("9007199254740991"));
+    rows(&[
+        (
+            base(
+                "",
+                &format!("{past}{}", find(r#"{"includes": ["lapsed"]}"#)),
+            ),
+            Some(EXPIRED),
+        ),
+        (
+            base(
+                "",
+                &format!("{past}{}", find(r#"{"before": [["lapsed", "kept"]]}"#)),
+            ),
+            Some(EXPIRED),
+        ),
+        (
+            base(
+                "",
+                &format!("{past}{}", find(r#"{"excludes": ["lapsed"]}"#)),
+            ),
+            None,
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{past}{}",
+                    read_on(
+                        "g",
+                        "memory",
+                        r#"{"latest": "lapsed"}"#,
+                        r#""expect": {"outcome": "content", "memory": "lapsed"}"#
+                    )
+                ),
+            ),
+            None,
+        ),
+        (
+            base(
+                "",
+                &format!("{past}{renewed}{}", find(r#"{"includes": ["lapsed"]}"#)),
+            ),
+            None,
+        ),
+        (
+            base(
+                "",
+                &format!("{future}{}", find(r#"{"includes": ["lapsed"]}"#)),
+            ),
+            None,
+        ),
+        // A memory of another category never expires, whatever its summary says.
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}",
+                    past.replace("REJECTED_APPROACH", "DECISION"),
+                    find(r#"{"includes": ["lapsed"]}"#)
+                ),
+            ),
+            None,
+        ),
+    ]);
 }

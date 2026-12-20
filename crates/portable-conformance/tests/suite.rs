@@ -6,13 +6,13 @@ mod stub;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, CaseResult, Needed, NotServed, Report, Step, load_cases, run, run_dir,
+    Case, CaseResult, Needed, NotServed, Report, Sent, Step, load_cases, run, run_dir,
 };
 use portable_contract::{
-    Capability, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation,
+    Candidate, Capability, FindRequest, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation,
 };
-use serde_json::Value;
+use serde_json::{Map, Value};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -1207,4 +1207,212 @@ fn no_sample_case_or_test_holds_a_key_handle_or_revision_the_provider_issued() {
             );
         }
     }
+}
+
+/// A case of a workspace `a`, a memory `m` in it of summary `q` and these steps.
+fn with_memory(steps: &str) -> String {
+    format!(
+        r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {}{steps}]}}"#,
+        put_as("m", "q")
+    )
+}
+
+/// A Bind on a gateway of the sources and operations given.
+fn bind_of(gateway: &str, sources: &str, operations: &str) -> String {
+    BIND.replace(r#""gateway": "g""#, &format!(r#""gateway": "{gateway}""#))
+        .replace(r#"["memory"]"#, sources)
+        .replace(r#"["find", "read"]"#, operations)
+}
+
+fn find_of(gateway: &str, sources: &str, limit: u32, rest: &str) -> String {
+    format!(
+        r#", {{"find": {{"gateway": "{gateway}", "query": "q", "sources": {sources}, "limit": {limit}, "deadline_ms": 1000, {rest}}}}}"#
+    )
+}
+
+fn read_of(gateway: &str, source: &str, key: &str, rest: &str) -> String {
+    format!(
+        r#", {{"read": {{"gateway": "{gateway}", "source": "{source}", "key": {key}, "deadline_ms": 1000, {rest}}}}}"#
+    )
+}
+
+#[test]
+fn a_case_whose_joined_calls_force_a_source_denied_needs_it_not_and_passes_on_memory_alone() {
+    let derived = r#"["derived"]"#;
+    let binds = |operations: &str| {
+        format!(
+            ", {}, {}",
+            bind_of("g", r#"["memory"]"#, operations),
+            bind_of("h", r#"["memory", "derived"]"#, operations)
+        )
+    };
+    let on = |gateway: &str, limit: u32, rest: &str| find_of(gateway, derived, limit, rest);
+    let finds = |calls: &str| with_memory(&format!(r#"{}{calls}"#, binds(r#"["find"]"#)));
+    let reads = |source: &str| {
+        let first = read_of(
+            "g",
+            source,
+            r#""unwritten""#,
+            r#""name": "x", "expect": {}"#,
+        );
+        let second = read_of(
+            "h",
+            "derived",
+            r#""unwritten""#,
+            r#""expect": {"equal_to": "x"}"#,
+        );
+        with_memory(&format!(r#"{}{first}{second}"#, binds(r#"["read"]"#)))
+    };
+    let denied = r#""expect": {"prefix_of": "all", "sources": [{"source": "derived", "outcome": "denied"}]}"#;
+    let cases = [
+        (
+            "unallowed",
+            finds(&format!(
+                "{}{}",
+                on("g", 5, r#""name": "x", "expect": {}"#),
+                on("h", 5, r#""expect": {"equal_to": "x"}"#)
+            )),
+        ),
+        (
+            "backward",
+            finds(&format!(
+                "{}{}",
+                on("h", 5, r#""name": "all", "expect": {}"#),
+                on("g", 2, r#""expect": {"prefix_of": "all"}"#)
+            )),
+        ),
+        (
+            "stated",
+            finds(&format!(
+                "{}{}",
+                on("h", 5, r#""name": "all", "expect": {}"#),
+                on("h", 2, denied)
+            )),
+        ),
+        (
+            "chain",
+            finds(&format!(
+                "{}{}{}",
+                on("h", 5, r#""name": "a", "expect": {}"#),
+                on("h", 3, r#""name": "b", "expect": {"prefix_of": "a"}"#),
+                on("g", 1, r#""expect": {"prefix_of": "b"}"#)
+            )),
+        ),
+        (
+            "refused",
+            finds(&format!(
+                "{}{}",
+                on("h", 5, r#""candidates": [], "name": "x", "expect": {}"#),
+                on("h", 5, r#""extra": {"u": 1}, "expect": {"equal_to": "x"}"#)
+            )),
+        ),
+        ("reads", reads("derived")),
+        ("elsewhere", reads("elsewhere")),
+    ];
+    // Every case that does otherwise is listed, so that one run shows each.
+    let wrong: Vec<String> = (cases.iter())
+        .map(|(name, case)| (name, alone(&mut Stub::new(memory_only), case)))
+        .filter(|(_, result)| *result != CaseResult::Pass)
+        .map(|(name, result)| format!("{name}: {result:?}"))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_line_is_judged_with_the_shortest_request_id_a_run_sends() {
+    // Candidate fields of control characters, each escaped in six bytes, bring a well-formed Find near the bound.
+    let entry = |key: String, bytes: usize| Candidate {
+        source: "derived".into(),
+        key,
+        revision: 0,
+        fields: vec!["\u{1}".repeat(bytes)],
+    };
+    let request = |candidates: Vec<Candidate>| FindRequest {
+        request_id: "r".into(),
+        handle: "h".into(),
+        query: String::new(),
+        sources: vec!["derived".into()],
+        limit: 5,
+        deadline_ms: 1000,
+        candidates: Some(candidates),
+    };
+    // The bytes of a line with a one-byte request id, its line feed left out.
+    let bytes = |request: FindRequest| {
+        Sent {
+            request,
+            extra: Map::new(),
+        }
+        .line()
+        .len()
+            - 1
+    };
+    let each = serde_json::to_vec(&entry("\u{1}".repeat(512), 4096))
+        .unwrap()
+        .len()
+        + 1;
+    let room = MAX_LINE_BYTES - 2048 - bytes(request(vec![]));
+    let mut candidates: Vec<Candidate> = (0..room / each)
+        .map(|n| entry(format!("{n:\u{1}>512}"), 4096))
+        .collect();
+    let small = |key: String, bytes: usize| entry(key, bytes);
+    let base = serde_json::to_vec(&small("z0".into(), 0)).unwrap().len() + 1;
+    loop {
+        let rest = MAX_LINE_BYTES - 2048 - bytes(request(candidates.clone()));
+        if rest < base + 6 {
+            break;
+        }
+        let key = format!("z{}", candidates.len());
+        candidates.push(small(key, ((rest - base) / 6).min(4096)));
+    }
+    let around = bytes(request(candidates.clone()));
+    let find = |under: usize, rest: &str| {
+        let mut case: Case = serde_json::from_str(&with_memory(&format!(
+            ", {}{}",
+            bind_of("h", r#"["memory", "derived"]"#, r#"["find"]"#),
+            find_of("h", r#"["derived"]"#, 5, rest)
+        )))
+        .unwrap();
+        let Step::Find(find) = &mut case.steps[3] else {
+            panic!("step 3 is a Find")
+        };
+        find.query = "q".repeat(MAX_LINE_BYTES - under - around);
+        find.candidates = Some(candidates.clone());
+        case
+    };
+    let malformed = "the call's request is malformed, so it is refused";
+    for under in [1, 12] {
+        let got = find(under, r#""expect": {"count": 0}"#)
+            .check()
+            .unwrap_err();
+        assert!(
+            got.contains(malformed),
+            "{under} bytes under the bound: {got}"
+        );
+    }
+    assert_eq!(
+        find(13, r#""expect": {"count": 0}"#).check(),
+        Ok(()),
+        "13 bytes under the bound"
+    );
+    // One byte under the bound, the Find is malformed, and so is an equal Find: the class needs nothing, and both
+    // are refused. This is the case the ticket's second criterion names; the 1, 12 and 13 rows above hold the
+    // id's length.
+    let mut joined = find(1, r#""name": "x", "expect": {}"#);
+    let equal = find_of(
+        "h",
+        r#"["derived"]"#,
+        5,
+        r#""extra": {"u": 1}, "expect": {"equal_to": "x"}"#,
+    );
+    joined
+        .steps
+        .push(serde_json::from_str(&equal[2..]).unwrap());
+    assert_eq!(joined.check(), Ok(()));
+    let report = run(&mut Stub::new(memory_only), &[joined], HOST_REVISION);
+    assert_eq!(
+        report.cases[0].result,
+        CaseResult::Pass,
+        "{:?}",
+        report.cases[0].result
+    );
 }
