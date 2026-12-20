@@ -626,6 +626,10 @@ fn a_case_with_no_call_an_uncompared_empty_call_or_a_capability_of_no_source_nam
           "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}}}]}}"#
     );
     assert!(case_refusal(&no_call).unwrap().contains("makes no call"));
+    for text in [no_call.as_str(), r#"{"name": "t", "steps": []}"#] {
+        let error = load_text("no-call", text).unwrap_err();
+        assert!(error.reason.contains("makes no call"), "{text}: {error}");
+    }
     let unnamed = format!(r#"{{"name": "", "steps": [{workspace}{bound}]}}"#);
     assert!(case_refusal(&unnamed).unwrap().contains("has no name"));
     for call in [
