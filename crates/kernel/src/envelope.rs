@@ -1743,7 +1743,7 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    tx.commit().map_err(map_sqlite)?;
+    tx.commit().map_err(|e| settle_refused_commit(writer, e))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
     Ok(CommitReceipt {
         commit_seq,
@@ -2531,6 +2531,29 @@ fn operation_identity(intent: &RedactedIntent) -> String {
         hash.update(component.as_bytes());
     }
     format!("{:x}", hash.finalize())
+}
+
+/// A COMMIT whose log sync failed leaves its frames in the log behind the log's index, with a
+/// valid checksum chain, and the next open of the store recovers them as a commit, the
+/// operation's receipt among them. Before the writer is released, one transaction of the store's
+/// own is written at the same log position: `user_version` set to the value it holds, which the
+/// engine writes as a frame of page 1 whatever the value, and recovery stops behind it. No row a
+/// reader reads changes. A COMMIT that failed in another class wrote no commit frame and is left
+/// as it is. The refused commit's error is returned whatever the settling write did; where that
+/// write fails, the next write that syncs settles the refused commit.
+fn settle_refused_commit(writer: &mut Connection, error: rusqlite::Error) -> KernelError {
+    let error = map_sqlite(error);
+    if matches!(error, KernelError::Io) {
+        let _ = rewrite_user_version(writer);
+    }
+    error
+}
+
+fn rewrite_user_version(writer: &mut Connection) -> rusqlite::Result<()> {
+    let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let user_version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    tx.pragma_update(None, "user_version", user_version)?;
+    tx.commit()
 }
 
 #[cfg(test)]
