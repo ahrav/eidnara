@@ -442,6 +442,16 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
+/// The driver returns no standard error past its bound as whole: a child that writes more than 1 MiB there and exits
+/// 0 fails `finish`, which quotes the log's tail alone.
+#[test]
+#[should_panic(expected = "standard error passed 1048576 bytes")]
+fn a_standard_error_past_the_drivers_bound_fails_finish() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "head -c 1100000 /dev/zero | tr '\\0' a >&2"]);
+    let _ = Process::spawn(command).finish();
+}
+
 /// The usage text names the subcommand, and an argument `gateway` does not know exits with the usage status 2,
 /// naming no part of the argument.
 #[test]

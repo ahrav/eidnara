@@ -140,7 +140,9 @@ impl GatewayProcess {
                 })
             })
             .collect();
-        let length = std::fs::metadata(self.stderr.path()).map_or(0, |metadata| metadata.len());
+        let length = std::fs::metadata(self.stderr.path())
+            .expect("standard error's metadata")
+            .len();
         assert!(
             length <= STDERR_CAP,
             "standard error passed {STDERR_CAP} bytes ({length}); its tail: {}",
