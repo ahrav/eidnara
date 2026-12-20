@@ -267,25 +267,33 @@ describe("managed start notice", () => {
         announcer.storageUnavailable();
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
         announcer.storageUnavailable();
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
-        expect(seen[0]).toContain("its daemon is running, but its memory store is unavailable");
-        expect(seen[0]).toContain("`eidnara daemon doctor`");
-        expect(seen[0]).toContain("docs/memory-reviewer-operations.md");
+        expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
+        expect(seen[0]).toContain("`eidnara daemon doctor`, and find the `store open failed` line");
+        expect(seen[0]).toContain(
+            "Only a store created under an earlier baseline needs the Memory Store reset",
+        );
+        expect(seen[0]).toContain("which discards every project's stored memories.");
+        expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
 
-    it("reports only a running start with unavailable storage through onStorageUnavailable", async () => {
+    it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
         const dir = root();
         const started = { ok: true, reason: "started", remediation: null };
         const outcomes = [
-            { result: started, storage: "ready" },
-            { result: started, storage: "starting" },
+            { result: started, storage: "ready", storageReported: true },
+            { result: started, storage: "starting", storageReported: true },
+            { result: started, storage: null },
+            { result: started, storage: "unavailable", storageReported: false },
             {
                 result: { ok: false, reason: "harness_unavailable", remediation: null },
                 storage: null,
             },
-            { result: started, storage: "unavailable" },
+            { result: started, storage: "unavailable", storageReported: true },
         ];
+        const demands = outcomes.length;
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcomes.shift(),
         } as never);
@@ -298,7 +306,7 @@ describe("managed start notice", () => {
                     onRefusal: (reason) => events.push(`refused:${reason}`),
                     onStorageUnavailable: () => events.push("storage_unavailable"),
                 });
-                for (let demand = 0; demand < 4; demand += 1) {
+                for (let demand = 0; demand < demands; demand += 1) {
                     await start({ origin: "managed-default", capability: "context" });
                 }
             });

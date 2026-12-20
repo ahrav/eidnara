@@ -128,10 +128,15 @@ export interface DaemonStorageCheck {
     message: string;
 }
 
+/** `runDaemonDoctor` checks the managed daemon selected by the process environment. */
 export function runDaemonDoctor(): Promise<DaemonResultV1> {
     return defaultDependencies.createPolicy(defaultDependencies.env, "doctor").doctor();
 }
 
+/**
+ * `daemonStorageCheck` resolves to `undefined` if `doctor()` throws, its promise rejects, or its
+ * result omits `readiness.storage`.
+ */
 export async function daemonStorageCheck(
     doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
 ): Promise<DaemonStorageCheck | undefined> {
@@ -147,6 +152,32 @@ export async function daemonStorageCheck(
         status: check.status === "skip" ? "info" : check.status,
         message: `Daemon check ${renderDaemonCheck(check)}`,
     };
+}
+
+export type DaemonStorageObservation = () => Promise<DaemonStorageCheck | undefined>;
+
+/** The first call reads the daemon; every later call returns that same observation. */
+export function observeDaemonStorage(
+    doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
+): DaemonStorageObservation {
+    let observed: Promise<DaemonStorageCheck | undefined> | undefined;
+    return () => {
+        observed ??= daemonStorageCheck(doctor);
+        return observed;
+    };
+}
+
+export const EXPLICIT_CONNECTION_STORAGE: DaemonStorageCheck = {
+    status: "info",
+    message: "Daemon storage is not checked for an explicit connection (host.connection_file).",
+};
+
+/** A harness configured with `host.connection_file` connects to the daemon identified by that file. */
+export function harnessStorageCheck(
+    observe: DaemonStorageObservation,
+    connectionFile: string | undefined,
+): Promise<DaemonStorageCheck | undefined> {
+    return connectionFile === undefined ? observe() : Promise.resolve(EXPLICIT_CONNECTION_STORAGE);
 }
 
 export function renderDaemonHuman(result: DaemonResultV1): string {

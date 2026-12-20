@@ -12,6 +12,7 @@ import {
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
+import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { runDoctor } from "./doctor-omp";
 
 const FOLDING_USER_TIER = `${JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } })}\n`;
@@ -85,16 +86,19 @@ describe("OMP doctor", () => {
             join(pluginDir, "package.json"),
             JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
         );
-        writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        writeFileSync(userConfig, FOLDING_USER_TIER);
         process.env.HOME = root;
         process.env.PI_CODING_AGENT_DIR = agentDir;
         process.env.XDG_CONFIG_HOME = join(root, ".config");
         process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const run = async (daemon: unknown) => {
+        const run = async (daemon: unknown, force = false) => {
             const prompts = new MockPrompts();
+            let reads = 0;
             const code = await runDoctor({
                 cwd: root,
                 prompts,
+                force,
                 deps: {
                     detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
                     getOmpVersion: () => "17.1.7",
@@ -104,13 +108,17 @@ describe("OMP doctor", () => {
                     getOmpSetting: ((_path: string, key: string) =>
                         key === "compaction.enabled" ? false : "off") as never,
                     runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
-                    daemonDoctor: async () => daemon as never,
                 },
+                daemonStorage: observeDaemonStorage(async () => {
+                    reads += 1;
+                    return daemon as never;
+                }),
             });
             const output = prompts.messages.join("\n");
             return {
                 code,
                 output,
+                reads,
                 summary: output.match(/Summary: PASS \d+ \/ WARN \d+ \/ FAIL \d+/)?.[0],
             };
         };
@@ -118,10 +126,13 @@ describe("OMP doctor", () => {
             state: "running",
             checks: [{ id: "readiness.storage", status, reason, remediation }],
         });
+        const failingLine =
+            "error:FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage";
 
         const stopped = await run({ state: "stopped", checks: [] });
         const healthy = await run(storage("pass", "healthy", null));
         const failing = await run(storage("fail", "storage_unavailable", "inspect_storage"));
+        const forced = await run(storage("fail", "storage_unavailable", "inspect_storage"), true);
 
         expect(stopped.code).toBe(0);
         expect(stopped.output).not.toContain("Daemon check");
@@ -132,10 +143,24 @@ describe("OMP doctor", () => {
         const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
         expect(passes(healthy.summary)).toBe(passes(stopped.summary) + 1);
         expect(failing.code).toBe(1);
-        expect(failing.output).toContain(
-            "error:FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
-        );
+        expect(failing.output).toContain(failingLine);
         expect(failing.summary).toEndWith("FAIL 1");
+        expect(forced.code).toBe(1);
+        expect(forced.reads).toBe(1);
+        expect(forced.output).toContain(failingLine);
+        expect(forced.output).not.toContain("re-checking");
+
+        writeFileSync(
+            userConfig,
+            JSON.stringify({
+                ...JSON.parse(FOLDING_USER_TIER),
+                host: { connection_file: "/srv/x/connection.json" },
+            }),
+        );
+        const explicit = await run(storage("fail", "storage_unavailable", "inspect_storage"));
+        expect(explicit.reads).toBe(0);
+        expect(explicit.output).toContain(`info:INFO ${EXPLICIT_CONNECTION_STORAGE.message}`);
+        expect(explicit.code).toBe(0);
     });
 
     it("accepts a healthy OMP installation", async () => {

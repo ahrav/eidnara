@@ -368,12 +368,10 @@ describe("automatic startup notices", () => {
         const hooks = await server({ directory, client: titledSessionClient().client });
         try {
             refuseStart("harness_unavailable", "restart_with_supported_harness");
-            const demandStart = configureStartSpy.mock.calls.at(-1)?.[0] as
-                | moduleTransport.ManagedDemandStart
-                | undefined;
+            const demandStart = configuredDemandStart();
             managedStartOk = true;
             expect(
-                (await demandStart?.({ origin: "plugin" as never, capability: "context" }))?.ok,
+                (await demandStart({ origin: "plugin" as never, capability: "context" })).ok,
             ).toBe(true);
 
             const first = await tui(directory, "ses_A");
@@ -454,7 +452,11 @@ describe("automatic startup notices", () => {
                 expect.stringContaining("did not start (harness_unavailable)"),
             ]);
 
-            outcome = { result: STARTED, storage: "unavailable" };
+            outcome = { result: STARTED, storage: "unavailable", storageReported: false };
+            await demandStart(demand);
+            expect(toasts(sent)).toHaveLength(1);
+
+            outcome = { result: STARTED, storage: "unavailable", storageReported: true };
             await demandStart(demand);
             await demandStart(demand);
             expect(toasts(sent).slice(1)).toEqual([STORAGE_TOAST]);
@@ -467,7 +469,11 @@ describe("automatic startup notices", () => {
 
     test("a storage notice raised before any TUI connects reaches the first TUI hello once", async () => {
         realRpcServer = true;
-        const policySpy = realLazyStartOver(() => ({ result: STARTED, storage: "unavailable" }));
+        const policySpy = realLazyStartOver(() => ({
+            result: STARTED,
+            storage: "unavailable",
+            storageReported: true,
+        }));
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
         try {

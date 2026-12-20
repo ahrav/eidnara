@@ -16,6 +16,7 @@ import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
+import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
 
 setDefaultTimeout(30_000);
@@ -142,41 +143,46 @@ afterEach(() => {
 });
 
 describe("Pi doctor", () => {
+    const storageResult = (status: string, reason: string, remediation: string | null) =>
+        ({
+            state: "running",
+            checks: [{ id: "readiness.storage", status, reason, remediation }],
+        }) as never;
+    const FAILING_STORAGE_LINE =
+        "FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage";
+
+    async function runCapturing(options: RunDoctorOptions & { prompts: MockPrompts }) {
+        const stderr: string[] = [];
+        const originalConsoleError = console.error;
+        console.error = (...args: unknown[]) => {
+            stderr.push(args.map(String).join(" "));
+        };
+        try {
+            const code = await runDoctor(options);
+            const output = [...options.prompts.messages, ...stderr].join("\n");
+            const summaries = output.match(/Summary: PASS \d+ \/ WARN \d+ \/ FAIL \d+/g) ?? [];
+            return { code, output, summary: summaries.at(-1) };
+        } finally {
+            console.error = originalConsoleError;
+        }
+    }
+
     it("prints a running daemon's storage check and exits 1 when it fails", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);
-        const run = async (daemon: unknown) => {
+        const run = (daemon: unknown) => {
             const prompts = new MockPrompts();
-            const options = baseOptions(root, cwd, prompts);
-            const stderr: string[] = [];
-            const originalConsoleError = console.error;
-            console.error = (...args: unknown[]) => {
-                stderr.push(args.map(String).join(" "));
-            };
-            try {
-                const code = await runDoctor({
-                    ...options,
-                    deps: { ...options.deps, daemonDoctor: async () => daemon as never },
-                });
-                const output = [...prompts.messages, ...stderr].join("\n");
-                return {
-                    code,
-                    output,
-                    summary: output.match(/Summary: PASS \d+ \/ WARN \d+ \/ FAIL \d+/)?.[0],
-                };
-            } finally {
-                console.error = originalConsoleError;
-            }
+            return runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage: observeDaemonStorage(async () => daemon as never),
+            });
         };
-        const storage = (status: string, reason: string, remediation: string | null) => ({
-            state: "running",
-            checks: [{ id: "readiness.storage", status, reason, remediation }],
-        });
 
         const stopped = await run({ state: "stopped", checks: [] });
-        const healthy = await run(storage("pass", "healthy", null));
-        const failing = await run(storage("fail", "storage_unavailable", "inspect_storage"));
+        const healthy = await run(storageResult("pass", "healthy", null));
+        const failing = await run(storageResult("fail", "storage_unavailable", "inspect_storage"));
 
         expect(stopped.code).toBe(0);
         expect(stopped.output).not.toContain("Daemon check");
@@ -185,11 +191,92 @@ describe("Pi doctor", () => {
         const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
         expect(passes(healthy.summary)).toBe(passes(stopped.summary) + 1);
         expect(failing.code).toBe(1);
-        expect(failing.output).toContain(
-            "FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
-        );
+        expect(failing.output).toContain(FAILING_STORAGE_LINE);
         expect(failing.summary).toEndWith("FAIL 1");
     });
+
+    it("keeps one storage observation through a --force repair and its recheck", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
+        let reads = 0;
+        const prompts = new MockPrompts();
+
+        const run = await runCapturing({
+            ...baseOptions(root, cwd, prompts),
+            prompts,
+            force: true,
+            daemonStorage: observeDaemonStorage(async () => {
+                reads += 1;
+                if (reads > 1) throw new Error("a second observation answers nothing");
+                return storageResult("fail", "storage_unavailable", "inspect_storage");
+            }),
+        });
+
+        expect(reads).toBe(1);
+        expect(run.output).toContain("Added npm:@eidnara/pi");
+        expect(run.output.split(FAILING_STORAGE_LINE)).toHaveLength(3);
+        expect(run.summary).toEndWith("FAIL 1");
+        expect(run.code).toBe(1);
+    });
+
+    it("plans the --force repair from a Pi version read after the daemon observation", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
+        let version = "1.10.0";
+        const prompts = new MockPrompts();
+        const options = baseOptions(root, cwd, prompts);
+
+        const run = await runCapturing({
+            ...options,
+            prompts,
+            force: true,
+            deps: { ...options.deps, getPiVersion: () => version },
+            daemonStorage: observeDaemonStorage(async () => {
+                version = "0.79.0";
+                return storageResult("pass", "healthy", null);
+            }),
+        });
+
+        const settings = parseJsonc(readFileSync(join(agentDir, "settings.json"), "utf-8")) as {
+            packages?: string[];
+        };
+        expect(settings.packages).toEqual([]);
+        expect(run.output).toContain("FAIL Leaving Pi packages[] untouched");
+        expect(run.code).toBe(1);
+    });
+
+    it("skips the managed storage check for an explicit host.connection_file", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ enabled: true, host: { connection_file: "/srv/x/connection.json" } }),
+        );
+        let reads = 0;
+        const prompts = new MockPrompts();
+
+        const run = await runCapturing({
+            ...baseOptions(root, cwd, prompts),
+            prompts,
+            daemonStorage: observeDaemonStorage(async () => {
+                reads += 1;
+                return storageResult("fail", "storage_unavailable", "inspect_storage");
+            }),
+        });
+
+        expect(reads).toBe(0);
+        expect(run.output).toContain(`INFO ${EXPLICIT_CONNECTION_STORAGE.message}`);
+        expect(run.output).not.toContain(FAILING_STORAGE_LINE);
+        expect(run.code).toBe(0);
+    });
+
     it("passes Phase 1 with a healthy mocked environment", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

@@ -93,6 +93,7 @@ export interface LazyManagedDemandStartOptions {
     parentPackageName: string;
     /** Receives the reason, remediation, and shared attempt of every refused start. */
     onRefusal?: (reason: string, remediation: string | null, attempt?: object) => void;
+    /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
 }
 
@@ -306,7 +307,7 @@ export function createLazyManagedDemandStart(
                 outcome.result.remediation ?? null,
                 outcome.attempt,
             );
-        } else if (outcome.storage === "unavailable") {
+        } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
             options.onStorageUnavailable?.();
         }
         return {

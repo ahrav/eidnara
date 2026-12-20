@@ -129,11 +129,13 @@ What a fresh install does:
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
   must resolve from the same `HOME`. When it does not, the daemon stays off and `eidnara daemon start` reports
   `harness_unavailable`.
-- When the memory store does not open, the daemon still runs, Eidnara is off, and the harness shows one notice naming
-  `storage_unavailable`; `eidnara doctor` then fails on the daemon's `readiness.storage` check. Run
-  `eidnara daemon doctor` for every check; section 5 of
-  [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes the Memory Store reset, which
-  discards the stored memory.
+- When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
+  notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
+  prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
+  cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`. Only a store created under an earlier baseline needs the Memory
+  Store reset in section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md), which
+  discards every project's stored memories.
 
 ## Configuration
 

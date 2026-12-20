@@ -518,6 +518,8 @@ const STORE_OPEN_IDLE: u8 = 0;
 const STORE_OPENING: u8 = 1;
 const STORE_OPEN_WAITING: u8 = 2;
 const STORE_OPENED: u8 = 3;
+/// The phase between `initialize` storing a descriptor and `begin_store_open` claiming it.
+const STORE_OPEN_PENDING: u8 = 4;
 const STORE_LEASE_WAIT_WINDOW: Duration = Duration::from_secs(60);
 const STORE_LEASE_INITIAL_BACKOFF: Duration = Duration::from_millis(250);
 const STORE_LEASE_MAX_BACKOFF: Duration = Duration::from_secs(1);
@@ -4127,22 +4129,27 @@ impl HandlerCore {
         self.spawn_tracked_task(future)
     }
 
+    fn release_pending_store_open(&self) {
+        let _ = self.store_open.phase.compare_exchange(
+            STORE_OPEN_PENDING,
+            STORE_OPEN_IDLE,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+
     fn begin_store_open(&self, descriptor: StorageDescriptor) -> Result<(), InitError> {
         if self.cancel.is_cancelled() {
+            self.release_pending_store_open();
             return Err(InitError("module task admission is closed".to_owned()));
         }
-        if self.store().is_some()
-            || self
-                .store_open
+        let claim = |from: u8| {
+            self.store_open
                 .phase
-                .compare_exchange(
-                    STORE_OPEN_IDLE,
-                    STORE_OPENING,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                )
-                .is_err()
-        {
+                .compare_exchange(from, STORE_OPENING, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        };
+        if self.store().is_some() || !(claim(STORE_OPEN_PENDING) || claim(STORE_OPEN_IDLE)) {
             return Ok(());
         }
 
@@ -13964,7 +13971,7 @@ impl CompositeComponent for Handler {
         let now = now_ms().max(0) as u64;
         let phase = self.store_open.phase.load(Ordering::Acquire);
         let mut report = match phase {
-            STORE_OPENING => HealthReport {
+            STORE_OPEN_PENDING | STORE_OPENING => HealthReport {
                 status: HealthStatus::Degraded,
                 detail: Some("storage is opening".to_owned()),
                 metrics: None,
@@ -13986,7 +13993,7 @@ impl CompositeComponent for Handler {
             },
         };
         let storage_state = match phase {
-            STORE_OPENING | STORE_OPEN_WAITING => "starting",
+            STORE_OPEN_PENDING | STORE_OPENING | STORE_OPEN_WAITING => "starting",
             STORE_OPENED => "ready",
             _ if self.store().is_some() => "ready",
             _ => "unavailable",
@@ -14055,6 +14062,7 @@ impl CompositeComponent for Handler {
             self.cancel.cancel();
             self.tasks.close();
         }
+        self.release_pending_store_open();
         // Closing admission before the join cancels every grant so a slice holding one can exit; the owner itself is released after the join, when no slice can run and an owner bound during the join is visible too.
         let owner = self.lifecycle_owner();
         if let Some(owner) = &owner {
@@ -14161,6 +14169,12 @@ impl PrimaryComponent for Handler {
             return Err(InitError("module task admission is closed".to_owned()));
         }
         *self.pending_storage.lock().expect("pending storage mutex") = Some(descriptor);
+        let _ = self.store_open.phase.compare_exchange(
+            STORE_OPEN_IDLE,
+            STORE_OPEN_PENDING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
         Ok(())
     }
 
@@ -21256,6 +21270,54 @@ mod tests {
         })
         .await
         .expect("store lease waiter should stop on handler shutdown");
+    }
+
+    fn store_init(descriptor: &StorageDescriptor) -> HostInit {
+        HostInit {
+            host_capabilities: Vec::new(),
+            storage: Some(serde_json::to_value(descriptor).expect("storage descriptor serializes")),
+        }
+    }
+
+    async fn storage_state(handler: &Handler) -> serde_json::Value {
+        handler.health().await.metrics.expect("health metrics")["storage_state"].clone()
+    }
+
+    #[tokio::test]
+    async fn an_initialized_store_reports_starting_until_its_open_completes() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_home = dir.path().join("data");
+        std::fs::create_dir_all(&data_home).unwrap();
+        let descriptor = dev_descriptor_at(data_home.to_str().unwrap());
+        let handler = Handler::new();
+
+        PrimaryComponent::initialize(&handler, store_init(&descriptor))
+            .await
+            .unwrap();
+        assert_eq!(storage_state(&handler).await, "starting");
+
+        PrimaryComponent::activate(&handler).await.unwrap();
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    #[tokio::test]
+    async fn a_completed_failed_store_open_reports_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_home = dir.path().join("data");
+        std::fs::create_dir_all(&data_home).unwrap();
+        let descriptor = dev_descriptor_at(data_home.to_str().unwrap());
+        let _predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_millis(60)));
+
+        PrimaryComponent::initialize(&handler, store_init(&descriptor))
+            .await
+            .unwrap();
+        PrimaryComponent::activate(&handler).await.unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert_eq!(storage_state(&handler).await, "unavailable");
     }
 
     #[tokio::test]

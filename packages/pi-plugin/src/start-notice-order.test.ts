@@ -153,7 +153,7 @@ describe("Pi start notice delivery order", () => {
             module.showPendingStartNotices(ctx);
             expect(notify).not.toHaveBeenCalled();
 
-            outcome = { result: started, storage: "unavailable" };
+            outcome = { result: started, storage: "unavailable", storageReported: true };
             await demandStart(demand);
             await demandStart(demand);
             module.showPendingStartNotices(ctx);

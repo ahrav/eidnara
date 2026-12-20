@@ -20,6 +20,7 @@ import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
+import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { runDoctor } from "./doctor-opencode";
 
 const ENV_KEYS = [
@@ -533,39 +534,59 @@ describe("doctor OpenCode read-only checks", () => {
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
         const cwd = makeTempDir("eidnara-doctor-project-");
         const { errors, successes, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
         const storage = (status: string, reason: string, remediation: string | null) => ({
             state: "running",
             checks: [{ id: "readiness.storage", status, reason, remediation }],
         });
         const daemonLines = () =>
-            [...errors, ...successes].filter((line) => line.startsWith("Daemon check"));
+            [...errors, ...successes, ...infos].filter((line) => line.startsWith("Daemon"));
+        let reads = 0;
+        const daemonStorage = (daemon: unknown) =>
+            observeDaemonStorage(async () => {
+                reads += 1;
+                return daemon as never;
+            });
 
         try {
             const stoppedCode = await runDoctor({
                 cwd,
-                daemonDoctor: async () => ({ state: "stopped", checks: [] }) as never,
+                daemonStorage: daemonStorage({ state: "stopped", checks: [] }),
             });
             expect(stoppedCode).toBe(0);
             expect(daemonLines()).toEqual([]);
 
             const healthyCode = await runDoctor({
                 cwd,
-                daemonDoctor: async () => storage("pass", "healthy", null) as never,
+                daemonStorage: daemonStorage(storage("pass", "healthy", null)),
             });
             expect(healthyCode).toBe(0);
             expect(successes).toContain("Daemon check readiness.storage: pass (healthy)");
             expect(errors).toEqual([]);
 
-            const failingCode = await runDoctor({
-                cwd,
-                daemonDoctor: async () =>
-                    storage("fail", "storage_unavailable", "inspect_storage") as never,
-            });
+            const failing = storage("fail", "storage_unavailable", "inspect_storage");
+            const failingCode = await runDoctor({ cwd, daemonStorage: daemonStorage(failing) });
             expect(failingCode).toBe(1);
             expect(errors).toEqual([
                 "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
             ]);
+
+            writeJsonc(join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc"), {
+                history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+                host: { connection_file: "/srv/x/connection.json" },
+            });
+            errors.length = 0;
+            reads = 0;
+            const explicitCode = await runDoctor({ cwd, daemonStorage: daemonStorage(failing) });
+            expect(reads).toBe(0);
+            expect(infos).toContain(EXPLICIT_CONNECTION_STORAGE.message);
+            expect(errors).toEqual([]);
+            expect(explicitCode).toBe(0);
         } finally {
+            infoSpy.mockRestore();
             restore();
         }
     });

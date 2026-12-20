@@ -217,8 +217,10 @@ async function probeManagedStorage(
             if (signal?.aborted) return "starting";
         }
     } catch (error) {
-        if (error instanceof StorageProbeDaemonMismatchError) throw error;
-        return monotonicNow() >= deadline ? "starting" : "unavailable";
+        // Before `deadline`, the rejection lets callers tell a probe failure from a daemon-reported `unavailable`.
+        if (error instanceof StorageProbeDaemonMismatchError || monotonicNow() < deadline)
+            throw error;
+        return "starting";
     } finally {
         // The connected channel holds a referenced interval, so a one-shot caller stays alive until this client closes.
         // Teardown runs under `closeAsync`'s own shutdown deadline and is not awaited, so a settled state reaches the policy inside its storage budget.
