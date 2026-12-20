@@ -60,14 +60,24 @@ fn armed() -> MutexGuard<'static, Vec<Armed>> {
 fn layer() -> &'static Layer {
     LAYER.get_or_init(|| {
         // SAFETY: `sqlite3_vfs_find` initializes the library and returns a registered VFS or null.
-        let (default, unix) = unsafe {
+        let (default, unix, unix_none) = unsafe {
             (
                 ffi::sqlite3_vfs_find(std::ptr::null()),
                 ffi::sqlite3_vfs_find(c"unix".as_ptr()),
+                ffi::sqlite3_vfs_find(c"unix-none".as_ptr()),
             )
         };
+        // SAFETY: each dereference follows a null check of a registered VFS.
+        let built_in = !default.is_null()
+            && default == unix
+            && !unix_none.is_null()
+            && unsafe {
+                (*default).iVersion >= 3
+                    && (*default).xOpen.map(|open| open as usize)
+                        == (*unix_none).xOpen.map(|open| open as usize)
+            };
         assert!(
-            !default.is_null() && default == unix,
+            built_in,
             "the log sync fault layer wraps only SQLite's built-in unix VFS, as the default"
         );
         // SAFETY: `default` is the built-in `unix` VFS, registered for the process's life.
@@ -89,8 +99,8 @@ fn layer() -> &'static Layer {
 /// before registration.
 pub fn install_log_sync_faults() {
     static REGISTERED: Once = Once::new();
+    let layer = layer();
     REGISTERED.call_once(|| {
-        let layer = layer();
         let unix = layer.default;
         // SAFETY: `unix` is the built-in `unix` VFS, registered for the process's life. The copy
         // reads only the fields SQLite leaves unchanged after a registration, and sets its own

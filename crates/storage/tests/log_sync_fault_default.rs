@@ -24,4 +24,17 @@ fn the_fault_layer_refuses_a_default_vfs_other_than_the_built_in_unix_vfs() {
     // SAFETY: the C string literal supplies a valid NUL-terminated VFS name for the call.
     let layer = unsafe { ffi::sqlite3_vfs_find(c"eidnara-log-sync-fault".as_ptr()) };
     assert!(layer.is_null(), "a refused install registers no layer");
+
+    // SAFETY: the built-in `unix` VFS that `unix` names stays valid throughout its registration.
+    assert_eq!(
+        unsafe { ffi::sqlite3_vfs_register(unix, 1) },
+        ffi::SQLITE_OK
+    );
+    install_log_sync_faults();
+    // SAFETY: the C string literal supplies a valid NUL-terminated VFS name for the call.
+    let layer = unsafe { ffi::sqlite3_vfs_find(c"eidnara-log-sync-fault".as_ptr()) };
+    assert!(
+        !layer.is_null(),
+        "an install behind a refused one registers the layer"
+    );
 }
