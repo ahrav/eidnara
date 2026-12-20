@@ -706,10 +706,12 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
                 "domain_id": "memory",
                 "object_id": "h-1",
                 "object_kind": "decision",
+                "sensitivity": "normal",
                 "source_id": "eidnara_memory",
                 "source_kind": "assistant",
                 "source_revision": 2,
             },
+            "visibility": "visible",
         }],
     }));
     let answer = read_at(&gateway, &handle, "k", 2).await;

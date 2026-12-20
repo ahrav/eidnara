@@ -564,10 +564,17 @@ fn a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer()
 
 #[test]
 fn a_cancelled_bind_answers_no_answer_and_ends_the_gateway() {
+    // The peer holds its answer until the Bind has returned, so the bound shows that the cancel, not the wait of
+    // five seconds, ended the Bind.
     let (mut client, release, peer) = holding_peer(true);
+    let started = Instant::now();
     assert_eq!(
         client.bind(bind_request(), Duration::from_secs(5)),
         BindReply::NoAnswer
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(1500),
+        "the cancel ended the wait at once, not at its end"
     );
     assert!(client.take_end());
     release.send(()).unwrap();

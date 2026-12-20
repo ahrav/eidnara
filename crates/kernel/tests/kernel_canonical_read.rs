@@ -2,7 +2,6 @@
 //! Memory-domain reads over a store whose other domains and approved dependents outnumber its memory decisions.
 
 use std::collections::HashMap;
-use std::time::Instant;
 
 use kernel::{
     AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, ChunkRow,
@@ -361,49 +360,6 @@ fn the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact() {
         assert!(!names_artifact(&full), "{surface:?}");
         assert_eq!(selected, full, "{surface:?}");
     }
-}
-
-/// Production-shape timing for the memory read over a store where other domains and approved dependents
-/// outnumber memory decisions. Run in release with `--ignored --nocapture`.
-#[test]
-#[ignore = "builds a large kernel; run in release with --ignored"]
-fn canonical_read_at_production_shape() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 1_000, 8_000, 1_000);
-    let tip = store.tip().unwrap();
-    let median = |mut samples: Vec<u128>| {
-        samples.sort_unstable();
-        samples[samples.len() / 2]
-    };
-    let time = |run: &dyn Fn() -> usize| {
-        run();
-        median(
-            (0..15)
-                .map(|_| {
-                    let started = Instant::now();
-                    assert!(run() > 0);
-                    started.elapsed().as_micros()
-                })
-                .collect(),
-        )
-    };
-    let full = time(&|| {
-        store
-            .visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, None)
-            .unwrap()
-            .rows
-            .iter()
-            .filter(|row| row.object.object_kind == "decision" && row.object.domain_id == MEMORY)
-            .count()
-    });
-    let selected = time(&|| {
-        store
-            .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, MEMORY, None)
-            .unwrap()
-            .rows
-            .len()
-    });
-    eprintln!("median us: full read then filter {full}, domain selection {selected}");
 }
 
 /// Commits `count` admitted decisions of `domain_id` with summaries of `summary_bytes` bytes, after every row already
