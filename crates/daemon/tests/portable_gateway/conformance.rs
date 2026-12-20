@@ -383,7 +383,12 @@ fn every_case_file_runs_through_the_library() {
         .map(|case| case.name.clone())
         .collect();
     assert!(!unserved.is_empty(), "a case needs the derived source");
-    let stale_files = ["find-stale", "find-stale-corrected", "find-stale-retired"];
+    let stale_files = [
+        "find-stale",
+        "find-stale-corrected",
+        "find-stale-retired",
+        "find-stale-scan-bound",
+    ];
     let stale_names: HashSet<String> = (stale_files.iter())
         .map(|file| {
             let path = fixtures_dir().join(format!("{file}.json"));

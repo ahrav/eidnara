@@ -24,10 +24,12 @@ const REQUIRED: usize = 3;
 /// The position of `Expires at`, the last of [`LABELS`].
 const EXPIRES_AT: usize = LABELS.len() - 1;
 
-/// The latest expiry, 2^53 - 1, the largest integer ECMAScript's numbers hold exactly.
+/// The latest expiry, 2^53 - 1, ECMAScript's `Number.MAX_SAFE_INTEGER`: the plugins' parse refuses a larger one.
 const MAX_EXPIRY_MS: u64 = (1 << 53) - 1;
 
-/// Whether a memory has expired at `now_ms`, milliseconds since 1970-01-01T00:00:00Z.
+/// Whether a memory has expired at `now_ms`, milliseconds since 1970-01-01T00:00:00Z. A Find passes the instant
+/// the provider received the request, for every memory of that Find alike, and applies this before it ranks and
+/// cuts the results.
 ///
 /// Only a memory of category [`REJECTED_APPROACH`] expires, and only when its whole `summary` parses and holds
 /// an `Expires at` line at or before `now_ms`; the rationale takes no part. The summary splits into lines at each
@@ -52,7 +54,8 @@ fn expiry(summary: &str) -> Option<u64> {
             continue;
         }
         let (label, value) = line.split_once(':')?;
-        let slot = LABELS.iter().position(|known| *known == js_trim(label))?;
+        let label = js_trim(label);
+        let slot = LABELS.iter().position(|known| *known == label)?;
         if values[slot].replace(js_trim(value)).is_some() {
             return None;
         }
