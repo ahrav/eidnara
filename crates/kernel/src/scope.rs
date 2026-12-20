@@ -354,9 +354,11 @@ impl super::KernelStore {
 /// Checks the scope `scope_id` as the snapshot at `requested` holds it, inside `tx`: where the scope was created at
 /// or before `requested`, its stored terms must load and decode as a canonical scope
 /// ([`CanonicalScope::from_term_specs`]); a load answers its own error and a decode
-/// [`KernelError::CorruptCanonicalRow`]. A scope created after `requested`, or none, passes. With a `term`, the
-/// scope's terms on `term.dimension` are read first, and a scope whose readable, unredacted exact or set term there
-/// excludes `term.value` for certain passes with its other terms unread: it is another value's scope.
+/// [`KernelError::CorruptCanonicalRow`]. A scope created after `requested`, or none, passes. With a `term` whose value
+/// holds no redaction placeholder, the scope's terms on `term.dimension` are read first, and a scope whose readable,
+/// unredacted exact or set term there excludes `term.value` for certain passes with its other terms unread: it is
+/// another value's scope. A placeholder value matches such a term uncertainly in the scope algebra, so that scope is
+/// decoded whole.
 pub(crate) fn check_scope_at(
     tx: &rusqlite::Transaction<'_>,
     scope_id: &str,
@@ -375,7 +377,7 @@ pub(crate) fn check_scope_at(
     if !held {
         return Ok(());
     }
-    if let Some(term) = term {
+    if let Some(term) = term.filter(|term| !contains_redaction_placeholder(term.value)) {
         let on_dimension = stored_scope_terms(tx, scope_id, Some(term.dimension))?;
         let excluded =
             CanonicalScope::from_term_specs(&on_dimension).is_ok_and(|scope| {
