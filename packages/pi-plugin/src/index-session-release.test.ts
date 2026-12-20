@@ -753,6 +753,41 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("pairs an entry appended while the run's end awaits the early offer", async () => {
+        const held = Promise.withResolvers<void>();
+        const { offered, call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method === "memory.capture") {
+                const { messages } = JSON.parse(JSON.stringify(input.body));
+                const first = offered.length === 0;
+                offered.push(...messages);
+                if (first) await held.promise;
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            const ended = handlerOf(registrations, "agent_end")({}, ctx);
+            await Bun.sleep(10);
+            await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
+            branch.push(userEntry("waited", "Deploy from main every Friday."));
+            held.resolve();
+            await ended;
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ id }) => id === "waited")).toEqual([
+                { id: "waited", role: "user", text: "/deploy" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("keeps an event for a message Pi still queues, drops it once a run settles, and bounds the waiting", async () => {
         const { offered, call } = captureCalls();
         try {

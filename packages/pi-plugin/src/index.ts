@@ -1134,6 +1134,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             pairTypedSafely(sessionId, ctx.sessionManager);
             if (sessionId) await typedOffers.get(sessionId);
+            // A host can append a user entry while this checkpoint awaits the early offer.
+            pairTypedSafely(sessionId, ctx.sessionManager);
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
