@@ -535,17 +535,17 @@ async fn a_bindings_held_rows_answer_no_other_binding() {
     assert_eq!(alpha.find("shared", 8).await, (alpha_alone, held));
 }
 
-/// The bound on a held scan counts each row's own 80 bytes (two strings' headers of 24 bytes, an expiry of 16 and
-/// two numbers of 8, on a 64-bit target), its lowered text, which is the summary, a line feed and the empty
-/// rationale, and its id. A scan of exactly the bound is held, and a scan one byte past it is not: each Find
-/// behind it scans. A wrong cache that holds whatever a scan read reads no page under the smaller bound.
+/// The bound on a held scan counts each row's slot of 48 bytes (two ends of 8 bytes, an expiry of 16 and two
+/// numbers of 8, on a 64-bit target), its lowered text, which is the summary, a line feed and the empty rationale,
+/// and its id. A scan of exactly the bound is held, and a scan one byte past it is not: each Find behind it scans.
+/// A wrong cache that holds whatever a scan read reads no page under the smaller bound.
 #[tokio::test]
 async fn a_scan_past_the_byte_bound_is_not_held() {
     let daemon = Daemon::start().await;
     let first = put(&daemon, "ws-alpha", "m1", "DECISION", "alpha beta").await;
     let second = put(&daemon, "ws-alpha", "m2", "DECISION", "gamma").await;
     let text = "alpha beta\n".len() + "gamma\n".len();
-    let bytes = 2 * 80 + text + first.object_id.len() + second.object_id.len();
+    let bytes = 2 * 48 + text + first.object_id.len() + second.object_id.len();
     let answer = found(vec![result(&first, 1)], complete());
 
     let within = Bound::to(&daemon, "ws-alpha", Some(bytes)).await;

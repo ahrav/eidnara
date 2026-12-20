@@ -255,18 +255,28 @@ struct Memory {
 
 /// A row the scan ranks, as every query reads it: the text a query's terms are counted in, the instant its expiry
 /// holds from, and what its result carries. Nothing of it depends on a Find's query, limit or instant, so a
-/// gateway that holds scans keeps it for the Finds behind the one that read it.
-struct Ranked {
+/// binding that holds scans keeps it, in [`RankedRows`], for the Finds behind the one that read it.
+#[derive(Clone, Copy)]
+struct Ranked<'a> {
     /// The row's summary, a line feed and its rationale, lowered as the reference ranking lowers them.
-    lowered: String,
+    lowered: &'a str,
     /// The instant the expiry rule holds from, for a rejected approach whose summary names one.
+    expires_at: Option<u64>,
+    recency: u64,
+    object_id: &'a str,
+    revision: u64,
+}
+
+/// The strings of one row's [`Ranked`], as the scan made them.
+struct RankedRow {
+    lowered: String,
     expires_at: Option<u64>,
     recency: u64,
     object_id: String,
     revision: u64,
 }
 
-impl Ranked {
+impl RankedRow {
     fn of(row: Row) -> Option<Self> {
         if !row.ranks() {
             return None;
@@ -285,11 +295,8 @@ impl Ranked {
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
         object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
-        let mut lowered = text.to_lowercase();
-        lowered.shrink_to_fit();
-        object_id.shrink_to_fit();
         Some(Self {
-            lowered,
+            lowered: text.to_lowercase(),
             expires_at,
             recency: row.object.created_commit_seq,
             object_id,
@@ -297,24 +304,102 @@ impl Ranked {
         })
     }
 
+    fn ranked(&self) -> Ranked<'_> {
+        Ranked {
+            lowered: &self.lowered,
+            expires_at: self.expires_at,
+            recency: self.recency,
+            object_id: &self.object_id,
+            revision: self.revision,
+        }
+    }
+}
+
+impl Ranked<'_> {
     /// The row as a Find received at `unix_ms` keeps it for `terms`: `None` where it has expired by then or holds
     /// no term.
-    fn memory(&self, terms: &[String], unix_ms: u64) -> Option<Memory> {
+    fn memory(self, terms: &[String], unix_ms: u64) -> Option<Memory> {
         if self.expires_at.is_some_and(|at| at <= unix_ms) {
             return None;
         }
-        let matched = matched_in_lowered(terms, &self.lowered);
+        let matched = matched_in_lowered(terms, self.lowered);
         (matched > 0).then(|| Memory {
             matched,
             recency: self.recency,
-            object_id: self.object_id.clone(),
+            object_id: self.object_id.to_owned(),
             revision: self.revision,
         })
     }
+}
 
-    /// The bytes the row takes while it is held: its own, and its two strings' allocations.
+/// Where one row of [`RankedRows`] ends in the two buffers, and its numbers.
+struct Slot {
+    text_end: usize,
+    id_end: usize,
+    expires_at: Option<u64>,
+    recency: u64,
+    revision: u64,
+}
+
+/// The rows a scan ranked, in serving order: their lowered texts end to end in one buffer, their ids in another,
+/// and a slot for each row. A held scan is then three allocations whatever its rows, where a string a row would
+/// leave two allocations a row between the ones each later scan makes and frees.
+#[derive(Default)]
+struct RankedRows {
+    text: String,
+    ids: String,
+    slots: Vec<Slot>,
+}
+
+impl RankedRows {
+    fn push(&mut self, row: Ranked<'_>) {
+        self.text.push_str(row.lowered);
+        self.ids.push_str(row.object_id);
+        self.slots.push(Slot {
+            text_end: self.text.len(),
+            id_end: self.ids.len(),
+            expires_at: row.expires_at,
+            recency: row.recency,
+            revision: row.revision,
+        });
+    }
+
+    /// The bytes the rows hold: each row's text and id, and its slot. While a scan adds rows, a buffer's
+    /// allocation can be up to twice its content; [`RankedRows::fitted`] ends that.
     fn bytes(&self) -> usize {
-        size_of::<Self>() + self.lowered.capacity() + self.object_id.capacity()
+        self.text.len() + self.ids.len() + self.slots.len() * size_of::<Slot>()
+    }
+
+    /// The same rows in allocations of their content's size.
+    fn fitted(mut self) -> Self {
+        self.text.shrink_to_fit();
+        self.ids.shrink_to_fit();
+        self.slots.shrink_to_fit();
+        self
+    }
+
+    /// The buffers with no row in them, for the scan that reads the store again: it fills memory the rows before
+    /// it already took.
+    fn emptied(mut self) -> Self {
+        self.text.clear();
+        self.ids.clear();
+        self.slots.clear();
+        self
+    }
+
+    fn iter(&self) -> impl Iterator<Item = Ranked<'_>> {
+        let (mut text_start, mut id_start) = (0, 0);
+        self.slots.iter().map(move |slot| {
+            let row = Ranked {
+                lowered: &self.text[text_start..slot.text_end],
+                expires_at: slot.expires_at,
+                recency: slot.recency,
+                object_id: &self.ids[id_start..slot.id_end],
+                revision: slot.revision,
+            };
+            (text_start, id_start) = (slot.text_end, slot.id_end);
+            row
+        })
     }
 }
 
@@ -329,14 +414,14 @@ pub(crate) struct Held {
     /// The sequence of the store's latest commit when the scan read its first page.
     snapshot: u64,
     /// The rows the scan ranked, in serving order: the scan bound of them at most.
-    rows: Vec<Ranked>,
+    rows: RankedRows,
     /// Whether the scan met its scan bound behind `rows`.
     bound_met: bool,
 }
 
 /// What a binding holds between Finds: nothing, or the rows of its last whole scan, within a bound on their bytes.
 pub(crate) struct HeldScan {
-    /// The most bytes of [`Ranked::bytes`] the held rows take together.
+    /// The most bytes of [`RankedRows::bytes`] the held rows take.
     max_bytes: usize,
     held: Mutex<Option<Held>>,
 }
@@ -358,30 +443,39 @@ fn held_in(cell: &HeldScan) -> std::sync::MutexGuard<'_, Option<Held>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The held scan of `cell` where the store's tip is still its snapshot, taken out of the cell for the Find that
-/// ranks it. `Ok(None)` where the cell holds none, where the tip has moved, which drops the held scan, and where
-/// the read of the tip got no answer in the budget, which leaves it held.
-async fn standing<D: Daemon>(
+/// What a Find takes out of its binding's cell.
+enum Taken {
+    /// The cell held nothing, or the read of the tip got no answer in the budget, which leaves the scan held.
+    Nothing,
+    /// The store's tip is still the held scan's snapshot: the Find ranks the scan.
+    Standing(Held),
+    /// The tip has moved, which ends the held scan: its buffers, emptied, for the scan that follows.
+    Moved(RankedRows),
+}
+
+/// Takes the held scan out of `cell` and reads the store's tip, with one read that names no row, to say whether
+/// the scan still stands.
+async fn taken<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     cell: &HeldScan,
-) -> Result<Option<Held>, Lost> {
+) -> Result<Taken, Lost> {
     let Some(held) = held_in(cell).take() else {
-        return Ok(None);
+        return Ok(Taken::Nothing);
     };
     let tip = Rows::Objects {
         ids: &[],
         as_of: None,
     };
     match page(daemon, route, budget, tip).await? {
-        Some(tip) if tip.rows.is_empty() && !tip.truncated => {
-            Ok((tip.known_as_of == held.snapshot).then_some(held))
+        Some(tip) if tip.rows.is_empty() && !tip.truncated && tip.known_as_of == held.snapshot => {
+            Ok(Taken::Standing(held))
         }
-        Some(_) => Ok(None),
+        Some(_) => Ok(Taken::Moved(held.rows.emptied())),
         None => {
             *held_in(cell) = Some(held);
-            Ok(None)
+            Ok(Taken::Nothing)
         }
     }
 }
@@ -469,7 +563,7 @@ pub(crate) struct Scans<'a> {
 /// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
 /// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
 ///
-/// With `scans.held`, a search behind a whole scan first reads the store's tip ([`standing`]). Where the tip is the
+/// With `scans.held`, a search behind a whole scan first reads the store's tip ([`taken`]). Where the tip is the
 /// held scan's snapshot, the search ranks the held rows in place of the pages, with the gap `scan_bound` where the
 /// held scan met its bound, and goes on to the keys and the heads as a scan does; that read is its first page, so
 /// a budget that ends before its answer is `unavailable` and one that ends while the held rows are ranked is
@@ -501,28 +595,34 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), decided);
     }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
-    let standing = match held {
-        Some(cell) => match standing(daemon, route, &budget, cell).await {
-            Ok(standing) => standing,
+    let taken = match held {
+        Some(cell) => match taken(daemon, route, &budget, cell).await {
+            Ok(taken) => taken,
             Err(Lost(())) => return (Vec::new(), Coverage::Unavailable),
         },
-        None => None,
+        None => Taken::Nothing,
+    };
+    let (standing, emptied) = match taken {
+        Taken::Standing(held) => (Some(held), None),
+        Taken::Moved(emptied) => (None, Some(emptied)),
+        Taken::Nothing => (None, None),
     };
     let mut kept: Vec<Memory> = Vec::new();
     let (gap, snapshot) = if let (Some(cell), Some(standing)) = (held, standing) {
         // The held rows are ranked a page's rows at a time, as a scan ranks them, and go back to the cell whatever
         // the Find then answers: the deadline says nothing of the rows.
         let mut in_time = true;
-        'held: for rows in standing.rows.chunks(PAGE_ROWS) {
-            for row in rows {
-                if budget.left().is_zero() {
-                    in_time = false;
-                    break 'held;
-                }
-                kept.extend(row.memory(&terms, received.unix_ms));
+        for (position, row) in standing.rows.iter().enumerate() {
+            if budget.left().is_zero() {
+                in_time = false;
+                break;
             }
-            kept = best(limit, kept);
+            kept.extend(row.memory(&terms, received.unix_ms));
+            if (position + 1) % PAGE_ROWS == 0 {
+                kept = best(limit, kept);
+            }
         }
+        kept = best(limit, kept);
         let scanned = (
             standing.bound_met.then_some(Gap::ScanBound),
             standing.snapshot,
@@ -533,8 +633,9 @@ pub(crate) async fn search<D: Daemon>(
         }
         scanned
     } else {
-        // The rows this scan ranks, and their bytes, while a gateway that holds scans can still hold them.
-        let mut ranked: Option<(Vec<Ranked>, usize)> = held.map(|_| (Vec::new(), 0));
+        // The rows this scan ranks, while a binding that holds scans can still hold them. A scan behind a held
+        // scan that the tip ended fills that scan's buffers.
+        let mut ranked: Option<RankedRows> = held.map(|_| emptied.unwrap_or_default());
         let mut memories_read = 0usize;
         let mut cursor: Option<NextPage> = None;
         let mut read_ids: HashSet<String> = HashSet::new();
@@ -579,16 +680,14 @@ pub(crate) async fn search<D: Daemon>(
                     }
                     memories_read += 1;
                 }
-                let Some(row) = Ranked::of(row) else {
+                let Some(row) = RankedRow::of(row) else {
                     continue;
                 };
+                let row = row.ranked();
                 kept.extend(row.memory(&terms, received.unix_ms));
-                ranked = ranked.and_then(|(mut rows, bytes)| {
-                    let bytes = bytes.saturating_add(row.bytes());
-                    (bytes <= held.map_or(0, |cell| cell.max_bytes)).then(|| {
-                        rows.push(row);
-                        (rows, bytes)
-                    })
+                ranked = ranked.and_then(|mut rows| {
+                    rows.push(row);
+                    (rows.bytes() <= held.map_or(0, |cell| cell.max_bytes)).then_some(rows)
                 });
             }
             kept = best(limit, kept);
@@ -608,10 +707,10 @@ pub(crate) async fn search<D: Daemon>(
         };
         // A scan that read to the store's last page or to its scan bound read every row a scan of its snapshot
         // ranks; one that a failed page ended did not, and holds nothing.
-        if let (Some(cell), Some((rows, _)), None | Some(Gap::ScanBound)) = (held, ranked, gap) {
+        if let (Some(cell), Some(rows), None | Some(Gap::ScanBound)) = (held, ranked, gap) {
             *held_in(cell) = Some(Held {
                 snapshot,
-                rows,
+                rows: rows.fitted(),
                 bound_met: gap.is_some(),
             });
         }
