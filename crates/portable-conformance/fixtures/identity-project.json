@@ -1,0 +1,36 @@
+{
+  "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a", "directory": "project", "existing_project": true}},
+    {"workspace": {"name": "c", "directory": "project", "existing_project": true}},
+    {"workspace": {"name": "d", "directory": "absent", "existing_project": true, "unresolved": true}},
+    {"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "alpha project", "rationale": "a memory of the project that both workspaces reach", "writer": "assistant", "lineage": "shared"}},
+    {"bind": {"gateway": "g", "workspace": "c", "principal": "q", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["shared"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "shared"}}},
+    {"bind": {"gateway": "u", "workspace": "d", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "directory_unresolved"}}},
+    {"read": {"gateway": "u", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"workspace": {"name": "e", "directory": "nowhere", "unresolved": true}},
+    {"workspace": {"name": "f", "directory": "second", "existing_project": true}},
+    {"put": {"memory": "own", "workspace": "e", "category": "DECISION", "summary": "alpha project", "rationale": "a memory of a workspace at a directory that does not resolve, with no mapping", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "other-project", "workspace": "f", "category": "DECISION", "summary": "alpha project", "rationale": "a memory of a second project", "writer": "assistant", "lineage": "other-project"}},
+    {"bind": {"gateway": "w", "workspace": "e", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "w", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["own"], "excludes": ["shared", "other-project"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "w", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}},
+    {"bind": {"gateway": "x", "workspace": "f", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "x", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["other-project"], "excludes": ["shared", "own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "x", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "other-project"}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["own", "other-project"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "w", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "w", "source": "memory", "key": {"latest": "other-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "x", "source": "memory", "key": {"latest": "shared"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "x", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

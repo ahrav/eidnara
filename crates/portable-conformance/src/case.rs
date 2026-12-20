@@ -1,0 +1,1406 @@
+//! The case format: one JSON file holds one case, and every file of a directory is read and checked before
+//! any case runs.
+//!
+//! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
+//! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
+//! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use portable_contract::{
+    BindRequest, Candidate, Coverage, FindRequest, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, Operation, ReadRequest, Refusal, SourceReport, decode_request,
+};
+use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+
+use crate::provider::{BIND_FIELDS, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+
+const MAX_WORKSPACE_NAME_BYTES: usize = 200;
+
+pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
+
+/// The source of every memory a case puts.
+pub(crate) const MEMORY_SOURCE: &str = "memory";
+
+/// One case. Its derived `Deserialize` applies neither the once-only rule for members nor the one-form rule;
+/// [`load_cases`] applies both, and [`Case::check`] the rest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    pub name: String,
+    /// A capability the case needs beside those of its calls. A Find or a Read needs its operation on each source
+    /// it asks that the Bind request of its own gateway's binding allows with that operation, unless its line is
+    /// malformed, the case expects the call refused, or the case expects that source `denied`, of this call, of a
+    /// call it equals or of the Find it is a prefix of. A case is not served when the first accepted Bind answer
+    /// of the case does not list each capability it needs; a case that needs none always runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<Needed>,
+    /// The most rows of a binding's memory one Find reads, set through the provider when the case opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_bound: Option<u32>,
+    pub steps: Vec<Step>,
+}
+
+/// A source and an operation that a provider's Bind answer lists in its capabilities.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Needed {
+    pub source: String,
+    pub operation: Operation,
+}
+
+/// One step of a case, run in the file's order: a setup statement, a store state or a call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    Workspace(WorkspaceStatement),
+    Put(PutStatement),
+    Correct(CorrectStatement),
+    Retire(RetireStatement),
+    Store(StoreState),
+    Bind(BindCall),
+    Find(FindCall),
+    Read(ReadCall),
+    Close(CloseCall),
+}
+
+/// A workspace the case's Binds name. `directory` is one path component under the provider's root, and
+/// `existing_project` states that the workspace is the existing project there. With `unresolved`, the provider
+/// leaves the directory absent, so that a mapped Bind of it is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceStatement {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub existing_project: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unresolved: bool,
+}
+
+/// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PutStatement {
+    pub memory: String,
+    pub workspace: String,
+    pub category: String,
+    pub summary: String,
+    pub rationale: String,
+    pub writer: String,
+    pub lineage: String,
+}
+
+/// A correction keeps the memory's key, workspace, category, writer and lineage, gives it new text and a revision
+/// it never held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CorrectStatement {
+    pub memory: String,
+    pub summary: String,
+    pub rationale: String,
+}
+
+/// The retirement of a memory that was put and not retired (`check_refuses_each_case_no_answer_can_meet`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetireStatement {
+    pub memory: String,
+}
+
+/// A Bind on a gateway. The workspace's id, directory and statement come from its workspace statement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BindCall {
+    pub gateway: String,
+    pub workspace: String,
+    pub principal: String,
+    pub host_session: String,
+    pub versions: Vec<u32>,
+    pub sources: Vec<String>,
+    pub operations: Vec<String>,
+    /// Members the line's request object holds besides the request's own fields; none shares a field's name.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Map<String, Value>,
+    pub expect: BindExpect,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BindExpect {
+    /// A handle for one of the request's versions, with the scope the request named. Once an expected
+    /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
+    /// that list and the request's versions.
+    Bound {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<u32>,
+    },
+    /// A refusal with this word; with `unsupported_version`, the answer also lists served versions that share
+    /// none with the request's.
+    Refused(#[serde(deserialize_with = "closed")] Refusal),
+}
+
+/// A Find on a gateway, with the handle of the gateway's binding, or one that names no binding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindCall {
+    pub gateway: String,
+    pub query: String,
+    pub sources: Vec<String>,
+    pub limit: u32,
+    pub deadline_ms: u32,
+    /// Records the host owns. After the case's first accepted Bind, the Find must be answered where the case's
+    /// Bind answers list `candidates` for a source it asks and for each entry's source, and refused elsewhere.
+    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates: Option<Vec<Candidate>>,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Map<String, Value>,
+    /// The call's name, by which a later Find compares its answer with this one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub expect: FindExpect,
+}
+
+/// What a Find's answer holds. Results name memories; an order is expected only between two of them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindExpect {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "closed"
+    )]
+    pub refused: Option<Refusal>,
+    /// How many results the answer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+    /// Memories each found among the memory source's results under its current key and revision.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub includes: Vec<String>,
+    /// Memories none of whose stored keys is among the memory source's result keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excludes: Vec<String>,
+    /// Pairs of memories among the memory source's results, the first ranked ahead of the second.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before: Vec<(String, String)>,
+    /// One report for each requested source, in the request's order, in the contract's own form.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "closed"
+    )]
+    pub sources: Option<Vec<SourceReport>>,
+    /// An earlier Find whose answer this one equals in every field but the request id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equal_to: Option<String>,
+    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix_of: Option<String>,
+}
+
+/// A Read on a gateway of the pair a key reference names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadCall {
+    pub gateway: String,
+    pub source: String,
+    pub key: KeyRef,
+    pub deadline_ms: u32,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub expect: ReadExpect,
+}
+
+/// The key and revision a Read sends: a pair a provider stored for a memory, or a key no provider wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyRef {
+    /// The pair the memory's put returned.
+    First(String),
+    /// The pair its latest put or correction returned.
+    Latest(String),
+    /// The memory's key with a revision that is not its latest: the latest plus one, or `MAX_REVISION - 1` where
+    /// the latest is `MAX_REVISION`.
+    Ahead(String),
+    Unwritten,
+}
+
+/// What a Read's answer holds: a refusal, an outcome word, or the answer of an earlier Read.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadExpect {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "closed"
+    )]
+    pub refused: Option<Refusal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<ReadWord>,
+    /// With `content`, the memory whose latest text and revision the answer holds; with `changed`, the memory
+    /// whose latest key and revision it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equal_to: Option<String>,
+}
+
+/// A Read's outcome word; `content` and `changed` alone name a memory
+/// (`check_refuses_each_find_and_read_expectation_no_answer_can_meet`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadWord {
+    Content,
+    Changed,
+    Missing,
+    Denied,
+    Unavailable,
+}
+
+/// The end of a gateway that a call started and no close ended (`check_refuses_each_case_no_answer_can_meet`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CloseCall {
+    pub gateway: String,
+}
+
+/// Decodes a value of the contract's open types only where it encodes back to the same JSON, so that an unknown
+/// word, a missing word or an unknown field is refused rather than read as its fallback.
+fn closed<'de, D: Deserializer<'de>, T: Serialize + DeserializeOwned>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    let decoded: T = serde_json::from_value(value.clone()).map_err(D::Error::custom)?;
+    match serde_json::to_value(&decoded) {
+        Ok(encoded) if encoded == value => Ok(decoded),
+        _ => Err(D::Error::custom(format!(
+            "{value} is no value the contract defines"
+        ))),
+    }
+}
+
+/// A case file the suite refuses, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaseError {
+    pub file: PathBuf,
+    pub reason: String,
+}
+
+impl fmt::Display for CaseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.file.display(), self.reason)
+    }
+}
+
+impl std::error::Error for CaseError {}
+
+/// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
+/// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
+/// file, or holds an entry other than a `.json` file is refused. `CaseError.file` names `dir` when listing fails
+/// or yields no entries, and names the entry otherwise.
+pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
+    let refuse = |file: &Path, reason: String| CaseError {
+        file: file.to_path_buf(),
+        reason,
+    };
+    let listed: Result<Vec<PathBuf>, _> = std::fs::read_dir(dir).and_then(|entries| {
+        entries
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect()
+    });
+    let mut files = listed.map_err(|error| refuse(dir, error.to_string()))?;
+    files.sort();
+    if files.is_empty() {
+        return Err(refuse(dir, "the directory holds no case file".into()));
+    }
+    let mut names = HashSet::new();
+    let mut cases = Vec::new();
+    for file in files {
+        let case = load_case(&file).map_err(|reason| refuse(&file, reason))?;
+        if !names.insert(case.name.clone()) {
+            let reason = format!("a second case is named {:?}", case.name);
+            return Err(refuse(&file, reason));
+        }
+        cases.push(case);
+    }
+    Ok(cases)
+}
+
+fn load_case(file: &Path) -> Result<Case, String> {
+    if !file.is_file() || file.extension().is_none_or(|extension| extension != "json") {
+        return Err("a case directory holds `.json` files alone".into());
+    }
+    let text = std::fs::read(file).map_err(|error| error.to_string())?;
+    let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
+    let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
+    if serde_json::to_value(&case).ok() != Some(value) {
+        return Err("the file writes a value by position, as an explicit default or null, or a word as an object".into());
+    }
+    case.check()?;
+    Ok(case)
+}
+
+/// A JSON value in which every object names each member once, at every depth.
+struct Unique(Value);
+
+impl<'de> Deserialize<'de> for Unique {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(UniqueVisitor).map(Unique)
+    }
+}
+
+struct UniqueVisitor;
+
+impl<'de> Visitor<'de> for UniqueVisitor {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, value: f64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut values = Vec::new();
+        while let Some(Unique(value)) = seq.next_element()? {
+            values.push(value);
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut members = Map::new();
+        while let Some(name) = map.next_key::<String>()? {
+            let Unique(value) = map.next_value()?;
+            if members.insert(name.clone(), value).is_some() {
+                return Err(A::Error::custom(format!("an object names {name:?} twice")));
+            }
+        }
+        Ok(Value::Object(members))
+    }
+}
+
+/// What a case has declared up to a step.
+#[derive(Clone, Default)]
+struct Declared {
+    workspaces: HashMap<String, WorkspaceStatement>,
+    memories: HashSet<String>,
+    /// How many corrections each corrected memory has had.
+    corrected: HashMap<String, usize>,
+    retired: HashSet<String>,
+    oversized: HashSet<String>,
+    unserved: HashSet<String>,
+    gateways: HashSet<String>,
+    /// What the binding each gateway holds allows.
+    bound: HashMap<String, Grant>,
+    /// Whether each directory a workspace names resolves.
+    directories: HashMap<String, bool>,
+    finds: HashMap<String, bool>,
+    reads: HashMap<String, bool>,
+    /// The calls whose answers equal one another, each class with its calls' expectations together: a Find's
+    /// with the least limit among them, a Read's with the corrections of the memory it names. A call that no
+    /// other equals is a class of its own.
+    equal_finds: Equal<Class<FindExpect, FindCall>>,
+    equal_reads: Equal<Class<ReadExpect, ReadCall>>,
+    /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
+    classed: bool,
+    /// The workspace each memory was put in.
+    homes: HashMap<String, String>,
+    /// Whether a store state has made the store unavailable; nothing in the case restores it.
+    unavailable: bool,
+    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then those
+    /// of its calls.
+    needed: Vec<Needed>,
+}
+
+impl Declared {
+    /// A memory that was put and not retired.
+    fn live(&self, memory: &str) -> Result<(), String> {
+        known(&self.memories, memory)?;
+        if self.retired.contains(memory) {
+            return Err(format!("{memory:?} is retired"));
+        }
+        Ok(())
+    }
+
+    fn served(&self, memory: &str) -> Result<(), String> {
+        self.live(memory)?;
+        if self.unserved.contains(memory) {
+            return Err(format!(
+                "{memory:?} passes a bound of the contract, so no provider serves it"
+            ));
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, memory: &str, summary: &str, rationale: &str) {
+        let within = !self.oversized.contains(memory)
+            && summary.len() <= MAX_TEXT_FIELD_BYTES
+            && rationale.len() <= MAX_TEXT_FIELD_BYTES;
+        if within {
+            self.unserved.remove(memory);
+        } else {
+            self.unserved.insert(memory.to_owned());
+        }
+    }
+
+    /// The binding the call's handle names where it is its own gateway's.
+    fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
+        (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
+        match gateway {
+            Some(gateway) if !self.bound.contains_key(gateway) => Err(undeclared(gateway)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Refuses a memory the binding cannot reach: one put in another workspace, unless both are mapped, since two
+    /// mapped workspaces can name one project.
+    fn reaches(&self, grant: Option<&Grant>, memory: &str) -> Result<(), String> {
+        let (Some(grant), Some(home)) = (grant, self.homes.get(memory)) else {
+            return Ok(());
+        };
+        let mapped = |name: &String| self.workspaces[name].existing_project;
+        if *home != grant.workspace && !(mapped(home) && mapped(&grant.workspace)) {
+            return Err(format!(
+                "{memory:?} lies in another workspace than the binding's"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether a capability the case needs, once a Bind has classed the case, serves the source for the operation.
+    fn serves(&self, source: &str, operation: Operation) -> bool {
+        let needs = |n: &Needed| n.source == source && n.operation == operation;
+        self.classed && self.needed.iter().any(needs)
+    }
+
+    /// Adds to what the case needs the operation of each Find and Read on each source that the Bind request of the
+    /// call's own binding allows. A call adds nothing where its line is malformed or its class of equal answers, as
+    /// the whole case leaves it, expects the refusal; a source adds nothing where that class, or the Find the call
+    /// is a prefix of, expects it denied.
+    fn gather(&mut self) {
+        let off = |reports: &Option<Vec<SourceReport>>| -> Vec<String> {
+            let denied = |report: &&SourceReport| report.coverage == Coverage::Denied;
+            let reports = reports.iter().flatten().filter(denied);
+            reports.map(|report| report.source.clone()).collect()
+        };
+        for class in &self.equal_finds.held {
+            for (call, then) in class.calls.iter().map(|member| &**member) {
+                let longer = call.expect.prefix_of.as_ref();
+                let longer = longer.and_then(|name| self.equal_finds.held(name).ok());
+                let mut denied = off(&class.expect.sources);
+                denied.extend(longer.iter().flat_map(|longer| off(&longer.expect.sources)));
+                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
+                let open = call.reply() != Some(true) && class.expect.refused.is_none();
+                let allowed = |s: &String| grant.is_some_and(|g| g.allows(s, Operation::Find));
+                let used = |source: &&String| open && !denied.contains(source) && allowed(source);
+                for source in call.sources.iter().filter(used).cloned() {
+                    let operation = Operation::Find;
+                    union(&mut self.needed, &[Needed { source, operation }]);
+                }
+            }
+        }
+        for class in &self.equal_reads.held {
+            for (call, then) in class.calls.iter().map(|member| &**member) {
+                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
+                let allowed = grant.is_some_and(|g| g.allows(&call.source, Operation::Read));
+                let denied = class.expect.outcome == Some(ReadWord::Denied);
+                if allowed && !denied && call.reply() == Some(false) {
+                    let (source, operation) = (call.source.clone(), Operation::Read);
+                    union(&mut self.needed, &[Needed { source, operation }]);
+                }
+            }
+        }
+    }
+}
+
+/// The sources and operation words of the Bind that made a binding.
+#[derive(Clone)]
+struct Grant {
+    workspace: String,
+    sources: Vec<String>,
+    operations: Vec<String>,
+}
+
+impl Grant {
+    fn allows(&self, source: &str, operation: Operation) -> bool {
+        self.operations.iter().any(|word| word == operation.word())
+            && self.sources.iter().any(|allowed| allowed == source)
+    }
+}
+
+impl Case {
+    /// Refuses a case whose names, statements or expectations no provider's answers can meet.
+    pub fn check(&self) -> Result<(), String> {
+        self.needs().map(drop)
+    }
+
+    /// Checks the case and returns every capability it needs, the one it names first.
+    pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
+        if self.name.is_empty() {
+            return Err("the case has no name".into());
+        }
+        if self.scan_bound == Some(0) {
+            return Err("a scan bound of 0 reads no row".into());
+        }
+        if serde_json::to_value(self).is_err() {
+            return Err("the case expects a word that the contract never sends".into());
+        }
+        if let Some(needed) = &self.capability
+            && !source_name(&needed.source)
+        {
+            return Err(format!("{:?} is no source name", needed.source));
+        }
+        // The first walk gathers the needs; the second holds each `denied` the case expects against them all.
+        let needed = self.walk(self.capability.iter().cloned().collect())?;
+        self.walk(needed)
+    }
+
+    fn walk(&self, needed: Vec<Needed>) -> Result<Vec<Needed>, String> {
+        let mut declared = Declared {
+            needed,
+            ..Declared::default()
+        };
+        for (index, step) in self.steps.iter().enumerate() {
+            self.check_step(step, &mut declared)
+                .map_err(|reason| format!("step {index}: {reason}"))?;
+        }
+        if self.capability.is_some() && !declared.classed {
+            return Err("the case names a capability and expects no Bind to be accepted".into());
+        }
+        let call = |step: &Step| matches!(step, Step::Bind(_) | Step::Find(_) | Step::Read(_));
+        if !self.steps.iter().any(call) {
+            return Err("the case makes no call".into());
+        }
+        let unchecked = self.steps.iter().find_map(|step| match step {
+            Step::Find(FindCall {
+                name: Some(name), ..
+            }) if !declared.finds[name] => Some(name),
+            Step::Read(ReadCall {
+                name: Some(name), ..
+            }) if !declared.reads[name] => Some(name),
+            _ => None,
+        });
+        if let Some(name) = unchecked {
+            return Err(format!(
+                "{name:?} expects nothing of its answer, and no later call compares with it"
+            ));
+        }
+        declared.gather();
+        Ok(declared.needed)
+    }
+
+    fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
+        match step {
+            Step::Workspace(statement) => {
+                if !(1..=MAX_WORKSPACE_NAME_BYTES).contains(&statement.name.len()) {
+                    return Err("a workspace name holds 1 to 200 bytes".into());
+                }
+                let workspaces = &mut declared.workspaces;
+                if workspaces
+                    .insert(statement.name.clone(), statement.clone())
+                    .is_some()
+                {
+                    return Err(format!("{:?} is declared twice", statement.name));
+                }
+                if let Some(directory) = &statement.directory {
+                    let resolves = !statement.unresolved;
+                    if *declared
+                        .directories
+                        .entry(directory.clone())
+                        .or_insert(resolves)
+                        != resolves
+                    {
+                        return Err(format!("{directory:?} both resolves and does not"));
+                    }
+                }
+                match statement.directory.as_deref() {
+                    None if statement.existing_project || statement.unresolved => {
+                        return Err(
+                            "an existing project or an unresolved one needs a directory".into()
+                        );
+                    }
+                    Some("" | "." | "..") => return Err("a directory is a name".into()),
+                    Some(directory) if directory.len() > MAX_DIRECTORY_NAME_BYTES => {
+                        return Err("a directory name holds at most 255 bytes".into());
+                    }
+                    Some(directory) if directory.contains(['/', '\0']) => {
+                        return Err(format!("{directory:?} is not one path component"));
+                    }
+                    _ => {}
+                }
+            }
+            Step::Put(put) => {
+                if !declared.workspaces.contains_key(&put.workspace) {
+                    return Err(undeclared(&put.workspace));
+                }
+                new_name(&mut declared.memories, &put.memory)?;
+                (declared.homes).insert(put.memory.clone(), put.workspace.clone());
+                if put.category.len() > MAX_TEXT_FIELD_BYTES
+                    || put.writer.len() > MAX_SOURCE_KIND_BYTES
+                    || put.lineage.len() > MAX_LINEAGE_BYTES
+                {
+                    declared.oversized.insert(put.memory.clone());
+                }
+                declared.text(&put.memory, &put.summary, &put.rationale);
+            }
+            Step::Correct(correct) => {
+                declared.live(&correct.memory)?;
+                let corrections = declared.corrected.entry(correct.memory.clone());
+                *corrections.or_default() += 1;
+                declared.text(&correct.memory, &correct.summary, &correct.rationale);
+            }
+            Step::Retire(retire) => {
+                declared.live(&retire.memory)?;
+                declared.retired.insert(retire.memory.clone());
+            }
+            Step::Store(StoreState::Unavailable) => declared.unavailable = true,
+            Step::Store(StoreState::Behind { source }) => {
+                let needed = Needed {
+                    source: source.clone(),
+                    operation: Operation::Find,
+                };
+                if self.capability.as_ref() != Some(&needed) || !declared.classed {
+                    return Err(format!(
+                        "a store behind on {source:?} needs the case to name Find on it and to follow \
+                         the Bind that classes the case"
+                    ));
+                }
+            }
+            Step::Bind(bind) => bind.check(declared)?,
+            Step::Close(close) => {
+                if !declared.gateways.remove(&close.gateway) {
+                    return Err(format!(
+                        "{:?} is no gateway that a call started and no close ended",
+                        close.gateway
+                    ));
+                }
+                declared.bound.remove(&close.gateway);
+            }
+            Step::Find(find) => {
+                extra_ok(&find.extra, &FIND_FIELDS)?;
+                find.expect.check(find, find.limit, declared)?;
+                let equal_to = find.expect.equal_to.as_ref();
+                let class = match equal_to {
+                    Some(earlier) => {
+                        let class = declared.equal_finds.held(earlier)?;
+                        let expect = find.expect.joined(&class.expect)?;
+                        let limit = find.limit.min(class.limit);
+                        Class {
+                            expect,
+                            limit,
+                            ..class.clone()
+                        }
+                    }
+                    None => Class {
+                        expect: find.expect.clone(),
+                        limit: find.limit,
+                        ..Class::default()
+                    },
+                };
+                let held = &class.expect;
+                let ranked = held.before.iter().flat_map(|(a, b)| [a.clone(), b.clone()]);
+                let found: Vec<String> = held.includes.iter().cloned().chain(ranked).collect();
+                let reply = find.reply();
+                for member in &class.calls {
+                    let (call, then) = &**member;
+                    let found_both =
+                        !matches!((call.reply(), reply), (Some(true), _) | (_, Some(true)));
+                    let forced = call.reply() == Some(false) || reply == Some(false);
+                    if clash(&call.reply(), &reply)
+                        || (found_both && forced && call.sources != find.sources)
+                    {
+                        return Err(
+                            "a Find equals an answer its request's form or sources rule out".into(),
+                        );
+                    }
+                    if found
+                        .iter()
+                        .any(|m| then.corrections(m) != declared.corrections(m))
+                    {
+                        return Err(
+                            "a Find equals an answer that found its memory at another revision"
+                                .into(),
+                        );
+                    }
+                    held.as_of(then)
+                        .check(call, class.limit, then)
+                        .map_err(earlier)?;
+                }
+                if equal_to.is_some() {
+                    held.check(find, class.limit, declared)?;
+                }
+                compared(&mut declared.finds, equal_to)?;
+                if let Some(longer) = &find.expect.prefix_of {
+                    declared.equal_finds.held(longer)?;
+                    compared(&mut declared.finds, Some(longer))?;
+                }
+                let empty = find.expect == FindExpect::default();
+                named(&mut declared.finds, find.name.as_ref(), empty)?;
+                let class = class.with(find, declared.snapshot());
+                (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
+                // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
+                for class in &declared.equal_finds.held {
+                    for (call, _) in class.calls.iter().map(|member| &**member) {
+                        if let Some(longer) = &call.expect.prefix_of {
+                            let of = declared.equal_finds.held(longer)?;
+                            class.expect.prefix(call, class.limit, of, longer)?;
+                        }
+                    }
+                }
+                declared.gateways.insert(find.gateway.clone());
+            }
+            Step::Read(read) => {
+                extra_ok(&read.extra, &READ_FIELDS)?;
+                read.expect.check(read, declared)?;
+                let equal_to = read.expect.equal_to.as_ref();
+                let class = match equal_to {
+                    Some(earlier) => {
+                        let class = declared.equal_reads.held(earlier)?;
+                        let expect = read.expect.joined(&class.expect)?;
+                        Class {
+                            expect,
+                            ..class.clone()
+                        }
+                    }
+                    None => Class {
+                        expect: read.expect.clone(),
+                        ..Class::default()
+                    },
+                };
+                let corrections =
+                    |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
+                for member in &class.calls {
+                    let (call, then) = &**member;
+                    if clash(&call.reply(), &read.reply()) {
+                        return Err("a Read equals an answer its request's form rules out".into());
+                    }
+                    if corrections(then) != corrections(declared) {
+                        return Err(
+                            "a Read equals an answer of its memory at another revision".into()
+                        );
+                    }
+                    class.expect.check(call, then).map_err(earlier)?;
+                }
+                if equal_to.is_some() {
+                    class.expect.check(read, declared)?;
+                }
+                compared(&mut declared.reads, equal_to)?;
+                let empty = read.expect == ReadExpect::default();
+                named(&mut declared.reads, read.name.as_ref(), empty)?;
+                let class = class.with(read, declared.snapshot());
+                (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
+                declared.gateways.insert(read.gateway.clone());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl FindCall {
+    /// The call's request line with placeholder ids.
+    fn placeholder(&self) -> Vec<u8> {
+        let request = FindRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            query: self.query.clone(),
+            sources: self.sources.clone(),
+            limit: self.limit,
+            deadline_ms: self.deadline_ms,
+            candidates: self.candidates.clone(),
+        };
+        let extra = self.extra.clone();
+        Sent { request, extra }.line()
+    }
+
+    /// Whether the call's form forces a refusal (`true`) or an answer (`false`); a well-formed Find with candidates
+    /// may meet either.
+    fn reply(&self) -> Option<bool> {
+        match decode_request(&self.placeholder()) {
+            Err(_) => Some(true),
+            Ok(_) if self.candidates.is_some() => None,
+            Ok(_) => Some(false),
+        }
+    }
+}
+
+impl ReadCall {
+    /// The call's request line with placeholder ids.
+    fn placeholder(&self) -> Vec<u8> {
+        let request = ReadRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            source: self.source.clone(),
+            key: "k".into(),
+            revision: 0,
+            deadline_ms: self.deadline_ms,
+        };
+        let extra = self.extra.clone();
+        Sent { request, extra }.line()
+    }
+
+    /// Whether the call's form forces a refusal (`true`) or an answer (`false`).
+    fn reply(&self) -> Option<bool> {
+        Some(decode_request(&self.placeholder()).is_err())
+    }
+}
+
+impl BindCall {
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        let workspace = (declared.workspaces.get(&self.workspace))
+            .ok_or_else(|| undeclared(&self.workspace))?;
+        let mapped = workspace.existing_project;
+        let unresolved = mapped && workspace.unresolved;
+        extra_ok(&self.extra, &BIND_FIELDS)?;
+        // The workspace id the suite sends, and its directory (a root of at most 3,840 bytes and a name of at most
+        // 255) with the statement, are always in range, so the placeholder leaves the directory out.
+        let request = BindRequest {
+            request_id: "r".into(),
+            versions: self.versions.clone(),
+            workspace: format!("case-0-{}", self.workspace),
+            principal: self.principal.clone(),
+            host_session: self.host_session.clone(),
+            sources: self.sources.clone(),
+            operations: self.operations.clone(),
+            directory: None,
+            existing_project: false,
+        };
+        let line = Sent {
+            request,
+            extra: self.extra.clone(),
+        }
+        .line();
+        let malformed = BindExpect::Refused(Refusal::MalformedRequest);
+        if decode_request(&line).is_ok() == (self.expect == malformed) {
+            return Err(
+                "a Bind expects malformed_request exactly when its request is malformed".into(),
+            );
+        }
+        let holds = declared.bound.contains_key(&self.gateway);
+        let gateway = &self.gateway;
+        match self.expect {
+            _ if self.expect == malformed => {}
+            BindExpect::Refused(Refusal::AlreadyBound) if !holds => {
+                return Err(format!(
+                    "{gateway:?} holds no binding, so no Bind on it is refused with already_bound"
+                ));
+            }
+            BindExpect::Refused(Refusal::AlreadyBound) => {}
+            _ if holds => {
+                return Err(format!(
+                    "{gateway:?} holds a binding already, so a Bind on it is refused with already_bound"
+                ));
+            }
+            BindExpect::Bound { .. } if unresolved => {
+                return Err(
+                    "a mapped workspace whose directory does not resolve is never bound".into(),
+                );
+            }
+            BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
+                return Err("directory_unresolved comes before daemon_unreachable".into());
+            }
+            BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
+                return Err("directory_unresolved refuses an unresolved mapped workspace".into());
+            }
+            BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
+                return Err("reserved_path_present refuses an unmapped workspace alone".into());
+            }
+            _ => {}
+        }
+        if let BindExpect::Bound { version } = self.expect {
+            if version.is_some_and(|version| !self.versions.contains(&version)) {
+                return Err("a binding's version is one of the request's".into());
+            }
+            let grant = Grant {
+                workspace: self.workspace.clone(),
+                sources: self.sources.clone(),
+                operations: self.operations.clone(),
+            };
+            declared.bound.insert(self.gateway.clone(), grant);
+            declared.classed = true;
+        }
+        declared.gateways.insert(self.gateway.clone());
+        Ok(())
+    }
+}
+
+impl FindExpect {
+    /// Whether the expectation holds anything that only a found answer can meet.
+    pub(crate) fn expects_results(&self) -> bool {
+        self.count.is_some()
+            || !self.includes.is_empty()
+            || !self.excludes.is_empty()
+            || !self.before.is_empty()
+            || self.sources.is_some()
+            || self.prefix_of.is_some()
+    }
+
+    fn check(&self, find: &FindCall, limit: u32, declared: &Declared) -> Result<(), String> {
+        if self.refused.is_some() && self.expects_results() {
+            return Err("a refused Find holds no results and no sources".into());
+        }
+        let ranked = self
+            .before
+            .iter()
+            .flat_map(|(first, second)| [first, second]);
+        let found: Vec<&String> = self.includes.iter().chain(ranked).collect();
+        for memory in &found {
+            declared.served(memory)?;
+        }
+        for memory in &self.excludes {
+            known(&declared.memories, memory)?;
+        }
+        if let Some(excluded) = self.excludes.iter().find(|memory| found.contains(memory)) {
+            return Err(format!("{excluded:?} is both expected and excluded"));
+        }
+        if self.before.iter().any(|(first, second)| first == second) {
+            return Err("a memory cannot rank ahead of itself".into());
+        }
+        if cyclic(&self.before) {
+            return Err("the expected order holds a cycle".into());
+        }
+        let distinct = found.iter().collect::<HashSet<_>>().len();
+        let fewest = self.count.unwrap_or(distinct);
+        if fewest < distinct || fewest > limit as usize {
+            return Err("the expected results cannot fit the count and the limit".into());
+        }
+        let named = self.sources.iter().flatten().map(|report| &report.source);
+        if self.sources.is_some() && !named.eq(&find.sources) {
+            return Err("the expected reports name the requested sources in order".into());
+        }
+        declared.known_bound(find.handle_of.as_ref())?;
+        let line = find.placeholder();
+        // A provider refuses `candidates` it does not serve, so such a Find may be refused whatever its line.
+        let may_be_refused = find.candidates.is_some();
+        meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
+        let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
+        let allowed =
+            |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
+        for memory in &found {
+            declared.reaches(grant, memory)?;
+        }
+        // A lost store gives the memory source no result; another source or a candidate may give one.
+        let memory_alone = find.sources == [MEMORY_SOURCE] && find.candidates.is_none();
+        if declared.unavailable && (!found.is_empty() || (memory_alone && fewest > 0)) {
+            return Err("a Find of an unavailable store finds no memory".into());
+        }
+        let served = |report: &&SourceReport| declared.serves(&report.source, Operation::Find);
+        let mut stated = self.sources.iter().flatten();
+        if stated.any(|report| {
+            report.coverage == Coverage::Denied && allowed(&report.source) && served(&report)
+        }) {
+            return Err(
+                "a capability the case needs serves this source, so its report is not denied"
+                    .into(),
+            );
+        }
+        let mut reports = self.sources.iter().flatten();
+        if reports
+            .clone()
+            .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
+        {
+            return Err("a source the binding does not allow answers denied".into());
+        }
+        let searches = |report: &SourceReport| {
+            !matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
+        };
+        let searched = match &self.sources {
+            None => find.sources.iter().any(|source| allowed(source)),
+            Some(_) => reports.clone().any(searches),
+        };
+        if !searched && fewest > 0 {
+            return Err("a Find that searches no source answers no results".into());
+        }
+        let memory_searched = allowed(MEMORY_SOURCE)
+            && find.sources.iter().any(|source| source == MEMORY_SOURCE)
+            && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
+        if !found.is_empty() && !memory_searched {
+            return Err("a Find that does not search the memory source finds no memory".into());
+        }
+        Ok(())
+    }
+
+    /// The expectation as a call of an earlier step meets it: a memory put since then is excluded already.
+    fn as_of(&self, then: &Declared) -> FindExpect {
+        let mut expect = self.clone();
+        expect
+            .excludes
+            .retain(|memory| then.memories.contains(memory));
+        expect
+    }
+
+    /// What an answer equal to an earlier Find's meets: this expectation and the earlier one's together.
+    fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
+        let clash = clash(&self.refused, &prior.refused)
+            || clash(&self.count, &prior.count)
+            || clash(&self.sources, &prior.sources);
+        if clash {
+            return Err("a Find expects another answer than the earlier one it equals".into());
+        }
+        let mut joined = self.clone();
+        joined.refused = self.refused.or(prior.refused);
+        joined.count = self.count.or(prior.count);
+        joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
+        union(&mut joined.includes, &prior.includes);
+        union(&mut joined.excludes, &prior.excludes);
+        union(&mut joined.before, &prior.before);
+        Ok(joined)
+    }
+
+    /// Refuses a prefix that no answer can meet against the class of the longer Find it names.
+    fn prefix(
+        &self,
+        find: &FindCall,
+        limit: u32,
+        longer: &Class<FindExpect, FindCall>,
+        name: &String,
+    ) -> Result<(), String> {
+        let named = longer
+            .calls
+            .iter()
+            .find(|member| member.0.name.as_ref() == Some(name));
+        let (call, _) = &**named.expect("a class holds its named calls");
+        let forced = (longer.calls.iter()).any(|member| member.0.reply() == Some(true));
+        let most = longer.limit as usize;
+        let longer = &longer.expect;
+        if call.limit <= find.limit {
+            return Err("prefix_of names a Find with a larger limit".into());
+        }
+        if call.sources != find.sources || longer.refused.is_some() || forced {
+            return Err("a prefix holds the reports of a found answer to the same sources".into());
+        }
+        let ranked = longer.before.iter().flat_map(|(a, b)| [a, b]);
+        let found: HashSet<&String> = longer.includes.iter().chain(ranked).collect();
+        let cut = |count: usize| count.min(find.limit as usize);
+        // The prefix holds the longer answer's count of results, or at least its memories, cut at its own limit,
+        // and no more than the least limit of the longer answer's class.
+        let (count, fewest) = (longer.count.map(cut), cut(found.len()));
+        let off = |count: usize| count < fewest || count > most;
+        let over = count.unwrap_or(fewest) > limit as usize || self.count.is_some_and(off);
+        if over || clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
+            return Err("a prefix expects another answer than the Find it is a prefix of".into());
+        }
+        Ok(())
+    }
+}
+
+impl ReadExpect {
+    fn check(&self, read: &ReadCall, declared: &Declared) -> Result<(), String> {
+        if self.refused.is_some() && self.outcome.is_some() {
+            return Err("a refused Read holds no outcome".into());
+        }
+        if let KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory) = &read.key {
+            known(&declared.memories, memory)?;
+        }
+        match (self.outcome, &self.memory) {
+            (Some(ReadWord::Content), Some(memory)) => {
+                declared.served(memory)?;
+                let current = read.key == KeyRef::Latest(memory.clone())
+                    || (read.key == KeyRef::First(memory.clone())
+                        && !declared.corrected.contains_key(memory));
+                if !current {
+                    return Err("content names the memory read at its latest pair".into());
+                }
+            }
+            // A pair answers `changed` for its own memory only once a correction has moved it on, and a revision
+            // ahead of the latest always does.
+            (Some(ReadWord::Changed), Some(memory)) => {
+                declared.served(memory)?;
+                let moved = read.key == KeyRef::First(memory.clone())
+                    && declared.corrected.contains_key(memory);
+                if !moved && read.key != KeyRef::Ahead(memory.clone()) {
+                    return Err(
+                        "changed names a memory read ahead or a corrected one at its first pair"
+                            .into(),
+                    );
+                }
+            }
+            (Some(ReadWord::Content | ReadWord::Changed), None) | (_, Some(_)) => {
+                return Err("content and changed name a memory, and no other outcome does".into());
+            }
+            _ => {}
+        }
+        declared.known_bound(read.handle_of.as_ref())?;
+        let line = read.placeholder();
+        meetable(&line, self.refused, self.outcome.is_some(), false)?;
+        let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
+        let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
+        if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
+            return Err("a Read the binding does not allow answers denied".into());
+        }
+        let denied = self.outcome == Some(ReadWord::Denied);
+        if denied && allowed && declared.serves(&read.source, Operation::Read) {
+            return Err("a capability the case needs serves this Read, so it is not denied".into());
+        }
+        if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
+            (self.outcome, &self.memory)
+        {
+            declared.reaches(grant, memory)?;
+            if declared.unavailable {
+                return Err(
+                    "a Read of an unavailable store answers neither content nor changed".into(),
+                );
+            }
+        }
+        // The binding allows a Read that expects `missing`, so a Read of the memory source reads the store.
+        let missing = self.outcome == Some(ReadWord::Missing) && read.source == MEMORY_SOURCE;
+        if declared.unavailable && missing {
+            return Err("a key of memory in an unavailable store is not missing".into());
+        }
+        if self.memory.is_some() && read.source != MEMORY_SOURCE {
+            return Err("a Read that names a memory of the case asks the memory source".into());
+        }
+        Ok(())
+    }
+
+    /// What an answer equal to an earlier Read's meets: this expectation and the earlier one's together.
+    fn joined(&self, prior: &ReadExpect) -> Result<ReadExpect, String> {
+        let clash = clash(&self.refused, &prior.refused)
+            || clash(&self.outcome, &prior.outcome)
+            || clash(&self.memory, &prior.memory);
+        if clash {
+            return Err("a Read expects another answer than the earlier one it equals".into());
+        }
+        Ok(ReadExpect {
+            refused: self.refused.or(prior.refused),
+            outcome: self.outcome.or(prior.outcome),
+            memory: self.memory.clone().or_else(|| prior.memory.clone()),
+            equal_to: self.equal_to.clone(),
+        })
+    }
+}
+
+/// Whether both values are stated and differ.
+fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
+    one.is_some() && other.is_some() && one != other
+}
+
+/// Appends each entry of `from` that `into` does not hold yet.
+fn union<T: PartialEq + Clone>(into: &mut Vec<T>, from: &[T]) {
+    for entry in from {
+        if !into.contains(entry) {
+            into.push(entry.clone());
+        }
+    }
+}
+
+/// One class of calls whose answers are equal: what each answer meets, and each call with the case as it stood at
+/// its step, so that a later call's expectation is checked against every earlier request of the class too.
+#[derive(Clone)]
+struct Class<E, C> {
+    expect: E,
+    /// The least limit of the class's Finds.
+    limit: u32,
+    calls: Vec<Rc<(C, Declared)>>,
+}
+
+impl<E: Default, C> Default for Class<E, C> {
+    fn default() -> Self {
+        Self {
+            expect: E::default(),
+            limit: 0,
+            calls: Vec::new(),
+        }
+    }
+}
+
+impl<E, C: Clone> Class<E, C> {
+    fn with(mut self, call: &C, then: Declared) -> Self {
+        self.calls.push(Rc::new((call.clone(), then)));
+        self
+    }
+}
+
+fn earlier(reason: String) -> String {
+    format!("an earlier call it equals: {reason}")
+}
+
+impl Declared {
+    /// How many corrections the memory has had.
+    fn corrections(&self, memory: &str) -> usize {
+        self.corrected.get(memory).map_or(0, |n| *n)
+    }
+
+    /// The case as it stands, without its classes of equal calls.
+    fn snapshot(&mut self) -> Declared {
+        let finds = std::mem::take(&mut self.equal_finds);
+        let reads = std::mem::take(&mut self.equal_reads);
+        let then = self.clone();
+        (self.equal_finds, self.equal_reads) = (finds, reads);
+        then
+    }
+}
+
+/// Named calls whose answers equal one another, in classes; each class holds its calls' expectations together.
+#[derive(Clone, Default)]
+struct Equal<E> {
+    class: HashMap<String, usize>,
+    held: Vec<E>,
+}
+
+impl<E> Equal<E> {
+    /// What the answer of the named call's class meets.
+    fn held(&self, name: &String) -> Result<&E, String> {
+        let class = self.class.get(name).ok_or_else(|| undeclared(name))?;
+        Ok(&self.held[*class])
+    }
+
+    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own.
+    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) {
+        let class = equal_to.map_or(self.held.len(), |earlier| self.class[earlier]);
+        match self.held.get_mut(class) {
+            Some(kept) => *kept = held,
+            None => self.held.push(held),
+        }
+        if let Some(name) = name {
+            self.class.insert(name.clone(), class);
+        }
+    }
+}
+
+/// A call's line, with placeholder ids, that the contract's decoding refuses can meet a refusal alone; one it
+/// accepts can meet no refusal, unless the provider may refuse it for its capabilities.
+fn meetable(
+    line: &[u8],
+    refused: Option<Refusal>,
+    answered: bool,
+    may_be_refused: bool,
+) -> Result<(), String> {
+    if refused.is_some_and(|refusal| refusal != Refusal::MalformedRequest) {
+        return Err("Find and Read refuse with malformed_request alone".into());
+    }
+    match (decode_request(line).is_ok(), refused) {
+        (false, None) if answered => {
+            Err("the call's request is malformed, so it is refused".into())
+        }
+        (true, Some(_)) if !may_be_refused => Err("the call's request is well formed".into()),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn source_name(source: &str) -> bool {
+    let request = ReadRequest {
+        request_id: "r".into(),
+        handle: "h".into(),
+        source: source.to_owned(),
+        key: "k".into(),
+        revision: 0,
+        deadline_ms: 1,
+    };
+    let line = Sent {
+        request,
+        extra: Map::new(),
+    }
+    .line();
+    decode_request(&line).is_ok()
+}
+
+/// Each pair ranks its first memory ahead of its second.
+fn cyclic(pairs: &[(String, String)]) -> bool {
+    let mut left: Vec<&(String, String)> = pairs.iter().collect();
+    while !left.is_empty() {
+        let behind: HashSet<&String> = left.iter().map(|(_, second)| second).collect();
+        let before = left.len();
+        left.retain(|(first, _)| behind.contains(first));
+        if left.len() == before {
+            return true;
+        }
+    }
+    false
+}
+
+fn new_name(names: &mut HashSet<String>, name: &str) -> Result<(), String> {
+    if names.insert(name.to_owned()) {
+        Ok(())
+    } else {
+        Err(format!("{name:?} is declared twice"))
+    }
+}
+
+/// Declares a call's name; an unnamed call must expect something of its answer.
+fn named(
+    names: &mut HashMap<String, bool>,
+    name: Option<&String>,
+    empty: bool,
+) -> Result<(), String> {
+    match name {
+        Some(name) if names.contains_key(name) => Err(format!("{name:?} is declared twice")),
+        Some(name) => {
+            names.insert(name.clone(), !empty);
+            Ok(())
+        }
+        None if empty => Err("an unnamed call expects nothing of its answer".into()),
+        None => Ok(()),
+    }
+}
+
+fn compared(names: &mut HashMap<String, bool>, name: Option<&String>) -> Result<(), String> {
+    if let Some(name) = name {
+        *names.get_mut(name).ok_or_else(|| undeclared(name))? = true;
+    }
+    Ok(())
+}
+
+fn known(names: &HashSet<String>, name: &str) -> Result<(), String> {
+    if names.contains(name) {
+        Ok(())
+    } else {
+        Err(undeclared(name))
+    }
+}
+
+fn undeclared(name: &str) -> String {
+    format!("{name:?} is not declared before this step")
+}
+
+fn extra_ok(extra: &Map<String, Value>, fields: &[&str]) -> Result<(), String> {
+    match extra
+        .keys()
+        .find(|member| fields.contains(&member.as_str()))
+    {
+        Some(member) => Err(format!(
+            "{member:?} is a field of the request, not an extra member"
+        )),
+        None => Ok(()),
+    }
+}

@@ -196,6 +196,17 @@ pub struct DependentObservationQuery<'a> {
     pub scope_id: Option<&'a str>,
 }
 
+/// The predecessor ids [`Envelope::supersession_predecessors`] returns for
+/// one invalidating commit when the row allowance covers every linked row, or
+/// `RowsSpent` when it does not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SupersessionPredecessors {
+    /// Every predecessor id that matches the invalidating commit.
+    Read(Vec<String>),
+    /// The row allowance ran out before the read ended.
+    RowsSpent,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -537,6 +548,40 @@ impl Envelope<'_> {
     /// that follows it observe one state.
     pub fn object_state(&self, object_id: &str) -> Result<Option<ObjectState>, KernelError> {
         load_object_state(self.tx, object_id)
+    }
+
+    /// The ids of the objects whose supersession link names `object_id` and
+    /// whose invalidating commit is `invalidated_commit_seq`. The read spends
+    /// one unit of `rows` per linked row it examines for a commit match, rows
+    /// invalidated at another commit among them, and returns
+    /// [`SupersessionPredecessors::RowsSpent`] at the first linked row it
+    /// meets with `rows` at zero.
+    pub fn supersession_predecessors(
+        &self,
+        object_id: &str,
+        invalidated_commit_seq: i64,
+        rows: &mut usize,
+    ) -> Result<SupersessionPredecessors, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT object_id,invalidated_commit_seq
+                   FROM object_registry INDEXED BY idx_objects_superseded_fk
+                  WHERE superseded_by=?1",
+            )
+            .map_err(map_sqlite)?;
+        let mut linked = statement.query([object_id]).map_err(map_sqlite)?;
+        let mut predecessors = Vec::new();
+        while let Some(row) = linked.next().map_err(map_sqlite)? {
+            let Some(left) = rows.checked_sub(1) else {
+                return Ok(SupersessionPredecessors::RowsSpent);
+            };
+            *rows = left;
+            if row.get::<_, Option<i64>>(1).map_err(map_sqlite)? == Some(invalidated_commit_seq) {
+                predecessors.push(row.get::<_, String>(0).map_err(map_sqlite)?);
+            }
+        }
+        Ok(SupersessionPredecessors::Read(predecessors))
     }
 
     /// Whether the evidence row `evidence_id` is live and cited by a live row

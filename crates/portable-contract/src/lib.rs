@@ -1,6 +1,6 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
-//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
 //! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
 //! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
@@ -10,11 +10,23 @@
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
 //! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
 //! of the version never sends it. A release of this crate that adds a public field raises the minor version;
-//! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible.
+//! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
+//! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
+//! caller; a release that adds a variant raises the minor version too.
+//!
+//! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
+//! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is outside the contract, since
+//! scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
+//! `tests/fixtures/plugin-parity.json`, whose vectors the plugins' search runs too. In this tree the crate's own
+//! tests call them; the gateway calls neither, and the conformance crate's test stub and the TypeScript plugins
+//! rank with their own code.
 
 #![forbid(unsafe_code)]
 
 mod answer;
+mod client;
+mod expiry;
+mod rank;
 mod request;
 
 pub use answer::{
@@ -22,6 +34,9 @@ pub use answer::{
     FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
     ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
+pub use client::{BindReply, Canceller, Client, Reply};
+pub use expiry::{REJECTED_APPROACH, expired};
+pub use rank::{Counted, RankEntry, matched_terms, query_terms, rank, rank_counted};
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
 };
@@ -88,8 +103,8 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
 /// The client answers a pending Find or Read `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
-/// milliseconds of an elapsed clock that setting the date does not move, from when it wrote the line, and drops a
-/// later answer.
+/// milliseconds of an elapsed clock that setting the date does not move, from when it hands the line to its
+/// writer, and drops a later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.

@@ -922,8 +922,11 @@ must remain available for retry. Limits are 1,024 pending sources per project
 and 8,192 overall.
 
 A connected harness requests work with the common envelope and
-`method: "memory.capture.next"`; optional `model` supplies the current native model when no history-summarizer model chain is configured.
-Pi omits `model` when the session's model is a Pi virtual model, so with no chain the host issues no extraction lease to that session. The host reserves
+`method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
+identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
+reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
+issues no lease, and a call that finds a source waiting answers `pending`.
+Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
 Each call reads two windows of the pair's ripe sources, oldest first: at
@@ -932,7 +935,7 @@ bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
 extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
-extraction window is issued when the call holds the reservation, a model is
+extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
 window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
 
@@ -1209,8 +1212,8 @@ host's own model execution, as a background run of the daemon. The run
 belongs to the daemon: it goes on after the calling harness exits, and
 daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
-first entry of the configured model chain, or else the call's `model`; a call
-with no model known starts none. Each model call asks about up to 40 of the
+first entry of the configured model chain; a call on a route with an empty
+chain starts none. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a
@@ -3472,6 +3475,63 @@ every two seconds for the project its session is open on, and a session that lea
 a Pi whose registry lacks that surface or that credential, and the OpenCode
 harness, make no call.
 
+### 7.12 `kernel.chain`
+
+`kernel.chain` is a read-only method on the Context route. It answers, for the
+route's bound project alone, which correction chain each named object belongs
+to, and appends nothing to the Kernel's commit log. It rides on the kernel
+routes' shared envelope, which this document does not define: its request keys
+and the `state` member of every answer are defined in
+`crates/daemon/src/kernel_routes/mod.rs` and `kernel_routes/state.rs`.
+
+Beside the envelope's keys the body has one member, `ids`, an array of 1 to 64
+strings, each an object id. A body without `ids`, with an `ids` that is not an
+array of strings, with no id or more than 64, or with any other member is
+refused with `invalid_params`. The route's state is answered before the body is
+read: a `project_root` the binding does not accept answers the kernel routes'
+`invalid`/`project_mismatch` state, and an unready Kernel `unavailable`.
+
+An available Kernel answers `chains`, one entry for each position of `ids` in
+request order, so a repeated id is answered at each of its positions. For the
+`ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
+
+```json
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+```
+
+| Entry | Meaning |
+| --- | --- |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}` | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. |
+| `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
+
+`head_id` is the object that the supersession links from the named id lead to
+and that has no link of its own, `head_revision` its `source_revision`, and
+`head_live` whether no commit has invalidated it: a retired head resolves with
+`head_live: false`. Whether a read surface serves the head is `kernel.read`'s
+to answer. `first_id` is where the walk back from the named id ends: it steps
+back while the commit that created the current object superseded exactly one
+object into it. So an object and the successor that alone corrected it resolve
+to the same entry, an object made by merging several is a first id of its own,
+and an object folded into an existing one by a later commit keeps its own
+`first_id` and leaves the other's as it was. `head_first_id` is where the same
+walk from the head ends, and differs from `first_id` only where the way to the
+head crosses such a merge or fold. A later commit can change the head members
+or the entry's state, never the `first_id` of an entry that resolves.
+
+A walk (to the head, back from the named id, or back from a head that is not
+the named id) takes at most 65,536 hops; an id whose walk needs more answers
+`unresolved`, which settles its entry alone. The walks of one request read at
+most 262,144 registry rows, and the JSON encoding of its `resolved` entries
+takes at most 8,388,608 bytes, one eighth of the body maximum of Section 6.3.
+The entry that passes either bound, and each later id of the bound project,
+answers `unresolved`; a later id that fails its scope test, as `never-written`
+above, still answers `absent`, since each id's scope test comes before its
+walks. A repeated id spends the bounds at each position: above, the second
+`chain-l-1025` meets a spent row total. A Kernel read that fails on any id
+fails the request: the answer is that failure's state alone, with no `chains`
+member.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness
@@ -3844,7 +3904,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
 
 ## 18. Provenance ledger
 

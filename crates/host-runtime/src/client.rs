@@ -350,6 +350,16 @@ impl Client {
     ///
     /// Discovery validates one descriptor-anchored snapshot before any dial.
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, ClientError> {
+        Self::connect_accepting(path, |_| true).await
+    }
+
+    /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
+    /// nothing, failing with `discovery_rejected`, where it does not. `accept` judges the one snapshot the dial then
+    /// uses, and it runs only behind a discovery that succeeded within the handshake deadline.
+    pub async fn connect_accepting(
+        path: impl AsRef<Path>,
+        accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
+    ) -> Result<Self, ClientError> {
         // The deadline starts before discovery, not after it. §11.2 spends one
         // 2-second budget on discovery, setup-socket authentication, and ring attachment
         // together, so starting the clock after the snapshot would give a
@@ -392,6 +402,12 @@ impl Client {
             };
             ClientError::new(code, "secure discovery failed")
         })?;
+        if !accept(&info) {
+            return Err(ClientError::new(
+                "discovery_rejected",
+                "the discovered publication was not accepted",
+            ));
+        }
         Self::connect_info(info, deadline).await
     }
 
@@ -480,6 +496,12 @@ impl Client {
             bridge: Mutex::new(BridgeJoin::Thread(bridge)),
             bridge_wake,
         });
+        // The owner exists before the tasks: until the `Ok` return hands it
+        // over, every way out of this function, a drop at either slot await
+        // among them, drops `client`, whose `Drop` retires the generation.
+        let client = Self {
+            inner: Arc::clone(&inner),
+        };
         let writer_inner = Arc::clone(&inner);
         let writer = tokio::spawn(async move {
             writer_loop(writer_inner, ring_tx, data_rx, control_rx).await;
@@ -503,7 +525,7 @@ impl Client {
                 "connection retired during setup",
             ));
         }
-        Ok(Self { inner })
+        Ok(client)
     }
 
     /// Authentication verifies the daemon ID against secure discovery and the proof transcript.

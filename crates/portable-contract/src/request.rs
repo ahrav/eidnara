@@ -178,7 +178,7 @@ impl Request {
         }
     }
 
-    fn in_range(&self) -> bool {
+    pub(crate) fn in_range(&self) -> bool {
         bytes_within(self.request_id(), REQUEST_ID_BYTES)
             && match self {
                 Self::Bind(bind) => bind.in_range(),

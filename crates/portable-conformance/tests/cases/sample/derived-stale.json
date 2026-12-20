@@ -1,0 +1,14 @@
+{
+  "name": "a source served from derived state answers stale while it is behind",
+  "capability": {"source": "derived", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "alpha", "rationale": "a memory the derived state copies", "writer": "agent:pi", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"put": {"memory": "late", "workspace": "a", "category": "DECISION", "summary": "alpha", "rationale": "a memory written after the derived state fell behind", "writer": "assistant", "lineage": "late"}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}}
+  ]
+}

@@ -282,9 +282,10 @@ impl HandlerCore {
         {
             return respond(json!({"state":"pending"}));
         }
-        let primary = match request.get("model") {
+        // The handler uses the request's `model` only for format validation.
+        let _model = match request.get("model") {
             None => None,
-            Some(Value::String(model)) if valid_capture_model(model) => Some(model.clone()),
+            Some(Value::String(model)) if valid_capture_model(model) => Some(model.as_str()),
             _ => return invalid_params_error("capture model must be a provider/model string"),
         };
         let Some(store) = self.store() else {
@@ -338,7 +339,7 @@ impl HandlerCore {
         // records its own dispatch during the claim and keeps it.
         kernel_routes::blocking(move || {
             let mut guard = guard;
-            let (plan, prompt) = match work.claim(primary.as_deref(), compact_references) {
+            let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
                 NextStep::Done(outcome) => return outcome,
             };
@@ -726,8 +727,8 @@ impl CaptureWork {
         capture_project(&self.binding)
     }
 
-    fn claim(&self, primary: Option<&str>, compact_references: bool) -> NextStep {
-        match self.next_native_plan(primary, compact_references) {
+    fn claim(&self, compact_references: bool) -> NextStep {
+        match self.next_native_plan(compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -735,7 +736,7 @@ impl CaptureWork {
                     // of the project's lasting rows: the queue is drained.
                     let drained = status.pending == 0;
                     if drained {
-                        self.judge_drained(primary);
+                        self.judge_drained();
                     }
                     respond(json!({"state":if drained { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed}))
@@ -922,7 +923,6 @@ impl CaptureWork {
 
     fn next_native_plan(
         &self,
-        primary: Option<&str>,
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
@@ -973,11 +973,10 @@ impl CaptureWork {
         if unprepared.is_empty() {
             return Ok(None);
         }
-        let models = if self.models.is_empty() {
-            primary.map(str::to_owned).into_iter().collect()
-        } else {
-            self.models.clone()
-        };
+        // Only the configured summarizer chain reads captured text. An empty
+        // chain leaves unprepared sources queued. `claim` reports `pending`
+        // when the store reports pending work.
+        let models = &self.models;
         if models.is_empty() {
             return Ok(None);
         }
