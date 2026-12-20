@@ -668,7 +668,6 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 /// K10: a key whose chain holds 1,026 links, past the lookup's earlier bound of 1,024 hops, answers `changed` with
 /// the head's revision, and the pair it names answers content.
 #[tokio::test]
-#[ignore = "waits for kernel.chain's hop bound of 65,536; at 1,024 hops the lookup answers unresolved"]
 async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     let daemon = Daemon::start().await;
     let links = 1026;
@@ -692,4 +691,70 @@ async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["revision"], head_revision);
     gateway.close().await;
+}
+
+/// K10, IS2: with the binding, the store and the deadline fixed, a key of the binding's memory whose chain passes
+/// the lookup's bound of 65,536 hops answers `unavailable` for a visible head and for a hidden head alike, and that
+/// key read from another workspace answers `missing`, equal in every field to a key never written. `bound-0` to
+/// `bound-65537` are written first and each but the last is then folded into the next, so `bound-0` walks 65,537
+/// hops to the head and `bound-1` one hop fewer: `bound-1` resolves, and answers `changed` naming the head while
+/// the head is served and `missing` once it is rejected, which shows the bound alone makes the other answer.
+#[tokio::test]
+async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let last: u64 = 65_537;
+    let id = |index: u64| format!("bound-{index}");
+    let text = "a link of a chain past the bound";
+    let indexes: Vec<u64> = (0..=last).collect();
+    for (batch, links) in indexes.chunks(256).enumerate() {
+        let rows = (links.iter())
+            .map(|&index| insert(&id(index), text, index + 1, json!({})))
+            .collect();
+        let key = format!("bound-rows-{batch}");
+        daemon.commit(alpha, &key, rows).await;
+    }
+    for (batch, links) in indexes[1..].chunks(256).enumerate() {
+        let folds = (links.iter())
+            .map(|&index| supersede(&id(index - 1), &id(index), text, index + 1))
+            .collect();
+        let key = format!("bound-folds-{batch}");
+        daemon.commit(alpha, &key, folds).await;
+    }
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    let (beta, beta_handle) = bound(&daemon, "ws-beta").await;
+    let head = id(last);
+    let unavailable = json!({"request_id": "r-1", "outcome": "unavailable"});
+    let inside = read_at(&gateway, &handle, &id(1), 1).await;
+    assert_eq!(inside, changed(&head, last + 1), "65,536 hops resolve");
+    let content = read_at(&gateway, &handle, &head, last + 1).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    let visible = read_at(&gateway, &handle, &id(0), 1).await;
+    assert_eq!(visible, unavailable, "past the bound, a visible head");
+    let unwritten = read_at(&beta, &beta_handle, "never-written", 1).await;
+    assert_eq!(unwritten, missing());
+    let foreign = read_at(&beta, &beta_handle, &id(0), 1).await;
+    assert_eq!(
+        foreign, unwritten,
+        "another workspace's key, past the bound"
+    );
+
+    let rejected = daemon
+        .commit(alpha, "bound-reject", vec![reject(&head)])
+        .await;
+    assert_eq!(
+        rejected["dispositions"][0]["disposition"], "rejected",
+        "{rejected}"
+    );
+    let inside = read_at(&gateway, &handle, &id(1), 1).await;
+    assert_eq!(inside, missing(), "inside the bound, the hidden head");
+    let hidden = read_at(&gateway, &handle, &id(0), 1).await;
+    assert_eq!(hidden, unavailable, "past the bound, a hidden head");
+    let foreign = read_at(&beta, &beta_handle, &id(0), 1).await;
+    assert_eq!(
+        foreign, unwritten,
+        "another workspace's key, its head hidden"
+    );
+    gateway.close().await;
+    beta.close().await;
 }
