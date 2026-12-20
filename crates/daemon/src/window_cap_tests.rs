@@ -956,3 +956,319 @@ mod request_loop {
         unchanged(&store, &[format!("call-row-{edited}")]);
     }
 }
+
+/// Each round of the cancel-race tests below makes a parked history_summarizer task's cancel and
+/// its blocked step ready before the task's next poll on the runtime's one thread; the task is a
+/// firing or a reattach. A select that picked between them at random would take the blocked step
+/// in about half the rounds, so twelve rounds show such a select in all but 1 of 4,096 runs.
+const CANCEL_RACE_ROUNDS: usize = 12;
+
+/// Cancels the session's history_summarizer firing or reattach and releases `gate` in one turn of
+/// the current-thread runtime: this function has no await, so the task cannot be polled between
+/// the two.
+fn cancel_and_release(handler: &Handler, producer: &ProducerState, gate: &AtomicBool) {
+    handler.cancel_history_summarizer_work("ses");
+    gate.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+}
+
+/// The cancel token of the session's live reattach, so a test can check that its cancel reached
+/// the task it waits on. Fails when no reattach holds the session's latch.
+fn live_reattach_token(handler: &Handler) -> CancellationToken {
+    handler
+        .reattaching_sessions
+        .lock()
+        .unwrap()
+        .get("ses")
+        .expect("a reattach holds the session's latch")
+        .clone()
+}
+
+/// Waits until the session's live firing entry is gone, and fails after the wait budget.
+async fn wait_for_the_cancelled_firing_to_end(handler: &Handler, round: usize) {
+    let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+    while handler
+        .live_history_summarizer_sessions
+        .lock()
+        .unwrap()
+        .contains_key("ses")
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "round {round}: the cancelled firing did not end"
+        );
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+    }
+}
+
+/// The fallback chain is parked on the first attempt's close when the firing is cancelled and
+/// the close is released. The fallback model never starts, and the stored summarizer state is
+/// the one the rejected attempt left.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_further_run() {
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(
+            history_summarizer_output(1, 10, "rejected arc").replace(
+                r#"episode_type="feature""#,
+                &format!(r#"episode_type="{}""#, memory_store::ARCHIVE_EPISODE_TYPE),
+            ),
+        );
+        producer.block_close_attempt.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["test/model".to_string(), "test/fallback".to_string()],
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let first = pass(&handler, &window(WINDOW_CAP_BLOCKS as u64 + 100)).await;
+        assert_eq!(
+            first["history_summarizer"]["reason"], "window_cap",
+            "{first}"
+        );
+        wait_for_count(&producer.close_attempts, 1).await;
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        let rejected = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(rejected.state, HistorySummarizerPhase::Idle);
+
+        cancel_and_release(&handler, &producer, &producer.block_close_attempt);
+
+        wait_for_the_cancelled_firing_to_end(&handler, round).await;
+        assert_eq!(
+            producer.starts.load(Ordering::SeqCst),
+            1,
+            "round {round}: a cancelled firing started the fallback model"
+        );
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_summarizer,
+            rejected,
+            "round {round}"
+        );
+    }
+}
+
+/// The producer's connect is parked, with a failure queued, when the firing is cancelled and the
+/// connect is released. The connect never returns its failure, and the stored summarizer state is
+/// the one the firing found.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_polled_with_its_cancel_and_its_connect_ready_records_no_connect_failure() {
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.connect_errors.lock().unwrap().push_back(
+            HistorySummarizerProducerError::Protocol("connection refused".to_string()),
+        );
+        producer.block_connect.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let first = pass(&handler, &window(WINDOW_CAP_BLOCKS as u64 + 100)).await;
+        assert_eq!(
+            first["history_summarizer"]["reason"], "window_cap",
+            "{first}"
+        );
+        wait_for_count(&producer.connects, 1).await;
+        let connecting = store.load("ses").unwrap();
+        assert!(connecting.row_version.is_some());
+
+        cancel_and_release(&handler, &producer, &producer.block_connect);
+
+        wait_for_the_cancelled_firing_to_end(&handler, round).await;
+        assert_eq!(
+            producer.connect_errors.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled firing took its connect's result"
+        );
+        let after = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(
+            after.counters.connect_failed, 0,
+            "round {round}: a cancelled firing recorded its connect failure"
+        );
+        assert_eq!(after, connecting.meta.history_summarizer, "round {round}");
+    }
+}
+
+/// The reattach is parked on the producer's output when the session is deleted, its work is
+/// cancelled and the output is released, in that order and with no await between them, as the
+/// delete path commits before it cancels. The reattach never takes the output, and no row of the
+/// deleted session is written.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_polled_with_its_cancel_and_its_output_ready_writes_no_row_of_a_deleted_session()
+{
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer
+            .outputs
+            .lock()
+            .unwrap()
+            .push_back(history_summarizer_output(1, 3, "cancelled reattach"));
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"], "reattaching",
+            "{response}"
+        );
+        wait_for_count(&producer.await_outputs, 1).await;
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_summarizer.state,
+            HistorySummarizerPhase::AwaitingProducer
+        );
+
+        let token = live_reattach_token(&handler);
+
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        cancel_and_release(&handler, &producer, &producer.block_output);
+
+        assert!(token.is_cancelled(), "round {round}");
+        wait_for_reattach_to_finish(&handler).await;
+        assert_eq!(
+            producer.outputs.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled reattach took the producer's output"
+        );
+        let after = store.load("ses").unwrap();
+        assert_eq!(
+            after.row_version, None,
+            "round {round}: a cancelled reattach wrote a row of the deleted session: {:?}",
+            after.meta.history_summarizer
+        );
+    }
+}
+
+/// The reattach's connect is parked, with a failure queued, when its work is cancelled and the
+/// connect is released. The connect never returns its failure, and the stored session is the one
+/// the cancel found. Today's callers archive or delete the row before they cancel, and the failure
+/// recorder would then count nothing; the test holds the cancel's own contract, that a cancelled
+/// reattach takes no result of its connect.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_polled_with_its_cancel_and_its_connect_ready_records_no_connect_failure() {
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.connect_errors.lock().unwrap().push_back(
+            HistorySummarizerProducerError::Protocol("connection refused".to_string()),
+        );
+        producer.block_connect.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"], "reattaching",
+            "{response}"
+        );
+        wait_for_count(&producer.connects, 1).await;
+        let connecting = store.load("ses").unwrap();
+        let token = live_reattach_token(&handler);
+
+        cancel_and_release(&handler, &producer, &producer.block_connect);
+
+        assert!(token.is_cancelled(), "round {round}");
+        wait_for_reattach_to_finish(&handler).await;
+        assert_eq!(
+            producer.connect_errors.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled reattach took its connect's result"
+        );
+        let after = store.load("ses").unwrap();
+        assert_eq!(
+            after.meta.history_summarizer.counters.connect_failed, 0,
+            "round {round}: a cancelled reattach recorded its connect failure"
+        );
+        assert_eq!(after.meta, connecting.meta, "round {round}");
+        assert_eq!(after.row_version, connecting.row_version, "round {round}");
+    }
+}
+
+/// A reattach is spawned and not yet polled when its session is deleted, a new row of the same id
+/// is stored with a firing in flight (no task runs for it), and the old reattach's work is
+/// cancelled, with no await between them on the current-thread runtime. The old reattach ends at
+/// its first poll: the replacement row and its version are the ones the cancel found, which
+/// restart recovery would have abandoned. Each phase takes one of the two spawned arms of
+/// `maybe_spawn_reattach`; neither arm connects a producer for a `Firing` row, so the connect
+/// count is a side check.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_untouched() {
+    for (phase, spawned_label) in [
+        (HistorySummarizerPhase::AwaitingProducer, "reattaching"),
+        (HistorySummarizerPhase::Firing, "recovering"),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, phase.clone());
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+        let spawned = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            now_ms(),
+        );
+        assert_eq!(spawned, Some(spawned_label), "{phase:?}");
+        let token = live_reattach_token(&handler);
+
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Firing);
+        let replacement = store.load("ses").unwrap();
+        handler.cancel_history_summarizer_work("ses");
+
+        assert!(token.is_cancelled(), "{phase:?}");
+        wait_for_reattach_to_finish(&handler).await;
+        let after = store.load("ses").unwrap();
+        assert_eq!(after.meta, replacement.meta, "{phase:?}");
+        assert_eq!(after.row_version, replacement.row_version, "{phase:?}");
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{phase:?}");
+    }
+}
+
+/// A parked reattach whose session is deleted ends on its cancel alone: the producer's gate stays
+/// closed and nothing wakes the task but the cancel. Once for the parked connect and once for the
+/// parked output.
+#[tokio::test(flavor = "current_thread")]
+async fn a_parked_reattach_ends_on_its_cancel_alone() {
+    for parked_on_output in [false, true] {
+        let producer = Arc::new(ProducerState::default());
+        let (gate, reached) = if parked_on_output {
+            (&producer.block_output, &producer.await_outputs)
+        } else {
+            (&producer.block_connect, &producer.connects)
+        };
+        gate.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"], "reattaching",
+            "{response}"
+        );
+        wait_for_count(reached, 1).await;
+        let token = live_reattach_token(&handler);
+
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        handler.cancel_history_summarizer_work("ses");
+
+        assert!(token.is_cancelled());
+        wait_for_reattach_to_finish(&handler).await;
+        assert!(gate.load(Ordering::SeqCst), "output: {parked_on_output}");
+        assert_eq!(store.load("ses").unwrap().row_version, None);
+    }
+}
+
+/// After a cancel the reattach task's one remaining step counts a chunk failure; a cancel is none.
+#[test]
+fn a_cancelled_reattach_is_no_chunk_failure() {
+    assert!(!history_summarizer::is_chunk_failure(
+        &history_summarizer::HistorySummarizerDriveError::Cancelled
+    ));
+}

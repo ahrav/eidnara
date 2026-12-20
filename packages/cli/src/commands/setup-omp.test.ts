@@ -59,6 +59,7 @@ const originalFetch = globalThis.fetch;
 const fetchCalls: unknown[] = [];
 
 beforeEach(() => {
+    delete process.env.PI_CONFIG_FILES;
     fetchCalls.length = 0;
     globalThis.fetch = ((...args: unknown[]) => {
         fetchCalls.push(args);
@@ -300,6 +301,26 @@ describe("OMP setup transaction", () => {
         expect(prompts.messages.join("\n")).toContain(
             'leaving OMP memory backend "mnemopi" enabled',
         );
+    });
+
+    it("leaves OMP native settings that are already off as they are when Eidnara is disabled", async () => {
+        const { root, binary, state } = makeFakeOmp();
+        writeFileSync(state, JSON.stringify({ compaction: false, memory: "off" }));
+        const prompts = new MockPrompts([]);
+        const rollback = await __test.OMP_HOST.beforeWrite?.({
+            binaryPath: binary,
+            cwd: root,
+            prompts,
+            dryRun: false,
+            configureHost: true,
+            eidnara: { enabled: false, compactionEnabled: false, memoryEnabled: false },
+        });
+        expect(typeof rollback).toBe("function");
+        expect(JSON.parse(readFileSync(state, "utf-8"))).toEqual({
+            compaction: false,
+            memory: "off",
+        });
+        expect(prompts.messages.join("\n")).not.toContain("Set OMP");
     });
 
     it("reports a failed plugin rollback instead of discarding the result", async () => {

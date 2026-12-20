@@ -157,7 +157,7 @@ integration test that transitively reaches a decision unit.
 | Privileged-key assertion | `config.rs:696-708` | At compile time, every registered privileged key must not be `ProjectAllowed`; this is not a complete per-key policy oracle | unaudited |
 | Classified project merge | `config.rs:723-747` | Supplied user-only keys warn and are ignored; changed weakening candidates warn; no-op candidates do not emit tier warnings | unaudited |
 | File-read diagnostics | `config.rs:362-393`, `config.rs:262-282` | Read and parse failures retain a warning; `NotFound` does not; resolution collects both tier warnings | unaudited |
-| Numeric clamps and zero rejection | `config.rs:750-752`, `config.rs:827-869`, `config.rs:955-961` | Clamps and zero rejection do not emit range warnings; legacy-key deprecation is a different diagnostic | unaudited |
+| Numeric clamps and zero rejection | `config.rs:750-752`, `config.rs:827-869`, `config.rs:955-961` | Clamps and zero rejection do not emit range warnings; legacy-key deprecation is a different diagnostic. In the current tree the two memory injection budget keys go through `apply_memory_budget` (`crates/daemon/src/config.rs`), which keeps the default outside `500` through `20000` and adds a range warning naming the key; `memory.user_profile_budget_tokens` still applies `.max(1.0)` | unaudited |
 | Full model-chain deduplication | `config.rs:950-953` | Keeps only the first occurrence of each model without sorting | unaudited |
 
 ## CI execution
