@@ -132,10 +132,10 @@ impl BuildProvider {
             return Err(error("a path in the build file leaves the archive"));
         }
         let scratch = Scratch::new()?;
-        let copy = scratch.0.join("build.base32");
+        let copy = scratch.path.join("build.base32");
         std::fs::copy(build_file, &copy).map_err(|cause| failed("the build file", cause))?;
         let identity = sha256(&copy)?;
-        let unpacked = scratch.0.join("build");
+        let unpacked = scratch.path.join("build");
         std::fs::create_dir(&unpacked).map_err(|cause| failed("the build directory", cause))?;
         let unpack = "base32 -d -- \"$0\" > \"$1/../build.tar.xz\" && tar -xJf \"$1/../build.tar.xz\" -C \"$1\"";
         let unpack = [
@@ -160,7 +160,7 @@ impl BuildProvider {
         let payload = unpacked.join(payload_dir);
         let manifest = std::fs::read(unpacked.join(manifest));
         let manifest = manifest.map_err(|cause| failed("the payload manifest", cause))?;
-        let canonical = scratch.0.join("payload-manifest");
+        let canonical = scratch.path.join("payload-manifest");
         let canonical_bytes = manifest.strip_suffix(b"\n").unwrap_or(&manifest);
         let written = std::fs::write(&canonical, canonical_bytes);
         written.map_err(|cause| failed("the payload manifest", cause))?;
@@ -184,10 +184,7 @@ impl BuildProvider {
         identity: String,
         scratch: Scratch,
     ) -> Result<Self, ProviderError> {
-        // The scratch directory is the provider's own, so its owner is the running user.
-        let user = std::fs::symlink_metadata(&scratch.0)
-            .map_err(|cause| failed("the scratch directory", cause))?;
-        let data_root = usable_root(data_root, user.uid(), "the data root")?;
+        let data_root = usable_root(data_root, scratch.user, "the data root")?;
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -233,7 +230,7 @@ impl Drop for BuildProvider {
         if let Err(ProviderError(cause)) = self.stop() {
             // The scratch directory stays, since it can hold the only launcher that stops the daemon.
             let root = self.data_root.display();
-            let kept = std::mem::take(&mut self.scratch.0);
+            let kept = std::mem::take(&mut self.scratch.path);
             let kept = kept.display();
             let said = format!("the daemon under {root} may still run, and {kept} stays: {cause}");
             let _ = writeln!(std::io::stderr(), "portable-conformance: {said}");
@@ -448,7 +445,7 @@ impl Provider for BuildProvider {
             self.start()?;
         }
         self.cases += 1;
-        let root = self.scratch.0.join("cases").join(self.cases.to_string());
+        let root = self.scratch.path.join("cases").join(self.cases.to_string());
         std::fs::create_dir_all(&root).map_err(|cause| failed("the case's root", cause))?;
         self.store = Store {
             scan_bound,
@@ -844,36 +841,42 @@ fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderEr
     Ok(resolved)
 }
 
-/// `Scratch::new` accepts the temporary directory only if it satisfies `usable_root` for the scratch directory's UID.
-struct Scratch(PathBuf);
+/// The provider's own directory, made under the temporary directory once that passes `usable_root` for the running
+/// user, who must then own it.
+struct Scratch {
+    path: PathBuf,
+    user: u32,
+}
 
 impl Scratch {
     fn new() -> Result<Self, ProviderError> {
         static MADE: AtomicU64 = AtomicU64::new(0);
         let nanos =
             (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |since| since.subsec_nanos());
-        let made = MADE.fetch_add(1, Ordering::Relaxed);
-        let name = format!("portable-conformance-{}-{nanos}-{made}", std::process::id());
-        let parent = std::fs::canonicalize(std::env::temp_dir());
-        let parent = parent.map_err(|cause| failed("the temporary directory", cause))?;
-        let path = parent.join(name);
+        let count = MADE.fetch_add(1, Ordering::Relaxed);
+        let name = format!(
+            "portable-conformance-{}-{nanos}-{count}",
+            std::process::id()
+        );
+        // `/proc/self` is owned by the process's effective user.
+        let user =
+            std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause));
+        let user = user?.uid();
+        let path = usable_root(&std::env::temp_dir(), user, "the temporary directory")?.join(name);
         let mut directory = std::fs::DirBuilder::new();
         (directory.mode(0o700).create(&path))
             .map_err(|cause| failed("the scratch directory", cause))?;
         let made = std::fs::symlink_metadata(&path);
-        let made = made.map_err(|cause| failed("the scratch directory", cause));
-        match made.and_then(|made| usable_root(&parent, made.uid(), "the temporary directory")) {
-            Ok(_) => Ok(Self(path)),
-            Err(cause) => {
-                let _ = std::fs::remove_dir(&path);
-                Err(cause)
-            }
+        if !made.is_ok_and(|made| made.is_dir() && made.uid() == user) {
+            let _ = std::fs::remove_dir(&path);
+            return Err(error("the scratch directory is not the running user's own"));
         }
+        Ok(Self { path, user })
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
