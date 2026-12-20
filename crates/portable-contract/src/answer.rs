@@ -223,7 +223,8 @@ pub enum Refusal {
     DaemonUnreachable,
     AlreadyBound,
     /// A running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every
-    /// connection of the daemon is in use.
+    /// connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the
+    /// connection the daemon granted.
     DaemonBusy,
     /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
     /// `malformed_request`; a client reads it as not retryable. It is never encoded.

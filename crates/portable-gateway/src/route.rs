@@ -640,9 +640,9 @@ mod tests {
         let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
         for stated in [
             format!(
-                "window of {} ms from its first attempt, with a pause of {} ms between attempts",
-                BUSY_WINDOW.as_millis(),
-                PAUSE.as_millis()
+                "after a pause of {} ms while {} ms have not passed since its first attempt started",
+                PAUSE.as_millis(),
+                BUSY_WINDOW.as_millis()
             ),
             format!(
                 "bounds at {} s for a connect",

@@ -67,10 +67,14 @@
 //! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
 //! can then leave the daemon's connection taken. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
-//! or a seed whose connect fails behind the daemon's authentication, as it does as a rule while the daemon has no
-//! connection to give, tries the connect again after a pause. If the connect stays busy until [`BUSY_WINDOW`]
-//! expires, the gateway returns `daemon_busy`. A Bind or a seed sent right after another gateway's close binds on a
-//! retry if the retry claims the released connection before [`BUSY_WINDOW`] expires.
+//! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
+//! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
+//! grant (an event descriptor, the bridge thread, the ring's attach), starts the connect again after a pause while
+//! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
+//! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise; an
+//! attempt that started inside the window and is given a connection goes on to the route's open, also where it
+//! ends behind the window. [`SeedLine::seed`] connects once and answers every failed connect with
+//! `daemon_unreachable`.
 //!
 //! # Identity
 //!
