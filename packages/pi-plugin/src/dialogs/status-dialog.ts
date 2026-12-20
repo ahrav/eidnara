@@ -74,6 +74,7 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
+    memoryNotice?: string;
 }
 
 interface StatusDialogDetail {
@@ -122,6 +123,7 @@ interface StatusDialogDetail {
     toolCallTokens: number;
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
+    memoryNotice?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -365,6 +367,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     );
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
+    if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -561,6 +564,7 @@ export function buildPiStatusDetail(
         toolDefinitionTokens:
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
+        ...(deps.memoryNotice === undefined ? {} : { memoryNotice: deps.memoryNotice }),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

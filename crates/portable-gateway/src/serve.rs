@@ -315,9 +315,11 @@ mod tests {
         let served = ready(serve(&mut gateway, input.as_slice(), &mut output, &mut log));
         assert_eq!(served.unwrap(), Served::Ended);
 
+        // One line feed ends the output; every piece before it is one answer, so an empty piece fails to parse.
         let answers: Vec<Value> = output
+            .strip_suffix(b"\n")
+            .expect("the output ends with a line feed")
             .split(|&byte| byte == b'\n')
-            .filter(|line| !line.is_empty())
             .map(|line| serde_json::from_slice(line).unwrap())
             .collect();
         assert_eq!(
@@ -334,7 +336,6 @@ mod tests {
                 json!({"request_id": escaped, "outcome": "denied"}),
             ]
         );
-        assert!(output.ends_with(b"\n"));
 
         let log = String::from_utf8(log).unwrap();
         let notes: Vec<Value> = log

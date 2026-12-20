@@ -157,6 +157,8 @@ pub struct GatewayConfig {
     home: Option<PathBuf>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
+    #[cfg(feature = "test-support")]
+    behind_the_latch: Option<Hook>,
 }
 
 /// A test's step between the gateway's two resolutions of a workspace's identity.
@@ -181,6 +183,8 @@ impl GatewayConfig {
             home: std::env::home_dir(),
             #[cfg(feature = "test-support")]
             between_resolutions: None,
+            #[cfg(feature = "test-support")]
+            behind_the_latch: None,
         }
     }
 
@@ -198,6 +202,25 @@ impl GatewayConfig {
     fn between_resolutions(&self) {
         #[cfg(feature = "test-support")]
         if let Some(Hook(hook)) = &self.between_resolutions {
+            hook();
+        }
+    }
+
+    /// The same configuration running `hook` once the seeding mode has found its marker, before it connects, and
+    /// once more behind the judgment of the publication its connect read, before the dial, so a test can change the
+    /// marked root's publication ahead of that one read and behind it.
+    #[cfg(feature = "test-support")]
+    pub fn with_behind_the_latch(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            behind_the_latch: Some(Hook(std::sync::Arc::new(hook))),
+            ..self
+        }
+    }
+
+    /// Runs the test's step of the seeding mode's latch, where one is set.
+    fn behind_the_latch(&self) {
+        #[cfg(feature = "test-support")]
+        if let Some(Hook(hook)) = &self.behind_the_latch {
             hook();
         }
     }
@@ -480,9 +503,9 @@ impl<D: Daemon> Gateway<D> {
     /// key from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id, and leaves
     /// out a result whose chain names another object as its head, or whose row no read by id serves, so no record
     /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
-    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call while the
-    /// budget lasts answers the Find `unavailable`, and a Find whose budget has ended answers by the deadline's rule,
-    /// whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
+    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call answers the
+    /// Find `unavailable` whatever time is left, and a Find whose budget has ended otherwise answers by the deadline's
+    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
     /// position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {

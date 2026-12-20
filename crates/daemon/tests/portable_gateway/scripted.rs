@@ -908,7 +908,8 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(found, answer(vec![], outcome("unavailable")));
     assert_eq!(fixture.calls(), []);
 
-    // A connection that ends as the budget ends is answered by the deadline's rule, not as a lost daemon.
+    // A connection that ends as the budget ends is a lost daemon all the same, since only an ended connection gives
+    // a call no answer: it answers `unavailable`, not by the deadline's rule.
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     let ending = Step {
         took: limit_ms(1000),
@@ -917,7 +918,7 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     let first = read(0, page(vec![memory(9, "m-9", "alpha")], true));
     fixture.script(vec![first, ending]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(found, answer(vec![], outcome("unavailable")));
 
     // The bound counts the binding's memory alone: a store of rows that are not memory is read until the budget
     // ends, and the bound does not stop that scan.
@@ -1631,9 +1632,10 @@ async fn heads_past_one_answer_are_read_again() {
     );
 }
 
-/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, on a later page as on the first,
-/// and in the chain lookup or a read of the heads: no result of the pages read before is kept. A call the daemon
-/// fails while the connection stands is `read_interrupted` instead, and one that outlasts the budget `deadline`.
+/// PC4, FD3: a daemon lost at any call of a Find answers that Find `unavailable`, whatever time is left, on a later
+/// page as on the first, and in the chain lookup or a read of the heads: no result of the pages read before is
+/// kept. A call the daemon fails while the connection stands is `read_interrupted` instead, and one that outlasts
+/// the budget `deadline`.
 #[tokio::test]
 async fn a_daemon_lost_at_any_call_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1692,8 +1694,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         );
     }
 
-    // A connection that drops as the budget expires on the second read answers by the deadline's rule, as the
-    // budget's end after a page does; the gateway is marked lost all the same.
+    // A connection that drops as the budget expires on the second read is a loss too: `unavailable`, where the
+    // budget's end behind a page with the connection standing is `partial` with `deadline`.
     fixture.script(vec![
         first(),
         Step {
@@ -1702,8 +1704,11 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         },
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(found, unavailable);
     assert_eq!(fixture.calls().len(), 2, "nothing is sent after the loss");
+    fixture.script(vec![first(), read(5000, None)]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")), "a late failure");
 
     // With the connection standing, a later page the daemon fails is `read_interrupted`.
     fixture.script(vec![
@@ -1720,7 +1725,7 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
 }
 
 /// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
-/// call before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
+/// call `unavailable` before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
 /// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
 /// one second, or that ends as it does, makes it 1,000,000.
 #[tokio::test]
@@ -1767,8 +1772,6 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
         (&read_line, vec![chain(250, None)], Served::Ended, 250_000),
     ];
     for (request, script, ended, took_us) in cases {
-        // A connection that ends as the budget ends behind a page answers by the deadline's rule.
-        let after_page = script.len() == 2;
         let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
         fixture.calls();
         let calls = script.len();
@@ -1798,12 +1801,7 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
                 "f-1",
                 json!({"request_id": "f-1", "results": [], "sources": [
                     {"source": "other", "outcome": "denied"},
-                    if after_page {
-                        json!({"source": "memory", "outcome": "partial", "gap": "deadline",
-                            "freshness": "current"})
-                    } else {
-                        json!({"source": "memory", "outcome": "unavailable"})
-                    },
+                    {"source": "memory", "outcome": "unavailable"},
                 ]}),
             ),
             _ => (
@@ -1812,8 +1810,7 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             ),
         };
         let mut expected = vec![unavailable];
-        let word = if after_page { "partial" } else { "unavailable" };
-        let mut words = vec![("answered", Some(request_id), Some(word))];
+        let mut words = vec![("answered", Some(request_id), Some("unavailable"))];
         if lost {
             words.push(("daemon_lost", None, None));
         } else {
@@ -2895,10 +2892,10 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 }
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
-/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; so does the
-/// code the client refuses a call with once its writer takes no further frame, which it gives for a writer that
-/// has ended as for a full queue. A call's own failure reads as a standing connection. The retirement codes are
-/// read from the client's source, so one that the gateway's list lacks fails here.
+/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
+/// failure, and each refusal of one call by the client, `writer_queue_full` among them, reads as a standing
+/// connection. The retirement codes are read from the client's source, so one that the gateway's list lacks fails
+/// here.
 #[test]
 fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let source = include_str!("../../../host-runtime/src/client.rs");
@@ -2918,8 +2915,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         assert!(production.contains(&format!("\"{code}\"")), "{code}");
     }
     // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
-    // a daemon handler's for a call it ends on its route's cancellation, and the client's code for a writer that
-    // takes no further frame.
+    // and a daemon handler's for a call it ends on its route's cancellation.
     codes.extend([
         "connection_retired",
         "generation_retired",
@@ -2929,7 +2925,6 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         "host.unknown_channel",
         "host.cancelled",
         "host.request_cancelled",
-        "writer_queue_full",
     ]);
     for code in codes {
         assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
@@ -2937,6 +2932,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     let standing = [
         "deadline_expired",
         "host.server_busy",
+        "writer_queue_full",
         "pending_capacity",
         "queued_byte_capacity",
         "handler_failed",

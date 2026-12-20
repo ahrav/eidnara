@@ -3,7 +3,8 @@
 //! [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of [`Wire`] of its own.
+//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
+//! of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -40,22 +41,18 @@ pub struct Unreachable;
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
     /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
-    /// pending calls or its queued bytes are at their bound and for a body past its bound.
+    /// pending calls, its queued bytes or its writer's queue are at their bound and for a body past its bound.
     Answered,
-    /// The route or the connection to the daemon ended before the call got an answer, or the client's writer takes
-    /// no further frame.
+    /// The route or the connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
 /// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a route
 /// it closes, a daemon handler's for a call it ends on its route's cancellation, the internal client's for a connection
 /// it retired or a route no longer live, and every code the client settles a connection's pending calls with when it
-/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). The client's
-/// `writer_queue_full` stands among them: the client reports a writer channel that has closed under that code too, and
-/// the gateway works one request at a time, so the writer's queue is full only where the writer has ended or the daemon
-/// reads nothing, and neither serves a further call. A code this list lacks reads as a standing connection, so a test
-/// holds the list to the client's source.
-const ROUTE_ENDED: [&str; 24] = [
+/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). A code this list lacks
+/// reads as a standing connection, so a test holds the list to the client's source.
+const ROUTE_ENDED: [&str; 23] = [
     "host.unknown_channel",
     "host.cancelled",
     "host.request_cancelled",
@@ -79,7 +76,6 @@ const ROUTE_ENDED: [&str; 24] = [
     "owner_close_dropped",
     "invalid_shutdown_response",
     "invalid_host_status_response",
-    "writer_queue_full",
 ];
 
 impl CallFailed {
@@ -186,32 +182,7 @@ impl Daemon for Wire {
         let client = Client::connect(&self.connection_file)
             .await
             .map_err(|_| Unreachable)?;
-        let target = RouteTarget {
-            module_id: MODULE.to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route_identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: HARNESS.to_owned(),
-            session: session.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
-        match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Route {
-                client,
-                route,
-                project_root: root.to_path_buf(),
-                session: session.to_owned(),
-            }),
-            Err(_) => {
-                let _ = client.close().await;
-                Err(Unreachable)
-            }
-        }
+        Route::opened(client, root, session).await
     }
 
     async fn read(
@@ -283,14 +254,25 @@ pub(crate) async fn open<D: Daemon>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
+    open_with(config, identity, async |root: &Path, session: &str| {
+        daemon.open(root, session).await
+    })
+    .await
+}
+
+/// [`open`] with `open_route` in place of a daemon's open.
+pub(crate) async fn open_with<R>(
+    config: &GatewayConfig,
+    identity: &Identity<'_>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable>,
+) -> Result<(R, PathBuf), Refusal> {
     let derive = || {
         identity.check_reserved(config)?;
         identity.project_root(config)
     };
     let project_root = derive()?;
     let session = identity.session();
-    let route = daemon
-        .open(&project_root, &session)
+    let route = open_route(&project_root, &session)
         .await
         .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
     config.between_resolutions();
@@ -302,6 +284,41 @@ pub(crate) async fn open<D: Daemon>(
 }
 
 impl Route {
+    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`; the client is
+    /// closed where the route does not open.
+    pub(crate) async fn opened(
+        client: Client,
+        root: &Path,
+        session: &str,
+    ) -> Result<Self, Unreachable> {
+        let target = RouteTarget {
+            module_id: MODULE.to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let route_identity = RouteIdentity {
+            project_root: root.to_path_buf(),
+            harness: HARNESS.to_owned(),
+            session: session.to_owned(),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+        };
+        match client.open_route(target, route_identity).await {
+            Ok(route) => Ok(Self {
+                client,
+                route,
+                project_root: root.to_path_buf(),
+                session: session.to_owned(),
+            }),
+            Err(_) => {
+                let _ = client.close().await;
+                Err(Unreachable)
+            }
+        }
+    }
+
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
@@ -394,8 +411,8 @@ mod tests {
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
         assert_eq!(kind("eof"), CallFailed::Unanswered);
         assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
-        assert_eq!(kind("writer_queue_full"), CallFailed::Unanswered);
         for refused in [
+            "writer_queue_full",
             "queued_byte_capacity",
             "pending_capacity",
             "body_too_large",

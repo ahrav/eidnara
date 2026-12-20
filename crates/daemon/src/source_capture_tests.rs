@@ -3283,6 +3283,7 @@ async fn a_project_keyed_row_beside_the_derived_row_retires_at_the_next_incarnat
 fn citing_config(source_capture: bool) -> DaemonConfig {
     let mut config = capture_config(source_capture);
     config.memory_auto_capture = true;
+    config.model_chain = default_test_config().model_chain;
     config
 }
 

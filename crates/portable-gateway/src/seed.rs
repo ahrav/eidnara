@@ -4,15 +4,17 @@
 
 use std::fmt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use host_runtime::{Client, ConnectionInfo};
 use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Failure, Route, Wire};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
+use crate::route::{self, Failure, Route, Unreachable, Wire};
+use crate::{AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -169,14 +171,30 @@ pub async fn seed(
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
+    let wire = Wire::new(config.connection_file());
+    seed_on(
+        config,
+        bind,
+        statement,
+        async |root: &Path, session: &str| wire.open(root, session).await,
+    )
+    .await
+}
+
+/// [`seed`] through the route `open_route` opens at the root and session the identity derives.
+async fn seed_on(
+    config: &GatewayConfig,
+    bind: &BindRequest,
+    statement: &SeedStatement<'_>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable>,
+) -> Result<Written, SeedError> {
     if let SeedStatement::Correct { predecessor, .. } = statement
         && predecessor.revision >= MAX_REVISION
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
     let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
-    let wire = Wire::new(config.connection_file());
-    let (route, _) = route::open(&wire, config, &identity)
+    let (route, _) = route::open_with(config, &identity, open_route)
         .await
         .map_err(SeedError::Refused)?;
     let commit = commit_of(
@@ -601,7 +619,7 @@ const SEED_SESSION: &str = "portable-seed";
 const NO_MARKER: &str = "seeding_marker_absent";
 
 /// The word of a statement refused for the publication of the marked root: one that names another directory's setup
-/// socket, and one that cannot be read, since the latch refuses what it cannot check.
+/// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
 const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
 const SETUP_SOCKET: &str = "setup.sock";
@@ -619,14 +637,6 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
             .is_ok_and(|metadata| metadata.is_file())
 }
 
-/// Whether the publication in `managed_dir`'s runtime directory is not that directory's own: it names another
-/// directory's setup socket, or it cannot be read.
-fn foreign(managed_dir: &Path) -> bool {
-    let runtime_dir = managed_dir.join(host_runtime::RUNTIME_DIR_NAME);
-    !host_runtime::read_connection_file(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME))
-        .is_ok_and(|info| Path::new(&info.setup_socket) == runtime_dir.join(SETUP_SOCKET))
-}
-
 /// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
 /// such as
 ///
@@ -642,10 +652,20 @@ fn foreign(managed_dir: &Path) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct SeedLine {
     workspace: String,
+    /// Bind's rule for a present member: a `null` is refused.
+    #[serde(default, deserialize_with = "present")]
     directory: Option<String>,
     #[serde(default)]
     existing_project: bool,
     write: SeedWrite,
+}
+
+/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused, as the contract's
+/// decoder of Bind does.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -704,9 +724,11 @@ impl SeedLine {
     /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
     /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
     /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
-    /// the statement is rejected with `seeding_marker_absent`. Behind the marker, nothing is sent either where the
-    /// publication in that runtime directory cannot be read or names another directory's setup socket, and the
-    /// statement is rejected with `seeding_publication_foreign`.
+    /// the statement is rejected with `seeding_marker_absent`. Behind the marker, the client's one bounded discovery
+    /// of the connection, inside its handshake deadline, is the latch's read: where it fails, or the publication it
+    /// read names another setup socket than the one of that runtime directory, nothing is dialed and the statement
+    /// is rejected with `seeding_publication_foreign`; otherwise the client dials what that same read names, and a
+    /// dial that fails is refused with `daemon_unreachable`.
     pub async fn seed(
         &self,
         config: &GatewayConfig,
@@ -715,9 +737,16 @@ impl SeedLine {
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
         }
-        if foreign(managed_dir) {
+        config.behind_the_latch();
+        // A publication names its setup socket by an absolute path, so the expected one is anchored once, from
+        // the managed directory made absolute.
+        let Ok(managed_dir) = std::path::absolute(managed_dir) else {
             return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
-        }
+        };
+        let own_socket = managed_dir
+            .join(host_runtime::RUNTIME_DIR_NAME)
+            .join(SETUP_SOCKET);
+        let accepted = AtomicBool::new(false);
         let bind = BindRequest {
             request_id: SEED_SESSION.to_owned(),
             versions: vec![CONTRACT_VERSION],
@@ -748,6 +777,29 @@ impl SeedLine {
                 writer: SEED_PRINCIPAL,
             },
         };
-        seed(config, &bind, &statement).await
+        let accept = |info: &ConnectionInfo| {
+            let own = Path::new(&info.setup_socket) == own_socket;
+            accepted.store(own, Ordering::Relaxed);
+            config.behind_the_latch();
+            own
+        };
+        let written = seed_on(
+            config,
+            &bind,
+            &statement,
+            async |root: &Path, session: &str| {
+                let connected = Client::connect_accepting(config.connection_file(), accept).await;
+                Route::opened(connected.map_err(|_| Unreachable)?, root, session).await
+            },
+        )
+        .await;
+        match written {
+            Err(SeedError::Refused(Refusal::DaemonUnreachable))
+                if !accepted.load(Ordering::Relaxed) =>
+            {
+                Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()))
+            }
+            written => written,
+        }
     }
 }
