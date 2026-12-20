@@ -109,6 +109,7 @@ const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 
 /** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */

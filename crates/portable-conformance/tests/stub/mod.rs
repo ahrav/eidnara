@@ -107,6 +107,7 @@ pub enum Fault {
     RepeatsResult,
     UnknownGap,
     IgnoresGrant,
+    DeniesGranted,
     DropsRefusalIds,
 }
 
@@ -238,6 +239,7 @@ impl Stub {
         self.gateways.get(gateway).filter(|binding| {
             (binding.handle == handle || self.is(Fault::ServesClosed))
                 && (binding.request.allows(operation) || self.is(Fault::IgnoresGrant))
+                && !self.is(Fault::DeniesGranted)
         })
     }
 }
