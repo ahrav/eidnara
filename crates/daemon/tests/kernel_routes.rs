@@ -7378,6 +7378,23 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
         ]
     );
     assert_eq!(read["truncated"], false);
+    // A page that starts after a cursor also chooses its form by the rule, and so is served.
+    let mut after_newest = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        read["known_as_of"].as_i64(),
+    );
+    after_newest["before"] = json!({
+        "created_commit_seq": read["rows"][0]["object"]["created_commit_seq"],
+        "object_id": "decision-object-3",
+    });
+    let page = daemon.call(daemon.route, after_newest).await;
+    assert_state(&page, "available", None);
+    assert_eq!(
+        served_order(&page),
+        ["decision-object-1", "decision-object-2"]
+    );
     let named = read_damaged_row().await;
     assert_state(&named, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
@@ -7456,6 +7473,17 @@ async fn another_writers_undecodable_scope_in_a_listed_commit_leaves_the_page_se
             store_decision(12, &project_scope, "lineage-12"),
             store_decision(13, "scope-branch", "lineage-13"),
         ],
+    );
+    // The kernel lists the commit of the range scope's row 10, and leaves the `branch` rows 11 and 13 out.
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "store-decision-object-12",
+            "store-decision-object-10",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
     );
     let changed = core_connection(&daemon)
         .execute(
@@ -7559,6 +7587,42 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
     assert!(chunk.scope_commits);
     assert!(!chunk.exhausted);
     assert_eq!(chunk.rows.len(), NEWER as usize + 20);
+    // The premise of the page below: at the continuation's bounds the rule alone would walk, and the form the
+    // route passes on reads by the commits.
+    let last = &chunk.rows.last().unwrap().row.object;
+    let continuation = |form: Option<bool>| {
+        store
+            .visible_chunk_as_of_in_scope(
+                kernel::Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                Some(kernel::ServingPosition {
+                    created_commit_seq: last.created_commit_seq,
+                    object_id: &last.object_id,
+                }),
+                daemon::kernel_routes::read::MAX_READ_ROWS + 1 - NEWER as usize,
+                u64::MAX,
+                Some(kernel::ScopeTermFilter {
+                    dimension: kernel::Dimension::Project,
+                    value: &value,
+                }),
+                form,
+            )
+            .unwrap()
+            .scope_commits
+    };
+    assert!(!continuation(None));
+    assert!(continuation(Some(true)));
+    // The page is read at the first chunk's snapshot after the oldest project row is retired at the tip, so a
+    // later chunk read at the tip instead would leave that row out.
+    let snapshot = chunk.known_as_of;
+    let retired = daemon
+        .commit(
+            "retire-oldest",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-1"})],
+            vec![token("decision-object-1", snapshot)],
+        )
+        .await;
+    assert_state(&retired, "available", None);
     let changed = core_connection(&daemon)
         .execute(
             "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
@@ -7567,8 +7631,10 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
         .unwrap();
     assert_eq!(changed, 1);
 
-    let read = daemon.read("explicit_search", None).await;
+    let read = daemon.read("explicit_search", Some(snapshot)).await;
     assert_state(&read, "available", None);
+    assert_eq!(read["known_as_of"], snapshot);
+    assert_eq!(read["tip"], daemon.tip());
     assert_eq!(read["truncated"], false);
     let served = served_order(&read);
     // The newer rows in serving order, newest commit first and each commit's rows by object id, then the oldest.
@@ -7840,7 +7906,9 @@ async fn a_page_decodes_a_payload_stored_in_another_layout_and_refuses_one_that_
 
 /// A page that fills at the end of a chunk reads on to learn whether a row follows it. The rows after the full
 /// page are ones the scope filter drops, so only a later chunk holds the row that decides `truncated`: with that
-/// row the read reports truncation, and without it the same page reports none.
+/// row the read reports truncation, and without it the same page reports none. A retired project row makes the
+/// project's stored rows more than a first chunk asks for, so the page is read by the walk, and the kernel's first
+/// chunk is checked to end short of the deciding row.
 #[tokio::test]
 async fn a_full_page_reads_later_chunks_to_decide_truncation() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -7875,6 +7943,47 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
         .chain((20_000..20_010).map(|index| sized_decision(index, None, 16)))
         .collect();
     commit_admitted(&store, "newest", newest);
+    // One more project row, retired before the reads, makes the project's stored rows one more than a page's first
+    // chunk asks for, so the page is read by the walk: its first chunk ends with the newest commit and its rows
+    // of no project, short of the page's end, and only a later chunk holds the row that decides `truncated`.
+    let sentinel = daemon
+        .commit("sentinel", vec![insert_decision(2)], vec![])
+        .await;
+    assert_state(&sentinel, "available", None);
+    let retired = daemon
+        .commit(
+            "retire-sentinel",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-2"})],
+            vec![token("decision-object-2", daemon.tip())],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let value = store.scope_terms(&scope_id).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    let first = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            None,
+            MAX_READ_ROWS + 1,
+            daemon::kernel_routes::read::MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+        )
+        .unwrap();
+    assert!(!first.scope_commits);
+    assert!(!first.exhausted);
+    assert!(
+        !first
+            .rows
+            .iter()
+            .any(|entry| entry.row.object.object_id == "decision-object-0")
+    );
 
     let over = daemon.read("explicit_search", None).await;
     assert_state(&over, "available", None);

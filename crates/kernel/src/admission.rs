@@ -6673,7 +6673,7 @@ mod tests {
 
     /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
     /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
-    /// decisions of another project, four a commit. For the read by commits it also counts the rule's choice
+    /// decisions of another project, four a commit, and one observation of it each. For the read by commits it also counts the rule's choice
     /// for the first chunk of a page, and requires that the rule picks the commits.
     fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
         // The first chunk of a `kernel.read` page asks for 8,193 rows.
@@ -6760,6 +6760,27 @@ mod tests {
                     for index in objects {
                         insert(envelope, format!("other-{index}"), "two")?;
                     }
+                    envelope.insert_observation(crate::ObservationSpec {
+                        observation_id: format!("observation-other-{commit}"),
+                        object_id: format!("observed-other-{commit}"),
+                        domain_id: "memory".to_string(),
+                        proposition_id: None,
+                        scope_id: Some("scope-two".to_string()),
+                        anchor_id: None,
+                        evidence_id: None,
+                        observation_kind: "implementation".to_string(),
+                        payload: crate::ObservationPayload {
+                            summary: "observed".to_string(),
+                            classification: "implemented".to_string(),
+                            detail: None,
+                        },
+                        observed_at: 1,
+                        dependencies: Vec::new(),
+                        source_kind: "fixture".to_string(),
+                        source_id: format!("src/observed-other-{commit}"),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
                     Ok(String::new())
                 })
                 .unwrap()
@@ -6855,10 +6876,10 @@ mod tests {
     #[test]
     fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
         let alone = scoped_chunk_steps(0, true);
-        let beside_few = scoped_chunk_steps(12, true);
+        let beside_few = scoped_chunk_steps(20, true);
         let beside = scoped_chunk_steps(400, true);
         assert_eq!((alone.rows, beside_few.rows, beside.rows), (1, 1, 1));
-        for (others, read) in [(12, &beside_few), (400, &beside)] {
+        for (others, read) in [(20, &beside_few), (400, &beside)] {
             assert!(
                 read.rule <= alone.rule + 8 && read.statement <= alone.statement + 8,
                 "one row cost {alone:?} alone and {read:?} beside {others} rows of another project"
@@ -6866,7 +6887,7 @@ mod tests {
         }
         assert!(
             beside.capped <= beside_few.capped + 8,
-            "a count stopped at five rows cost {beside_few:?} over 12 rows and {beside:?} over 400"
+            "a count stopped at five rows cost {beside_few:?} over 20 rows and {beside:?} over 400"
         );
         let walked_alone = scoped_chunk_steps(0, false);
         let walked = scoped_chunk_steps(400, false);

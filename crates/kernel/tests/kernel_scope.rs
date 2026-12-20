@@ -862,6 +862,46 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .collect::<Vec<_>>(),
         filler
     );
+    // A continuation takes the form it is passed, whatever the rule would choose at its bounds: after `d-one-2`,
+    // a walk passed where the rule reads by the commits serves the walk's rows, and the commits passed where the
+    // rule walks serve the rest of `d-one-2`'s commit alone.
+    let d_one_2 = read(tip, "one", 1)
+        .into_iter()
+        .find(|row| row.object.object_id == "d-one-2")
+        .unwrap();
+    let continued = |min_rows: usize, form: Option<bool>| {
+        let chunk = store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                Some(ServingPosition {
+                    created_commit_seq: d_one_2.object.created_commit_seq,
+                    object_id: "d-one-2",
+                }),
+                min_rows,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "one",
+                }),
+                form,
+            )
+            .unwrap();
+        let rows = chunk
+            .rows
+            .into_iter()
+            .map(|entry| entry.row.object.object_id)
+            .collect::<Vec<_>>();
+        (chunk.scope_commits, rows)
+    };
+    let owned = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    assert_eq!(continued(100, Some(false)), (false, owned(&walked[1..])));
+    assert_eq!(continued(100, None), (true, owned(&by_commits[1..])));
+    assert_eq!(
+        continued(1, Some(true)),
+        (true, vec!["d-one-3".to_string()])
+    );
+    assert!(!continued(1, None).0);
 
     // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
     // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
