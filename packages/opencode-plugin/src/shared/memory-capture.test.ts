@@ -4,6 +4,7 @@ import {
     type CaptureMessage,
     captureFragments,
     createMemoryCaptureCheckpoint,
+    markOpenCodeCommandParts,
     memoryAutoCaptureEnabled,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -359,6 +360,13 @@ describe("capture native source adapters", () => {
                 ],
             },
             {
+                info: { id: "ignored-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "More typed words." },
+                    { type: "text", text: "Hidden.", ignored: true, ...mark("/forged") },
+                ],
+            },
+            {
                 info: { id: "answer", role: "assistant", time: { completed: 1 } },
                 parts: [{ type: "text", text: "Done.", ...mark("/forged") }],
             },
@@ -366,7 +374,26 @@ describe("capture native source adapters", () => {
         expect([...openCodeCaptureMessages(messages)]).toEqual([
             { id: "command", role: "user", text: "/release v2" },
             { id: "synthetic-mark", role: "user", text: "Typed words." },
+            { id: "ignored-mark", role: "user", text: "More typed words." },
             { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("marks every text part of a command that is its own, keeping each part's metadata", () => {
+        const parts: Array<Record<string, unknown>> = [
+            { type: "text", text: "First half of the body.", metadata: { kept: 1 } },
+            { type: "text", text: "Second half." },
+            { type: "text", text: "A reminder.", synthetic: true },
+            { type: "text", text: "Hidden.", ignored: true },
+            { type: "file", url: "file:///notes.txt" },
+        ];
+        markOpenCodeCommandParts("release", "v2", parts);
+        expect(parts.map((part) => part.metadata)).toEqual([
+            { kept: 1, "eidnara-typed": "/release v2" },
+            { "eidnara-typed": "/release v2" },
+            undefined,
+            undefined,
+            undefined,
         ]);
     });
 

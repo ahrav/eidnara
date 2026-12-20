@@ -804,6 +804,93 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("counts as typing the sources interactive and rpc alone", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v2", source: "a-later-source" },
+                ctx,
+            );
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("sends the typed line at the run's end after an early offer that failed", async () => {
+        const { offered, call } = captureCalls();
+        let failed = false;
+        call.mockImplementation(async (input) => {
+            if (input.method === "memory.capture") {
+                if (!failed) {
+                    failed = true;
+                    throw new Error("the daemon refused the early offer");
+                }
+                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v2", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await Bun.sleep(10);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(failed).toBe(true);
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "expanded", role: "user", text: "/release v2" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers a steer at its own model call, before the run ends", async () => {
+        const steerSent = Promise.withResolvers<void>();
+        const { offered, call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method === "memory.capture") {
+                const { messages } = JSON.parse(JSON.stringify(input.body));
+                offered.push(...messages);
+                if (messages.some((message: { id: string }) => message.id === "steer"))
+                    steerSent.resolve();
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const context = handlerOf(registrations, "context");
+            await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await context({ type: "context", messages: [] }, ctx);
+            await input({ type: "input", text: "Also tag it.", source: "interactive" }, ctx);
+            branch.push(userEntry("steer", "Also tag it."));
+            await context({ type: "context", messages: [] }, ctx);
+            await Promise.race([steerSent.promise, Bun.sleep(2000)]);
+            expect(offered.filter(({ id }) => id === "steer")).toEqual([
+                { id: "steer", role: "user", text: "Also tag it." },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("reads no entry again that was appended while no event waited", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -1401,13 +1488,22 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { handler: (args: string, ctx: unknown) => unknown }
             >();
             const sent: string[] = [];
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             Object.assign(registrations.pi, {
                 registerCommand: (name: string, command: { handler: () => unknown }) =>
                     commands.set(name, command),
-                sendUserMessage: (text: string) => sent.push(text),
+                // The test models Pi firing `input` before `sendUserMessage` returns.
+                sendUserMessage: (text: string) => {
+                    sent.push(text);
+                    void handlerOf(registrations, "input")(
+                        { type: "input", text, source: "extension" },
+                        ctx,
+                    );
+                },
+                appendEntry: (customType: string, data: unknown) =>
+                    branch.push({ type: "custom", id: "record", customType, data }),
             });
             await eidnaraPiExtension(registrations.pi);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             await commands.get("eidnara-aug")?.handler("tidy the README", {
                 ...ctx,
                 hasUI: false,
@@ -1416,11 +1512,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             const [prompt] = sent;
             if (prompt === undefined) throw new Error("/eidnara-aug sent nothing");
             expect(prompt).toContain("<context_researcher-augmentation>");
-            // Pi fires `input` where a handler is registered; the prompt is offered either way.
-            const input = registrations.handlers.get("input") as
-                | ((event: unknown, ctx: unknown) => Promise<unknown>)
-                | undefined;
-            await input?.({ type: "input", text: prompt, source: "extension" }, ctx);
             branch.push(userEntry("augmented", prompt));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
