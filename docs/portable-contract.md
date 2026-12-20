@@ -822,10 +822,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
   marks rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category,
   and the expiry rule applies to the visible records of that category;
-- a store whose corrections stay inside one project, so no record of it leads, by its corrections, through a
-  record of another project. The store itself compares no scope between a record and its correction: the
-  confinement rests on the daemon's writers, whose commit route admits a correction only between records of the
-  route's project, and the daemon tests the scope again at each record that a walk along corrections steps onto;
+- a commit route that admits a correction only between records of the route's project. The store itself compares
+  no scope between a record and its correction, and what keeps a record of another project that a correction leads
+  to out of an answer is the daemon's test of the scope at each record that a walk along corrections steps onto;
 - no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that reads past the rows other workspaces keep in the same store, so a Find's time grows with the size
