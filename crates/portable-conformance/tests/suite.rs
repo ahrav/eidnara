@@ -421,6 +421,15 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
               {{"read": {{{read}, "expect": {{"equal_to": "x"}}}}}}"#
         ),
     );
+    // A named Read of a corrected memory's first pair that states no outcome, and a Read that equals it.
+    let first = read.replace("latest", "first");
+    let unstated = steps(
+        "unstated",
+        &format!(
+            r#"{m1}, {correct}, {bind}, {{"read": {{{first}, "name": "x", "expect": {{}}}}}},
+              {{"read": {{{first}, "expect": {{"equal_to": "x"}}}}}}"#
+        ),
+    );
     let mut at_most = faulty(Fault::RevisionAtMax);
     assert_eq!(
         alone(&mut at_most, &ahead),
@@ -445,6 +454,8 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
         (&count, Fault::FindsRetired, 5),
         (&leak, Fault::LeakyReads, 4),
         (&closed, Fault::ServesClosed, 4),
+        (&unstated, Fault::AnyRevision, 4),
+        (&unstated, Fault::ChangedAhead, 4),
     ] {
         assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
         assert!(
