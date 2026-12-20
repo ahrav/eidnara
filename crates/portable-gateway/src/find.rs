@@ -154,7 +154,7 @@ impl Row {
     /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
     /// `MAX_LINEAGE_BYTES`, and decision text fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is
     /// not tested: the contract bounds the key, a chain's first id, and a corrected record's head has another id.
-    fn ranks(&self) -> bool {
+    pub(crate) fn ranks(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN

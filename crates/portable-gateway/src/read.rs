@@ -144,12 +144,13 @@ async fn resolve<D: Daemon>(
 }
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
-/// serve; `changed` naming the current key and the head's revision where the request names another key or
-/// another revision; else the content of that same row.
+/// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
+/// the request names another key or another revision; else the content of that same row. The head's own object id
+/// is no key and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
 fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
     let revision = u64::try_from(row.object.source_revision).ok();
     let label = row.label();
-    let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
+    let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
     if request.key != current_key || request.revision != revision {

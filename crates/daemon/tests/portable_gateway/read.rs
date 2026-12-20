@@ -773,6 +773,37 @@ async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     gateway.close().await;
 }
 
+/// KR1: the head's own object id is no key, so its length is not held to a key's bounds. A visible memory under a
+/// short key corrected under an id of 513 bytes answers `changed` naming the new revision for the old pair and
+/// content for the new pair, as one corrected under an id of 512 bytes does.
+#[tokio::test]
+async fn a_correction_under_a_long_id_is_read_under_its_key() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    for length in [512, 513] {
+        let key = format!("short-{length}");
+        let successor = "s".repeat(length);
+        let operations = [
+            insert(&key, "before the correction", 1, json!({})),
+            supersede(&key, &successor, "after the correction", 2),
+        ];
+        for (index, operation) in operations.into_iter().enumerate() {
+            let commit = format!("long-id-{length}-{index}");
+            daemon.commit(alpha, &commit, vec![operation]).await;
+        }
+    }
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    for length in [512, 513] {
+        let key = format!("short-{length}");
+        let answer = read_at(&gateway, &handle, &key, 1).await;
+        assert_eq!(answer, changed(&key, 2), "a successor id of {length} bytes");
+        let content = read_at(&gateway, &handle, &key, 2).await;
+        assert_eq!(content["outcome"], "content", "{length}: {content}");
+        assert_eq!(content["content"]["summary"], "after the correction");
+    }
+    gateway.close().await;
+}
+
 /// K10, IS2: with the binding, the store and the deadline fixed, a key of the binding's memory whose chain passes
 /// the lookup's bound of 65,536 hops answers `unavailable` for a visible head and for a hidden head alike, and that
 /// key read from another workspace answers `missing`, equal in every field to a key never written. `bound-0` to
