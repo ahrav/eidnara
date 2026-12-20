@@ -10,11 +10,11 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcessWithoutNullStreams, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { disposeAll } from "../src/harness-primitives";
 import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
+import { attachStrictJsonlReader } from "../src/pi-runner/rpc-client";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { waitForChildExit } from "../src/process-exit";
 import { RustTestHarness } from "../src/rust-harness";
@@ -38,13 +38,24 @@ type Json = Record<string, unknown>;
 
 /** One gateway process, driven by the request lines this file writes on its standard input. */
 class GatewaySession {
-    private readonly lines: AsyncIterator<string>;
+    private readonly lines: string[] = [];
+    private ended = false;
+    private wake: (() => void) | undefined;
     private stderr = "";
 
     constructor(private readonly child: ChildProcessWithoutNullStreams) {
-        this.lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+        // The package's strict reader splits at line feeds alone; `readline` also splits at U+2028 and U+2029.
+        attachStrictJsonlReader(child.stdout, (line) => {
+            this.lines.push(line);
+            this.wake?.();
+        });
+        child.stdout.on("end", () => this.end());
         child.stderr.on("data", (chunk: Buffer) => {
             this.stderr += chunk.toString();
+        });
+        child.once("error", (error) => {
+            this.stderr += `spawn failed: ${error.message}`;
+            this.end();
         });
         // A gateway that exited early fails the next answer with its standard error, not with a pipe error.
         child.stdin.on("error", () => undefined);
@@ -69,7 +80,7 @@ class GatewaySession {
      */
     async bind(request: Json): Promise<string> {
         for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
-            const answer = await this.exchange("bind", { request_id: `b-${attempt}`, ...request });
+            const answer = await this.exchange("bind", { ...request, request_id: `b-${attempt}` });
             if (typeof answer.handle === "string") return answer.handle;
             if (answer.refusal !== "daemon_unreachable") {
                 throw new Error(`Bind was refused: ${JSON.stringify(answer)}`);
@@ -95,19 +106,25 @@ class GatewaySession {
 
     /** The next answer line, or `null` once standard output has ended. */
     private async nextLine(timeoutMs: number): Promise<string | null> {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(
-                () => reject(new Error(`no answer line; standard error: ${this.stderr}`)),
-                timeoutMs,
-            );
-        });
-        try {
-            const next = await Promise.race([this.lines.next(), timeout]);
-            return next.done ? null : next.value;
-        } finally {
-            clearTimeout(timer);
+        const deadline = Date.now() + timeoutMs;
+        while (this.lines.length === 0 && !this.ended) {
+            const left = deadline - Date.now();
+            if (left <= 0) throw new Error(`no answer line; standard error: ${this.stderr}`);
+            await new Promise<void>((resolve) => {
+                const timer = setTimeout(resolve, left);
+                this.wake = () => {
+                    clearTimeout(timer);
+                    resolve();
+                };
+            });
+            this.wake = undefined;
         }
+        return this.lines.shift() ?? null;
+    }
+
+    private end(): void {
+        this.ended = true;
+        this.wake?.();
     }
 }
 
