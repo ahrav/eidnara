@@ -39,11 +39,11 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the first capability it needs that the provider's Bind answer did not
-    /// list.
+    /// Every case that was not served, with the first capability it lacks: the one it names, else the first that
+    /// its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
-    /// The cases that were not served although the Bind answers of the run list, between them, every capability
-    /// that the case's own Bind answer lacked. Any of them fails the run.
+    /// The cases that were not served although a Bind answer of the run lists a capability that the case's own
+    /// Bind answer lacked. Any of them fails the run.
     pub listed_but_not_served: Vec<NotServed>,
     /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty.
     pub passed: bool,
@@ -97,7 +97,6 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
         sent: 0,
         listed: HashSet::new(),
         lacking: Vec::new(),
-        served: None,
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -120,7 +119,7 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
     let listed_but_not_served: Vec<NotServed> = not_served
         .iter()
         .zip(&run.lacking)
-        .filter(|(_, lacking)| lacking.iter().all(|needed| run.listed.contains(needed)))
+        .filter(|(_, lacking)| lacking.iter().any(|needed| run.listed.contains(needed)))
         .map(|(case, _)| case.clone())
         .collect();
     let passed = listed_but_not_served.is_empty()
@@ -147,9 +146,6 @@ struct Run<'p> {
     listed: HashSet<Needed>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked.
     lacking: Vec<Vec<Needed>>,
-    /// The versions the build serves, once an `unsupported_version` refusal of the run has shown them: each later
-    /// binding is at `choose_version` of them and its request's.
-    served: Option<Vec<u32>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -166,6 +162,8 @@ struct CaseState {
     grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
     /// The sources that the case's accepted Bind answers list with `candidates`, once there is one.
     takes: Option<HashSet<String>>,
+    /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
+    served: Option<Vec<u32>>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
@@ -264,6 +262,7 @@ impl Run<'_> {
             handles: HashMap::new(),
             grants: HashMap::new(),
             takes: None,
+            served: None,
             finds: HashMap::new(),
             reads: HashMap::new(),
         };
@@ -435,9 +434,10 @@ impl Run<'_> {
                 }
                 let highest =
                     |served: &Vec<u32>| choose_version(&request.versions, served) == Some(bound);
-                if !self.served.as_ref().is_none_or(highest) {
+                if !state.served.as_ref().is_none_or(highest) {
+                    let served = state.served.as_deref().unwrap_or_default();
                     return Err(format!(
-                        "the binding's version {bound} is not the highest of the request's that the build serves"
+                        "the binding's version {bound} is not the highest of the request's among {served:?}, which a refusal of the case listed as served"
                     ));
                 }
                 if version.is_some_and(|version| version != bound) {
@@ -498,7 +498,7 @@ impl Run<'_> {
                 if *expected == refusal =>
             {
                 served_versions(&request.versions, refusal, versions.as_deref())?;
-                self.served = versions.or(self.served.take());
+                state.served = versions.or(state.served.take());
                 Ok(None)
             }
             (expected, BindBody::Bound { .. }) => {

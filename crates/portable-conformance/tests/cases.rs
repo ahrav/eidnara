@@ -719,6 +719,8 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
         format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 1, "equal_to": "y"}"#)),
         format!("{}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)),
         format!("{open}{other}{}", find("y", r#"{"excludes": ["other"], "equal_to": "x"}"#)),
+        // The class expects the source denied, whichever of its calls says so, and the case does not need it.
+        format!("{open}{}", find("y", r#"{"sources": [{"source": "memory", "outcome": "denied"}], "equal_to": "x"}"#)),
     ];
     for steps in accepted {
         assert_eq!(refusal(&steps), None, "{steps}");
@@ -736,11 +738,13 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
     };
     let all = find("all", 5, r#"{"count": 3}"#);
     const CLASH: &str = "another answer than the Find it is a prefix of";
+    let other = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let denied = r#"{"count": 0, "sources": [{"source": "memory", "outcome": "denied"}]}"#;
     let complete = r#"{"count": 3, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
     #[rustfmt::skip]
     let refused = [
         (find("x", 2, r#"{"prefix_of": "all"}"#), "\"all\" is not declared"),
-        (format!("{all}{}", find("x", 5, r#"{"prefix_of": "all"}"#)), "a larger limit"),
+        (format!("{all}{}", find("x", 5, r#"{"prefix_of": "all"}"#).replace(r#""name": "x", "#, "")), "a larger limit"),
         (format!("{all}{}", find("x", 2, r#"{"prefix_of": "all"}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#)), "the same sources"),
         (format!("{}{}", find("refused", 5, r#"{"refused": "malformed_request"}"#).replace(r#""expect""#, r#""candidates": [], "expect""#), find("x", 2, r#"{"prefix_of": "refused"}"#)), "a found answer"),
         (format!("{all}{}", find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)), "another answer than the Find it is a prefix of"),
@@ -753,6 +757,9 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
         (format!("{all}{}{}", find("x", 2, r#"{"prefix_of": "all"}"#), find("z", 2, r#"{"count": 1, "equal_to": "x"}"#)), CLASH),
         // The longer answer holds the memory it includes, so its prefix holds a result.
         (format!("{}{}", find("all", 5, r#"{"includes": ["kept"]}"#), find("x", 2, r#"{"count": 0, "prefix_of": "all"}"#)), CLASH),
+        (format!("{other}{}{}", find("all", 5, r#"{"before": [["kept", "other"]]}"#), find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)), CLASH),
+        // The longer answer equals one of limit 1, so it holds one result and its prefix cannot hold two.
+        (format!("{}{}{}", find("all", 5, "{}"), find("y", 1, r#"{"equal_to": "all"}"#), find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)), CLASH),
         (format!("{}{}", find("all", 5, "{}").replace(r#""name""#, r#""extra": {"u": 1}, "name""#), find("x", 2, r#"{"prefix_of": "all"}"#)), "a found answer"),
         (ahead(r#"{"outcome": "content", "memory": "kept"}"#), "latest pair"),
         (ahead(r#"{"outcome": "missing"}"#).replace("kept", "lost"), "\"lost\" is not declared"),
@@ -767,6 +774,12 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
             find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)
         ),
         ahead(r#"{"outcome": "changed", "memory": "kept"}"#),
+        // A prefix holds the longer Find's reports, so a source that Find expects denied is no need of the case.
+        format!(
+            "{}{}",
+            find("all", 5, denied),
+            find("x", 2, r#"{"prefix_of": "all"}"#)
+        ),
         format!(
             "{}{}",
             find("all", 5, r#"{"includes": ["kept"]}"#),

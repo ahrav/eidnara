@@ -7,11 +7,11 @@
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
 //! supplied and the host revision its caller passed in.
 //!
-//! A case needs the capability it names and the operation of each Find and Read on each source that the call's
-//! binding allows, unless the call's line is malformed or the case expects the refusal or `denied`. The first
-//! accepted Bind answer of the case classes it: the case is not served exactly when that answer's capabilities
-//! lack one it needs. A run fails when its Bind answers list, between them, every capability that a case not
-//! served lacked.
+//! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
+//! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
+//! refused or that source `denied`. The first accepted Bind answer of the case classes it: the case is not
+//! served exactly when that answer's capabilities lack one it needs. A run fails when one of its Bind answers
+//! lists a capability that a case not served lacked.
 
 #![forbid(unsafe_code)]
 

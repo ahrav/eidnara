@@ -34,7 +34,8 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// returns `ProviderError` fails its case at that step (each call in turn, in
 /// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
-/// out of range alike: the same test fails a case whose malformed Find or Read is answered.
+/// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
+/// whose malformed Find or Read is answered.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;

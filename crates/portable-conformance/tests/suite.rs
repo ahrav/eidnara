@@ -467,9 +467,11 @@ fn an_honest_provider_passes_cases_at_the_bounds_over_two_gateways_and_of_one_pr
           {{"find": {{{find}, "query": "qa", "name": "x", "expect": {{"includes": ["a"]}}}}}},
           {{"find": {{{find}, "query": "qb", "name": "y", "expect": {{"includes": ["b"]}}}}}},
           {{"find": {{{find}, "query": "qb", "expect": {{"equal_to": "y"}}}}}},
+          {{"find": {{{find}, "query": "qa", "expect": {{"equal_to": "x"}}}}}},
           {{"read": {{{read}, "key": {{"latest": "a"}}, "name": "v", "expect": {{"outcome": "content", "memory": "a"}}}}}},
           {{"read": {{{read}, "key": {{"latest": "b"}}, "name": "w", "expect": {{"outcome": "content", "memory": "b"}}}}}},
-          {{"read": {{{read}, "key": {{"latest": "b"}}, "expect": {{"equal_to": "w"}}}}}}"#,
+          {{"read": {{{read}, "key": {{"latest": "b"}}, "expect": {{"equal_to": "w"}}}}}},
+          {{"read": {{{read}, "key": {{"latest": "a"}}, "expect": {{"equal_to": "v"}}}}}}"#,
         put_as("a", "qa"),
         put_as("b", "qb")
     ));
@@ -540,6 +542,10 @@ fn an_honest_provider_passes_cases_at_the_bounds_over_two_gateways_and_of_one_pr
             "{name}"
         );
     }
+    // The Find with `handle_of` sends the handle of the other gateway's binding, the second the stub issued.
+    let mut stub = Stub::new(memory_only);
+    assert_eq!(alone(&mut stub, &gateways), CaseResult::Pass);
+    assert_eq!(stub.received_handles, [stub.issued_handles[1].clone()]);
     // A handle, each key and the served versions of a refusal hold the most the contract allows.
     assert!(
         run(
@@ -623,10 +629,12 @@ fn a_binding_is_at_the_expected_version_and_at_the_highest_that_a_refusal_showed
     // the refusal the suite does not know what the build serves, and the same binding passes.
     let lowest = Some(Fault::BindsLowest);
     let any = both(r#"{"bound": {}}"#);
-    let shown = case(&format!("{unsupported}, {any}"));
+    // A refusal of another kind between the two forgets nothing.
+    let other = bind("m", "[]", r#"{"refused": "malformed_request"}"#);
+    let shown = case(&format!("{unsupported}, {other}, {any}"));
     assert_eq!(alone(&mut serving(None), &shown), CaseResult::Pass);
     assert!(
-        matches!(alone(&mut serving(lowest), &shown), CaseResult::Fail { step: Some(2), reason } if reason.contains("not the highest"))
+        matches!(alone(&mut serving(lowest), &shown), CaseResult::Fail { step: Some(3), reason } if reason.contains("not the highest"))
     );
     assert_eq!(alone(&mut serving(lowest), &case(&any)), CaseResult::Pass);
 }
@@ -684,6 +692,13 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
     let mixed = find("memory", refused)
         .replace(r#"["memory"], "limit""#, r#"["notes", "memory"], "limit""#);
     assert_eq!(alone(&mut honest, &mixed), CaseResult::Pass);
+    // A Find of both sources with a candidate of `notes` is answered, and one sent before any Bind is not judged.
+    let shared =
+        find("notes", found).replace(r#"["notes"], "limit""#, r#"["notes", "memory"], "limit""#);
+    assert_eq!(alone(&mut honest, &shared), CaseResult::Pass);
+    let denied = r#"{"count": 0, "sources": [{"source": "notes", "outcome": "denied"}]}"#;
+    let unbound = find("notes", denied).replace(&bind, r#"{"workspace": {"name": "b"}}"#);
+    assert_eq!(alone(&mut honest, &unbound), CaseResult::Pass);
 }
 
 fn put_as(memory: &str, summary: &str) -> String {
@@ -709,7 +724,7 @@ const TWO_BINDS: &str = r#"{"name": "t", "capability": {"source": "derived", "op
       "sources": ["derived"], "operations": ["find"], "expect": {"bound": {}}}}]}"#;
 
 #[test]
-fn the_first_accepted_bind_alone_classes_a_case_and_a_case_with_no_capability_runs() {
+fn the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capability_runs() {
     fn derived_first(bind: usize) -> Vec<portable_contract::Capability> {
         if bind == 0 {
             vec![capability("derived")]
@@ -783,8 +798,9 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     assert_eq!(result(&report, RESTART), &CaseResult::Pass);
     assert!(report.passed, "{report:?}");
 
-    // Calls that add no need: a Find of a source the case expects denied, a Find whose line is malformed, a Read
-    // the case expects denied, and a Read of a source its binding does not allow.
+    // Calls that add no need: a Find of a source the case expects denied, a Find and a Read whose lines are
+    // malformed, a Find the case expects refused for its candidates, a Read the case expects denied, and a Read
+    // of a source its binding does not allow.
     let no_needs = r#"{"name": "none", "steps": [{"workspace": {"name": "a"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
           "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
@@ -792,6 +808,10 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
           "expect": {"sources": [{"source": "memory", "outcome": "complete", "freshness": "current"},
             {"source": "derived", "outcome": "denied"}]}}},
         {"find": {"gateway": "g", "query": "q", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+          "extra": {"u": 1}, "expect": {"refused": "malformed_request"}}},
+        {"find": {"gateway": "g", "query": "q", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+          "candidates": [], "expect": {"refused": "malformed_request"}}},
+        {"read": {"gateway": "g", "source": "derived", "key": "unwritten", "deadline_ms": 1000,
           "extra": {"u": 1}, "expect": {"refused": "malformed_request"}}},
         {"read": {"gateway": "g", "source": "derived", "key": "unwritten", "deadline_ms": 1000,
           "expect": {"outcome": "denied"}}},
@@ -805,7 +825,8 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     );
 
     // This case needs Find on `derived`, which it names, and Read on `memory`, which its call uses. Its Bind, the
-    // run's first, lists neither. The run fails only where its other Binds list both.
+    // run's first, lists neither, and the report names the first. The run fails where a later Bind lists either,
+    // here the one the report does not name.
     let two_needs = r#"{"name": "two", "capability": {"source": "derived", "operation": "find"}, "steps": [
         {"workspace": {"name": "a"}},
         {"put": {"memory": "m", "workspace": "a", "category": "c", "summary": "q", "rationale": "r",
@@ -822,21 +843,14 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
         .iter()
         .map(|text| serde_json::from_str(text).unwrap())
         .collect();
-    fn one_listed_later(bind: usize) -> Vec<Capability> {
+    fn read_listed_later(bind: usize) -> Vec<Capability> {
         if bind == 1 {
-            vec![capability("derived")]
+            vec![capability("memory")]
         } else {
             vec![]
         }
     }
-    fn both_listed_later(bind: usize) -> Vec<Capability> {
-        if bind == 1 {
-            vec![capability("derived"), capability("memory")]
-        } else {
-            vec![]
-        }
-    }
-    let report = run(&mut Stub::new(one_listed_later), &cases, HOST_REVISION);
+    let report = run(&mut Stub::new(|_| vec![]), &cases, HOST_REVISION);
     let not_served = NotServed {
         case: "two".into(),
         capability: derived_find(),
@@ -846,7 +860,8 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
         report.listed_but_not_served.is_empty() && report.passed,
         "{report:?}"
     );
-    let report = run(&mut Stub::new(both_listed_later), &cases, HOST_REVISION);
+    let report = run(&mut Stub::new(read_listed_later), &cases, HOST_REVISION);
+    assert_eq!(report.not_served, vec![not_served.clone()]);
     assert_eq!(report.listed_but_not_served, vec![not_served]);
     assert!(!report.passed);
 }
@@ -878,6 +893,7 @@ fn the_suite_sends_an_unwritten_key_outside_the_keys_the_provider_issued() {
     cases.retain(|case| case.name == ISOLATION);
     let report = run(&mut stub, &cases, HOST_REVISION);
     assert_eq!(stub.issued_keys[0], portable_conformance::UNWRITTEN_KEY);
+    assert_eq!(stub.issued_keys.len(), 2);
     assert_eq!(result(&report, ISOLATION), &CaseResult::Pass, "{report:?}");
 }
 
@@ -962,6 +978,14 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
     let report = run(&mut serving, &passing_cases(), HOST_REVISION);
     assert_eq!(result(&report, NOT_SERVED), &CaseResult::Pass);
     assert!(report.passed && report.not_served.is_empty(), "{report:?}");
+    // The same provider fails the case where it reports a source behind its records as current.
+    let mut current = Stub::new(|_| vec![capability("memory"), capability("derived")]);
+    current.fault = Some(Fault::CurrentWhenBehind);
+    let stale = run(&mut current, &passing_cases(), HOST_REVISION);
+    assert!(matches!(
+        result(&stale, NOT_SERVED),
+        CaseResult::Fail { step: Some(4), .. }
+    ));
     let mut ids = serving.received_ids.clone();
     ids.sort();
     ids.dedup();

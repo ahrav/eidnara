@@ -33,10 +33,11 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 #[serde(deny_unknown_fields)]
 pub struct Case {
     pub name: String,
-    /// A capability the case needs beside those of its calls: a Find or a Read needs its operation on each source
-    /// that its binding allows, unless its line is malformed or the case expects the refusal or `denied`. A case is
-    /// not served when the first accepted Bind answer of the case does not list each one it needs; a case that
-    /// needs none always runs.
+    /// A capability the case needs beside those of its calls. A Find or a Read needs its operation on each source
+    /// it asks that the Bind request of its own gateway's binding allows with that operation, unless its line is
+    /// malformed, the case expects the call refused, or the case expects that source `denied`, of this call, of a
+    /// call it equals or of the Find it is a prefix of. A case is not served when the first accepted Bind answer
+    /// of the case does not list each capability it needs; a case that needs none always runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find reads, set through the provider when the case opens.
@@ -133,7 +134,9 @@ pub struct BindCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum BindExpect {
-    /// A handle for one of the request's versions, with the scope the request named.
+    /// A handle for one of the request's versions, with the scope the request named. Once an expected
+    /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
+    /// that list and the request's versions.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
@@ -152,6 +155,9 @@ pub struct FindCall {
     pub sources: Vec<String>,
     pub limit: u32,
     pub deadline_ms: u32,
+    /// Records the host owns. After the case's first accepted Bind, the Find must be answered where the case's
+    /// Bind answers list `candidates` for a source it asks and for each entry's source, and refused elsewhere.
+    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<Candidate>>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
@@ -428,12 +434,11 @@ struct Declared {
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
-    /// The named calls whose answers equal one another, each class with its calls' expectations together: a
-    /// Find's with the least limit among them, a Read's with the corrections of the memory it names.
+    /// The calls whose answers equal one another, each class with its calls' expectations together: a Find's
+    /// with the least limit among them, a Read's with the corrections of the memory it names. A call that no
+    /// other equals is a class of its own.
     equal_finds: Equal<Class<FindExpect, FindCall>>,
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
-    /// Each Find that is a prefix, with its class and the name of the longer Find.
-    prefixes: Vec<(FindCall, usize, String)>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     /// The workspace each memory was put in.
@@ -509,15 +514,42 @@ impl Declared {
         self.classed && self.needed.iter().any(needs)
     }
 
-    /// Adds the operation on each of these sources that the call's binding allows to what the case needs.
-    fn uses(&mut self, grant: Option<Grant>, operation: Operation, sources: Vec<&String>) {
-        let allowed = |source: &str| grant.as_ref().is_some_and(|g| g.allows(source, operation));
-        for source in sources
-            .into_iter()
-            .filter(|source| allowed(source))
-            .cloned()
-        {
-            union(&mut self.needed, &[Needed { source, operation }]);
+    /// Adds to what the case needs the operation of each Find and Read on each source that the Bind request of the
+    /// call's own binding allows. A call adds nothing where its line is malformed or its class of equal answers, as
+    /// the whole case leaves it, expects the refusal; a source adds nothing where that class, or the Find the call
+    /// is a prefix of, expects it denied.
+    fn gather(&mut self) {
+        let off = |reports: &Option<Vec<SourceReport>>| -> Vec<String> {
+            let denied = |report: &&SourceReport| report.coverage == Coverage::Denied;
+            let reports = reports.iter().flatten().filter(denied);
+            reports.map(|report| report.source.clone()).collect()
+        };
+        for class in &self.equal_finds.held {
+            for (call, then) in class.calls.iter().map(|member| &**member) {
+                let longer = call.expect.prefix_of.as_ref();
+                let longer = longer.and_then(|name| self.equal_finds.held(name).ok());
+                let mut denied = off(&class.expect.sources);
+                denied.extend(longer.iter().flat_map(|longer| off(&longer.expect.sources)));
+                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
+                let open = call.reply() != Some(true) && class.expect.refused.is_none();
+                let allowed = |s: &String| grant.is_some_and(|g| g.allows(s, Operation::Find));
+                let used = |source: &&String| open && !denied.contains(source) && allowed(source);
+                for source in call.sources.iter().filter(used).cloned() {
+                    let operation = Operation::Find;
+                    union(&mut self.needed, &[Needed { source, operation }]);
+                }
+            }
+        }
+        for class in &self.equal_reads.held {
+            for (call, then) in class.calls.iter().map(|member| &**member) {
+                let grant = then.grant(&call.gateway, call.handle_of.as_ref());
+                let allowed = grant.is_some_and(|g| g.allows(&call.source, Operation::Read));
+                let denied = class.expect.outcome == Some(ReadWord::Denied);
+                if allowed && !denied && call.reply() == Some(false) {
+                    let (source, operation) = (call.source.clone(), Operation::Read);
+                    union(&mut self.needed, &[Needed { source, operation }]);
+                }
+            }
         }
     }
 }
@@ -559,7 +591,7 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        // The second walk holds each `denied` the case expects against every need, a later call's among them.
+        // The first walk gathers the needs; the second holds each `denied` the case expects against them all.
         let needed = self.walk(self.capability.iter().cloned().collect())?;
         self.walk(needed)
     }
@@ -594,6 +626,7 @@ impl Case {
                 "{name:?} expects nothing of its answer, and no later call compares with it"
             ));
         }
+        declared.gather();
         Ok(declared.needed)
     }
 
@@ -744,33 +777,16 @@ impl Case {
                 }
                 let empty = find.expect == FindExpect::default();
                 named(&mut declared.finds, find.name.as_ref(), empty)?;
-                if find.reply() != Some(true) && class.expect.refused.is_none() {
-                    let stated = class.expect.sources.iter().flatten();
-                    let denied: Vec<&SourceReport> = stated
-                        .filter(|report| report.coverage == Coverage::Denied)
-                        .collect();
-                    let asked =
-                        |source: &&String| denied.iter().all(|report| report.source != **source);
-                    let grant = declared
-                        .grant(&find.gateway, find.handle_of.as_ref())
-                        .cloned();
-                    let used = find.sources.iter().filter(asked).collect();
-                    declared.uses(grant, Operation::Find, used);
-                }
-                let prefix = find.expect.prefix_of.as_ref();
-                if find.name.is_some() || equal_to.is_some() || prefix.is_some() {
-                    let class = class.with(find, declared.snapshot());
-                    let own = (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
-                    let prefix = prefix.map(|longer| (find.clone(), own, longer.clone()));
-                    declared.prefixes.extend(prefix);
-                }
+                let class = class.with(find, declared.snapshot());
+                (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
                 // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
-                for (call, own, longer) in &declared.prefixes {
-                    let (class, of) = (
-                        &declared.equal_finds.held[*own],
-                        declared.equal_finds.held(longer)?,
-                    );
-                    class.expect.prefix(call, class.limit, of, longer)?;
+                for class in &declared.equal_finds.held {
+                    for (call, _) in class.calls.iter().map(|member| &**member) {
+                        if let Some(longer) = &call.expect.prefix_of {
+                            let of = declared.equal_finds.held(longer)?;
+                            class.expect.prefix(call, class.limit, of, longer)?;
+                        }
+                    }
                 }
                 declared.gateways.insert(find.gateway.clone());
             }
@@ -812,16 +828,8 @@ impl Case {
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
                 named(&mut declared.reads, read.name.as_ref(), empty)?;
-                if read.reply() == Some(false) && class.expect.outcome != Some(ReadWord::Denied) {
-                    let grant = declared
-                        .grant(&read.gateway, read.handle_of.as_ref())
-                        .cloned();
-                    declared.uses(grant, Operation::Read, vec![&read.source]);
-                }
-                if read.name.is_some() || equal_to.is_some() {
-                    let class = class.with(read, declared.snapshot());
-                    (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                }
+                let class = class.with(read, declared.snapshot());
+                (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
                 declared.gateways.insert(read.gateway.clone());
             }
         }
@@ -1020,7 +1028,8 @@ impl FindExpect {
             report.coverage == Coverage::Denied && allowed(&report.source) && served(&report)
         }) {
             return Err(
-                "the case's capability serves this source, so its report is not denied".into(),
+                "a capability the case needs serves this source, so its report is not denied"
+                    .into(),
             );
         }
         let mut reports = self.sources.iter().flatten();
@@ -1089,20 +1098,23 @@ impl FindExpect {
             .iter()
             .find(|member| member.0.name.as_ref() == Some(name));
         let (call, _) = &**named.expect("a class holds its named calls");
+        let forced = (longer.calls.iter()).any(|member| member.0.reply() == Some(true));
+        let most = longer.limit as usize;
         let longer = &longer.expect;
         if call.limit <= find.limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
-        if call.sources != find.sources || longer.refused.is_some() || call.reply() == Some(true) {
+        if call.sources != find.sources || longer.refused.is_some() || forced {
             return Err("a prefix holds the reports of a found answer to the same sources".into());
         }
         let ranked = longer.before.iter().flat_map(|(a, b)| [a, b]);
         let found: HashSet<&String> = longer.includes.iter().chain(ranked).collect();
         let cut = |count: usize| count.min(find.limit as usize);
-        // The prefix holds the longer answer's count of results, or at least its memories, cut at its own limit.
+        // The prefix holds the longer answer's count of results, or at least its memories, cut at its own limit,
+        // and no more than the least limit of the longer answer's class.
         let (count, fewest) = (longer.count.map(cut), cut(found.len()));
-        let over = count.unwrap_or(fewest) > limit as usize
-            || self.count.is_some_and(|count| count < fewest);
+        let off = |count: usize| count < fewest || count > most;
+        let over = count.unwrap_or(fewest) > limit as usize || self.count.is_some_and(off);
         if over || clash(&self.sources, &longer.sources) || clash(&self.count, &count) {
             return Err("a prefix expects another answer than the Find it is a prefix of".into());
         }
@@ -1156,7 +1168,7 @@ impl ReadExpect {
         }
         let denied = self.outcome == Some(ReadWord::Denied);
         if denied && allowed && declared.serves(&read.source, Operation::Read) {
-            return Err("the case's capability serves this Read, so it is not denied".into());
+            return Err("a capability the case needs serves this Read, so it is not denied".into());
         }
         if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
             (self.outcome, &self.memory)
@@ -1266,9 +1278,8 @@ impl<E> Equal<E> {
         Ok(&self.held[*class])
     }
 
-    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own. Returns the
-    /// class.
-    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) -> usize {
+    /// Keeps what a call's answer meets: in the class of the call it equals, or as a class of its own.
+    fn record(&mut self, name: Option<&String>, equal_to: Option<&String>, held: E) {
         let class = equal_to.map_or(self.held.len(), |earlier| self.class[earlier]);
         match self.held.get_mut(class) {
             Some(kept) => *kept = held,
@@ -1277,7 +1288,6 @@ impl<E> Equal<E> {
         if let Some(name) = name {
             self.class.insert(name.clone(), class);
         }
-        class
     }
 }
 
