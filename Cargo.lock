@@ -897,6 +897,9 @@ dependencies = [
  "memmap2",
  "memory-store",
  "mimalloc",
+ "portable-conformance",
+ "portable-contract",
+ "portable-gateway",
  "proptest",
  "rayon",
  "rcgen",
@@ -3216,6 +3219,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a106d1259c23fac8e543272398ae0e3c0b8d33c88ed73d0cc71b0f1d902618"
 dependencies = [
  "portable-atomic",
+]
+
+[[package]]
+name = "portable-conformance"
+version = "0.1.0"
+dependencies = [
+ "portable-contract",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "portable-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "portable-gateway"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "host-runtime",
+ "portable-contract",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
 ]
 
 [[package]]

@@ -1,0 +1,686 @@
+//! Read against the fixture daemon: content byte for byte and `changed` after a correction, also while a
+//! correction races the Read (KR1); merged and folded keys (KR2); a retirement (KR3); a foreign key, hidden heads
+//! and a key merged into a hidden survivor, each equal to an unwritten key (IS2); `denied` with no daemon call, a
+//! spent budget and a lost daemon (PC4, PC5). Merges, folds and hidden rows are written here through a plugin's
+//! route, since the case files hold puts, corrections and retirements alone.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use portable_contract::{ReadAnswer, ReadRequest};
+use portable_gateway::{
+    CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
+    Written,
+};
+use serde_json::{Value, json};
+
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, seeded};
+
+/// A put as the memory tool writes one, by `agent:test`.
+fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
+    SeedStatement::Put {
+        name,
+        memory: SeedMemory::tool("DECISION", text),
+        writer: "agent:test",
+    }
+}
+
+fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> ReadRequest {
+    ReadRequest {
+        request_id: request_id.to_owned(),
+        handle: handle.to_owned(),
+        source: "memory".to_owned(),
+        key: key.to_owned(),
+        revision,
+        deadline_ms: 5000,
+    }
+}
+
+/// The answer of a Read received now, as a JSON value.
+async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Value {
+    read_received(gateway, request, Instant::now()).await
+}
+
+/// The answer of a Read received at `at` on the gateway's clock, as a JSON value.
+async fn read_received<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest, at: Instant) -> Value {
+    let answer: ReadAnswer = gateway.read(request, at).await;
+    serde_json::to_value(&answer).unwrap()
+}
+
+/// Reads `key` at `revision` under the request id `r-1`.
+async fn read_at<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str, revision: u64) -> Value {
+    read(gateway, &read_request("r-1", handle, key, revision)).await
+}
+
+fn changed(key: &str, revision: u64) -> Value {
+    json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": revision})
+}
+
+fn missing() -> Value {
+    json!({"request_id": "r-1", "outcome": "missing"})
+}
+
+/// A gateway bound to the unmapped workspace `workspace`, and its handle.
+async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
+    daemon.await_live_connections(1).await;
+    let mut gateway = daemon.gateway();
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], workspace, "p-1"))
+            .await,
+    );
+    (gateway, handle)
+}
+
+/// The content answer of a memory decision `row` as the daemon serves it, at `revision`, built from the row's
+/// own members: its text, its lineage and source kind; and the label `inferred` where the row is served labeled, the
+/// caution of every labeled memory these tests write, which none of them marks stale or disputed.
+fn content_of(row: &Value, revision: u64) -> Value {
+    let mut provenance = json!({
+        "source_kind": row["object"]["source_kind"],
+        "lineage": row["object"]["source_id"],
+        "scope": "workspace",
+    });
+    if row["labeled"] == true {
+        provenance["label"] = json!("inferred");
+    }
+    json!({
+        "request_id": "r-1",
+        "outcome": "content",
+        "revision": revision,
+        "content": {
+            "category": row["decision"]["decision_kind"],
+            "summary": row["decision"]["payload"]["summary"],
+            "rationale": row["decision"]["payload"]["rationale"],
+        },
+        "provenance": provenance,
+    })
+}
+
+/// A memory decision insert of `object_id` at `revision` through a plugin's route.
+fn insert(object_id: &str, summary: &str, revision: u64, extra: Value) -> Value {
+    let mut extra = extra;
+    extra["source_revision"] = json!(revision);
+    insert_decision(object_id, summary, extra)
+}
+
+/// A supersession of `replaced` by the decision `object_id` at `revision`.
+fn supersede(replaced: &str, object_id: &str, summary: &str, revision: u64) -> Value {
+    let mut operation = insert(object_id, summary, revision, json!({}));
+    operation["op"] = json!("supersede_decision");
+    operation["replaced_object_id"] = json!(replaced);
+    operation
+}
+
+fn reject(object_id: &str) -> Value {
+    json!({"op": "disposition", "object_id": object_id, "event": "explicit_reject"})
+}
+
+/// KR1, I3: the current key at its revision answers content whose text equals the stored text byte for byte,
+/// with its provenance; another revision answers `changed` with the current pair, and after a correction the
+/// first pair answers `changed` naming the new revision, whose Read answers the corrected content. The
+/// corrected head's own object id is no key: it answers `changed` though its number is the current one. Read
+/// writes nothing: the store's tip stands where it stood.
+#[tokio::test]
+async fn content_is_the_stored_text_and_a_correction_answers_changed() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let text = "tabs \u{2014} not spaces\n\t\"quoted\" \\ \u{1F600} \u{0}end";
+    let memory = SeedMemory {
+        category: "PATTERN",
+        summary: text,
+        rationale: "the team's rule\r\n, and why",
+        source_kind: "user",
+        lineage: "style \u{e9}",
+    };
+    let first = seeded(
+        &config,
+        "ws-alpha",
+        &SeedStatement::Put {
+            name: "style",
+            memory,
+            writer: "agent:test",
+        },
+    )
+    .await;
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let row = daemon
+        .row(alpha, &first.object_id)
+        .await
+        .expect("the put's row");
+    let tip = daemon.tip().await;
+    let content = read_at(&gateway, &handle, &first.object_id, 1).await;
+    assert_eq!(content, content_of(&row, 1));
+    assert_eq!(content["content"]["summary"].as_str(), Some(text));
+    assert_eq!(
+        content["content"]["rationale"],
+        "the team's rule\r\n, and why"
+    );
+    assert_eq!(content["provenance"]["source_kind"], "user");
+    assert_eq!(content["provenance"]["lineage"], "style \u{e9}");
+    for revision in [0, 2] {
+        let answer = read_at(&gateway, &handle, &first.object_id, revision).await;
+        assert_eq!(answer, changed(&first.object_id, 1), "at {revision}");
+    }
+    assert_eq!(daemon.tip().await, tip, "Read writes nothing");
+
+    let corrected = SeedMemory {
+        summary: "spaces, after all",
+        ..memory
+    };
+    let second = seeded(
+        &config,
+        "ws-alpha",
+        &SeedStatement::Correct {
+            predecessor: &first,
+            memory: corrected,
+            writer: "agent:test",
+        },
+    )
+    .await;
+    let answer = read_at(&gateway, &handle, &first.object_id, 1).await;
+    assert_eq!(answer, changed(&first.object_id, 2));
+    let row = daemon
+        .row(alpha, &second.object_id)
+        .await
+        .expect("the head's row");
+    let content = read_at(&gateway, &handle, &first.object_id, 2).await;
+    assert_eq!(content, content_of(&row, 2));
+    assert_eq!(content["content"]["summary"], "spaces, after all");
+    let alias = read_at(&gateway, &handle, &second.object_id, 2).await;
+    assert_eq!(alias, changed(&first.object_id, 2), "the head's own id");
+    gateway.close().await;
+}
+
+/// Where a racing correction lands: between the lookup and the head's read, or behind the read; and whether its
+/// successor is hidden by the class `secret`.
+#[derive(Clone, Copy, Debug)]
+enum Lands {
+    Before,
+    After,
+    HiddenBefore,
+}
+
+/// The fixture daemon's seam, which corrects `memory` once, where `lands` says, at the first read of a head, and
+/// counts the reads and lookups sent through it.
+struct Racing<'a> {
+    wire: Wire,
+    daemon: &'a Daemon,
+    correction: Mutex<Option<(Written, Lands)>>,
+    calls: Arc<AtomicUsize>,
+}
+
+impl Racing<'_> {
+    async fn correct(&self, predecessor: &Written, lands: Lands) {
+        if let Lands::HiddenBefore = lands {
+            let successor = format!("{}-secret", predecessor.object_id);
+            let summary = "corrected into a secret";
+            let revision = predecessor.revision + 1;
+            let mut operation = supersede(&predecessor.object_id, &successor, summary, revision);
+            operation["spec"]["sensitivity"] = json!("secret");
+            let alpha = Path::new(ALPHA_ROOT);
+            self.daemon.commit(alpha, &successor, vec![operation]).await;
+            return;
+        }
+        let correct = SeedStatement::Correct {
+            predecessor,
+            memory: SeedMemory::tool("DECISION", "corrected during the read"),
+            writer: "agent:test",
+        };
+        seeded(&self.daemon.config(), "ws-alpha", &correct).await;
+    }
+}
+
+impl Seam for Racing<'_> {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let correction = self.correction.lock().unwrap().take();
+        if let Some((predecessor, lands @ (Lands::Before | Lands::HiddenBefore))) = &correction {
+            self.correct(predecessor, *lands).await;
+        }
+        let answer = self.wire.read(route, rows, limit).await;
+        if let Some((predecessor, Lands::After)) = &correction {
+            self.correct(predecessor, Lands::After).await;
+        }
+        answer
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// KR1: a Read that races a correction answers from the state before it or the state after it. A correction
+/// behind the head's read leaves the answer of the state before: content at revision 1. A correction between the
+/// lookup and the read leaves the looked-up head with no row, so the key is looked up once more and answered
+/// from the state after: `changed` naming revision 2, and content for a Read that holds revision 2. A later Read
+/// shows each correction landed. A correction into a `secret` successor there answers as an unwritten key does
+/// (IS2). The gateways' clocks stand still, so a correction spends none of a Read's budget.
+#[tokio::test]
+async fn a_read_racing_a_correction_answers_from_one_state() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let before = (1, Some("read during a correction"));
+    let after = (2, Some("corrected during the read"));
+    let changed_to_two = (2, None);
+    let races = [
+        (Lands::After, 1, before),
+        (Lands::Before, 1, changed_to_two),
+        (Lands::Before, 2, after),
+    ];
+    for (index, (lands, revision, (current, content))) in races.into_iter().enumerate() {
+        let name = format!("raced-{index}");
+        let first = seeded(&config, "ws-alpha", &put(&name, "read during a correction")).await;
+        let (gateway, handle, frozen) = racing(&daemon, &first, lands, Arc::default()).await;
+        let request = read_request("r-1", &handle, &first.object_id, revision);
+        let answer = read_received(&gateway, &request, frozen).await;
+        match content {
+            None => assert_eq!(answer, changed(&first.object_id, current), "{lands:?}"),
+            Some(summary) => {
+                assert_eq!(answer["outcome"], "content", "{lands:?} {answer}");
+                assert_eq!(answer["revision"], current, "{lands:?}");
+                assert_eq!(answer["content"]["summary"], summary, "{lands:?}");
+            }
+        }
+        let request = read_request("r-1", &handle, &first.object_id, 1);
+        let again = read_received(&gateway, &request, frozen).await;
+        assert_eq!(
+            again,
+            changed(&first.object_id, 2),
+            "{lands:?}: the correction landed"
+        );
+    }
+
+    // IS2 across the race: a correction into a `secret` successor between the lookup and the head's read leaves
+    // both heads with no row, so the third lookup names the hidden successor again and the key answers as an
+    // unwritten one, after five calls.
+    let first = seeded(
+        &config,
+        "ws-alpha",
+        &put("raced-hidden", "corrected into a secret"),
+    )
+    .await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (gateway, handle, frozen) =
+        racing(&daemon, &first, Lands::HiddenBefore, Arc::clone(&calls)).await;
+    for revision in [1, 2] {
+        let request_id = format!("r-hidden-{revision}");
+        let request = read_request(&request_id, &handle, "never-written", 1);
+        let unwritten = read_received(&gateway, &request, frozen).await;
+        let before = calls.load(Ordering::SeqCst);
+        let request = read_request(&request_id, &handle, &first.object_id, revision);
+        let answer = read_received(&gateway, &request, frozen).await;
+        assert_eq!(answer, unwritten, "at {revision}");
+        let expected = if revision == 1 { 5 } else { 3 };
+        assert_eq!(
+            calls.load(Ordering::SeqCst) - before,
+            expected,
+            "at {revision}"
+        );
+    }
+}
+
+/// A gateway bound to `ws-alpha` over a [`Racing`] seam that makes `lands`' correction of `first`, its handle, and
+/// the instant its clock stands at, which each Read of the race is received at, so the correction spends none of
+/// a Read's budget.
+async fn racing<'a>(
+    daemon: &'a Daemon,
+    first: &Written,
+    lands: Lands,
+    calls: Arc<AtomicUsize>,
+) -> (Gateway<Racing<'a>>, String, Instant) {
+    let seam = Racing {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        daemon,
+        correction: Mutex::new(Some((first.clone(), lands))),
+        calls,
+    };
+    let frozen = Instant::now();
+    daemon.await_live_connections(1).await;
+    let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(move || frozen);
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    (gateway, handle, frozen)
+}
+
+/// KR2: a merged key and a folded key answer `changed` naming the survivor's key and revision, also when the
+/// expected number equals the survivor's, and the survivor's key answers content. A fold into a live survivor
+/// leaves the survivor's key as it was. KR3: a retired memory answers `missing`, equal to an unwritten key but for
+/// the request id, where a Read before the retirement answered content.
+#[tokio::test]
+async fn merged_and_folded_keys_name_the_survivor_and_a_retired_key_is_missing() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let inserts = vec![
+        insert("kr2-a", "merged, first", 1, json!({})),
+        insert("kr2-b", "merged, second", 1, json!({})),
+        insert("kr2-s", "the survivor of a fold", 3, json!({})),
+        insert("kr2-g", "folded later", 1, json!({})),
+    ];
+    daemon.commit(alpha, "kr2-inserts", inserts).await;
+    let merge = vec![
+        supersede("kr2-a", "kr2-t", "the merged memory", 2),
+        supersede("kr2-b", "kr2-t", "the merged memory", 2),
+    ];
+    daemon.commit(alpha, "kr2-merge", merge).await;
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    for (key, revision) in [("kr2-a", 1), ("kr2-a", 2), ("kr2-b", 2), ("kr2-b", 7)] {
+        let answer = read_at(&gateway, &handle, key, revision).await;
+        assert_eq!(answer, changed("kr2-t", 2), "{key} at {revision}");
+    }
+    let survivor = daemon
+        .row(alpha, "kr2-t")
+        .await
+        .expect("the survivor's row");
+    let answer = read_at(&gateway, &handle, "kr2-t", 2).await;
+    assert_eq!(answer, content_of(&survivor, 2));
+
+    let before = read_at(&gateway, &handle, "kr2-s", 3).await;
+    assert_eq!(before["outcome"], "content", "{before}");
+    let fold = vec![supersede("kr2-g", "kr2-s", "the survivor of a fold", 3)];
+    daemon.commit(alpha, "kr2-fold", fold).await;
+    for revision in [1, 3] {
+        let answer = read_at(&gateway, &handle, "kr2-g", revision).await;
+        assert_eq!(answer, changed("kr2-s", 3), "the folded key at {revision}");
+    }
+    let after = read_at(&gateway, &handle, "kr2-s", 3).await;
+    assert_eq!(after, before, "a fold leaves the survivor's key as it was");
+
+    let config = daemon.config();
+    let doomed = seeded(&config, "ws-alpha", &put("doomed", "a memory to retire")).await;
+    let content = read_at(&gateway, &handle, &doomed.object_id, 1).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    let retire = SeedStatement::Retire {
+        memory: &doomed,
+        writer: "agent:test",
+    };
+    seeded(&config, "ws-alpha", &retire).await;
+    let unwritten = read(&gateway, &read_request("r-2", &handle, "never-written", 1)).await;
+    for revision in [1, 2] {
+        let answer = read_at(&gateway, &handle, &doomed.object_id, revision).await;
+        assert_eq!(answer, missing(), "a retired key at {revision}");
+        assert_eq!(without_id(&answer), without_id(&unwritten));
+    }
+    gateway.close().await;
+}
+
+/// The answer with its request id taken out.
+fn without_id(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    assert!(
+        answer
+            .as_object_mut()
+            .unwrap()
+            .remove("request_id")
+            .is_some()
+    );
+    answer
+}
+
+/// IS2: a key of another workspace, a head hidden by a rejection and one hidden by the class `secret`, each read
+/// with the head's own revision and with another, a key merged into a survivor that is rejected afterwards, and a
+/// decision of another domain answer as a key never written does: equal in every field but the request id. The
+/// daemon calls behind them are one lookup for the other workspace's key and, as the crate's residual states,
+/// the lookup, the head's read and a second lookup for a hidden head; the other domain's row, which the read
+/// serves and the contract does not, takes the lookup and the read. None writes. The other workspace's key reads
+/// content under its own workspace, and the binding's own `sensitive` memory reads content as any other.
+#[tokio::test]
+async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let alpha = Path::new(ALPHA_ROOT);
+    let theirs = seeded(
+        &config,
+        "ws-beta",
+        &put("theirs", "the other workspace's memory"),
+    )
+    .await;
+    let inserts = vec![
+        insert("is2-rejected", "hidden by a rejection", 1, json!({})),
+        insert(
+            "is2-secret",
+            "hidden by its class",
+            1,
+            json!({"sensitivity": "secret"}),
+        ),
+        insert(
+            "is2-sensitive",
+            "read as any other",
+            1,
+            json!({"sensitivity": "sensitive"}),
+        ),
+        insert("is2-c", "merged into a hidden survivor", 1, json!({})),
+        insert("is2-d", "merged into a hidden survivor too", 1, json!({})),
+        insert(
+            "is2-other",
+            "a decision of another domain",
+            1,
+            json!({"domain_id": "other"}),
+        ),
+    ];
+    daemon.commit(alpha, "is2-inserts", inserts).await;
+    let merge = vec![
+        supersede("is2-c", "is2-u", "a survivor rejected later", 2),
+        supersede("is2-d", "is2-u", "a survivor rejected later", 2),
+    ];
+    daemon.commit(alpha, "is2-merge", merge).await;
+    let rejected = daemon
+        .commit(
+            alpha,
+            "is2-reject",
+            vec![reject("is2-rejected"), reject("is2-u")],
+        )
+        .await;
+    assert_eq!(
+        rejected["dispositions"][0]["disposition"], "rejected",
+        "{rejected}"
+    );
+    assert_eq!(
+        rejected["dispositions"][1]["disposition"], "rejected",
+        "{rejected}"
+    );
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seam = Counting {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        calls: Arc::clone(&calls),
+    };
+    let mut gateway = Gateway::with_daemon(daemon.config(), seam);
+    daemon.await_live_connections(1).await;
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    let tip = daemon.tip().await;
+    let unwritten = read(&gateway, &read_request("r-0", &handle, "never-written", 1)).await;
+    assert_eq!(
+        unwritten,
+        json!({"request_id": "r-0", "outcome": "missing"})
+    );
+    assert_eq!(calls.swap(0, Ordering::SeqCst), 1);
+    let hidden = [
+        (theirs.object_id.as_str(), 1, 1),
+        (theirs.object_id.as_str(), 2, 1),
+        ("is2-rejected", 1, 3),
+        ("is2-rejected", 2, 3),
+        ("is2-secret", 1, 3),
+        ("is2-secret", 2, 3),
+        ("is2-c", 1, 3),
+        ("is2-c", 2, 3),
+        ("is2-u", 2, 3),
+        ("is2-other", 1, 2),
+        ("is2-other", 2, 2),
+    ];
+    for (index, (key, revision, sent)) in hidden.into_iter().enumerate() {
+        let request_id = format!("r-{}", index + 1);
+        let answer = read(&gateway, &read_request(&request_id, &handle, key, revision)).await;
+        assert_eq!(answer["request_id"], request_id.as_str());
+        assert_eq!(
+            without_id(&answer),
+            without_id(&unwritten),
+            "{key} at {revision}"
+        );
+        assert_eq!(calls.swap(0, Ordering::SeqCst), sent, "{key} at {revision}");
+    }
+    assert_eq!(daemon.tip().await, tip, "Read writes nothing");
+    let sensitive = daemon
+        .row(alpha, "is2-sensitive")
+        .await
+        .expect("the sensitive row");
+    assert_eq!(
+        sensitive["object"]["sensitivity"], "sensitive",
+        "{sensitive}"
+    );
+    let answer = read_at(&gateway, &handle, "is2-sensitive", 1).await;
+    assert_eq!(answer, content_of(&sensitive, 1));
+    drop(gateway);
+
+    let (beta, handle) = bound(&daemon, "ws-beta").await;
+    let row = daemon
+        .row(Path::new(BETA_ROOT), &theirs.object_id)
+        .await
+        .expect("the other workspace's row");
+    let answer = read_at(&beta, &handle, &theirs.object_id, 1).await;
+    assert_eq!(answer, content_of(&row, 1));
+    beta.close().await;
+}
+
+/// The fixture daemon's seam, counting the reads and lookups sent through it.
+struct Counting {
+    wire: Wire,
+    calls: Arc<AtomicUsize>,
+}
+
+impl Seam for Counting {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.wire.read(route, rows, limit).await
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// PC4, PC5: a source outside the binding, an operation outside it and an unknown handle answer `denied` with no
+/// call to the daemon; a Read whose budget is spent answers `unavailable` with no call; once the daemon is lost,
+/// a stored key and an unwritten key both answer `unavailable`, never `missing`.
+#[tokio::test]
+async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable() {
+    let mut daemon = Daemon::start().await;
+    let config = daemon.config();
+    let kept = seeded(&config, "ws-alpha", &put("kept", "read before the loss")).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counting = || Counting {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        calls: Arc::clone(&calls),
+    };
+    let mut narrow = Gateway::with_daemon(config.clone(), counting());
+    let find_only = portable_contract::BindRequest {
+        operations: vec!["find".to_owned()],
+        ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+    };
+    daemon.await_live_connections(1).await;
+    let narrow_handle = handle_of(&narrow.bind(&find_only).await);
+    let mut gateway = Gateway::with_daemon(config, counting());
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    let denied = json!({"request_id": "r-1", "outcome": "denied"});
+    let elsewhere = ReadRequest {
+        source: "elsewhere".to_owned(),
+        ..read_request("r-1", &handle, &kept.object_id, 1)
+    };
+    assert_eq!(read(&gateway, &elsewhere).await, denied, "a source outside");
+    let unknown = read_request("r-1", &"0".repeat(64), &kept.object_id, 1);
+    assert_eq!(read(&gateway, &unknown).await, denied, "an unknown handle");
+    let answer = read_at(&narrow, &narrow_handle, &kept.object_id, 1).await;
+    assert_eq!(answer, denied, "an operation outside");
+    let spent = Instant::now() - Duration::from_millis(5000);
+    let request = read_request("r-1", &handle, &kept.object_id, 1);
+    let answer = read_received(&gateway, &request, spent).await;
+    let unavailable = json!({"request_id": "r-1", "outcome": "unavailable"});
+    assert_eq!(answer, unavailable, "a spent budget");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let content = read_at(&gateway, &handle, &kept.object_id, 1).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "one lookup and one read");
+    daemon.fixture.kill();
+    for key in [kept.object_id.as_str(), "never-written"] {
+        let answer = read_at(&gateway, &handle, key, 1).await;
+        assert_eq!(answer, unavailable, "{key} once the daemon is lost");
+    }
+}
+
+/// K10: a key whose chain holds 1,026 links, past the lookup's earlier bound of 1,024 hops, answers `changed` with
+/// the head's revision, and the pair it names answers content.
+#[tokio::test]
+#[ignore = "waits for kernel.chain's hop bound of 65,536; at 1,024 hops the lookup answers unresolved"]
+async fn a_key_of_a_chain_of_1026_links_answers_changed() {
+    let daemon = Daemon::start().await;
+    let links = 1026;
+    let mut operations = vec![insert("long-0", "a long chain", 1, json!({}))];
+    for link in 1..=links {
+        let replaced = format!("long-{}", link - 1);
+        let object_id = format!("long-{link}");
+        operations.push(supersede(&replaced, &object_id, "a long chain", link + 1));
+    }
+    for (index, operation) in operations.into_iter().enumerate() {
+        let key = format!("long-chain-{index}");
+        daemon
+            .commit(Path::new(ALPHA_ROOT), &key, vec![operation])
+            .await;
+    }
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    let head_revision = links + 1;
+    let answer = read_at(&gateway, &handle, "long-0", 1).await;
+    assert_eq!(answer, changed("long-0", head_revision));
+    let content = read_at(&gateway, &handle, "long-0", head_revision).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["revision"], head_revision);
+    gateway.close().await;
+}

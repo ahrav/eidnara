@@ -1,0 +1,25 @@
+{
+  "name": "the limit cuts the results, and a second run over the same memories gives the same answer",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "other-one", "workspace": "a", "category": "DECISION", "summary": "lima", "rationale": "an older memory without the term", "writer": "assistant", "lineage": "other-one"}},
+    {"put": {"memory": "other-two", "workspace": "a", "category": "DECISION", "summary": "lima", "rationale": "an older memory without the term", "writer": "assistant", "lineage": "other-two"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "mike one", "rationale": "a matching memory", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "mike two", "rationale": "a matching memory", "writer": "assistant", "lineage": "two"}},
+    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "mike three", "rationale": "a matching memory", "writer": "assistant", "lineage": "three"}},
+    {"put": {"memory": "four", "workspace": "a", "category": "DECISION", "summary": "mike four", "rationale": "a matching memory", "writer": "assistant", "lineage": "four"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "cut", "query": "mike", "sources": ["memory"], "limit": 2, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 2, "deadline_ms": 1000, "expect": {"equal_to": "cut"}}},
+    {"find": {"gateway": "g", "name": "whole", "query": "mike", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 4,
+      "includes": ["one", "two", "three", "four"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "whole"}}}
+  ]
+}

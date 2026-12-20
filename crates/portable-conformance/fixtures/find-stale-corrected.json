@@ -1,0 +1,24 @@
+{
+  "name": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+  "capability": {"source": "derived", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra", "rationale": "the first text, which the derived state copies", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "sierra", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"correct": {"memory": "kept", "summary": "sierra", "rationale": "the corrected text, which the copy does not hold"}},
+    {"find": {"gateway": "g", "query": "sierra", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "sierra", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

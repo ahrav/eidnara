@@ -1,0 +1,175 @@
+//! Read of one memory by its key and the revision the caller holds: one chain lookup of the key, a read of the
+//! head at the tip, and only then the comparison of keys and revisions. The head is read first so a key whose
+//! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
+//! `changed` path. The crate's documentation states what Read serves and its residuals.
+
+use std::time::{Duration, Instant};
+
+use portable_contract::{
+    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
+};
+
+use crate::find::{Budget, Chain, Clock, Row, lookup, page};
+use crate::route::{Daemon, Rows};
+
+/// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
+/// at `received`. If the budget has ended when `answer` returns, `read` returns `ReadOutcome::Unavailable`.
+pub(crate) async fn read<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    clock: &Clock,
+    request: &ReadRequest,
+    received: Instant,
+) -> ReadOutcome {
+    let Some(deadline) = received.checked_add(Duration::from_millis(request.deadline_ms.into()))
+    else {
+        return ReadOutcome::Unavailable;
+    };
+    let budget = Budget { deadline, clock };
+    answer(daemon, route, &budget, request)
+        .await
+        .filter(|_| !budget.left().is_zero())
+        .unwrap_or(ReadOutcome::Unavailable)
+}
+
+/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns no row is looked up
+/// once more: the same head answers `missing`, and a head that moved is read and answered from its row under the
+/// current key that lookup names. Where the moved head's read returns no row either, a third lookup decides by the
+/// same rule: the moved head again, or no live head, answers `missing`, from one state; another live head answers
+/// `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+async fn answer<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    request: &ReadRequest,
+) -> Option<ReadOutcome> {
+    let Resolved::Head(head) = resolve(daemon, route, budget, &request.key).await? else {
+        return Some(ReadOutcome::Missing);
+    };
+    if let Some(row) = head_row(daemon, route, budget, &head.id).await? {
+        return Some(compare(request, head, row));
+    }
+    let Resolved::Head(moved) = resolve(daemon, route, budget, &request.key).await? else {
+        return Some(ReadOutcome::Missing);
+    };
+    if moved.id == head.id {
+        return Some(ReadOutcome::Missing);
+    }
+    if let Some(row) = head_row(daemon, route, budget, &moved.id).await? {
+        return Some(compare(request, moved, row));
+    }
+    let Resolved::Head(again) = resolve(daemon, route, budget, &request.key).await? else {
+        return Some(ReadOutcome::Missing);
+    };
+    (again.id == moved.id).then_some(ReadOutcome::Missing)
+}
+
+/// `head_row` reads `head_id` at the tip. Read answers `unavailable` on an outer `None`, which a truncated page
+/// that omits `head_id` yields. `Some(None)` means a complete page omits `head_id`.
+async fn head_row<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    head_id: &str,
+) -> Option<Option<Row>> {
+    let heads = [head_id];
+    let page = page(
+        daemon,
+        route,
+        budget,
+        Rows::Objects {
+            ids: &heads,
+            as_of: None,
+        },
+    )
+    .await
+    .ok()??;
+    let row = page
+        .rows
+        .into_iter()
+        .find(|row| row.object.object_id == head_id);
+    if row.is_none() && page.truncated {
+        return None;
+    }
+    Some(row)
+}
+
+/// What one lookup of a key gives.
+enum Resolved {
+    /// The key leads to no record, or to a head that is not live or whose key passes the contract's bound.
+    Missing,
+    Head(Head),
+}
+
+/// A live head; a single lookup supplies its `id`, `current_key` and `caution`.
+struct Head {
+    id: String,
+    /// The first id of the head's own chain.
+    current_key: String,
+    caution: Option<Label>,
+}
+
+/// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
+/// budget, the daemon was lost, the key's walk passed a bound of the lookup, or the answer holds a state the
+/// gateway does not know.
+async fn resolve<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    key: &str,
+) -> Option<Resolved> {
+    let mut chains = lookup(daemon, route, budget, &[key]).await.ok()??;
+    match chains.pop()? {
+        Chain::Resolved {
+            head_id,
+            head_first_id,
+            head_live: true,
+            caution,
+            ..
+        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len()) => {
+            Some(Resolved::Head(Head {
+                id: head_id,
+                current_key: head_first_id,
+                caution,
+            }))
+        }
+        Chain::Unresolved | Chain::Unknown => None,
+        Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
+    }
+}
+
+/// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
+/// serve; `changed` naming the current key and the head's revision where the request names another key or
+/// another revision; else the content of that same row, labeled with `caution`, the word of the lookup that
+/// resolved the key to this head.
+fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
+    let Head {
+        current_key,
+        caution,
+        ..
+    } = head;
+    let revision = u64::try_from(row.object.source_revision).ok();
+    let (true, Some(revision), Some(decision)) = (row.in_contract(), revision, row.decision) else {
+        return ReadOutcome::Missing;
+    };
+    if request.key != current_key || request.revision != revision {
+        return ReadOutcome::Changed {
+            key: current_key,
+            revision,
+        };
+    }
+    ReadOutcome::Content {
+        revision,
+        content: MemoryContent {
+            category: decision.decision_kind,
+            summary: decision.payload.summary,
+            rationale: decision.payload.rationale,
+        },
+        provenance: Provenance {
+            source_kind: row.object.source_kind,
+            lineage: row.object.source_id,
+            label: caution,
+            scope: Scope::Workspace,
+        },
+    }
+}

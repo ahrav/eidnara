@@ -1,0 +1,112 @@
+//! Version 1 of the portable contract: the messages of Bind, Find and Read.
+//!
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types and changes
+//! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
+//! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
+//! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
+//! [`decode_answer`] ignores unknown fields and capabilities and reads each unknown word as its documented
+//! fallback.
+//!
+//! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
+//! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
+//! of the version never sends it. A release of this crate that adds a public field raises the minor version. The
+//! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
+//! caller; a release that adds a variant raises the minor version too.
+//!
+//! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions that
+//! every provider calls: the expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is
+//! outside the contract.
+
+#![forbid(unsafe_code)]
+
+mod answer;
+mod client;
+mod expiry;
+mod rank;
+mod request;
+
+pub use answer::{
+    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
+    ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
+};
+pub use client::{BindReply, Canceller, Client, Reply};
+pub use expiry::{REJECTED_APPROACH, expired};
+pub use rank::{Counted, RankEntry, matched_terms, query_terms, rank, rank_counted};
+pub use request::{
+    BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
+};
+
+/// The contract version this crate describes.
+pub const CONTRACT_VERSION: u32 = 1;
+
+/// The versions a provider built on this crate serves.
+pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
+
+/// The most bytes a request line or an answer line holds, counting its newline.
+pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+/// The fewest and most bytes of a request id.
+pub const REQUEST_ID_BYTES: (usize, usize) = (1, 128);
+
+/// The fewest and most bytes of a handle.
+pub const HANDLE_BYTES: (usize, usize) = (1, 128);
+
+/// The fewest and most bytes of a workspace id, a principal and a host session.
+pub const NAME_BYTES: (usize, usize) = (1, 256);
+
+/// The fewest and most bytes of a source name or an operation word, which holds lower-case ASCII letters, digits
+/// and `_` alone.
+pub const WORD_BYTES: (usize, usize) = (1, 64);
+
+/// The most bytes of a directory, which starts with `/`.
+pub const MAX_DIRECTORY_BYTES: usize = 4096;
+
+/// The most entries of `versions`, `sources` and `operations`.
+pub const MAX_LIST_ENTRIES: usize = 16;
+
+/// The most bytes of a query; an empty query is allowed.
+pub const MAX_QUERY_BYTES: usize = 4096;
+
+/// The fewest and most results a Find asks for.
+pub const LIMIT: (u32, u32) = (1, 32);
+
+/// The shortest and longest deadline, in milliseconds.
+pub const DEADLINE_MS: (u32, u32) = (1, 5000);
+
+/// The fewest and most bytes of a key.
+pub const KEY_BYTES: (usize, usize) = (1, 512);
+
+/// The highest revision, 2^53 - 1; the lowest is 0.
+pub const MAX_REVISION: u64 = (1 << 53) - 1;
+
+/// The most candidates one Find carries.
+pub const MAX_CANDIDATES: usize = 1024;
+
+/// The most search fields of one candidate.
+pub const MAX_CANDIDATE_FIELDS: usize = 16;
+
+/// The most bytes of one candidate's search fields together.
+pub const MAX_CANDIDATE_FIELDS_TOTAL_BYTES: usize = 4096;
+
+/// The most bytes of one text field of a memory's content.
+pub const MAX_TEXT_FIELD_BYTES: usize = 512 * 1024;
+
+/// The most bytes of a provenance's source kind.
+pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
+
+/// The most bytes of a provenance's lineage.
+pub const MAX_LINEAGE_BYTES: usize = 4096;
+
+/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
+pub const CLIENT_GRACE_MS: u32 = 250;
+
+pub const MAX_CHANGED_FOLLOWS: u32 = 3;
+
+/// The highest version both lists hold, or `None` when they share none.
+///
+/// Bind's answer carries this version, so every provider chooses it with this function.
+#[must_use]
+pub fn choose_version(host: &[u32], provider: &[u32]) -> Option<u32> {
+    host.iter().copied().filter(|v| provider.contains(v)).max()
+}

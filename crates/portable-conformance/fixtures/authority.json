@@ -1,0 +1,29 @@
+{
+  "name": "a find or a read that names a project, a user, a harness or any other member the request does not define is refused before its handle is weighed, and so is a find that carries candidates",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "bravo", "rationale": "the memory the refused requests aim at", "writer": "assistant", "lineage": "kept"}},
+    {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "u", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "u", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"user": "u-2"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"harness": "cli"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"user": "u-2"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"harness": "cli"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}}
+  ]
+}
