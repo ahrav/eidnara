@@ -23,7 +23,8 @@ use crate::case::{
 };
 use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
 
-/// The handle the suite sends on a gateway that holds no binding. No provider issues it.
+/// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
+/// send the handle the close ended.
 pub const NO_BINDING: &str = "conformance-no-binding";
 
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
@@ -163,8 +164,11 @@ struct CaseState {
     handles: HashMap<String, String>,
     /// The Bind request of each gateway's binding, whose sources and operations the binding allows.
     grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
-    /// The sources that the case's accepted Bind answers list with `candidates`, once there is one.
-    takes: Option<HashSet<String>>,
+    /// The source-and-operation pairs, and the sources listed with `candidates`, of the case's first accepted
+    /// Bind answer, which every later one lists alike.
+    first: Option<(HashSet<Needed>, HashSet<String>)>,
+    /// Whether a store state has made the store unavailable.
+    lost: bool,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     finds: HashMap<String, FindBody>,
@@ -179,6 +183,8 @@ struct BindTarget {
 
 struct Remembered {
     memory: Memory,
+    /// The case's name of the workspace the put named, which the memory belongs to.
+    home: String,
     /// The key the put returned, which every correction keeps.
     key: String,
     /// The revision the put returned.
@@ -264,7 +270,8 @@ impl Run<'_> {
             memories: HashMap::new(),
             handles: HashMap::new(),
             grants: HashMap::new(),
-            takes: None,
+            first: None,
+            lost: false,
             served: None,
             finds: HashMap::new(),
             reads: HashMap::new(),
@@ -333,6 +340,7 @@ impl Run<'_> {
                 }
                 let remembered = Remembered {
                     memory,
+                    home: put.workspace.clone(),
                     key,
                     first: revision,
                     latest: revision,
@@ -372,13 +380,16 @@ impl Run<'_> {
                 };
                 self.provider.seed(&statement).map_err(failed)?;
             }
-            Step::Store(store) => self.provider.set_store(store).map_err(failed)?,
+            Step::Store(store) => {
+                state.lost |= *store == crate::provider::StoreState::Unavailable;
+                self.provider.set_store(store).map_err(failed)?;
+            }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Find(find) => self.find(state, find)?,
             Step::Read(read) => self.read(state, read)?,
+            // A call on the gateway sends the closed handle after this, so a close that ends nothing is seen.
             Step::Close(close) => {
                 self.provider.close(&close.gateway).map_err(failed)?;
-                state.handles.remove(&close.gateway);
                 state.grants.remove(&close.gateway);
             }
         }
@@ -486,9 +497,12 @@ impl Run<'_> {
                 let taking = capabilities
                     .iter()
                     .filter(|capability| capability.candidates);
-                let taking = taking.map(|capability| capability.source.clone());
-                state.takes.get_or_insert_default().extend(taking);
+                let taking = taking.map(|capability| capability.source.clone()).collect();
                 self.listed.extend(offered.iter().cloned());
+                let listing = (offered.clone(), taking);
+                if state.first.get_or_insert_with(|| listing.clone()) != &listing {
+                    return Err("the build's capabilities are the same for every binding, and this Bind answer lists others than the case's first".into());
+                }
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
@@ -588,6 +602,17 @@ impl CaseState {
         })
     }
 
+    /// Whether the gateway's binding reaches the memory: one of its own workspace, or of one mapped to the same
+    /// directory, which names one project.
+    fn reaches(&self, gateway: &str, memory: &Remembered) -> bool {
+        let Some((request, _)) = self.grants.get(gateway) else {
+            return true;
+        };
+        let home = &self.workspaces[&memory.home];
+        let mapped = home.existing_project && request.existing_project;
+        home.id == request.workspace || (mapped && home.directory == request.directory)
+    }
+
     fn unwritten_key(&self) -> String {
         let stored: HashSet<&str> = self.memories.values().map(|m| m.key.as_str()).collect();
         std::iter::once(UNWRITTEN_KEY.to_owned())
@@ -618,8 +643,8 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let passes = request.candidates.as_ref().zip(state.takes.as_ref());
-        let passes = passes.map(|(candidates, takes)| {
+        let passes = request.candidates.as_ref().zip(state.first.as_ref());
+        let passes = passes.map(|(candidates, (_, takes))| {
             request.sources.iter().any(|source| takes.contains(source))
                 && candidates.iter().all(|entry| takes.contains(&entry.source))
         });
@@ -660,6 +685,15 @@ impl Run<'_> {
                     "a source is reported denied exactly where the binding does not allow Find on it"
                         .into(),
                 );
+            }
+        }
+        // A memory's own key in the memory source's results lies in a workspace the binding reaches.
+        if let FindBody::Found { results, .. } = &answer.body {
+            let reached = |memory: &Remembered| state.reaches(&find.gateway, memory);
+            let memories = || state.memories.values().filter(|memory| !reached(memory));
+            let own = |result: &FindResult| memories().any(|memory| memory.key == result.key);
+            if (results.iter()).any(|result| result.source == MEMORY_SOURCE && own(result)) {
+                return Err("a result lies in a workspace the binding does not reach".into());
             }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
@@ -866,6 +900,11 @@ impl Run<'_> {
         {
             return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
+        let behind = state.lost && allowed && sent.request.source == MEMORY_SOURCE;
+        if behind && matches!(&answer.body, ReadBody::Answered(o) if *o != ReadOutcome::Unavailable)
+        {
+            return Err("a Read of memory behind the loss of the store answers unavailable".into());
+        }
         read_met(state, &sent.request, read, &answer.body)?;
         if let Some(earlier) = &read.expect.equal_to
             && state.reads[earlier] != answer.body
@@ -924,6 +963,11 @@ fn read_met(
         _ => None,
     };
     match (outcome, own) {
+        (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
+            if !state.reaches(&read.gateway, memory) =>
+        {
+            return Err("a memory of a workspace the binding does not reach reads as an unwritten key, neither content nor changed".into());
+        }
         (ReadOutcome::Content { .. }, Some(memory)) if request.revision != memory.latest => {
             return Err("the content's revision is not the memory's latest".into());
         }
@@ -935,12 +979,20 @@ fn read_met(
                 "the changed answer names another revision than the memory's latest".into(),
             );
         }
+        (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, None)
+            if read.key == KeyRef::Unwritten && source == MEMORY_SOURCE =>
+        {
+            return Err("no record stands under the unwritten key, so its Read answers neither content nor changed".into());
+        }
         _ => {}
     }
-    let Some(word) = expect.outcome else {
+    // The content of a memory's own key is held to its text and provenance, whatever the case states of it.
+    let held = own.filter(|_| matches!(outcome, ReadOutcome::Content { .. }));
+    let Some(word) = expect.outcome.or(held.map(|_| ReadWord::Content)) else {
         return Ok(());
     };
     let memory = expect.memory.as_ref().map(|memory| &state.memories[memory]);
+    let memory = memory.or(held);
     if memory.is_some() && source != MEMORY_SOURCE {
         return Err("the Read names a memory of the case and asks another source".into());
     }

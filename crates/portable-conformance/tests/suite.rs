@@ -463,9 +463,22 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
             "{fault:?}"
         );
     }
-    // On a gateway that holds no binding the suite sends the handle that no provider issues.
+    // A call on a closed gateway sends the handle the close ended, and one on a gateway no Bind has bound sends
+    // the handle that no provider issues.
     let mut stub = Stub::new(memory_only);
     assert_eq!(alone(&mut stub, &closed), CaseResult::Pass);
+    assert_eq!(
+        stub.received_handles,
+        [
+            stub.issued_handles[0].clone(),
+            stub.issued_handles[0].clone()
+        ]
+    );
+    let unbound = closed
+        .replace(r#", {"close": {"gateway": "g"}}"#, "")
+        .replace(BIND, r#"{"workspace": {"name": "b"}}"#);
+    let mut stub = Stub::new(memory_only);
+    assert_eq!(alone(&mut stub, &unbound), CaseResult::Pass);
     assert_eq!(stub.received_handles, [portable_conformance::NO_BINDING; 2]);
     // No provider answers a Read of a key of memory `missing` once the store is lost, so the case is refused
     // before any call, and the stub that answers so no longer passes it.
@@ -768,10 +781,12 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capabil
             vec![]
         }
     }
-    // The refused Bind lists nothing, so a suite that classed by it would leave the case unserved.
-    assert_eq!(
-        alone(&mut Stub::new(derived_first), TWO_BINDS),
-        CaseResult::Pass
+    // The refused Bind lists nothing, so a suite that classed by it would leave the case unserved. The second
+    // accepted Bind lists another set than the first, which a build's one set of capabilities rules out.
+    let result = alone(&mut Stub::new(derived_first), TWO_BINDS);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("lists others than the case's first")),
+        "{result:?}"
     );
     assert_eq!(
         alone(&mut Stub::new(derived_second), TWO_BINDS),
@@ -909,8 +924,16 @@ fn a_line_over_the_bound_is_refused_without_a_request_id_and_the_case_passes() {
     };
     let pad = Value::String("x".repeat(MAX_LINE_BYTES));
     find.extra.insert("pad".into(), pad);
-    let report = run(&mut Stub::new(memory_only), &[case], HOST_REVISION);
+    let report = run(&mut Stub::new(memory_only), &[case.clone()], HOST_REVISION);
     assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+    // A provider that answers such a line with the id it was sent, which it could not read, fails the case.
+    let result = run(&mut faulty(Fault::EchoesUnread), &[case], HOST_REVISION).cases[0]
+        .result
+        .clone();
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains("not None")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -1177,6 +1200,7 @@ fn no_sample_case_or_test_holds_a_key_handle_or_revision_the_provider_issued() {
     let mut stub = Stub::new(memory_only);
     let _ = sample_run(&mut stub);
     assert!(!stub.issued_keys.is_empty() && !stub.issued_handles.is_empty());
+    assert!(!stub.issued_revisions.is_empty());
     let mut texts = vec![
         include_str!("suite.rs").to_owned(),
         include_str!("cases.rs").to_owned(),
@@ -1415,4 +1439,160 @@ fn a_line_is_judged_with_the_shortest_request_id_a_run_sends() {
         "{:?}",
         report.cases[0].result
     );
+}
+
+#[test]
+fn a_later_bind_answer_lists_what_the_first_lists() {
+    fn drops_read_later(bind: usize) -> Vec<Capability> {
+        let mut memory = capability("memory");
+        if bind > 0 {
+            memory.operations = vec![Operation::Find];
+        }
+        vec![memory]
+    }
+    fn takes_candidates_later(bind: usize) -> Vec<Capability> {
+        let mut memory = capability("memory");
+        memory.candidates = bind > 0;
+        vec![memory]
+    }
+    let missing = read_of(
+        "g",
+        "memory",
+        r#""unwritten""#,
+        r#""expect": {"outcome": "missing"}"#,
+    );
+    let case = with_memory(&format!(
+        ", {BIND}, {}{missing}",
+        BIND.replace(r#""gateway": "g""#, r#""gateway": "h""#)
+    ));
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+    for listing in [drops_read_later as stub::Listing, takes_candidates_later] {
+        let result = alone(&mut Stub::new(listing), &case);
+        let other = "this Bind answer lists others than the case's first";
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains(other)),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_shows_a_record_out_of_reach()
+ {
+    let unstated = |call: &dyn Fn(&str) -> String| {
+        format!(
+            "{}{}",
+            call(r#""name": "x", "expect": {}"#),
+            call(r#""expect": {"equal_to": "x"}"#)
+        )
+    };
+    let read = |key: &'static str| move |rest: &str| read_of("g", "memory", key, rest);
+    let find = |rest: &str| find_of("g", r#"["memory"]"#, 5, rest);
+    let far = r#", {"workspace": {"name": "b"}}, "#.to_owned()
+        + &put_as("far", "q").replace(r#""workspace": "a""#, r#""workspace": "b""#);
+    let lost = with_memory(&format!(
+        r#", {BIND}, {{"store": "unavailable"}}{}"#,
+        unstated(&read(r#"{"latest": "m"}"#))
+    ));
+    let own = with_memory(&format!(
+        ", {BIND}{}",
+        unstated(&read(r#"{"latest": "m"}"#))
+    ));
+    let unwritten = with_memory(&format!(", {BIND}{}", unstated(&read(r#""unwritten""#))));
+    let reads_far = with_memory(&format!(
+        "{far}, {BIND}{}",
+        unstated(&read(r#"{"latest": "far"}"#))
+    ));
+    let finds_far = with_memory(&format!("{far}, {BIND}{}", unstated(&find)));
+    // A binding of a workspace mapped to one directory does not reach a memory of one mapped to another.
+    let mapped = |name: &str, directory: &str| {
+        format!(
+            r#", {{"workspace": {{"name": "{name}", "directory": "{directory}", "existing_project": true}}}}"#
+        )
+    };
+    let projects = format!(
+        "{}{}, {}, {}",
+        mapped("p", "p"),
+        mapped("q", "q"),
+        put_as("far", "q").replace(r#""workspace": "a""#, r#""workspace": "q""#),
+        BIND.replace(r#""workspace": "a""#, r#""workspace": "p""#)
+    );
+    let reads_project = with_memory(&format!(
+        "{projects}{}",
+        unstated(&read(r#"{"latest": "far"}"#))
+    ));
+    let finds_project = with_memory(&format!("{projects}{}", unstated(&find)));
+    let rows = [
+        (
+            &lost,
+            Fault::MissingWhenLost,
+            4,
+            "behind the loss of the store answers unavailable",
+        ),
+        (&own, Fault::WrongSummary, 3, "not the memory's text"),
+        (&own, Fault::WrongLineage, 3, "lineage is not the memory's"),
+        (&own, Fault::WrongSourceKind, 3, "not the memory's writer"),
+        (
+            &unwritten,
+            Fault::InventsContent,
+            3,
+            "under the unwritten key",
+        ),
+        (
+            &unwritten,
+            Fault::InventsChange,
+            3,
+            "under the unwritten key",
+        ),
+        (
+            &reads_far,
+            Fault::LeakyReads,
+            5,
+            "does not reach reads as an unwritten key",
+        ),
+        (
+            &finds_far,
+            Fault::Leaky,
+            5,
+            "lies in a workspace the binding does not reach",
+        ),
+        (
+            &reads_project,
+            Fault::LeakyReads,
+            6,
+            "does not reach reads as an unwritten key",
+        ),
+        (
+            &finds_project,
+            Fault::Leaky,
+            6,
+            "lies in a workspace the binding does not reach",
+        ),
+    ];
+    // Every row that does otherwise is listed, so that one run shows each.
+    let mut wrong = Vec::new();
+    for (case, fault, step, words) in rows {
+        let honest = alone(&mut Stub::new(memory_only), case);
+        let result = alone(&mut faulty(fault), case);
+        let caught = matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words));
+        if honest != CaseResult::Pass || !caught {
+            wrong.push(format!("{fault:?}: {honest:?}, {result:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // A memory's own key is held to its pair on `memory` alone: another source may answer it at any revision.
+    let corrected = |source: &str| {
+        let read = |rest: &str| read_of("g", source, r#"{"first": "m"}"#, rest);
+        let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+        let bind = BIND.replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
+        with_memory(&format!("{correct}, {bind}{}", unstated(&read)))
+    };
+    let both = |_: usize| vec![capability("memory"), capability("derived")];
+    let mut any = Stub::new(both);
+    any.fault = Some(Fault::AnyRevision);
+    assert!(matches!(
+        alone(&mut any, &corrected("memory")),
+        CaseResult::Fail { step: Some(4), .. }
+    ));
+    assert_eq!(alone(&mut any, &corrected("derived")), CaseResult::Pass);
 }

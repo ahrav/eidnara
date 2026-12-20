@@ -9,9 +9,9 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, Operation, Provenance,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
-    choose_version, decode_request,
+    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, MemoryContent, Operation,
+    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope,
+    SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -70,6 +70,12 @@ pub enum Fault {
     LongLineage,
     LongSourceKind,
     DeniesMissing,
+    /// Content for a key no row holds.
+    InventsContent,
+    /// A changed answer, under an invented pair, for a key no row holds.
+    InventsChange,
+    /// The request id it was sent, on the answer to a line it could not read.
+    EchoesUnread,
     MissingWhenLost,
     ServesMalformedRead,
     RefusesRead,
@@ -226,6 +232,9 @@ impl Stub {
         self.received_ids.push(sent_id.to_owned());
         let (id, malformed) = match decode_request(line) {
             Ok(request) => (Some(request.request_id().to_owned()), false),
+            Err(Malformed { request_id: None }) if self.is(Fault::EchoesUnread) => {
+                (Some(sent_id.to_owned()), true)
+            }
             Err(Malformed { request_id }) => (request_id, true),
         };
         if wrong || self.is(Fault::WrongId) {
@@ -589,6 +598,24 @@ impl Provider for Stub {
                 });
                 match row {
                     None if self.is(Fault::DeniesMissing) => ReadOutcome::Denied,
+                    None if self.is(Fault::InventsContent) => ReadOutcome::Content {
+                        revision: request.revision,
+                        content: MemoryContent {
+                            category: "c".into(),
+                            summary: "invented".into(),
+                            rationale: "r".into(),
+                        },
+                        provenance: Provenance {
+                            source_kind: "w".into(),
+                            lineage: "l".into(),
+                            label: None,
+                            scope: Scope::Workspace,
+                        },
+                    },
+                    None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
+                        key: format!("{}-moved", request.key),
+                        revision: request.revision + 1,
+                    },
                     None => ReadOutcome::Missing,
                     Some(row)
                         if row.revision != request.revision
