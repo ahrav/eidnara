@@ -24,8 +24,9 @@ use crate::provider::{
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
-/// holds the copy behind the records, each Find compares the binding's own visible records with the copy and
-/// answers `stale` where they differ; a copied record the binding may no longer see is no result.
+/// holds the copy behind the records, each Find that reads a record compares the binding's own visible records
+/// with the copy and answers `stale` where they differ; a copied record the binding may no longer see is no
+/// result. A Find with no term reads no record and answers `current`.
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// The rows of a binding's memory one Find reads, unless the case sets its own bound.
@@ -147,6 +148,12 @@ impl ScriptedProvider {
 
     /// The source's coverage, and the binding's rows of the source read up to the scan bound.
     fn scan(&self, binding: &Binding, source: &str, query: &str) -> (Coverage, Vec<&Row>) {
+        // A query with no term matches nothing, so the scan reads no row and compares none: the report is
+        // `complete` and `current`, also for a copy that is behind.
+        if query_terms(query).is_empty() {
+            let freshness = Freshness::Current;
+            return (Coverage::Complete { freshness }, Vec::new());
+        }
         let behind = self
             .store
             .behind
@@ -164,10 +171,6 @@ impl ScriptedProvider {
         } else {
             Freshness::Current
         };
-        // A query with no term matches nothing, so the scan reads no row.
-        if query_terms(query).is_empty() {
-            return (Coverage::Complete { freshness }, Vec::new());
-        }
         if self.store.unavailable {
             return (Coverage::Unavailable, Vec::new());
         }

@@ -146,8 +146,9 @@ pub enum StoreState {
     Unavailable,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood, and a copied record that the binding may no longer see is no result.
-    /// Freshness is a comparison made at each Find: the answer says `stale` where the binding's own visible
-    /// records differ from the copy at that Find, and `current` where they are equal.
+    /// Freshness is a comparison made at each Find that reads a record: the answer says `stale` where the
+    /// binding's own visible records differ from the copy at that Find, and `current` where they are equal. A
+    /// Find with no term reads no record and answers `current`.
     Behind { source: String },
 }
 
