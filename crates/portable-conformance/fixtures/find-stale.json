@@ -26,6 +26,8 @@
     }}},
     {"store": {"behind": {"source": "derived"}}},
     {"put": {"memory": "theirs-late", "workspace": "b", "category": "DECISION", "summary": "quebec", "rationale": "another workspace's memory written after the derived state fell behind", "writer": "agent:pi", "lineage": "theirs-late"}},
+    {"correct": {"memory": "theirs-two", "summary": "quebec", "rationale": "another workspace's copied memory corrected while the copy is behind"}},
+    {"retire": {"memory": "theirs"}},
     {"find": {"gateway": "g", "query": "quebec", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
