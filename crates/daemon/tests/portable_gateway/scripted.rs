@@ -1844,7 +1844,8 @@ async fn denied_reads_send_nothing_to_the_daemon() {
 /// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that
 /// leads nowhere answers `missing` from one lookup, and so does a head the lookup reports as not live or at a
 /// revision outside the contract's range, which is never read; a served head that is no memory the
-/// contract serves answers `missing` whatever revision the request holds, so it never names a revision.
+/// contract serves, among them one whose mark contradicts its `labeled` flag or whose mark or class is a word the
+/// gateway does not know, answers `missing` whatever revision the request holds, so it never names a revision.
 #[tokio::test]
 async fn a_read_compares_only_after_the_head_is_read() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1984,6 +1985,37 @@ async fn a_read_compares_only_after_the_head_is_read() {
                 .read(&read_request(&handle, key, revision, 1000))
                 .await;
             assert_eq!(read, missing, "unserved row {index}, {key} at {revision}");
+        }
+    }
+    fixture.calls();
+    // A head whose mark contradicts its `labeled` flag, and one whose mark or class is a word the gateway does not
+    // know, is no row the contract serves. A rule that only leaves out `hidden` and `secret` serves each of them.
+    let incoherent = [("labeled", false), ("visible", true)];
+    let unknown = [("shown", "normal"), ("visible", "internal")];
+    let mut marked: Vec<(String, Value)> = Vec::new();
+    for (mark, flag) in incoherent {
+        let mut row = head("h-1", 3);
+        row["visibility"] = json!(mark);
+        row["labeled"] = json!(flag);
+        marked.push((format!("the mark {mark} with the flag {flag}"), row));
+    }
+    for (mark, class) in unknown {
+        let mut row = head("h-1", 3);
+        row["visibility"] = json!(mark);
+        row["labeled"] = json!(false);
+        row["object"]["sensitivity"] = json!(class);
+        marked.push((format!("the mark {mark} and the class {class}"), row));
+    }
+    for (case, row) in marked {
+        for (key, revision) in [("current", 3), ("alias", 3)] {
+            fixture.script(vec![
+                chain(0, chain_to("h-1", "current", true)),
+                head_rows(vec![row.clone()]),
+            ]);
+            let read = fixture
+                .read(&read_request(&handle, key, revision, 1000))
+                .await;
+            assert_eq!(read, missing, "{case}, {key} at {revision}");
         }
     }
     fixture.calls();
