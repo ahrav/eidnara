@@ -25899,6 +25899,110 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn with_no_summarizer_chain_a_pending_source_is_leased_to_no_model() {
+        async fn claim(handler: &HandlerCore) -> Value {
+            let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+            tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            )
+        }
+        async fn answer(handler: &HandlerCore, work: &Value, output: Value) {
+            let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output.to_string()});
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_native_capture_submit(test_route(7), &submission)
+                        .await
+                )["state"],
+                "processed"
+            );
+        }
+        fn assert_waits(reply: &Value) {
+            assert_eq!(reply["state"], "pending", "{reply}");
+            assert_eq!(reply["pending"], 1, "{reply}");
+            assert!(reply.get("lease").is_none(), "{reply}");
+        }
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let bind = |model_chain: Vec<String>| {
+            handler.bind_route(
+                test_route(7),
+                SessionBinding {
+                    config: DaemonConfig {
+                        memory_auto_capture: true,
+                        model_chain,
+                        statement_reading: crate::config::StatementReadingConfig {
+                            enabled: true,
+                            model: Some("reader/model".to_owned()),
+                            changes: true,
+                        },
+                        ..default_test_config()
+                    },
+                    ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+                },
+            );
+        };
+        let chain = || vec!["chain/model".to_owned()];
+        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","messages":[{"id":id,"role":"user","text":text}]});
+        let no_memories = |work: &Value| {
+            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+            json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()})
+        };
+        let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        let changes = memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT;
+        let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
+
+        bind(Vec::new());
+        let first = capture("u1", "House rules:\n- squash before merging");
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
+            "accepted"
+        );
+        assert_waits(&claim(&handler).await);
+        bind(chain());
+        let work = claim(&handler).await;
+        assert_eq!(work["system"], reading, "{work}");
+        assert_eq!(work["model"], "reader/model");
+        let statement = json!({"statements":[
+            {"quote":"squash before merging","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}
+        ]});
+        answer(&handler, &work, statement).await;
+        let work = claim(&handler).await;
+        assert_eq!(work["system"], extraction, "{work}");
+        answer(&handler, &work, no_memories(&work)).await;
+        assert_eq!(claim(&handler).await["state"], "ready");
+
+        let second = capture("u2", "no squash before merging from now on");
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &second).await)["state"],
+            "accepted"
+        );
+        let work = claim(&handler).await;
+        assert_eq!(work["system"], reading, "{work}");
+        answer(&handler, &work, json!({"statements":[]})).await;
+        bind(Vec::new());
+        assert_waits(&claim(&handler).await);
+        bind(chain());
+        let work = claim(&handler).await;
+        assert_eq!(work["system"], changes, "{work}");
+        assert_eq!(work["model"], "reader/model");
+        answer(&handler, &work, json!({"changes":[]})).await;
+        bind(Vec::new());
+        assert_waits(&claim(&handler).await);
+        bind(chain());
+        let work = claim(&handler).await;
+        assert_eq!(work["system"], extraction, "{work}");
+        assert_eq!(work["model"], "chain/model");
+        answer(&handler, &work, no_memories(&work)).await;
+        assert_eq!(claim(&handler).await["state"], "ready");
+    }
+
+    #[tokio::test]
     async fn each_user_message_of_a_batch_is_read_before_the_batch_is_extracted() {
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =

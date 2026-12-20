@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
-import { registerStatusLine, renderStatusText, setEidnaraRecompActive } from "./status-line";
+import {
+    MEMORY_STATUS_KEY,
+    registerStatusLine,
+    renderStatusText,
+    setEidnaraRecompActive,
+} from "./status-line";
 
 function reservedWindowContext(sessionId: string, tokens: number) {
     return {
@@ -121,6 +126,33 @@ describe("Pi footer per-turn work", () => {
         await tree({}, counted);
         expect(usageReads).toBe(1);
         expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · idle");
+    });
+});
+
+describe("Pi footer memory notice", () => {
+    it("paints the notice under its own key at session start and clears it at shutdown", async () => {
+        for (const notice of ["Memory extraction waits", undefined]) {
+            const counting = createCountingPi();
+            registerStatusLine(counting.pi as never, {
+                projectIdentity: "",
+                memoryNotice: () => notice,
+            });
+            const { ctx, statuses, keys } = statusRecordingContext("ses-footer-memory", 50_000);
+            const start = counting.handlers.get("session_start") as (
+                event: unknown,
+                context: unknown,
+            ) => Promise<void>;
+            const shutdown = counting.handlers.get("session_shutdown") as (
+                event: unknown,
+                context: unknown,
+            ) => Promise<void>;
+            await start({}, ctx);
+            expect(keys.at(-1)).toBe(MEMORY_STATUS_KEY);
+            expect(statuses.at(-1)).toBe(notice);
+            await shutdown({}, ctx);
+            expect(keys.at(-1)).toBe(MEMORY_STATUS_KEY);
+            expect(statuses.at(-1)).toBeUndefined();
+        }
     });
 });
 

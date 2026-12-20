@@ -2,10 +2,13 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 
 const STATUS_KEY = "eidnara";
+export const MEMORY_STATUS_KEY = "eidnara-memory";
 const recompSessions = new Set<string>();
 
 export interface StatusLineDeps {
     projectIdentity: string;
+    /** Returning `undefined` clears `MEMORY_STATUS_KEY` at session start. */
+    memoryNotice?: (ctx: ExtensionContext) => string | undefined;
 }
 
 const lastRenderedBySession = new Map<string, string>();
@@ -51,7 +54,10 @@ export function setEidnaraRecompActive(
 export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void {
     void deps.projectIdentity;
 
-    pi.on("session_start", async (_event, ctx) => updateStatusLine(ctx, deps, true));
+    pi.on("session_start", async (_event, ctx) => {
+        updateStatusLine(ctx, deps, true);
+        if (deps.memoryNotice) ctx.ui.setStatus(MEMORY_STATUS_KEY, deps.memoryNotice(ctx));
+    });
     pi.on("agent_end", async (_event, ctx) => updateStatusLine(ctx, deps));
     // Compaction and tree navigation change the context the last response measured.
     const remeasure = async (_event: unknown, ctx: ExtensionContext) => {
@@ -77,6 +83,7 @@ export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void
             reportedTokensBySession.delete(sessionId);
         }
         ctx.ui.setStatus(STATUS_KEY, undefined);
+        ctx.ui.setStatus(MEMORY_STATUS_KEY, undefined);
     });
 }
 
