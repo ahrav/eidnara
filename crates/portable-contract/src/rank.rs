@@ -1,4 +1,6 @@
-//! The reference ranking function, which both providers of release 1 call; [`rank`] states its place.
+//! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
+//! own. In this tree the crate's own tests call it; the gateway does not, and the conformance crate's
+//! test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
