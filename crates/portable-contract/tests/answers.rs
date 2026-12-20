@@ -869,16 +869,23 @@ fn the_debug_form_of_a_bound_answer_holds_no_handle_and_no_workspace_id() {
 fn a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone() {
     let bound =
         r#""version":1,"handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}"#;
-    let refused: BindAnswer = decoded(&format!(
-        r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1],{bound}}}"#
-    ));
-    assert_eq!(
-        refused.body,
-        BindBody::Refused {
-            refusal: Refusal::UnsupportedVersion,
-            versions: Some(vec![1])
-        }
-    );
+    for line in [
+        format!(r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1],{bound}}}"#),
+        format!(r#"{{{bound},"versions":[1],"refusal":"unsupported_version","request_id":"b-1"}}"#),
+    ] {
+        let refused: BindAnswer = decoded(&line);
+        assert_eq!(
+            refused,
+            BindAnswer {
+                request_id: Some("b-1".to_owned()),
+                body: BindBody::Refused {
+                    refusal: Refusal::UnsupportedVersion,
+                    versions: Some(vec![1])
+                }
+            },
+            "{line}"
+        );
+    }
     let misshapen_versions = format!(
         r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,"a"],{bound}}}"#
     );

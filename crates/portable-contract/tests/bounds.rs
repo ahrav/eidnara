@@ -119,6 +119,9 @@ fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
             .any(|package| package.starts_with("serde_json "))
     );
     for package in reached {
-        assert!(!package.contains(" (/"), "{package} resolves to a path");
+        let shown = package
+            .trim_end_matches(" (*)")
+            .trim_end_matches(" (proc-macro)");
+        assert!(!shown.contains(" ("), "{package} resolves to a path");
     }
 }
