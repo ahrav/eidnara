@@ -159,7 +159,8 @@ operations `find` and `read`.
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
 - `existing_project: true` states that the workspace is the existing project at `directory`. This statement alone
   maps a workspace to an existing project, and with it the directory names which one: the project that the Bind
-  algorithm below selects, the nearest directory at or above it that holds a `.git` entry, which is the project
+  algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the real path itself
+  where none does, which is the project
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory. Memory that an integration captured under another root, as one integration's capture does for a
   session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
@@ -429,8 +430,9 @@ source.
   source that the provider serves and that is visible to the binding in that state, beside the other sources' records
   as the provider ranked them, gives within the request's limit, with the expiry rule applied before the cut,
   whatever the other sources' own reports. So `complete` for a source of such a Find says that no record of that
-  source which ranks above the answer's last result is left out; it does not say that the source's entries are its
-  own ranking at the limit. A provider that cannot vouch for this answers `partial` with the one gap
+  source which ranks above the answer's last result is left out, and, where the whole answer holds fewer results
+  than the limit, that no matching record of that source is left out at all; it does not say that the source's
+  entries are its own ranking at the limit. A provider that cannot vouch for this answers `partial` with the one gap
   of the first cause it met, and may do so even where the results happen to be equal. How a provider comes to vouch
   is its own; reading every visible record is one way. The query with no term and the host-supplied candidates are
   cases of this rule and no exceptions: nothing unread could change either answer. `complete` beside `stale` means
@@ -583,7 +585,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | --- | --- | --- |
 | `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider read the request's line: a matching record that expired between that instant and the answer may be a result, and one that expired before it is no match. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
-| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. |
+| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline may also have ended the work behind the bound: a `partial` report with no results does not say that nothing matched, and a longer deadline can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
@@ -796,10 +798,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   the results' keys and checked their visibility for the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
-- a Find that its deadline ends after at least one page was read, in the rest of the scan or in the lookup of keys
-  behind the last page, answers `partial` with no results, since the build names no key before that lookup; its
-  gap is `deadline` unless an earlier cause set it. Such an answer is no answer of no match. A Find that its
-  deadline ends before a page was read answers `unavailable` for the source, as the coverage rule gives;
+- a Find that its deadline ends, in the scan or in the lookup of keys behind the last page, answers `partial`
+  with no results, since the build names no key before that lookup; its gap is `deadline` unless an earlier
+  cause set it. Such an answer is no answer of no match;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the mark of
   a row's visibility, and the class adds none. A record of the class `secret` and a record the store marks
@@ -833,9 +834,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   released connection first, since the daemon releases the closed connection inside that window: in the
   measurement the window was set by, 1,800 rounds on a release build, a Bind sent at a close was bound at most
   13.9 ms after the close began, and the window is four times that, rounded up. The window bounds when an attempt
-  starts, and an attempt that starts inside it runs to its own answer: `daemon_busy` comes after the window and one
-  pause, and a bound answer can come later by that attempt and the route's open. A host bounds its own wait for
-  Bind above the window by at least that time.
+  starts, and an attempt that starts inside it runs to its own answer, which the internal client bounds at 2 s for
+  a connect: `daemon_busy` comes later than the window by at most that attempt and one pause, and a bound answer by
+  at most that attempt and the route's open. A host bounds its own wait for Bind above the window by more than that.
 
 ## Deployment
 

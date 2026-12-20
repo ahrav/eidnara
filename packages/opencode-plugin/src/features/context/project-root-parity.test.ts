@@ -66,7 +66,8 @@ afterAll(() => {
 
 describe("the gateway's root vectors", () => {
     test("the plugin's copy of the vectors equals the gateway crate's", () => {
-        const copy = (relative: string) => readFileSync(path.join(import.meta.dir, relative), "utf-8");
+        const copy = (relative: string) =>
+            readFileSync(path.join(import.meta.dir, relative), "utf-8");
         expect(copy("__fixtures__/root-parity.json")).toBe(
             copy("../../../../../crates/portable-gateway/tests/fixtures/root-parity.json"),
         );

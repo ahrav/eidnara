@@ -1437,3 +1437,29 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
         );
     }
 }
+
+#[test]
+fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
+    // Each holds a surrogate outside a pair in a member name, which makes a line undecodable wherever the value is
+    // read; at a plain member the value is no value, read as no member and passed over unread.
+    for value in [r#"{"a\ud800":1}"#, r#"[{"a\udc00":1}]"#] {
+        let missing: ReadAnswer = decoded(&format!(
+            r#"{{"request_id":"r-1","outcome":"missing","revision":{value}}}"#
+        ));
+        assert_eq!(read_outcome(missing), ReadOutcome::Missing, "{value}");
+        let refused: BindAnswer = decoded(&format!(
+            r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,{value}]}}"#
+        ));
+        assert!(
+            matches!(refused.body, BindBody::Refused { versions: None, .. }),
+            "{value}"
+        );
+        let changed =
+            format!(r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":{value}}}"#);
+        assert_eq!(
+            decode_answer::<ReadAnswer>(changed.as_bytes()),
+            None,
+            "{changed}"
+        );
+    }
+}

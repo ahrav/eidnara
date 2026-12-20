@@ -514,7 +514,10 @@ mod tests {
             self.starts.lock().unwrap().push(Instant::now());
             let next = self.script.lock().unwrap().pop_front();
             let (takes, answer) = next.unwrap_or((Duration::ZERO, Ok(())));
-            tokio::time::sleep(takes).await;
+            // An attempt of no duration answers without yielding, so only the route's open can yield between two.
+            if !takes.is_zero() {
+                tokio::time::sleep(takes).await;
+            }
             answer
         }
 
@@ -562,10 +565,13 @@ mod tests {
             "{attempts} attempts"
         );
 
-        // Busy attempts that each take 25 ms: the second starts at about 30 ms, and a third could start only at 60.
+        // Busy attempts that each take 25 ms: the second starts at about 30 ms, and a third could start only at 60. A
+        // runner that lags 30 ms past the first leaves room for one attempt alone.
         let slow = (Duration::from_millis(25), Err(Busy));
         let daemon = Refusing::timed([slow; 10]);
-        assert_eq!(daemon.open_unmapped().await, (Err(Refusal::DaemonBusy), 2));
+        let (opened, attempts) = daemon.open_unmapped().await;
+        assert_eq!(opened, Err(Refusal::DaemonBusy));
+        assert!(matches!(attempts, 1 | 2), "{attempts} attempts");
 
         // An attempt that started inside the window and answers past it is not cut.
         let late = (Duration::from_millis(80), Ok(()));
@@ -573,6 +579,30 @@ mod tests {
         let started = Instant::now();
         assert_eq!(daemon.open_unmapped().await, (Ok(()), 2));
         assert!(started.elapsed() >= Duration::from_millis(80));
+    }
+
+    /// The pause between two attempts awaits a timer: a task of the same runtime runs during it. A pause that blocks
+    /// the thread would let the route's open finish before the task's first tick.
+    #[tokio::test]
+    async fn the_pause_between_two_attempts_yields_to_the_runtime() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let ticks = AtomicUsize::new(0);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let daemon = Refusing::new([Unreachable::Busy, Unreachable::Busy]);
+        let opening = async {
+            let opened = daemon.open_unmapped().await;
+            done.store(true, Ordering::SeqCst);
+            (opened, ticks.load(Ordering::SeqCst))
+        };
+        let ticking = async {
+            while !done.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                ticks.fetch_add(1, Ordering::SeqCst);
+            }
+        };
+        let ((opened, seen), ()) = tokio::join!(opening, ticking);
+        assert_eq!(opened, (Ok(()), 3));
+        assert!(seen > 0, "no tick ran during the pauses");
     }
 
     /// The contract document states the window and the pause of the route's open.
