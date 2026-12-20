@@ -460,6 +460,10 @@ impl Suspended {
 /// are the top of a longer prefix of one state than the answer before it, and the call that reads the last page
 /// answers what [`search`] answers with no scan bound and no deadline in its way.
 ///
+/// A call ends with the `deadline` gap before its budget does where the time left does not hold another page as
+/// long as its longest so far and a quarter over it: the page is the next call's, and the time left makes this
+/// call's answer of the rows read.
+///
 /// `held` is a scan that [`Suspended::serves`] the request, or `None` for a new one. A scan is returned only with
 /// a `partial` coverage. A scan whose first page stops before its first row is not held, since it has no row to go
 /// on behind, and neither is a scan of a lost daemon.
@@ -488,6 +492,9 @@ pub(crate) async fn search_resumable<D: Daemon>(
     };
     let mut memories_read = 0usize;
     let mut read_ids: HashSet<String> = HashSet::new();
+    // The longest page call of this Find, and whether it has sent one.
+    let mut longest_page = Duration::ZERO;
+    let mut paged = false;
     let gap = loop {
         let cursor = match &at {
             Some(Position::End { .. }) => break None,
@@ -495,9 +502,20 @@ pub(crate) async fn search_resumable<D: Daemon>(
             None => None,
         };
         let rows = cursor.map_or(Rows::Tip, Rows::Next);
+        let left = budget.left();
+        // A page that the time left cannot hold would be read by the daemon and dropped here, and the Find would
+        // wait for it to the deadline's end. The scan is held, so the Find ends at once and the next one sends
+        // that page: a later page is sent only where the time left holds the Find's longest page so far and a
+        // quarter over it, the margin an earlier seat's prototype measured (h11). A Find's first page is always
+        // sent.
+        if paged && left < longest_page.saturating_add(longest_page / 4) {
+            break Some(Gap::Deadline);
+        }
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable, None);
         };
+        longest_page = longest_page.max(left.saturating_sub(budget.left()));
+        paged = true;
         let page = page.filter(|page| {
             page.follows(cursor)
                 && page.rows.iter().all(|row| {

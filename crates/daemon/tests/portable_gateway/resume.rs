@@ -10,15 +10,17 @@
 //! ranking's rule (more terms first, then the newer row); the last answer of a resumed scan is also held to the
 //! answer of one Find with no scan bound.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use host_runtime::TargetKind;
 use portable_contract::{FindAnswer, FindRequest, REJECTED_APPROACH, Refusal};
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedMemory, SeedStatement, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedMemory,
+    SeedStatement, Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
@@ -581,4 +583,130 @@ async fn a_resumed_scan_judges_expiry_at_the_instant_of_its_first_find() {
         "a scan begun at 2,000 finds it expired"
     );
     gateway.close().await;
+}
+
+/// The fixture daemon behind a clock the test moves: each page of a scan takes `page_ms` of it, and nothing else
+/// takes any. It counts the pages a scan asks for.
+struct Paged {
+    wire: Wire,
+    page_ms: u64,
+    elapsed_ms: Arc<AtomicU64>,
+    pages: Arc<AtomicUsize>,
+}
+
+impl Seam for Paged {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let scans = matches!(rows, Rows::Tip | Rows::Next(_));
+        let body = self.wire.read(route, rows, limit).await;
+        if scans {
+            self.pages.fetch_add(1, Ordering::SeqCst);
+            self.elapsed_ms.fetch_add(self.page_ms, Ordering::SeqCst);
+        }
+        body
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// A store of two pages, the query's term in the oldest row, a page that takes 400 ms and a deadline of 700 ms.
+/// Today's Find sends the second page into the 300 ms left, drops it at the deadline and answers no result, every
+/// time. A Find of a held scan sends no page that its time left cannot hold: it ends 300 ms before its deadline
+/// with one page asked, and the next Find asks the second page and answers the memory.
+///
+/// Rejects: a later page sent whatever the time left (the first Find then asks two pages and ends behind its
+/// deadline).
+#[tokio::test]
+async fn a_find_of_a_held_scan_sends_no_page_that_its_time_left_cannot_hold() {
+    /// A row's bytes: 18 such rows pass a page's 8 MiB of decision payload, and each fits a commit.
+    const LARGE: usize = 480 * 1024;
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let needle = put(&config, "m-00", &format!("needle {}", "z".repeat(LARGE))).await;
+    for index in 1..19 {
+        let text = format!("{index:04} {}", "z".repeat(LARGE));
+        put(&config, &format!("m-{index:02}"), &text).await;
+    }
+
+    let elapsed_ms = Arc::new(AtomicU64::new(0));
+    let pages = Arc::new(AtomicUsize::new(0));
+    let seam = Paged {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        page_ms: 400,
+        elapsed_ms: Arc::clone(&elapsed_ms),
+        pages: Arc::clone(&pages),
+    };
+    let base = start();
+    let now = {
+        let elapsed_ms = Arc::clone(&elapsed_ms);
+        move || base + Duration::from_millis(elapsed_ms.load(Ordering::SeqCst))
+    };
+    let mut gateway = Gateway::with_daemon(config, seam).with_clock(now.clone());
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], WORKSPACE, "p-1"))
+            .await,
+    );
+    let request = FindRequest {
+        deadline_ms: 700,
+        ..request(&handle, "needle", 8)
+    };
+    let received = || Received {
+        at: now(),
+        ..Received::now()
+    };
+    let spent = |since: u64| elapsed_ms.load(Ordering::SeqCst) - since;
+
+    for _ in 0..2 {
+        let (since, asked) = (spent(0), pages.load(Ordering::SeqCst));
+        let answer = gateway.find(&request, received()).await;
+        assert_eq!(value(&answer), found(vec![], partial("deadline")));
+        assert_eq!(
+            pages.load(Ordering::SeqCst) - asked,
+            2,
+            "today's Find asks both"
+        );
+        assert_eq!(spent(since), 800, "and ends behind its deadline");
+    }
+
+    let (since, asked) = (spent(0), pages.load(Ordering::SeqCst));
+    let (answer, token) = gateway.find_resumable(&request, received(), None).await;
+    assert_eq!(value(&answer), found(vec![], partial("deadline")));
+    assert_eq!(pages.load(Ordering::SeqCst) - asked, 1, "one page asked");
+    assert_eq!(
+        spent(since),
+        400,
+        "the Find ends 300 ms before its deadline"
+    );
+    let token = token.expect("a held scan");
+
+    let (answer, done) = gateway
+        .find_resumable(&request, received(), Some(&token))
+        .await;
+    assert_eq!(
+        (value(&answer), done),
+        (found(vec![result(&needle)], complete()), None)
+    );
+    assert_eq!(
+        pages.load(Ordering::SeqCst) - asked,
+        2,
+        "each page asked once"
+    );
 }
