@@ -30,11 +30,13 @@ pub const MAX_CHAIN_IDS: usize = 64;
 
 /// Hops one walk takes, for each id and each direction, before the id answers
 /// `unresolved`. A product writer grows a chain by ordinary work (the
-/// failed-command recorder supersedes a command's record at each later failed
-/// run), and what the method promises inside its bounds is narrower than the
-/// bounds: every id of a chain of at most 65,000 corrections resolves when it
-/// is asked first in a request, also where the chain begins at a merge of up
-/// to 20 records.
+/// failed-command recorder supersedes a command's live record at each later
+/// failure it records), and what the method promises inside its bounds is
+/// narrower than the bounds: every id of a chain of at most 65,000 corrections
+/// resolves when it is asked first in a request, also where the chain begins
+/// at a merge of up to 20 records that carry no corrections of their own;
+/// later folds into the chain's members spend the rows left over, each up to
+/// twice (see [`MAX_CHAIN_ROWS`]).
 pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
@@ -44,17 +46,30 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// unbounded. A load of an object a walk steps onto is one row, and so is the
 /// load of each predecessor of a merge a backward step meets, for its scope
 /// test, and each linked row a backward step examines; a linked row met with
-/// no row left ends the request's walks uncounted. An id of a chain of `L`
-/// links with no fold or merge rows, named `k < L` links from its first id,
-/// reads `3L + k` rows, and
-/// its head `2L`; a first id made by merging `p` records adds `2p` to each
-/// backward walk that reaches it. So every id of a chain of at most 65,000
-/// corrections resolves when it is asked first in a request, also where the
-/// chain begins at a merge of up to 20 records: it reads at most 260,079
-/// rows, and a merged id walks 65,001 hops forward.
+/// no row left ends the request's walks uncounted. The total bounds rows and
+/// loads, not time: a row costs more the wider the ids it holds. An id of a
+/// chain of `L` links with no fold or merge rows, named `k < L` links from its
+/// first id, reads `3L + k` rows, and its head `2L`; a first id made by
+/// merging `p` records adds `2p` to each backward walk that reaches it. So
+/// every id of a chain of at most 65,000 corrections resolves when it is asked
+/// first in a request, also where the chain begins at a merge of up to 20
+/// records that carry no corrections of their own: it reads at most 260,079
+/// rows, and a merged id walks 65,001 hops forward. A row folded later into a
+/// member costs one more row on each backward walk that crosses the member,
+/// and the 2,065 rows left hold such rows.
 pub const MAX_CHAIN_ROWS: usize = 262_144;
 
-const _: () = assert!(4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS);
+// The costliest member of a plain chain at the hop bound, the one below its
+// head, reads `4L - 1` rows; the promise's chain reads at most 260,079 rows and
+// its merged ids walk 65,001 hops.
+const _: () = assert!(
+    4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
+    "a plain chain at the hop bound must resolve from each member asked first"
+);
+const _: () = assert!(
+    4 * 65_000 - 1 + 4 * 20 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
+    "the documented promise must fit the row total and the hop bound"
+);
 
 /// The bytes the resolved entries of one reply take, encoded as JSON: one
 /// eighth of the wire cap, the share `kernel.read` gives its rows. The entry
@@ -81,14 +96,18 @@ pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total, or the reply's entries passed its byte cap; the entry carries no
-    /// chain fact. The hop bound's cause stands for good, since a chain only
-    /// grows. The row total's and the byte cap's depend on the ids before it in
-    /// the request, and stand for an id asked alone once the rows its own walks
+    /// chain fact. A stop of the named id's forward walk or of its own
+    /// backward walk at the hop bound stands for good, since a chain only
+    /// grows; one of the head's backward walk can end once that head is folded
+    /// or merged into a survivor that begins a chain of its own. The row
+    /// total's and the byte cap's causes depend on the ids before it in the
+    /// request, and stand for an id asked alone once the rows its own walks
     /// read, or its own entry's bytes, pass the total or the cap.
     Unresolved,
-    /// The id's chain. `first_id` and `head_first_id` differ where the named
-    /// id was folded into a head that began a chain of its own, as a merge's
-    /// survivor does.
+    /// The id's chain. `first_id` and `head_first_id` can differ where the
+    /// path from the named id to its head crosses a merge or a fold: the head's
+    /// first id is then that of the chain the merge's or the fold's survivor
+    /// belongs to.
     Resolved {
         /// The first id of the named id's own chain.
         first_id: String,
@@ -104,7 +123,8 @@ pub(crate) enum ChainEntry {
     },
 }
 
-/// Why a walk ended short of its end.
+/// Why a walk ended short of its end, or why a resolved entry did not fit the
+/// reply. A kernel error fails the request; the others answer for one id.
 enum Stop {
     Outside,
     HopBound,

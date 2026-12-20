@@ -1,6 +1,8 @@
-//! `chain_entries` with short bounds: each walk's hop bound, the scope test of
-//! the head's walk, the request's row total, and that total as the one bound
-//! of a walk.
+//! `chain_entries` under bounds the tests choose: each walk's hop bound with
+//! short chains, the scope test of the head's walk and of a merge's
+//! predecessors, the request's row total and the reply's byte cap with exact
+//! counts, the method's promise at bounds scaled down from the route's, and
+//! the row total as the one bound of a walk.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -168,10 +170,11 @@ fn the_forward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
 /// A survivor whose one creating predecessor belongs to another project
 /// answers `absent`, also for an id folded into it later, whose own walks
 /// stay in the project: the head's backward walk tests what it steps onto.
-/// A survivor `t` created from four predecessors, the third of another
-/// project, answers `absent` too: the head's backward walk tests each
-/// predecessor, not the first, the last or the first two alone. `u`, created
-/// from three local predecessors, resolves after the `absent` entries.
+/// Survivors `t0` to `t3`, each created from four predecessors of which the
+/// one in its own slot is of another project, answer `absent` too, as do
+/// their local predecessors: the head's backward walk tests each predecessor,
+/// in whatever order the scan returns them. `u`, created from three local
+/// predecessors, resolves after the `absent` entries.
 #[test]
 fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     let fixture = Fixture::new();
@@ -179,21 +182,34 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     fixture.correct("p", "s", 2, &fixture.scope_a);
     fixture.insert("f", 1, &fixture.scope_a);
     fixture.correct("f", "s", 2, &fixture.scope_a);
-    let sources = [
-        ("m1", &fixture.scope_a),
-        ("m2", &fixture.scope_a),
-        ("q", &fixture.scope_b),
-        ("m3", &fixture.scope_a),
-    ];
-    for (source, scope) in sources {
-        fixture.insert(source, 1, scope);
-    }
-    fixture.write("merge", |envelope| {
-        for (source, _) in sources {
-            envelope.correct_decision(source, spec("t", 2, &fixture.scope_a))?;
+    assert_eq!(
+        fixture.lookup(&["f", "s", "p"], 4, PLENTY),
+        [ChainEntry::Absent, ChainEntry::Absent, ChainEntry::Absent]
+    );
+    for slot in 0..4 {
+        let survivor = format!("t{slot}");
+        let sources: Vec<String> = (0..4).map(|index| format!("t{slot}s{index}")).collect();
+        for (index, source) in sources.iter().enumerate() {
+            let scope = if index == slot {
+                &fixture.scope_b
+            } else {
+                &fixture.scope_a
+            };
+            fixture.insert(source, 1, scope);
         }
-        Ok(())
-    });
+        fixture.write(&format!("merge-{slot}"), |envelope| {
+            for source in &sources {
+                envelope.correct_decision(source, spec(&survivor, 2, &fixture.scope_a))?;
+            }
+            Ok(())
+        });
+        let local = &sources[(slot + 1) % 4];
+        assert_eq!(
+            fixture.lookup(&[&survivor, local], 4, PLENTY),
+            [ChainEntry::Absent, ChainEntry::Absent],
+            "foreign predecessor in slot {slot}"
+        );
+    }
     for source in ["u1", "u2", "u3"] {
         fixture.insert(source, 1, &fixture.scope_a);
     }
@@ -205,13 +221,8 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     });
     fixture.insert("r", 1, &fixture.scope_a);
     assert_eq!(
-        fixture.lookup(&["f", "s", "p", "t", "m1", "m3", "u", "u2"], 4, PLENTY),
+        fixture.lookup(&["t2", "u", "u2"], 4, PLENTY),
         [
-            ChainEntry::Absent,
-            ChainEntry::Absent,
-            ChainEntry::Absent,
-            ChainEntry::Absent,
-            ChainEntry::Absent,
             ChainEntry::Absent,
             resolved("u", "u", "u", 2),
             resolved("u2", "u", "u", 2)
@@ -405,16 +416,16 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk
 /// with no hop bound.
 ///
-/// A history of the shapes the product's writers leave: `m1` and `m2` merged
-/// into `c0`, `c0` corrected 1,030 times up to the head, and five rows folded
-/// into the head by later commits. Every registry row a walk reads is charged,
-/// so each id resolves at its hand count of rows and answers `unresolved` with
-/// one row less. With `L` links
+/// A history of the shapes the product's writers leave: `cm0` and `cm1`
+/// merged into `c0`, `c0` corrected 1,030 times up to the head, and five rows
+/// folded into the head by later commits. Each registry row a walk reads
+/// before the total runs out is charged, so each id resolves at its hand
+/// count of rows and answers `unresolved` with one row less. With `L` links
 /// and `F` folds, the head's backward walk reads `F + 1` link rows and a load
 /// at the head, a link row and a load at each of the `L - 1` members below
 /// it, and two link rows and two loads at `c0`, whose two predecessors end
 /// it: `2L + F + 4`. The head reads that alone; `c0` reads `L` loads forward
-/// and four rows back before it; `m1` reads `L + 1` loads forward and no row
+/// and four rows back before it; `cm0` reads `L + 1` loads forward and no row
 /// back; a folded row reads one load forward and no row back.
 #[test]
 fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_rows() {
@@ -422,19 +433,8 @@ fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_ro
     const FOLDS: usize = 5;
     let fixture = Fixture::new();
     let scope = &fixture.scope_a;
-    fixture.insert("m1", 1, scope);
-    fixture.insert("m2", 2, scope);
-    fixture.write("merge", |envelope| {
-        envelope.correct_decision("m1", spec("c0", 3, scope))?;
-        envelope.correct_decision("m2", spec("c0", 3, scope))?;
-        Ok(())
-    });
-    for link in 1..=LINKS {
-        let (replaced, successor) = (format!("c{}", link - 1), format!("c{link}"));
-        fixture.correct(&replaced, &successor, 3 + link as i64, scope);
-    }
+    let revision = corrected_chain(&fixture, "c", 2, LINKS);
     let head = format!("c{LINKS}");
-    let revision = 3 + LINKS as i64;
     for fold in 0..FOLDS {
         let folded = format!("f{fold}");
         fixture.insert(&folded, 1, scope);
@@ -444,7 +444,7 @@ fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_ro
     for (id, first_id, rows) in [
         (head.as_str(), "c0", back_from_head),
         ("c0", "c0", LINKS + 4 + back_from_head),
-        ("m1", "m1", LINKS + 1 + back_from_head),
+        ("cm0", "cm0", LINKS + 1 + back_from_head),
         ("f0", "f0", 1 + back_from_head),
     ] {
         assert_eq!(
@@ -470,7 +470,11 @@ fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_ro
 /// the current row's creating commit and the registry holds each row's
 /// creating commit below its invalidating one. A ring of two live rows
 /// written past the Kernel's writers still ends the forward walk: each hop
-/// spends a row, so the walk stops at the total, here and with no hop bound.
+/// spends a row, so the walk stops at the total. The hop bound stands one
+/// above the total, so the rows run out first, and a walk that spent no rows
+/// would stop at the hop bound without holding the rest of the request: `s`
+/// behind the ring then resolves and the test fails, where it would otherwise
+/// never end.
 #[test]
 fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
     let fixture = Fixture::new();
@@ -492,11 +496,11 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
     }
     drop(registry);
     assert_eq!(
-        fixture.lookup(&["a", "s"], usize::MAX, 10_000),
+        fixture.lookup(&["a", "s"], 10_001, 10_000),
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
     assert_eq!(
-        fixture.lookup(&["s", "b"], usize::MAX, 10_000),
+        fixture.lookup(&["s", "b"], 10_001, 10_000),
         [resolved("s", "s", "s", 3), ChainEntry::Unresolved]
     );
 }

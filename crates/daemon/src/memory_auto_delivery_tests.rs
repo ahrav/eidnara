@@ -14099,20 +14099,20 @@ async fn chain_entries_of(handler: &Handler, project: &Path, ids: &[&str]) -> Va
     body["chains"].take()
 }
 
-/// The recorder writes each later failed run of one command line in place of
-/// the command's live record, through `supersede_decision`, so a command's
-/// records are one supersession chain that grows by a link for each failed
-/// run, 64 a session and without a bound across sessions. After 1,026 failed
-/// runs, in seventeen sessions, the chain is 1,025 links long: the record is
-/// the one row `kernel.read` serves for the command on explicit search, and
+/// The recorder writes each later failure it records for one command line in
+/// place of the command's live record, through `supersede_decision`, so while
+/// that record stays live a command's records are one supersession chain that
+/// grows by a link for each recorded failure, 64 a session and without a
+/// bound across sessions. After 1,026 recorded failures, in seventeen
+/// sessions, the chain is 1,025 links long: the record is the one row
+/// `kernel.read` serves for the command on explicit search, and
 /// `kernel.chain` resolves it and the first record, whose id is the key a host
 /// stored while the chain was short.
 ///
-/// The wrong implementation this rejects: a hop bound on the first-id walk
-/// that a product writer's own chain passes, such as 1,024. The expected
-/// values are worked by hand from the recorder's rule: the first record's id
-/// is the chain's first id, and the live record's revision is the count of
-/// failed runs.
+/// The wrong implementation this rejects: a hop bound of 1,024 links or fewer
+/// on the first-id walk. The expected values are worked by hand from the
+/// recorder's rule: the first record's id is the chain's first id, and the
+/// live record's revision is the count of failed runs.
 #[tokio::test]
 async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves() {
     /// The links of a chain that a hop bound of 1,024 still holds.

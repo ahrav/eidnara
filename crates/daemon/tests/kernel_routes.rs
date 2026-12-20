@@ -8001,7 +8001,7 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
         let mut spec = chain_spec("l", index, &scope_a);
         spec.decision_id = format!("chain-l-merged-decision-{index}");
         spec.object_id = format!("chain-l-merged-{index}");
-        spec.source_revision = 1;
+        spec.source_revision = 0;
         spec
     };
     store
@@ -8015,24 +8015,14 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     store
         .commit(intent("chain-l-merge"), |envelope| {
             for index in 0..merged {
-                let mut first = chain_spec("l", 0, &scope_a);
-                first.source_revision = 2;
+                let first = chain_spec("l", 0, &scope_a);
                 envelope.correct_decision(&format!("chain-l-merged-{index}"), first)?;
             }
             Ok(String::new())
         })
         .unwrap();
-    for index in 1..=1025 {
-        store
-            .commit(intent(&format!("chain-l-{index}")), |envelope| {
-                let mut spec = chain_spec("l", index, &scope_a);
-                spec.source_revision = index + 2;
-                envelope.correct_decision(&format!("chain-l-{}", index - 1), spec)?;
-                Ok(String::new())
-            })
-            .unwrap();
-    }
-    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1027, true);
+    extend_chain(&store, "l", &scope_a, 1..=1025);
+    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true);
     let head = "chain-l-1025";
     let past = daemon
         .chain(&[head, head, "never-written", "decision-object-1"])
@@ -8102,8 +8092,9 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
 
 /// A resolved entry of a chain whose first id and head are 43,657 bytes long
 /// encodes to 101 + 3 × 43,657 = 131,072 bytes, so 64 of them take exactly the
-/// reply's 8 MiB cap and resolve. With a head one byte longer, 63 entries take
-/// 8,257,599 bytes and the 64th passes the cap and answers `unresolved`.
+/// reply's 8 MiB cap and resolve. An entry whose head is one byte longer,
+/// asked behind 63 of them, needs 8,388,609 bytes in all and answers
+/// `unresolved`.
 #[tokio::test]
 async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
     let daemon = Daemon::start().await;
@@ -8120,45 +8111,38 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
         let mut specs = [0, 1, 2].map(|index| chain_spec(label, index, &scope_a));
         specs[0].object_id.clone_from(&first);
         specs[2].object_id.clone_from(&head);
-        let [start, step, end] = specs;
-        let write = |key: &str,
-                     work: &dyn Fn(
-            &mut kernel::Envelope<'_>,
-        ) -> Result<(), kernel::KernelError>| {
+        let replaced = [None, Some(first.as_str()), Some(middle.as_str())];
+        for (index, (spec, replaced)) in specs.into_iter().zip(replaced).enumerate() {
             store
-                .commit(intent(&format!("wide-{label}-{key}")), |envelope| {
-                    work(envelope)?;
+                .commit(intent(&format!("wide-{label}-{index}")), |envelope| {
+                    match replaced {
+                        None => envelope.insert_decision(spec).map(drop)?,
+                        Some(replaced) => envelope.correct_decision(replaced, spec).map(drop)?,
+                    }
                     Ok(String::new())
                 })
                 .unwrap();
-        };
-        write("0", &|envelope| {
-            envelope.insert_decision(start.clone()).map(drop)
-        });
-        write("1", &|envelope| {
-            envelope.correct_decision(&first, step.clone()).map(drop)
-        });
-        write("2", &|envelope| {
-            envelope.correct_decision(&middle, end.clone()).map(drop)
-        });
-        (first, middle, head)
+        }
+        (resolved(&first, &head, &first, 3, true), middle)
     };
 
-    let (first, middle, head) = wide("w", 43_657);
+    let (entry, middle) = wide("w", 43_657);
     let chains = daemon.chain(&[middle.as_str(); 64]).await;
-    let entry = resolved(&first, &head, &first, 3, true);
-    assert_eq!(chains["chains"], json!(vec![entry; 64]));
+    assert_eq!(chains["chains"], json!(vec![entry.clone(); 64]));
 
-    let (first, middle, head) = wide("v", 43_658);
-    let chains = daemon.chain(&[middle.as_str(); 64]).await;
-    let mut expected = vec![resolved(&first, &head, &first, 3, true); 63];
+    let (_, longer) = wide("v", 43_658);
+    let mut ids = vec![middle.as_str(); 63];
+    ids.push(longer.as_str());
+    let chains = daemon.chain(&ids).await;
+    let mut expected = vec![entry; 63];
     expected.push(json!({"state": "unresolved"}));
     assert_eq!(chains["chains"], json!(expected));
     daemon.handler.shutdown().await.unwrap();
 }
 
 /// An observation's correction resolves as a decision's does: the walk and
-/// the predecessor read select on registry columns alone, whatever the kind.
+/// the predecessor read select on registry columns for every kind, and an
+/// observation's own row supplies the scope the walk tests.
 #[tokio::test]
 async fn a_corrected_observation_resolves_to_its_successor() {
     let daemon = Daemon::start().await;
@@ -8201,9 +8185,11 @@ async fn a_corrected_observation_resolves_to_its_successor() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A store that fails inside a walk fails the request: `chain-e-0` is under a
-/// scope of its own that names the project, and once that scope's term no
-/// longer decodes, the step onto it from `chain-e-1` answers
+/// A store that fails inside a walk fails the request: `chain-e-0` and
+/// `chain-g-0`, a predecessor of the merge that made `chain-g-5`, are under a
+/// scope of their own that names the project, and once that scope's term no
+/// longer decodes, the step onto `chain-e-0` from `chain-e-1`, the named
+/// `chain-e-0` itself, and the merge's scope test from `chain-g-5` each answer
 /// `store_unsupported` with no entries, also behind an unwritten id.
 #[tokio::test]
 async fn a_store_failure_inside_a_walk_fails_the_request() {
@@ -8226,9 +8212,28 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         .unwrap();
     extend_chain(&store, "e", "scope-member", 0..=0);
     extend_chain(&store, "e", &scope_a, 1..=1);
-    let ids = ["never-written", "chain-e-1"];
+    store
+        .commit(intent("merge-sources"), |envelope| {
+            envelope.insert_decision(chain_spec("g", 0, "scope-member"))?;
+            envelope.insert_decision(chain_spec("g", 1, &scope_a))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("merge"), |envelope| {
+            for source in ["chain-g-0", "chain-g-1"] {
+                envelope.correct_decision(source, chain_spec("g", 5, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let ids = ["never-written", "chain-e-1", "chain-g-5"];
     let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
-    assert_eq!(daemon.chain(&ids).await["chains"], json!([absent(), entry]));
+    let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([absent(), entry, merged])
+    );
 
     let damaged = core_connection(&daemon)
         .execute(
@@ -8237,11 +8242,14 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         )
         .unwrap();
     assert_eq!(damaged, 1);
-    let failed = daemon
-        .call(daemon.route, chain_request(&daemon.project, SESSION, &ids))
-        .await;
-    assert_state(&failed, "unavailable", Some("store_unsupported"));
-    assert!(failed.get("chains").is_none(), "{failed}");
+    for failing in ["chain-e-1", "chain-e-0", "chain-g-5"] {
+        let ids = ["never-written", failing];
+        let failed = daemon
+            .call(daemon.route, chain_request(&daemon.project, SESSION, &ids))
+            .await;
+        assert_state(&failed, "unavailable", Some("store_unsupported"));
+        assert!(failed.get("chains").is_none(), "{failing}: {failed}");
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
