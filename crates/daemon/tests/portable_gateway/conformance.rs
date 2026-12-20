@@ -66,8 +66,11 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
 }
 
 /// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
-/// connection for some milliseconds behind its close, so a seed sent right after another's end can be refused
-/// `daemon_unreachable` while nothing was sent. The tests' own resend helper checks the store's tip around a
+/// connection for some milliseconds behind its close, so a seed sent right after another's end can find no
+/// connection. The route tries such a connect again inside its window and answers `daemon_busy` once the window has
+/// passed, and `daemon_unreachable` where another failure of the connect or a route the daemon did not open answers,
+/// nothing sent in either case; both
+/// are sent again here. The tests' own resend helper checks the store's tip around a
 /// refused attempt through a client of its own; this form holds no connection, since a case binds up to five
 /// gateways at once and the daemon admits five connections.
 async fn admitted(
@@ -78,7 +81,9 @@ async fn admitted(
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match seed(config, request, statement).await {
-            Err(SeedError::Refused(Refusal::DaemonUnreachable)) if Instant::now() < deadline => {
+            Err(SeedError::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy))
+                if Instant::now() < deadline =>
+            {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
             answer => return answer,
@@ -329,19 +334,21 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         // The daemon counts a closed connection for some milliseconds behind its close, so a Bind that follows a
-        // seed or a close can be refused `daemon_unreachable` while a connection is free; while the daemon runs,
-        // such a Bind is sent again.
+        // seed or a close can find no connection while one is about to be free: the route tries it again inside
+        // its window and answers `daemon_busy` where the release comes later, or `daemon_unreachable` where another
+        // failure of the connect or a route the daemon did not open answers. While the daemon runs, such a Bind is
+        // sent again.
         let deadline = Instant::now() + Duration::from_secs(10);
         let answer = loop {
             let answer = runtime.block_on(store.gateway(gateway).bind(&request));
-            let unreachable = matches!(
+            let refused_for_connection = matches!(
                 answer.body,
                 BindBody::Refused {
-                    refusal: Refusal::DaemonUnreachable,
+                    refusal: Refusal::DaemonUnreachable | Refusal::DaemonBusy,
                     ..
                 }
             );
-            if !unreachable || store.killed || Instant::now() >= deadline {
+            if !refused_for_connection || store.killed || Instant::now() >= deadline {
                 break answer;
             }
             std::thread::sleep(Duration::from_millis(20));
