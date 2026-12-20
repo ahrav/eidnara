@@ -1071,3 +1071,83 @@ async fn a_firing_polled_with_its_cancel_and_its_connect_ready_records_no_connec
         assert_eq!(after, connecting.meta.history_summarizer, "round {round}");
     }
 }
+
+/// The reattach is parked on the producer's output when the session is deleted, its work is
+/// cancelled and the output is released, in that order and with no await between them, as the
+/// delete path commits before it cancels. The reattach never takes the output, and no row of the
+/// deleted session is written.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_polled_with_its_cancel_and_its_output_ready_writes_no_row_of_a_deleted_session()
+{
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"], "reattaching",
+            "{response}"
+        );
+        wait_for_count(&producer.await_outputs, 1).await;
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_summarizer.state,
+            HistorySummarizerPhase::AwaitingProducer
+        );
+
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        cancel_and_release(&handler, &producer, &producer.block_output);
+
+        wait_for_reattach_to_finish(&handler).await;
+        let after = store.load("ses").unwrap();
+        assert_eq!(
+            after.row_version, None,
+            "round {round}: a cancelled reattach wrote a row of the deleted session: {:?}",
+            after.meta.history_summarizer
+        );
+        assert_eq!(after.meta, ModuleMeta::default(), "round {round}");
+    }
+}
+
+/// The reattach's connect is parked, with a failure queued, when its work is cancelled and the
+/// connect is released. The connect never returns its failure, and the stored session is the one
+/// the cancel found.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_polled_with_its_cancel_and_its_connect_ready_records_no_connect_failure() {
+    for round in 0..CANCEL_RACE_ROUNDS {
+        let producer = Arc::new(ProducerState::default());
+        producer.connect_errors.lock().unwrap().push_back(
+            HistorySummarizerProducerError::Protocol("connection refused".to_string()),
+        );
+        producer.block_connect.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"], "reattaching",
+            "{response}"
+        );
+        wait_for_count(&producer.connects, 1).await;
+        let connecting = store.load("ses").unwrap();
+
+        cancel_and_release(&handler, &producer, &producer.block_connect);
+
+        wait_for_reattach_to_finish(&handler).await;
+        assert_eq!(
+            producer.connect_errors.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled reattach took its connect's result"
+        );
+        let after = store.load("ses").unwrap();
+        assert_eq!(
+            after.meta.history_summarizer.counters.connect_failed, 0,
+            "round {round}: a cancelled reattach recorded its connect failure"
+        );
+        assert_eq!(after.row_version, connecting.row_version, "round {round}");
+        assert_eq!(after.meta, connecting.meta, "round {round}");
+    }
+}

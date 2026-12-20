@@ -5659,7 +5659,7 @@ impl HandlerCore {
                                 ..
                             } => (producer_session_id, producer_run_id),
                         };
-                        let mut producer = tokio::select! {
+                        let mut producer = tokio::select! { biased;
                             () = cancel.cancelled() => {
                                 return Err(history_summarizer::HistorySummarizerDriveError::Cancelled);
                             }
@@ -5705,7 +5705,7 @@ impl HandlerCore {
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
                             },
                         );
-                        tokio::select! {
+                        tokio::select! { biased;
                             () = cancel.cancelled() => {
                                 Err(history_summarizer::HistorySummarizerDriveError::Cancelled)
                             }
