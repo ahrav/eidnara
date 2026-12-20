@@ -1,13 +1,15 @@
 //! A file layer for tests that fails the sync of a SQLite write-ahead log on request.
 //!
-//! [`install_log_sync_faults`] registers, as the process's default, a copy of the default VFS
-//! whose open gives each file opened as a log a copy of its methods table with its own sync.
-//! That sync fails with `SQLITE_IOERR_FSYNC` while a [`LogSyncFault`] armed for a directory that
-//! holds the log has failures left, and otherwise calls the default sync. The frames written
-//! before a failed sync stay in the file, so a test can show what a reopen recovers from them.
-//! The layer does not model a device that then loses them: power loss, or a cache that drops a
-//! page whose write-back failed. Only connections opened after the install pass through the
-//! layer, and a log outside every armed directory behaves as it does without it.
+//! [`install_log_sync_faults`] registers, as the process's default, a copy of SQLite's built-in
+//! `unix` VFS. For each file opened as a log, the layer's `xOpen` copies the file's methods table
+//! and installs the layer's `xSync` in the copy. The layer wraps the built-in `unix` VFS alone:
+//! that VFS lives for the process, its callbacks other than `xOpen` ignore the VFS they are
+//! handed, and its methods tables are static. The layer's `xSync` fails with
+//! `SQLITE_IOERR_FSYNC` while a [`LogSyncFault`] armed for a directory that holds the log has
+//! failures left, and otherwise calls the default sync. The layer keeps every frame written
+//! before a failed sync for recovery on reopen: it models a powered device whose cache keeps
+//! each page across a failed sync. Only connections opened after the install pass through the
+//! layer, and the layer calls the default sync for a log outside every armed directory.
 #![cfg(all(feature = "sqlite", feature = "test-support", unix))]
 
 use std::ffi::{CStr, OsStr, c_char, c_int};
@@ -19,30 +21,27 @@ use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use rusqlite::ffi;
 
 /// What the layer keeps in a log's file buffer, past the default VFS's part of it: the log's
-/// name, which SQLite keeps valid and unchanged until the file closes, and the methods table the
-/// default VFS opened it with.
+/// name, which SQLite keeps valid and unchanged until the file closes, the methods table the
+/// default VFS opened it with, and the log's own table, at which its `pMethods` points.
 struct LogSlot {
     name: *const c_char,
     default: *const ffi::sqlite3_io_methods,
+    methods: ffi::sqlite3_io_methods,
 }
 
-/// The default VFS, and the offset of a log's [`LogSlot`] in its file buffer.
+/// The built-in `unix` VFS, and the offset of a log's [`LogSlot`] in its file buffer.
 struct Layer {
     default: *mut ffi::sqlite3_vfs,
     slot: usize,
 }
 
-// SAFETY: the default VFS is registered for the process's life and SQLite calls it from any
-// thread; the layer reads the pointer and never writes through it.
+// SAFETY: the built-in `unix` VFS is registered for the process's life and SQLite calls it from
+// any thread; the layer reads the pointer and never writes through it.
 unsafe impl Send for Layer {}
 // SAFETY: as for `Send`.
 unsafe impl Sync for Layer {}
 
 static LAYER: OnceLock<Layer> = OnceLock::new();
-
-/// The methods tables made so far, keyed by the address of the default table each copies.
-/// They live as long as the process, since an open log points at one.
-static TABLES: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 
 struct Armed {
     id: u64,
@@ -60,11 +59,18 @@ fn armed() -> MutexGuard<'static, Vec<Armed>> {
 
 fn layer() -> &'static Layer {
     LAYER.get_or_init(|| {
-        // SAFETY: `sqlite3_vfs_find` initializes the library and returns the registered default,
-        // which SQLite keeps for the process's life.
-        let default = unsafe { ffi::sqlite3_vfs_find(std::ptr::null()) };
-        assert!(!default.is_null(), "SQLite has no default VFS");
-        // SAFETY: `default` is a live, registered VFS.
+        // SAFETY: `sqlite3_vfs_find` initializes the library and returns a registered VFS or null.
+        let (default, unix) = unsafe {
+            (
+                ffi::sqlite3_vfs_find(std::ptr::null()),
+                ffi::sqlite3_vfs_find(c"unix".as_ptr()),
+            )
+        };
+        assert!(
+            !default.is_null() && default == unix,
+            "the log sync fault layer wraps only SQLite's built-in unix VFS, as the default"
+        );
+        // SAFETY: `default` is the built-in `unix` VFS, registered for the process's life.
         let size = usize::try_from(unsafe { (*default).szOsFile }).expect("a nonnegative size");
         let align = std::mem::align_of::<LogSlot>();
         Layer {
@@ -79,18 +85,43 @@ fn layer() -> &'static Layer {
 ///
 /// # Panics
 ///
-/// Panics when SQLite has no default VFS or refuses the registration.
+/// Registration requires SQLite's built-in `unix` VFS as the default: any other default panics
+/// before registration.
 pub fn install_log_sync_faults() {
     static REGISTERED: Once = Once::new();
     REGISTERED.call_once(|| {
         let layer = layer();
-        // SAFETY: `layer.default` is a live, registered VFS.
-        let mut vfs = unsafe { *layer.default };
-        vfs.szOsFile = c_int::try_from(layer.slot + std::mem::size_of::<LogSlot>())
-            .expect("a file size that fits");
-        vfs.pNext = std::ptr::null_mut();
-        vfs.zName = c"eidnara-log-sync-fault".as_ptr();
-        vfs.xOpen = Some(open);
+        let unix = layer.default;
+        // SAFETY: `unix` is the built-in `unix` VFS, registered for the process's life. The copy
+        // reads only the fields SQLite leaves unchanged after a registration, and sets its own
+        // list link because SQLite writes the original `pNext` when it registers another VFS.
+        let vfs = unsafe {
+            ffi::sqlite3_vfs {
+                iVersion: (*unix).iVersion,
+                szOsFile: c_int::try_from(layer.slot + std::mem::size_of::<LogSlot>())
+                    .expect("a file size that fits"),
+                mxPathname: (*unix).mxPathname,
+                pNext: std::ptr::null_mut(),
+                zName: c"eidnara-log-sync-fault".as_ptr(),
+                pAppData: (*unix).pAppData,
+                xOpen: Some(open),
+                xDelete: (*unix).xDelete,
+                xAccess: (*unix).xAccess,
+                xFullPathname: (*unix).xFullPathname,
+                xDlOpen: (*unix).xDlOpen,
+                xDlError: (*unix).xDlError,
+                xDlSym: (*unix).xDlSym,
+                xDlClose: (*unix).xDlClose,
+                xRandomness: (*unix).xRandomness,
+                xSleep: (*unix).xSleep,
+                xCurrentTime: (*unix).xCurrentTime,
+                xGetLastError: (*unix).xGetLastError,
+                xCurrentTimeInt64: (*unix).xCurrentTimeInt64,
+                xSetSystemCall: (*unix).xSetSystemCall,
+                xGetSystemCall: (*unix).xGetSystemCall,
+                xNextSystemCall: (*unix).xNextSystemCall,
+            }
+        };
         let vfs = Box::leak(Box::new(vfs));
         // SAFETY: `vfs` is leaked, so it outlives every connection that opens through it, and the
         // layer it opens through is set before it is registered.
@@ -161,22 +192,6 @@ fn take_failure(path: &Path) -> bool {
     true
 }
 
-/// The layer's table for logs whose default table is `default`, made on first use: a copy with
-/// this layer's sync.
-fn log_methods(default: *const ffi::sqlite3_io_methods) -> *const ffi::sqlite3_io_methods {
-    let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, table)) = tables.iter().find(|(key, _)| *key == default as usize) {
-        return *table as *const ffi::sqlite3_io_methods;
-    }
-    // SAFETY: `default` is the live table the default VFS gave an open file; SQLite's tables are
-    // static.
-    let mut methods = unsafe { *default };
-    methods.xSync = Some(sync);
-    let table: *const ffi::sqlite3_io_methods = Box::leak(Box::new(methods));
-    tables.push((default as usize, table as usize));
-    table
-}
-
 /// The [`LogSlot`] in `file`'s buffer.
 ///
 /// # Safety
@@ -205,16 +220,24 @@ unsafe extern "C" fn open(
     if rc != ffi::SQLITE_OK || flags & ffi::SQLITE_OPEN_WAL == 0 {
         return rc;
     }
-    // SAFETY: a successful open leaves the buffer holding a file with its methods table.
+    // SAFETY: a successful open leaves the buffer holding a file with the `unix` VFS's static
+    // methods table.
     let methods = unsafe { (*file).pMethods };
-    // SAFETY: the slot lies in the buffer, past the default VFS's part of it; SQLite names a log
-    // by a nul-terminated full path that stays valid until the file closes.
+    // SAFETY: the slot lies in the buffer, past the default VFS's part of it, and is written
+    // whole before `pMethods` points into it. SQLite names a log by a nul-terminated full path
+    // that stays valid until the file closes, and frees the buffer after its close has called
+    // the slot's `xClose` and cleared `pMethods`.
     unsafe {
-        log_slot(file).write(LogSlot {
-            name: name.cast::<c_char>(),
+        let slot = log_slot(file);
+        slot.write(LogSlot {
+            name,
             default: methods,
+            methods: ffi::sqlite3_io_methods {
+                xSync: Some(sync),
+                ..*methods
+            },
         });
-        (*file).pMethods = log_methods(methods);
+        (*file).pMethods = &raw const (*slot).methods;
     }
     rc
 }
