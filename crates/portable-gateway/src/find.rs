@@ -4,7 +4,7 @@
 //!
 //! A Find has one budget and two parts. The first page, the chain lookups and the reads of the heads are the part
 //! every answer needs; each later page only widens what the answer ranks. The scan therefore ends while the
-//! budget still holds what the answer's own calls took before ([`Costs`]), and a deadline that ends a scan
+//! budget still holds what the answer's own calls took before ([`Taken`]), and a deadline that ends a scan
 //! answers the ranked, checked top of the rows read so far.
 
 use std::sync::{Mutex, PoisonError};
@@ -52,14 +52,15 @@ impl Received {
 /// The clock the gateway measures its deadlines on.
 pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 
-/// The least a part's bound stands over its smoothed time, beside a quarter of that time: what a process may
-/// lose between two readings of its clock, as the timer's sum has the clock's granularity as its floor.
-const GRANULARITY: Duration = Duration::from_millis(2);
+/// The least the bound of [`Taken`] stands over its smoothed time, beside a quarter of that time: what a process
+/// may lose between two readings of its clock, as the timer's sum has the clock's granularity as its floor.
+const GRANULARITY: Duration = Duration::from_millis(4);
 
-/// What one part of a Find has taken, kept as TCP keeps its retransmission timer (RFC 6298, section 2): a
-/// smoothed time and a smoothed deviation from it.
+/// What the answer's own calls behind a scan took in this gateway's Finds, the chain lookups and the reads of the
+/// heads together, kept as TCP keeps its retransmission timer (RFC 6298, section 2): a smoothed time and a
+/// smoothed deviation from it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Taken(Option<(Duration, Duration)>);
+pub(crate) struct Taken(Option<(Duration, Duration)>);
 
 impl Taken {
     /// Takes one measured time in: the first sets the time and half of it as the deviation; each later one moves
@@ -74,35 +75,11 @@ impl Taken {
         });
     }
 
-    /// The smoothed time, or `None` before a first measurement.
-    fn time(self) -> Option<Duration> {
-        self.0.map(|(time, _)| time)
-    }
-
-    /// The time the part is given: the smoothed time and, over it, four deviations, a quarter of the time or
+    /// The time the calls are given: the smoothed time and, over it, four deviations, a quarter of the time or
     /// [`GRANULARITY`], whichever is most; `None` before a first measurement.
     fn bound(self) -> Option<Duration> {
         self.0
             .map(|(time, deviation)| time + (deviation * 4).max(time / 4).max(GRANULARITY))
-    }
-}
-
-/// What the parts of this gateway's Finds have taken: one page of a scan, and the answer's own calls behind the
-/// scan, the chain lookups and the reads of the heads together.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Costs {
-    page: Taken,
-    answer: Taken,
-}
-
-impl Costs {
-    /// The time a Find of the budget `whole` holds back for the answer's calls: their bound and half the budget
-    /// at most; until a Find has measured them, what a page took and a quarter of the budget at most.
-    fn reserve(self, whole: Duration) -> Duration {
-        match self.answer.bound() {
-            Some(answer) => answer.min(whole / 2),
-            None => self.page.time().unwrap_or(whole).min(whole / 4),
-        }
     }
 }
 
@@ -326,9 +303,11 @@ impl Budget<'_> {
 /// past `scan_bound` such rows, or where its time ends.
 ///
 /// The first page has the whole budget, since no answer stands without one. Behind it the scan's time ends
-/// before the budget does, by what [`Costs::reserve`] holds back for the answer's calls, and a later page is sent
-/// only where the scan's time left holds the bound `costs` has for a page: a page that its limit cuts runs on in
-/// the daemon, and the answer's calls would wait behind it. Matching stops at the row where the scan's time ends.
+/// before the budget does, by what the answer's calls are held: the bound `answers` has for them, a quarter of
+/// what the first page took until a Find of this gateway has measured them, and half of the budget left behind
+/// the first page at most. A later page is sent only where the scan's time left holds the longest page of this
+/// Find and a quarter over it: a page that its limit cuts runs on in the daemon, and the answer's calls would
+/// wait behind it. Matching stops at the row where the scan's time ends.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a scan its time ends is `partial` with `deadline` over the rows it matched. A first page that is
@@ -338,7 +317,7 @@ pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
-    costs: &Mutex<Costs>,
+    answers: &Mutex<Taken>,
     request: &FindRequest,
     received: Received,
     scan_bound: usize,
@@ -347,13 +326,15 @@ pub(crate) async fn search<D: Daemon>(
     if terms.is_empty() {
         return (Vec::new(), COMPLETE);
     }
-    let whole = Duration::from_millis(request.deadline_ms.into());
-    let Some(deadline) = received.at.checked_add(whole) else {
+    let Some(deadline) = received
+        .at
+        .checked_add(Duration::from_millis(request.deadline_ms.into()))
+    else {
         return (Vec::new(), Coverage::Unavailable);
     };
     let budget = Budget { deadline, clock };
     let mut scan = Budget { deadline, clock };
-    let mut taken = *costs.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut longest = Duration::ZERO;
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
@@ -361,9 +342,7 @@ pub(crate) async fn search<D: Daemon>(
     let gap = loop {
         let rows = match &cursor {
             None => Rows::Tip,
-            Some(_) if taken.page.bound().is_none_or(|page| scan.left() < page) => {
-                break Some(Gap::Deadline);
-            }
+            Some(_) if scan.left() < longest + longest / 4 => break Some(Gap::Deadline),
             Some(next) => Rows::Next(next),
         };
         let sent = clock();
@@ -376,11 +355,14 @@ pub(crate) async fn search<D: Daemon>(
             }
             break Some(scan.gap());
         };
-        taken.page.observe(clock().saturating_duration_since(sent));
+        longest = longest.max(clock().saturating_duration_since(sent));
         if cursor.is_none() {
-            scan.deadline = deadline
-                .checked_sub(taken.reserve(whole))
-                .unwrap_or(received.at);
+            let measured = answers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .bound();
+            let held = measured.unwrap_or(longest / 4).min(budget.left() / 2);
+            scan.deadline = deadline.checked_sub(held).unwrap_or(received.at);
         }
         let last = page.rows.last().map(|row| NextPage {
             as_of: page.known_as_of,
@@ -421,11 +403,11 @@ pub(crate) async fn search<D: Daemon>(
     // The calls' time counts where they made the answer, and where they outlasted the budget; calls that the
     // daemon failed with time left say nothing of what an answer takes.
     if let Some(asked) = asked.filter(|_| !results.is_empty() || budget.left().is_zero()) {
-        taken
-            .answer
+        answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .observe(clock().saturating_duration_since(asked));
     }
-    *costs.lock().unwrap_or_else(PoisonError::into_inner) = taken;
     let gap = gap.or(unkeyed);
     if budget.left().is_zero() {
         return (Vec::new(), partial(gap.unwrap_or(Gap::Deadline)));

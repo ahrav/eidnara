@@ -459,8 +459,8 @@ fn rejected(seq: i64, id: &str, trigger: &str, expires_ms: u64) -> Value {
 /// feed and its rationale, cuts at the limit and maps each result to its own first id through one chain lookup in
 /// rank order, with the revision it was read at. The first page and the answer's calls get what is left of the
 /// one budget, and a later page what is left of the scan's time: the first page took 100 ms, so the answer's
-/// calls, which no Find has measured, are held those 100 ms, the lesser beside a quarter of the budget, and the
-/// second page has 800 ms. The answer holds the results and one report alone, with no snapshot, score or count.
+/// calls, which no Find has measured, are held a quarter of that, 25 ms, and the second page has 875 ms. The
+/// answer holds the results and one report alone, with no snapshot, score or count.
 #[tokio::test]
 async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -530,7 +530,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
         [
             Call::Open,
             Call::Read(None, limit_ms(1000)),
-            Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(800)),
+            Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(875)),
             Call::Chain(head_ids(&ranked), limit_ms(800)),
             Call::Heads(head_ids(&ranked), None, limit_ms(700)),
         ]
@@ -718,11 +718,11 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
 /// with this one answer. A first page that outlasts the budget answers `unavailable`.
 ///
 /// In the first Find the first page takes 300 ms of 500. No Find has measured the answer's calls, so they are
-/// held a quarter of the budget, 125 ms, the lesser beside what the page took, and the scan's time ends at
-/// 375 ms. One measured page is given its time and four deviations of half of it, 900 ms, and the 75 ms the scan
-/// has left hold no such page: the second page is not sent, and the chain lookup has the 200 ms of the budget. A
-/// gateway that sends a page while the budget has time left asks for the second page here, and one that drops
-/// what a scan read at its deadline answers no result.
+/// held a quarter of what the page took, 75 ms, and the scan's time ends at 425 ms. A later page needs the
+/// longest page so far and a quarter over it, 375 ms, and the 125 ms the scan has left hold no such page: the
+/// second page is not sent, and the chain lookup has the 200 ms of the budget. A gateway that sends a page while
+/// the budget has time left asks for the second page here, and one that drops what a scan read at its deadline
+/// answers no result.
 #[tokio::test]
 async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -778,27 +778,32 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(fixture.calls(), []);
 }
 
-/// PC5: a gateway sizes a scan by what its own Finds took, as TCP sizes its retransmission timer. Each part is
-/// given its smoothed time and four smoothed deviations, a quarter of the time and 2 ms at least; a first
-/// measurement sets the time and half of it as the deviation, and each later one moves the deviation a quarter of
-/// the way to its distance from the time.
+/// PC5: a scan ends while the budget still holds the answer's calls, as this gateway's Finds measured them. The
+/// gateway keeps their time as TCP keeps its retransmission timer: a first measurement sets the time and half of
+/// it as the deviation, each later one moves the deviation a quarter of the way to its distance from the time,
+/// and the calls are held the time and four deviations, a quarter of the time and 4 ms at least. A later page is
+/// sent only where the scan's time left holds the longest page of the Find so far and a quarter over it.
 ///
-/// The first Find measures: its page takes 40 ms and its two answer calls 8 ms together, so the answer's calls
-/// are given 8 + 4 x 4 = 24 ms from then on.
+/// The first Find measures: its two answer calls take 8 ms together, so the answer's calls are held
+/// 8 + 4 x 4 = 24 ms from then on.
 ///
-/// The second Find has 200 ms, so its scan's time ends at 176 ms. Its pages take 40 ms each, and a page is given
-/// 40 + 4 x 15 = 100 ms after the first of them, 40 + 4 x 11.25 = 85 ms after the second and 40 + 4 x 8.4375 =
-/// 73.75 ms after the third. The second page is sent with the 136 ms the scan has left and the third with 96 ms;
-/// behind the third the scan has 56 ms, which hold no page, so the fourth is not sent, though it holds `m-6`,
-/// which a whole read would rank second. The answer is the checked top of the three pages read, `partial` with
-/// `deadline`, made with the 80 ms the budget has left.
+/// The second Find has 200 ms, so its scan's time ends at 176 ms. Its first two pages take 40 ms each, and a
+/// page then needs 50 ms: the second page is sent with the 136 ms the scan has left and the third with 96 ms.
+/// The third takes 48 ms, so a page needs 60 ms, and the 48 ms the scan has left hold none: the fourth is not
+/// sent, though it holds `m-6`, which a whole read would rank second. The answer is the checked top of the three
+/// pages read, `partial` with `deadline`, made with the 72 ms the budget has left.
 ///
 /// The third Find's second page takes longer than the 140 ms the scan has left: its limit cuts it there, and the
 /// Find answers the first page's row with `deadline` inside the 20 ms it held back, the answer's calls being
-/// given 8 + 4 x 3 = 20 ms after two equal measurements.
+/// held 8 + 4 x 3 = 20 ms after two equal measurements.
 ///
-/// A gateway that sends each page with what is left of the budget gives the pages 160 ms and 120 ms and asks for
-/// the fourth, and one that holds back a fixed share of the budget stops at another page.
+/// The fourth Find has 50 ms, and its one page takes 40. The answer's calls, held 8 + 4 x 2.25 = 17 ms after
+/// three equal measurements, are held half of the 10 ms the page left at most: the page's row is matched, and the
+/// answer is made with the other half.
+///
+/// A gateway that sends each page with what is left of the budget gives the pages 160 ms and 120 ms; one that
+/// asks no quarter over the longest page sends the fourth; one that holds back an eighth of the budget gives the
+/// pages 135 ms and 95 ms; and one that holds the 17 ms back in the fourth Find matches no row there.
 #[tokio::test]
 async fn a_scan_ends_while_the_budget_holds_the_answers_calls_as_measured() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -815,7 +820,7 @@ async fn a_scan_ends_while_the_budget_holds_the_answers_calls_as_measured() {
     fixture.script(vec![
         read(40, page(vec![memory(9, "m-9", "alpha")], true)),
         read(40, page(vec![memory(8, "m-8", "alpha beta")], true)),
-        read(40, page(vec![memory(7, "m-7", "alpha")], true)),
+        read(48, page(vec![memory(7, "m-7", "alpha")], true)),
         lookup(4, &["m-8", "m-9"]),
         heads(4, &["m-8", "m-9"]),
     ]);
@@ -832,8 +837,8 @@ async fn a_scan_ends_while_the_budget_holds_the_answers_calls_as_measured() {
             Call::Read(None, limit_ms(200)),
             Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(136)),
             Call::Read(Some((90, 8, "m-8".to_owned())), limit_ms(96)),
-            Call::Chain(head_ids(&["m-8", "m-9"]), limit_ms(80)),
-            Call::Heads(head_ids(&["m-8", "m-9"]), None, limit_ms(76)),
+            Call::Chain(head_ids(&["m-8", "m-9"]), limit_ms(72)),
+            Call::Heads(head_ids(&["m-8", "m-9"]), None, limit_ms(68)),
         ]
     );
 
@@ -854,6 +859,22 @@ async fn a_scan_ends_while_the_budget_holds_the_answers_calls_as_measured() {
             Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(140)),
             Call::Chain(head_ids(&["m-9"]), limit_ms(20)),
             Call::Heads(head_ids(&["m-9"]), None, limit_ms(16)),
+        ]
+    );
+
+    fixture.script(vec![
+        read(40, page(vec![memory(9, "m-9", "alpha")], false)),
+        lookup(4, &["m-9"]),
+        heads(4, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 50)).await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+    assert_eq!(
+        fixture.calls(),
+        [
+            Call::Read(None, limit_ms(50)),
+            Call::Chain(head_ids(&["m-9"]), limit_ms(10)),
+            Call::Heads(head_ids(&["m-9"]), None, limit_ms(6)),
         ]
     );
 }
@@ -1180,9 +1201,9 @@ async fn a_find_with_candidates_is_malformed() {
 /// reading, as matching takes time.
 ///
 /// The first Find has 1,000 ms, matches the page whole and measures its answer's calls: three readings pass
-/// between the asking and the answer, so the calls are given 3 + 4 x 1.5 = 9 ms from then on. The second Find has
+/// between the asking and the answer, so the calls are held 3 + 4 x 1.5 = 9 ms from then on. The second Find has
 /// 60 ms for the same page, so its scan's time ends at 51 ms: the page is asked for at the second reading, with
-/// 58 ms, the 48th row is the first read at 51 ms, and the 47 rows matched before it hold the page's top. The
+/// 58 ms, the 47th row is the first read at 51 ms, and the 46 rows matched before it hold the page's top. The
 /// asking reads the clock at 52 and 53 ms, so the chain lookup has 6 ms and the read of the heads 5 ms.
 ///
 /// A scan that drops what it matched when its time ends inside a page answers no result here.
@@ -1223,9 +1244,9 @@ async fn matching_that_the_scans_time_ends_answers_the_rows_it_matched() {
 }
 
 /// PC5: an answer that is not made before the budget ends holds no result. The clock here moves one millisecond
-/// at each reading, as matching takes time, and no Find has measured the answer's calls, so they are held what
-/// the page took, two readings; the asking alone reads the clock more often than that. A scan that read the clock
-/// only between calls would answer this page `complete`.
+/// at each reading, as matching takes time, and no Find has measured the answer's calls, so they are held a
+/// quarter of what the page took, half a millisecond; the asking alone reads the clock more often than that. A
+/// scan that read the clock only between calls would answer this page `complete`.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
