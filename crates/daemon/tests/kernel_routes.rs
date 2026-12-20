@@ -7343,6 +7343,15 @@ async fn project_beside_a_branch_scoped_decision() -> Daemon {
 #[tokio::test]
 async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
     let daemon = project_beside_a_branch_scoped_decision().await;
+    let read_damaged_row = || async {
+        let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+        named["object_ids"] = json!(["store-decision-object-9"]);
+        daemon.call(daemon.route, named).await
+    };
+    // Undamaged, the row's scope names no project, so a read of its id serves nothing.
+    let undamaged = read_damaged_row().await;
+    assert_state(&undamaged, "available", None);
+    assert_eq!(undamaged["rows"], json!([]));
     let changed = core_connection(&daemon)
         .execute(
             "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
@@ -7366,9 +7375,7 @@ async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
         ]
     );
     assert_eq!(read["truncated"], false);
-    let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
-    named["object_ids"] = json!(["store-decision-object-9"]);
-    let named = daemon.call(daemon.route, named).await;
+    let named = read_damaged_row().await;
     assert_state(&named, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
 }
