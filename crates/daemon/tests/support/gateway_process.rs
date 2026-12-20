@@ -1,7 +1,7 @@
 //! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, and the request
 //! lines the gateway tests send it.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -14,11 +14,14 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// The longest a test waits for one answer or for an exit.
 pub const WAIT: Duration = Duration::from_secs(60);
 
+/// `stderr_text` quotes at most the final 16 KiB of standard error.
+const STDERR_TAIL: u64 = 16 * 1024;
+
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
     child: Child,
     input: Option<ChildStdin>,
-    answers: mpsc::Receiver<String>,
+    answers: mpsc::Receiver<std::io::Result<String>>,
     stderr: tempfile::NamedTempFile,
 }
 
@@ -41,8 +44,8 @@ impl GatewayProcess {
         let (sender, answers) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
+                let failed = line.is_err();
+                if sender.send(line).is_err() || failed {
                     break;
                 }
             }
@@ -70,14 +73,20 @@ impl GatewayProcess {
         }
     }
 
-    /// The next answer line; a missing one panics with what standard error holds.
+    /// `answer` parses the next line as JSON. On timeout, channel closure, or a read error, `answer` panics with the
+    /// standard-error tail.
     pub fn answer(&self) -> Value {
-        let line = self.answers.recv_timeout(WAIT).unwrap_or_else(|_| {
-            panic!(
+        let line = match self.answers.recv_timeout(WAIT) {
+            Ok(Ok(line)) => line,
+            Ok(Err(error)) => panic!(
+                "standard output was not read ({error}); standard error: {}",
+                self.stderr_text()
+            ),
+            Err(_) => panic!(
                 "no answer line arrived; standard error: {}",
                 self.stderr_text()
-            )
-        });
+            ),
+        };
         serde_json::from_str(&line).expect("an answer line is JSON")
     }
 
@@ -106,8 +115,14 @@ impl GatewayProcess {
     pub fn finish(mut self) -> (i32, Vec<String>, String) {
         drop(self.input.take());
         let status = self.wait_for_exit("the process never exited");
-        let left: Vec<String> = self.answers.iter().collect();
-        let stderr = self.stderr_text();
+        let left: Vec<String> = self
+            .answers
+            .iter()
+            .map(|line| {
+                line.unwrap_or_else(|error| panic!("standard output was not read ({error})"))
+            })
+            .collect();
+        let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
         let code = status
             .code()
             .unwrap_or_else(|| panic!("the process ended by {status}; standard error: {stderr}"));
@@ -115,7 +130,27 @@ impl GatewayProcess {
     }
 
     fn stderr_text(&self) -> String {
-        String::from_utf8_lossy(&std::fs::read(self.stderr.path()).unwrap_or_default()).into_owned()
+        let mut tail = Vec::new();
+        if let Ok(mut file) = std::fs::File::open(self.stderr.path()) {
+            let length = file.metadata().map_or(0, |metadata| metadata.len());
+            if file
+                .seek(SeekFrom::Start(length.saturating_sub(STDERR_TAIL)))
+                .is_ok()
+            {
+                let _ = file.take(STDERR_TAIL).read_to_end(&mut tail);
+            }
+        }
+        String::from_utf8_lossy(&tail).into_owned()
+    }
+}
+
+impl Drop for GatewayProcess {
+    fn drop(&mut self) {
+        drop(self.input.take());
+        if matches!(self.child.try_wait(), Ok(None)) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }
 

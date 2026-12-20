@@ -1831,8 +1831,8 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
-/// daemon still answers `healthy`. One memory is seeded before the first read, so the Find finds it and the Read
-/// serves its text. Once the daemon is stopped, a gateway under the same data root, where the staged payload a start
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
+/// memory, so the comparison covers both gateway processes. Once the daemon is stopped, a gateway under the same data root, where the staged payload a start
 /// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable` and starts nothing.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1858,6 +1858,10 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_result(&out.json(), "start", true, "running", "started");
     wait_for_storage(&data, root.path()).await;
 
+    let selection = selection_path(&data);
+    let selection_before = file_snapshot(&selection);
+    let id_before = daemon_id(&data);
+
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
@@ -1872,10 +1876,6 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
         .expect("an object id")
         .to_owned();
     let revision = written["revision"].as_u64().expect("a revision");
-
-    let selection = selection_path(&data);
-    let selection_before = file_snapshot(&selection);
-    let id_before = daemon_id(&data);
 
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");

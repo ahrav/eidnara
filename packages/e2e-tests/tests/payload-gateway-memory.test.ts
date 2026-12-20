@@ -28,6 +28,7 @@ const SUITE_TIMEOUT_MS = 600_000;
 const ANSWER_TIMEOUT_MS = 30_000;
 const BIND_ATTEMPTS = 50;
 const BIND_RESEND_MS = 10;
+const STDERR_TAIL = 16 * 1024;
 
 /** Both memories hold the query's one word, so one Find of the mapped workspace ranks both. */
 const QUERY = "lighthouse";
@@ -51,10 +52,10 @@ class GatewaySession {
         });
         child.stdout.on("end", () => this.end());
         child.stderr.on("data", (chunk: Buffer) => {
-            this.stderr += chunk.toString();
+            this.stderr = (this.stderr + chunk.toString()).slice(-STDERR_TAIL);
         });
         child.on("error", (error) => {
-            this.stderr += `spawn failed: ${error.message}`;
+            this.stderr = `${this.stderr}spawn failed: ${error.message}`.slice(-STDERR_TAIL);
             this.end();
         });
         // A gateway that exited early fails the next answer with its standard error, not with a pipe error.
@@ -81,7 +82,8 @@ class GatewaySession {
     async bind(request: Json): Promise<string> {
         for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
             const answer = await this.exchange("bind", { ...request, request_id: `b-${attempt}` });
-            if (typeof answer.handle === "string") return answer.handle;
+            if (answer.refusal === undefined && typeof answer.handle === "string")
+                return answer.handle;
             if (answer.refusal !== "daemon_unreachable") {
                 throw new Error(`Bind was refused: ${JSON.stringify(answer)}`);
             }
@@ -101,7 +103,11 @@ class GatewaySession {
     /** Ends a gateway the test left running, as after a failed step, and kills it once the bound passes. */
     async dispose(): Promise<void> {
         this.child.stdin.end();
-        if (!(await waitForChildExit(this.child, ANSWER_TIMEOUT_MS))) this.child.kill("SIGKILL");
+        if (await waitForChildExit(this.child, ANSWER_TIMEOUT_MS)) return;
+        this.child.kill("SIGKILL");
+        if (!(await waitForChildExit(this.child, ANSWER_TIMEOUT_MS))) {
+            throw new Error(`the gateway outlived SIGKILL; standard error: ${this.stderr}`);
+        }
     }
 
     /** The next answer line, or `null` once standard output has ended. */
@@ -244,7 +250,11 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(found.sources).toEqual([
                     { source: "memory", outcome: "complete", freshness: "current" },
                 ]);
-                const results = found.results as { key: string; revision: number }[];
+                const results = found.results as {
+                    source: string;
+                    key: string;
+                    revision: number;
+                }[];
                 expect(results.map((result) => result.key).sort()).toEqual([ocId, piId].sort());
                 const written = new Map([
                     [ocId, OC_MEMORY],
@@ -254,7 +264,7 @@ describe.skipIf(!PAYLOAD_DIR)(
                     const read = await gateway.exchange("read", {
                         request_id: `r-${index + 1}`,
                         handle,
-                        source: "memory",
+                        source: result.source,
                         key: result.key,
                         revision: result.revision,
                         deadline_ms: 5_000,
@@ -265,7 +275,12 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(await gateway.finish()).toBe(0);
 
                 expect(snapshot(selectionFile)).toEqual(selection);
-                expect(snapshot(oc.host.connectionFile)).toEqual(connection);
+                const connectionAfter = snapshot(oc.host.connectionFile);
+                expect(connectionAfter.bytes.equals(connection.bytes)).toBe(true);
+                expect([connectionAfter.ino, connectionAfter.mtimeNs]).toEqual([
+                    connection.ino,
+                    connection.mtimeNs,
+                ]);
                 expect(await ocFinds(ocId)).toBe(true);
                 expect(await piFinds(piId)).toBe(true);
             },

@@ -28,7 +28,12 @@ export async function runScriptedPiToolCall(
         };
     });
     pi.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
-    await pi.sendPrompt(`Run ${tool}.`);
+    const turn = await pi.sendPrompt(`Run ${tool}.`);
+    if (turn.exitCode !== null || turn.signalCode !== null) {
+        throw new Error(
+            `Pi exited during ${tool} (${turn.exitCode ?? turn.signalCode}); standard error: ${turn.stderr}`,
+        );
+    }
     if (!published) throw new Error(`Pi never published ${tool}`);
     const result = findToolResultText(pi, callId);
     if (result === null) throw new Error(`Pi returned no tool_result for ${tool}`);

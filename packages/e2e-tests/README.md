@@ -246,6 +246,11 @@ Environment:
   recall@5 and recall@10 of the legacy snapshot scan and of the production
   route for paraphrased questions over generic project memories, as one
   `[paraphrase-recall]` JSON line.
+- The same variable runs `tests/payload-gateway-memory.test.ts`, which starts
+  the payload daemon with no harness, writes one memory with each plugin's
+  `eidnara_memory` tool in one Git repository, and finds and reads both
+  through a `gateway` process of the payload's launcher. It needs `git` on
+  `PATH`, and a missing payload file, OpenCode, or Pi fails it.
 
 ### Production search in the direct-host fixture
 

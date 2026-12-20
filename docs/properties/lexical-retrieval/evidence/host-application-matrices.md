@@ -122,8 +122,8 @@ is unset.
 
 - Sources examined: #391 "Host owners supply real supported OpenCode/Pi
   capabilities and matrices"; the PR #967 audit of AC8; the catalog record.
-- Findings: the repository holds the shared application path and a dense-only
-  host matrix, and no lexical host cell. The ticket assigns the capability
+- Findings: the repository holds the shared application path and a host
+  matrix of dense and exact cells, and no lexical host cell. The ticket assigns the capability
   and matrices to host owners and bars simulated capability.
 - Missing evidence: the owners' capability, the production f32 oracle, and
   the RP2.9 corpus.
