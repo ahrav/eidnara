@@ -617,6 +617,16 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
             ),
         }
     }
+    // A second provider on a root a provider holds is refused before it could start or stop anything there.
+    let holder = BuildProvider::new(launch(), &open.join("data")).expect("the first provider");
+    let refused = BuildProvider::new(launch(), &open.join("data")).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("in use by another provider")),
+        "{refused:?}"
+    );
+    drop(holder);
     std::fs::create_dir(open.join("data/eidnara")).expect("a managed directory");
     let refused = BuildProvider::new(launch(), &open.join("data")).err();
     assert!(
@@ -657,8 +667,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
 /// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
 /// (`rebind`), binds and ends with status 0 (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
-/// reads (`deaf`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), or leave a
-/// grandchild that holds its standard output (`held`).
+/// reads (`deaf`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a
+/// grandchild that holds its standard output (`held`), or print a terminal word with no terminal record (`bare`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
 # The next word of the list in the variable $1, counted in the file $2 under the data root.
@@ -686,6 +696,7 @@ case "$1" in
   search)
     [ "$SEARCH" = flood ] && head -c 2000000 /dev/zero | tr '\0' x
     [ "$SEARCH" = held ] && { sleep 30 & }
+    [ "$SEARCH" = bare ] && echo '{"terminal":"unavailable"}' && exit 1
     echo '{"kind":"status"}' ;;
   gateway)
     if [ "$2" != --seed ]; then
@@ -811,10 +822,16 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
 }
 
 /// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output
-/// a grandchild holds open past the wait, fails the start, which is then stopped, where it came back empty before.
+/// a grandchild holds open past the wait, fails the start, which is then stopped, where it came back empty before;
+/// so does a status read that names `unavailable` with no terminal record.
 #[test]
 fn a_child_output_past_its_bound_or_held_open_fails_the_start() {
-    for (search, text) in [("flood", "passes 1048576 bytes"), ("held", "stayed open")] {
+    let rows = [
+        ("flood", "passes 1048576 bytes"),
+        ("held", "stayed open"),
+        ("bare", "`search status` answered"),
+    ];
+    for (search, text) in rows {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("SEARCH", search)]);
         let refused = provider.open(None).err();

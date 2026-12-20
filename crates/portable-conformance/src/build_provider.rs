@@ -1,15 +1,17 @@
 //! The real-build provider: [`BuildProvider`] runs the suite against a build started as child processes, and links
 //! neither the internal client nor the daemon.
 //!
-//! Every child gets the caller's environment alone and the data root's real path, since the product refuses a path
-//! with a symbolic link. Before startup, the provider rejects a data root that contains a managed directory or has a
-//! directory at or above it that another user owns or that others can write to with the sticky bit clear.
-//! One provider serves one run with one daemon, which the first `open` starts with standard input closed. The
-//! daemon is ready when `search status` leaves `store_starting`. Each case gets its own directory and fresh
+//! Every child of the launcher gets the caller's environment alone and the data root's real path, since the product
+//! refuses a path with a symbolic link. Before startup, the provider takes a lock on the data root for its life and
+//! rejects a data root that contains a managed directory or has a directory at or above it that a user other than
+//! the running one and root owns or that its group or others can write with the sticky bit clear. One provider
+//! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready
+//! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
+//! `unavailable` and status 1. Each case gets its own directory and fresh
 //! workspace IDs. If a case stops the daemon, the next `open` restarts it. A daemon that `start` reports
 //! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
 //! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
-//! leaves the daemon running.
+//! leaves the daemon running, which `eidnara-host stop` under the data root ends.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -63,6 +65,8 @@ pub struct Launch {
 pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
+    /// The lock on the data root, held for the provider's life.
+    _lease: std::fs::File,
     identity: String,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
@@ -236,6 +240,11 @@ impl BuildProvider {
         scratch: Scratch,
     ) -> Result<Self, ProviderError> {
         let data_root = usable_root(data_root, scratch.user, "the data root")?;
+        // The lock keeps a second provider off the root, so a failed start stops no daemon of another's.
+        let lease =
+            std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
+        (lease.try_lock())
+            .map_err(|cause| failed("the data root is in use by another provider", cause))?;
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -246,6 +255,7 @@ impl BuildProvider {
         Ok(Self {
             launch,
             data_root,
+            _lease: lease,
             identity,
             direct: false,
             scratch,
@@ -356,7 +366,9 @@ impl BuildProvider {
             if value.is_object() && value["state"]["reason"] != "store_starting" {
                 let code = ran.status.code();
                 let ready = (value["kind"] == "status" && code == Some(0))
-                    || (value["terminal"] == "unavailable" && code == Some(1));
+                    || (value["kind"] == "terminal"
+                        && value["terminal"] == "unavailable"
+                        && code == Some(1));
                 let unready = || error(format!("`search status` answered {value}"));
                 return ready.then_some(()).ok_or_else(unready);
             }
