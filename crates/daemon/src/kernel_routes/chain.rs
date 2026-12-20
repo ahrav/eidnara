@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::commit::scoped_object_state;
-use super::project::ScopeFilter;
+use super::project::{ProjectBinding, ScopeFilter};
 use super::{KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -117,14 +117,21 @@ pub(crate) fn caution(
     Some(match disposition {
         Some(Disposition::Disputed) => Caution::Disputed,
         Some(Disposition::Stale) => Caution::Outdated,
-        _ => Caution::Inferred,
+        Some(
+            Disposition::Active
+            | Disposition::Superseded
+            | Disposition::Rejected
+            | Disposition::Contradicted
+            | Disposition::Quarantined,
+        )
+        | None => Caution::Inferred,
     })
 }
 
 /// The caution of `head`, read at the preview's state: the surface's verdict
 /// as the commit route takes it, then the head's own admission for a labeled
-/// head alone. A head that is not live has none. Each read is one row and
-/// stands outside the walks' row total.
+/// head alone. A head that is not live has none. Each read names the head
+/// alone and stands outside the walks' row total.
 fn head_caution(
     envelope: &Envelope<'_>,
     scope: ScopeTermFilter<'_>,
@@ -278,27 +285,28 @@ fn resolve(
             .object
             .object_id
     };
+    let caution = head_caution(envelope, scope, &head)?;
     Ok(ChainEntry::Resolved {
         first_id,
-        caution: head_caution(envelope, scope, &head)?,
         head_id: head.object.object_id,
         head_first_id,
         head_revision: head.object.source_revision,
         head_live: head.object.invalidated_commit_seq.is_none(),
+        caution,
     })
 }
 
-/// The entries of `ids` in request order, for the project whose scope test
-/// `filter` applies and whose scope term is `scope`. Each id's scope test
-/// comes before any walk, also once the row total is spent, so a foreign id
-/// answers `absent` wherever it stands in the request.
+/// The entries of `ids` in request order, for the bound `project`. Each id's
+/// scope test comes before any walk, also once the row total is spent, so a
+/// foreign id answers `absent` wherever it stands in the request.
 pub(crate) fn chain_entries(
     envelope: &Envelope<'_>,
-    filter: &mut ScopeFilter,
-    scope: ScopeTermFilter<'_>,
+    project: &ProjectBinding,
     ids: &[String],
     mut bounds: Bounds,
 ) -> Result<Vec<ChainEntry>, KernelError> {
+    let filter = &mut ScopeFilter::new(project);
+    let scope = project.scope_term();
     let mut spent = false;
     ids.iter()
         .map(|object_id| {
@@ -352,20 +360,13 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let result = blocking(move || {
-            let mut filter = ScopeFilter::new(&project);
             let bounds = Bounds {
                 max_hops: MAX_CHAIN_HOPS,
                 rows: MAX_CHAIN_ROWS,
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                chain_entries(
-                    preview,
-                    &mut filter,
-                    project.scope_term(),
-                    &parsed.ids,
-                    bounds,
-                )
+                chain_entries(preview, &project, &parsed.ids, bounds)
             })
         })
         .await;

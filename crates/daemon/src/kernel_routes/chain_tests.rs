@@ -11,7 +11,6 @@ use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
 use crate::kernel_routes::ProjectBinding;
-use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
 
@@ -107,11 +106,10 @@ impl Fixture {
     fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let project = ProjectBinding::new(Path::new(&self.project_a));
-        let mut filter = ScopeFilter::new(&project);
         let deadline = Instant::now() + Duration::from_secs(5);
         self.store
             .preview(deadline, |preview| {
-                chain_entries(preview, &mut filter, project.scope_term(), &ids, bounds)
+                chain_entries(preview, &project, &ids, bounds)
             })
             .unwrap()
             .1
@@ -360,12 +358,20 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
         ("contradicted", Some(Caution::Inferred)),
         ("quarantined", Some(Caution::Inferred)),
     ];
-    assert_eq!(labeled.len(), Disposition::ALL.len());
-    for (word, expected) in labeled {
-        let disposition = Disposition::try_from(word).unwrap();
+    assert_eq!(
+        labeled.len(),
+        Disposition::ALL.len(),
+        "one row per disposition"
+    );
+    for &disposition in Disposition::ALL {
+        let word = disposition.as_str();
+        let (_, expected) = labeled
+            .iter()
+            .find(|(row, _)| *row == word)
+            .unwrap_or_else(|| panic!("the table has no row for {word}"));
         assert_eq!(
             caution(SurfaceVisibility::Labeled, Some(disposition)),
-            expected,
+            *expected,
             "labeled, {word}"
         );
         for served in [SurfaceVisibility::Visible, SurfaceVisibility::Hidden] {
